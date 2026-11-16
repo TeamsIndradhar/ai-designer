@@ -135,6 +135,14 @@ _(date — iteration — what changed — why — ADR link)_
 
 _Newest first. One entry per session. Keep entries short but sufficient for another machine to resume._
 
+### 2026-11-16 — Pattern library: private / shared, auto-saved AI patterns, search, reuse — DONE
+
+- Request: let the team save parts and garments privately or for the organization; save every AI-generated pattern by default; organize them so they can be searched and reused (later: generators reuse similar designs instead of calling the AI).
+- Built (ADR-078): module `pattern-library` + table `pattern_library_items` (migration `20261116144439_pattern_library`); contracts `studio/library.ts`; pattern-model `library-items.ts` (`libraryFacets`, `facetSimilarity`, `libraryPayload`, `libraryPreview`, `applyLibraryItem`); auto-save in `createPatternDesign`; `block-designs` takes `libraryItemId`; web: Library tab saved garments/parts + Save dialogs, Library page → Saved patterns, New design → From the library.
+- Tests: pattern-model `library-items.test.ts` (5); integration `pattern-library.int.test.ts`, ai-studio (auto-save), tenant isolation; full integration 143 passed; e2e `pattern-library.spec.ts`, `library.spec.ts` updated; verify green; e2e all passed (two halves; `flats.spec.ts` once flaky, passed on rerun).
+- **Owner actions:** run `pnpm db:migrate` (new migration), then restart `pnpm dev`.
+- **Next step:** generators call `similar` before the AI and offer the saved pattern (reuse); flats session 4 (Looks line sketch, tech pack flats page).
+
 ### 2026-11-16 — Part library everywhere, part dependencies, flat ↔ editor — DONE
 
 - Request: library in the editor's left panel and an updated Library page; parts depend on each other (a collar changes the front); clicking the flat highlights/selects the part in the editor and back.

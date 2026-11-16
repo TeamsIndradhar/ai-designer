@@ -106,7 +106,7 @@ For textile users who do not edit curves: the editor knows the garment.
 | Start from garment blocks   | New design without a sketch: pick garments or a set, audience, size                                                   | done (ADR-073)                                           |
 | Prompt edits on a selection | Select a part, describe the change; AI proposes, the user applies (explicit action, metered)                          | later                                                    |
 | Live line sketch            | Garment flat drawn from the patterns, updated live (`11-pattern-flats.md`); every garment family                      | done in the editor (ADR-074–076); Looks / tech pack next |
-| Organisation part library   | Save an edited part (e.g. a house collar) and reuse it in other designs                                               | later                                                    |
+| Organisation part library   | Save an edited part or garment (only me / everyone), find it, reuse it; AI patterns saved automatically               | done (ADR-078)                                           |
 | Tool polishing              | Ongoing: fewer clicks, clearer hints, better defaults                                                                 | ongoing                                                  |
 
 Next candidates: live line sketch (pattern flats), organisation part library, graded exports, more

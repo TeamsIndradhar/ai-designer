@@ -170,7 +170,7 @@ const OPTIONS: Record<string, readonly (string | boolean | number)[]> = {
   placket: PlacketOptions,
 };
 
-const KEY_LABELS: Record<string, string> = {
+export const KEY_LABELS: Record<string, string> = {
   collar: 'Collar',
   jacketType: 'Jacket type',
   sleeve: 'Length',

@@ -33,6 +33,7 @@ Stack: TypeScript · pnpm + Turborepo · Next.js (web) · NestJS modular monolit
 - `packages/garment-render/README.md` — **the 2D technical-flat renderer: coordinates (mm, origin CF neck), property→geometry mapping, placeholders, trims, `sceneToSvg`.**
 - `docs/architecture/validation.md` — **design-structure validation: engine and constraint sets in garment-model, runs/findings API, staleness, editor panel. Never production readiness.**
 - `docs/architecture/ai-studio.md` — **AI studio (ADR-056/057/058): pattern-first flow (sketch → AI reading → `pattern-model` drafting → pattern editor → tech pack), editable vector reconstruction (component `shapes`), model discovery + capability routing + org keys (`packages/ai`, `packages/secrets`), analyzer + library reuse (`packages/design-ai`), pattern pieces (`packages/pattern-model`), tech packs + PDF, worker jobs.**
+- `docs/architecture/pattern-library.md` — **saved garments and parts (private / organization), AI patterns saved automatically, search, similarity, reuse (ADR-078).**
 - `docs/how-it-works/` — **plain-language walkthrough of the current product for the owner**: the journey, the three components, pattern engine, platform services, data structures, limits and where to change things. Keep it current when behaviour changes.
 - `docs/architecture/frontend-guidelines.md` — **web conventions (folders, API client, query keys, tokens, shortcuts).** Read before writing UI; for Next.js APIs read `apps/web/node_modules/next/dist/docs/`.
 

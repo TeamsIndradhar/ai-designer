@@ -318,6 +318,7 @@ model Organization {
   techPacks         TechPack[]
   looks             DesignLook[]
   sizeCharts        SizeChart[]
+  patternLibraryItems PatternLibraryItem[]
   aiUsageRecords    AiUsageRecord[]
   aiProviderConnections AiProviderConnection[]
   aiSettings        AiSettings?
@@ -1094,4 +1095,51 @@ model AiSettings {
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
   @@map("ai_settings")
+}
+
+/// Pattern library (ADR-078): saved garments and parts — the pieces themselves — private to their
+/// owner or shared with the organization; every AI-generated pattern is saved here (`generated`).
+model PatternLibraryItem {
+  id             String       @id @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  displayId      String       @map("display_id")
+  /// garment | part
+  kind           String
+  /// organization | user (private to owner_user_id)
+  ownerScope     String       @map("owner_scope")
+  ownerUserId    String?      @map("owner_user_id") @db.Uuid
+  name           String
+  description    String?
+  tags           String[]     @default([])
+  family         String
+  audience       String
+  /// collar | sleeve | … (part items)
+  partId         String?      @map("part_id")
+  /// Search facets: family:top, part:collar, collar:mandarin, sleeve:long …
+  facets         String[]     @default([])
+  /// Lower-case name, tags and style names for word search.
+  searchText     String       @map("search_text")
+  /// generated (saved automatically from an AI pattern) | saved (by a person)
+  source         String
+  sourceDesignId String?      @map("source_design_id") @db.Uuid
+  /// Hash of the payload: the same pattern is not stored twice in an organization.
+  contentHash    String       @map("content_hash")
+  /// { patternSpec, patternPieces } (single garment, set prefix removed)
+  payload        Json
+  /// Small outlines for cards: [{ name, points }]
+  preview        Json         @default("[]")
+  usageCount     Int          @default(0) @map("usage_count")
+  lastUsedAt     DateTime?    @map("last_used_at") @db.Timestamptz(6)
+  /// active | archived
+  status         String       @default("active")
+  createdBy      String?      @map("created_by") @db.Uuid
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@unique([organizationId, displayId])
+  @@index([organizationId, status, kind, family])
+  @@index([organizationId, contentHash])
+  @@index([facets], type: Gin)
+  @@map("pattern_library_items")
 }

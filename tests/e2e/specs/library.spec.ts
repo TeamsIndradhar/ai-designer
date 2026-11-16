@@ -20,6 +20,9 @@ test('the library shows garment parts and their styles, drawn from the pattern e
 
   await page.getByRole('link', { name: 'Library' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Library' })).toBeVisible();
+  // Saved patterns first (empty in a new organization), then every part and its styles.
+  await expect(page.getByTestId('saved-empty')).toBeVisible();
+  await page.getByRole('tab', { name: 'Parts & styles' }).click();
   const lib = page.getByTestId('parts-library');
   // A shirt: collar styles drawn as pieces, the current one marked, what each style also changes.
   const collar = lib.getByTestId('catalogue-part-collar');

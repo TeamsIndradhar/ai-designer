@@ -1,8 +1,16 @@
 'use client';
 
-import type { PatternPiece, PatternSpec } from '@ai-designer/garment-model';
+import type { PatternLibraryItem, SavePatternLibraryItem } from '@ai-designer/contracts';
 import {
+  garmentSpec,
+  type PatternPiece,
+  type PatternSpec,
+  patternSpecSchema,
+} from '@ai-designer/garment-model';
+import {
+  applyLibraryItem,
   effectsLabel,
+  libraryPayload,
   libraryParts,
   type PartInfo,
   partInfo,
@@ -11,9 +19,21 @@ import {
   partStyles,
   withPartStyle,
 } from '@ai-designer/pattern-model';
+import { useMutation } from '@tanstack/react-query';
 import { CheckIcon, ChevronRightIcon, LibraryIcon } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useDeferredValue, useMemo, useState } from 'react';
+import { toast } from 'sonner';
 
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { patternLibraryApi } from '@/features/library/pattern-library-api';
+import {
+  LibraryItemCard,
+  SaveToLibraryDialog,
+  useInvalidateLibrary,
+  useSavedPatterns,
+} from '@/features/library/saved-patterns';
+import { useOrganization } from '@/features/organizations/organization-provider';
 import { Thumb } from '@/features/patterns/cad/part-library';
 import { cn } from '@/lib/utils';
 
@@ -98,6 +118,7 @@ function PatternLibraryPanel() {
           ))}
         </div>
       ) : null}
+      <SavedGarments spec={spec} garment={garment} canEdit={canEdit} />
       {parts.map((p) => (
         <PartRow
           key={`${p.garment}-${p.id}`}
@@ -203,6 +224,7 @@ function PartRow({
               />
             ))}
           </div>
+          <SavedForPart part={part} spec={spec} canEdit={canEdit} />
         </div>
       ) : null}
     </section>
@@ -266,5 +288,241 @@ function Option({
         </span>
       ) : null}
     </button>
+  );
+}
+
+/** Put a library item into the design (one undoable operation). */
+function useApplyLibraryItem() {
+  const { active } = useOrganization();
+  const state = useEditor((s) => s.display);
+  const apply = useEditor((s) => s.apply);
+  const invalidate = useInvalidateLibrary();
+  return useMutation({
+    mutationFn: async ({ item, garment }: { item: PatternLibraryItem; garment: string }) => {
+      const detail = await patternLibraryApi.use(active.id, item.id);
+      const out = applyLibraryItem(state, state.patternSpec!, garment, {
+        patternSpec: detail.payload.patternSpec as unknown as PatternSpec,
+        patternPieces: detail.payload.patternPieces as unknown as PatternPiece[],
+        partId: detail.partId,
+      });
+      apply(
+        {
+          type: 'set_pattern_draft',
+          patternSpec: out.patternSpec,
+          components: out.components,
+          patternPieces: out.patternPieces,
+          garmentType: out.garmentType,
+          garmentCategory: out.garmentCategory,
+        },
+        { label: `Use ${item.name} (${item.displayId}) from the library` },
+      );
+      return { item, replaced: out.replaced };
+    },
+    onSuccess: async ({ item, replaced }) => {
+      toast.success(`Used “${item.name}”`, {
+        description: `${replaced} piece${replaced === 1 ? '' : 's'} from the library; the rest redrafted to match.`,
+      });
+      await invalidate();
+    },
+    onError: (e) => toast.error(e instanceof Error ? e.message : 'Could not use it'),
+  });
+}
+
+/** Saved garments of this family (search), and "save this garment". */
+function SavedGarments({
+  spec,
+  garment,
+  canEdit,
+}: {
+  spec: PatternSpec;
+  garment: string;
+  canEdit: boolean;
+}) {
+  const { can } = useOrganization();
+  const state = useEditor((s) => s.display);
+  const designId = useEditor((s) => s.meta.design.id);
+  const designName = useEditor((s) => s.meta.design.name);
+  const family = useMemo(
+    () => garmentSpec(patternSpecSchema.parse(spec), garment).family,
+    [spec, garment],
+  );
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState('');
+  const q = useDeferredValue(text.trim());
+  const [saving, setSaving] = useState(false);
+  const saved = useSavedPatterns(
+    { kind: 'garment', family, scope: 'all', sort: 'recent', limit: 24, ...(q ? { q } : {}) },
+    open,
+  );
+  const use = useApplyLibraryItem();
+  return (
+    <section className="rounded-md border bg-background" data-testid="library-saved-garments">
+      <div className="flex items-center gap-1 px-2 py-1.5">
+        <button
+          type="button"
+          className="flex flex-1 items-center gap-1.5 text-left"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+          data-testid="library-saved-toggle"
+        >
+          <ChevronRightIcon className={cn('size-3.5 transition-transform', open && 'rotate-90')} />
+          <span className="font-medium">Saved garments</span>
+        </button>
+        {can('artifact.create') ? (
+          <button
+            type="button"
+            className="rounded px-1.5 py-0.5 text-[11px] text-violet-700 hover:bg-accent dark:text-violet-300"
+            onClick={() => setSaving(true)}
+            data-testid="library-save-garment"
+          >
+            Save this garment…
+          </button>
+        ) : null}
+      </div>
+      {open ? (
+        <div className="flex flex-col gap-1.5 border-t p-2">
+          <Input
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder="Search saved garments…"
+            className="h-7 text-[12px]"
+            aria-label="Search saved garments"
+          />
+          {saved.items.length === 0 ? (
+            <p className="text-[11px] text-muted-foreground">
+              {saved.isLoading ? 'Loading…' : 'No saved garments of this kind yet.'}
+            </p>
+          ) : (
+            <div className="grid grid-cols-2 gap-1.5">
+              {saved.items.map((item) => (
+                <LibraryItemCard
+                  key={item.id}
+                  item={item}
+                  compact
+                  actions={
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-6 w-full text-[11px]"
+                      disabled={!canEdit || use.isPending}
+                      onClick={() => use.mutate({ item, garment })}
+                      data-testid="saved-use"
+                    >
+                      Use
+                    </Button>
+                  }
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      ) : null}
+      <SaveToLibraryDialog
+        open={saving}
+        onClose={() => setSaving(false)}
+        title="Save this garment to the library"
+        defaultName={designName}
+        build={() => ({
+          kind: 'garment',
+          sourceDesignId: designId,
+          payload: libraryPayload(
+            spec,
+            state.patternPieces ?? [],
+            garment,
+          ) as unknown as SavePatternLibraryItem['payload'],
+        })}
+      />
+    </section>
+  );
+}
+
+/** Saved versions of one part (any garment of the family), and "save this part". */
+function SavedForPart({
+  part,
+  spec,
+  canEdit,
+}: {
+  part: PartInfo;
+  spec: PatternSpec;
+  canEdit: boolean;
+}) {
+  const { can } = useOrganization();
+  const state = useEditor((s) => s.display);
+  const designId = useEditor((s) => s.meta.design.id);
+  const designName = useEditor((s) => s.meta.design.name);
+  const saved = useSavedPatterns({
+    kind: 'part',
+    partId: part.id,
+    scope: 'all',
+    sort: 'popular',
+    limit: 24,
+  });
+  const use = useApplyLibraryItem();
+  const [saving, setSaving] = useState(false);
+  const present = (state.patternPieces ?? []).some((p) => {
+    const t = p.draft?.template ?? p.partOf ?? null;
+    const info = t ? partInfo(spec, t) : null;
+    return info?.id === part.id && info.garment === part.garment;
+  });
+  return (
+    <div className="flex flex-col gap-1.5 border-t pt-2" data-testid="library-saved-parts">
+      <div className="flex items-center">
+        <span className="text-[11px] font-semibold text-muted-foreground">
+          Saved {part.title.toLowerCase()}
+        </span>
+        {present && can('artifact.create') ? (
+          <button
+            type="button"
+            className="ml-auto rounded px-1.5 py-0.5 text-[11px] text-violet-700 hover:bg-accent dark:text-violet-300"
+            onClick={() => setSaving(true)}
+            data-testid="library-save-part"
+          >
+            Save this {part.title.toLowerCase()}…
+          </button>
+        ) : null}
+      </div>
+      {saved.items.length ? (
+        <div className="grid grid-cols-2 gap-1.5">
+          {saved.items.map((item) => (
+            <LibraryItemCard
+              key={item.id}
+              item={item}
+              compact
+              actions={
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-6 w-full text-[11px]"
+                  disabled={!canEdit || use.isPending}
+                  onClick={() => use.mutate({ item, garment: part.garment })}
+                  data-testid="saved-use"
+                >
+                  Use
+                </Button>
+              }
+            />
+          ))}
+        </div>
+      ) : (
+        <p className="text-[11px] text-muted-foreground">None saved yet.</p>
+      )}
+      <SaveToLibraryDialog
+        open={saving}
+        onClose={() => setSaving(false)}
+        title={`Save this ${part.title.toLowerCase()} to the library`}
+        defaultName={`${designName} — ${part.title.toLowerCase()}`}
+        build={() => ({
+          kind: 'part',
+          partId: part.id,
+          sourceDesignId: designId,
+          payload: libraryPayload(
+            spec,
+            state.patternPieces ?? [],
+            part.garment,
+            part.id,
+          ) as unknown as SavePatternLibraryItem['payload'],
+        })}
+      />
+    </div>
   );
 }

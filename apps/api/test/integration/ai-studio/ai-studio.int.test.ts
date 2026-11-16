@@ -323,6 +323,21 @@ describe('AI studio: analyzer and tech packs (integration)', () => {
         'Skirt back',
       ]),
     );
+    // ADR-078: the generated pattern is in the organization's pattern library, by default.
+    const lib = await json<{
+      items: {
+        name: string;
+        source: string;
+        scope: string;
+        sourceDesignId: string;
+        facets: string[];
+      }[];
+    }>(await viewer.get(`${org()}/pattern-library?source=generated`));
+    const gen = lib.items.find((i) => i.sourceDesignId === out.design.id)!;
+    expect(gen).toMatchObject({ name: 'Party dress', source: 'generated', scope: 'organization' });
+    expect(gen.facets).toEqual(
+      expect.arrayContaining(['family:dress', 'sleeve:long', 'cuff:band']),
+    );
     const front = state.patternPieces!.find((p) => p.name === 'Bodice front')!;
     expect(front.edges!.map((e) => e.name)).toEqual(
       expect.arrayContaining(['neck', 'shoulder', 'armhole', 'side', 'waist']),

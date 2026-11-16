@@ -25,7 +25,7 @@ import {
   type PropertyValue,
   validateDesignState,
 } from '@ai-designer/garment-model';
-import { draftPattern, patternDesignState } from '@ai-designer/pattern-model';
+import { applyLibraryItem, draftPattern, patternDesignState } from '@ai-designer/pattern-model';
 import { Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import type { z } from 'zod';
 
@@ -39,6 +39,7 @@ import { AiUsageService } from '../ai/ai-usage.service.js';
 import { ArtifactsService } from '../artifacts/artifacts.service.js';
 import { AssetsService } from '../assets/assets.service.js';
 import { DesignsService } from '../designs/designs.service.js';
+import { PatternLibraryService } from '../pattern-library/pattern-library.service.js';
 import { ProjectsService } from '../projects/projects.service.js';
 
 type AnalysisRow = Prisma.DesignAnalysisGetPayload<object>;
@@ -98,6 +99,7 @@ export class AnalysisService implements OnModuleInit {
     private readonly designs: DesignsService,
     private readonly artifacts: ArtifactsService,
     private readonly ai: AiUsageService,
+    private readonly library: PatternLibraryService,
   ) {}
 
   onModuleInit(): void {
@@ -416,7 +418,10 @@ export class AnalysisService implements OnModuleInit {
     projectId: string,
     body: z.output<typeof createBlockDesignRequestSchema>,
   ) {
-    const parsed = patternSpecSchema.safeParse(body.patternSpec);
+    // From the library the saved garment's own spec is used (ADR-078).
+    const parsed = body.libraryItemId
+      ? patternSpecSchema.safeParse({ family: 'top', audience: 'women', size: 'M' })
+      : patternSpecSchema.safeParse(body.patternSpec);
     if (!parsed.success)
       throw new AppError('VALIDATION_FAILED', 'The pattern options are not valid', {
         issues: parsed.error.issues.slice(0, 20).map((i) => ({
@@ -425,9 +430,35 @@ export class AnalysisService implements OnModuleInit {
           code: i.code,
         })),
       });
-    const draft = draftPattern(parsed.data);
+    let draft = draftPattern(parsed.data);
     const state = patternDesignState(draft, { createdFrom: 'user', sources: [] });
     state.metadata = { garmentLabel: draft.rootName, startedFrom: 'blocks' };
+    let summary = `Patterns drafted from garment blocks (${draft.rootName})`;
+    if (body.libraryItemId) {
+      // ADR-078: start from a saved garment — its style and its exact pieces.
+      const item = await this.library.useItem(ctx, body.libraryItemId);
+      if (item.kind !== 'garment')
+        throw new AppError('VALIDATION_FAILED', 'Start a design from a saved garment, not a part', {
+          issues: [{ path: 'libraryItemId', message: 'Not a garment', code: 'kind' }],
+        });
+      const saved = patternSpecSchema.parse(item.payload.patternSpec);
+      draft = draftPattern(saved);
+      const base = patternDesignState(draft, { createdFrom: 'user', sources: [] });
+      const applied = applyLibraryItem(base, base.patternSpec!, 'main', {
+        patternSpec: saved,
+        patternPieces: item.payload.patternPieces as unknown as NonNullable<
+          typeof base.patternPieces
+        >,
+        partId: null,
+      });
+      Object.assign(state, base, {
+        components: applied.components,
+        patternPieces: applied.patternPieces,
+        patternSpec: applied.patternSpec,
+        metadata: { garmentLabel: draft.rootName, startedFrom: 'library', libraryItemId: item.id },
+      });
+      summary = `Started from the pattern library (${item.displayId} ${item.name})`;
+    }
     const issues = validateDesignState(state).findings.filter((f) => f.outcome === 'error');
     if (issues.length)
       throw new AppError(
@@ -442,7 +473,7 @@ export class AnalysisService implements OnModuleInit {
     const design = await this.designs.createFromState(ctx, projectId, {
       name: body.name,
       state,
-      summary: `Patterns drafted from garment blocks (${draft.rootName})`,
+      summary,
     });
     return { design };
   }
@@ -513,9 +544,11 @@ export class AnalysisService implements OnModuleInit {
       where: { id: row.id },
       data: { designId: design.id },
     });
+    // ADR-078: every AI-generated pattern goes into the organization's pattern library.
+    const saved = await this.library.saveGenerated(ctx, { id: design.id, name: body.name }, state);
     return {
       design,
-      libraryEntriesCreated: 0,
+      libraryEntriesCreated: saved,
       fabricsCreated: 0,
       notes: [...(result.notes ?? [])].slice(0, 30),
     };

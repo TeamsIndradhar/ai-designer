@@ -122,6 +122,8 @@ export const createDesignFromAnalysisResponseSchema = z.object({
 export const createBlockDesignRequestSchema = z.object({
   name: z.string().trim().min(1, { message: 'Enter a name' }).max(120),
   patternSpec: z.record(z.string(), z.unknown()),
+  /** Start from a saved garment of the pattern library (ADR-078): its exact pieces. */
+  libraryItemId: z.uuid().optional(),
 });
 export type CreateBlockDesignRequest = z.input<typeof createBlockDesignRequestSchema>;
 export const createBlockDesignResponseSchema = z.object({ design: designSchema });

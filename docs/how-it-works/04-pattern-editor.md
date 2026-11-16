@@ -213,6 +213,12 @@ sequenceDiagram
     what else it changes (`partEffects`: “Also adds Front facing; reshapes Front”), because parts
     depend on each other and the garment is redrafted as a whole. The app's Library page shows the
     same catalogue for any garment.
+  - **Saved patterns** (ADR-078, `docs/architecture/pattern-library.md`): _Save this garment… /
+    Save this collar…_ keeps the pieces exactly as they are — only for you, or for everyone in the
+    organization (design leads). Every AI-generated pattern is saved automatically. The Library tab
+    lists saved garments and saved versions of each part with _Use_ (style taken over, garment
+    redrafted, saved pieces put in and graded to the size); New design → _From the library_ starts
+    from a saved garment; the Library page searches and filters everything.
   - **Flat ↔ editor**: the selected piece's part lights up in the garment flat; clicking a part of
     the flat selects its piece, scrolls to it and opens its styles.
   - **Right-click menu** (`cad/context-menu.tsx`): offers what fits the point, dart, seam, piece or

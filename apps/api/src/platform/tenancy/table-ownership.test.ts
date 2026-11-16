@@ -42,6 +42,7 @@ const OWNERS: Record<string, string | string[]> = {
   techPack: 'modules/techpacks',
   designLook: 'modules/looks',
   sizeChart: 'modules/size-charts',
+  patternLibraryItem: 'modules/pattern-library',
   aiUsageRecord: 'modules/ai',
   aiProviderConnection: 'modules/ai',
   aiSettings: 'modules/ai',

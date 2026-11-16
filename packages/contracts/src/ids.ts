@@ -39,11 +39,14 @@ export const DisplayIdPrefixes = {
   techPack: 'TPK',
   // Look previews from the patterns (ADR-064)
   look: 'LOK',
+  // Pattern library (ADR-078)
+  patternLibrary: 'PLB',
 } as const;
 
 export type DisplayIdPrefix = (typeof DisplayIdPrefixes)[keyof typeof DisplayIdPrefixes];
 
 const PAD: Partial<Record<string, number>> = {
+  PLB: 4,
   SLV: 4,
   COL: 4,
   CUF: 4,

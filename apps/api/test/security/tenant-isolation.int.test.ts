@@ -47,6 +47,13 @@ const BODIES: Record<string, unknown> = {
   'POST /v1/orgs/:orgId/analyses/:analysisId/fabric-choice': { suggestion: 0 },
   'POST /v1/orgs/:orgId/designs/:designId/techpacks': {},
   'POST /v1/orgs/:orgId/designs/:designId/looks': {},
+  'POST /v1/orgs/:orgId/pattern-library': {
+    kind: 'garment',
+    name: 'Probe',
+    payload: { patternSpec: { family: 'top' }, patternPieces: [{}] },
+  },
+  'POST /v1/orgs/:orgId/pattern-library/similar': { patternSpec: { family: 'top' } },
+  'PATCH /v1/orgs/:orgId/pattern-library/:itemId': { name: 'Hijacked' },
   'POST /v1/orgs/:orgId/size-charts': {
     name: 'Probe chart',
     audience: 'boys',
@@ -125,6 +132,7 @@ describe('cross-tenant isolation', () => {
   const techPackIds = new Map<string, string>();
   const lookIds = new Map<string, string>();
   const chartIds = new Map<string, string>();
+  const itemIds = new Map<string, string>();
 
   const paramsFor = (t: TenantFixture) => ({
     orgId: t.orgId,
@@ -142,6 +150,7 @@ describe('cross-tenant isolation', () => {
     techPackId: techPackIds.get(t.orgId) ?? '',
     lookId: lookIds.get(t.orgId) ?? '',
     chartId: chartIds.get(t.orgId) ?? '',
+    itemId: itemIds.get(t.orgId) ?? '',
   });
 
   /** AI studio rows are inserted directly (creating them needs processed images / the worker). */
@@ -198,6 +207,25 @@ describe('cross-tenant isolation', () => {
       },
     });
     chartIds.set(t.orgId, chartId);
+    // A shared pattern library item (ADR-078).
+    const itemId = newId();
+    await prisma.patternLibraryItem.create({
+      data: {
+        id: itemId,
+        organizationId: t.orgId,
+        displayId: `PLB-${itemId.slice(-6)}`,
+        kind: 'garment',
+        ownerScope: 'organization',
+        name: 'Probe',
+        family: 'top',
+        audience: 'men',
+        searchText: 'probe',
+        source: 'saved',
+        contentHash: itemId,
+        payload: {},
+      },
+    });
+    itemIds.set(t.orgId, itemId);
   }
 
   async function startArtifact(t: TenantFixture): Promise<void> {

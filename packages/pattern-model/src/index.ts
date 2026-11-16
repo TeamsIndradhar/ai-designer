@@ -36,3 +36,4 @@ export * from './blocks/garments.js';
 export * from './blocks/part-library.js';
 export * from './flat/flat.js';
 export { flatSvg } from './flat/svg.js';
+export * from './blocks/library-items.js';
