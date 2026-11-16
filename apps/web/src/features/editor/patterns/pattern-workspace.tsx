@@ -8,6 +8,7 @@ import {
   EDGE_LABELS,
   ensurePath,
   mirrorPiece,
+  nestedOutlines,
   pathEdgeLength,
   piecesToDxf,
   pieceBounds,
@@ -21,6 +22,7 @@ import {
   setNodePosition,
   setSegmentCurved,
   setSmooth,
+  sizesFor,
   spreadPiece,
   tiledPrintHtml,
   withPath,
@@ -54,6 +56,7 @@ import { useEditor } from '../store-context';
 import {
   ArrangeOptions,
   CategoryBar,
+  ConstructActions,
   FitOptions,
   OptionsStrip,
   RailAction,
@@ -183,6 +186,27 @@ export function PatternViewport() {
   const pieces = useMemo(() => state.patternPieces ?? [], [state.patternPieces]);
   const piece = pieces.find((p) => p.pieceId === selected) ?? null;
   const arrange = useArrange(pieces, fabricCm);
+  // All-sizes view (ADR-072).
+  const spec = state.patternSpec;
+  const sizeList = useMemo(
+    () =>
+      spec
+        ? {
+            all: [...sizesFor(spec.audience, spec.sizeSystem, spec.customChart ?? null)],
+            base: spec.size,
+          }
+        : null,
+    [spec],
+  );
+  const nested = useMemo(() => {
+    if (!ui.nested?.length || !spec || !sizeList) return null;
+    const order = sizeList.all.filter((s) => ui.nested!.includes(s));
+    return nestedOutlines(pieces, spec, order).map((x) => ({
+      ...x,
+      index: sizeList.all.indexOf(x.size),
+      baseIndex: sizeList.all.indexOf(sizeList.base),
+    }));
+  }, [ui.nested, spec, sizeList, pieces]);
   const sources = (state.sources ?? []).filter(
     (s) => s.role === 'sketch' || s.role === 'reference',
   );
@@ -230,6 +254,9 @@ export function PatternViewport() {
         refOpen={refOpen}
         onRef={() => setRefOpen((v) => !v)}
         hasRef={sources.length > 0}
+        {...(sizeList ? { sizes: sizeList } : {})}
+        nested={ui.nested}
+        onNested={ui.setNested}
       />
     ) : tool === 'fit' ? (
       <FitOptions spec={state.patternSpec!} piece={piece} unit={unit} canEdit={canEdit} />
@@ -244,6 +271,8 @@ export function PatternViewport() {
           actions={
             category === 'transform' ? (
               <TransformActions piece={piece} canEdit={canEdit} />
+            ) : category === 'build' ? (
+              <ConstructActions piece={piece} canEdit={canEdit} />
             ) : category === 'arrange' ? (
               <>
                 <RailAction
@@ -279,6 +308,8 @@ export function PatternViewport() {
             onCommit={(p, label, group) => edit(p, label, group)}
             onChangePieces={changePieces}
             linked={ui.linked}
+            family={state.patternSpec?.family}
+            nested={nested}
             apiRef={cad}
             fabric={
               category === 'arrange'
@@ -418,8 +449,10 @@ export function PatternSidePanel() {
             className="mb-3 rounded-md border border-status-needs-review/50 p-2 text-[12px]"
             data-testid="edited-banner"
           >
-            {edited.length} piece{edited.length === 1 ? ' was' : 's were'} edited by hand and{' '}
-            {edited.length === 1 ? 'is' : 'are'} kept when you change sizes or style.
+            {edited.length} piece{edited.length === 1 ? ' was' : 's were'} edited by hand. Size and
+            measurement changes are carried over to {edited.length === 1 ? 'it' : 'them'} (graded,
+            your edits kept); a style change keeps {edited.length === 1 ? 'it' : 'them'} as{' '}
+            {edited.length === 1 ? 'it is' : 'they are'}.
             <Button
               size="sm"
               variant="outline"

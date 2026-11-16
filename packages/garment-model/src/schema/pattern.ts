@@ -44,6 +44,10 @@ export const PatternMarkingKinds = [
   'pleat',
   'fold',
   'line',
+  /** ADR-071: drill hole (1 point), text note (1 point, the text in `label`), topstitching. */
+  'drill',
+  'text',
+  'stitch',
 ] as const;
 export const patternMarkingSchema = z.object({
   kind: z.enum(PatternMarkingKinds),

@@ -161,6 +161,12 @@ function markingSvg(m: PatternMarking, sw: number): string {
       return `<circle cx="${f(p0.x)}" cy="${f(p0.y)}" r="${f(sw * 6)}" fill="none" stroke="#111827" stroke-width="${f(sw)}"/>`;
     case 'buttonhole':
       return `<line x1="${f(p0.x - sw * 9)}" y1="${f(p0.y)}" x2="${f(p0.x + sw * 9)}" y2="${f(p0.y)}" stroke="#111827" stroke-width="${f(sw * 2)}"/>`;
+    case 'drill':
+      return `<circle cx="${f(p0.x)}" cy="${f(p0.y)}" r="${f(sw * 2.5)}" fill="none" stroke="#111827" stroke-width="${f(sw)}"/><path d="M${f(p0.x - sw * 4)} ${f(p0.y)}h${f(sw * 8)}M${f(p0.x)} ${f(p0.y - sw * 4)}v${f(sw * 8)}" stroke="#111827" stroke-width="${f(sw * 0.8)}"/>`;
+    case 'text':
+      return `<text x="${f(p0.x)}" y="${f(p0.y)}" font-size="${f(sw * 9)}" font-style="italic" font-family="Helvetica, Arial, sans-serif" fill="#7c2d12">${esc(m.label ?? '')}</text>`;
+    case 'stitch':
+      return `<polyline points="${pts}" fill="none" stroke="#374151" stroke-width="${f(sw)}" stroke-dasharray="${f(sw * 2)} ${f(sw * 2)}"/>`;
     case 'dart':
       return `<polyline points="${pts}" fill="none" stroke="#dc2626" stroke-width="${f(sw * 1.2)}"/>`;
     case 'zip':

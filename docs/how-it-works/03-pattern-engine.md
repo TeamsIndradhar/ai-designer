@@ -33,6 +33,7 @@ flowchart LR
   defining measurements (bust/chest, waist, hip for adults; height for children) and takes the rest
   from the body chart, interpolated. `convertSize` keeps about the same body when the standard
   changes; `specForSize` grades a design to another size, keeping the designer's changes.
+- **Grading** (`cad/grading.ts`, ADR-072): `gradePiece(piece, fromSpec, toSpec)` carries the drafted piece's change between two specs over to an edited piece (seam correspondence + inverse-distance for inside points); `draftToState(…, { gradeFrom })` uses it on size/measurement changes; `nestedOutlines` gives every size of every piece.
 - **Your measurements** (`spec.body`) override chart values one by one (Sizes tab).
 - **Ease** — extra room added to the body, by fit (`resolve.ts`):
 

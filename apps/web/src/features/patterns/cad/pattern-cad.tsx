@@ -44,7 +44,9 @@ import { cn } from '@/lib/utils';
 
 import { fmt, type Unit } from '../options';
 
+import { useConstructTools } from './construct-tools';
 import { type PieceChange, useDrawTools } from './draw-tools';
+import { useMarkTools } from './mark-tools';
 import { useMatchTools } from './match-tools';
 import { PieceVector } from './piece-vector';
 import { type CadTool, POINT_TOOLS, TOOL_BY_KEY, TOOLS } from './tools';
@@ -115,6 +117,8 @@ export function PatternCad({
   onCommit,
   onChangePieces,
   linked = false,
+  family,
+  nested,
   apiRef,
   overlay,
   fabric,
@@ -134,6 +138,10 @@ export function PatternCad({
   onChangePieces?: (change: PieceChange) => void;
   /** Linked editing (ADR-069): size changes and seam lengths reach the front and back together. */
   linked?: boolean;
+  /** Garment family (button sizes and spacing). */
+  family?: string;
+  /** All-sizes view (ADR-072): each size's outlines (canvas offset of each piece applies). */
+  nested?: { size: string; outlines: Map<string, Pt[]>; index: number; baseIndex: number }[] | null;
   apiRef?: React.RefObject<CadApi | null>;
   overlay?: ReactNode;
   /** Arrange: the fabric band pieces are packed into (canvas mm). */
@@ -358,6 +366,30 @@ export function PatternCad({
     onChange: (c) =>
       onChangePieces ? onChangePieces(c) : c.upsert[0] && onCommit(c.upsert[0], c.label),
   });
+  const build = useConstructTools({
+    tool,
+    editable: editable && !!onChangePieces,
+    pieces,
+    pairs,
+    offset,
+    zoom: v.z,
+    unit,
+    onSelect,
+    onChange: (c) => onChangePieces?.(c),
+    visible: { x0: v.x, x1: v.x + size.w / v.z },
+  });
+  const marks = useMarkTools({
+    tool,
+    editable: editable && !!onChangePieces,
+    pieces,
+    offset,
+    zoom: v.z,
+    unit,
+    ...(family ? { family } : {}),
+    onSelect,
+    onChange: (c) => onChangePieces?.(c),
+    visible: { x0: v.x, x1: v.x + size.w / v.z },
+  });
   /** Commits a change; with Linked on, `partner` makes the same change on the front/back counterparts. */
   const commitLinked = (
     primary: PatternPiece,
@@ -426,6 +458,8 @@ export function PatternCad({
           : null),
     );
   }, [pairs, pieces]);
+  // A new tool means the user moved on: drop the note.
+  useEffect(() => setNudge(null), [tool]);
   const fixNudge = (side: 'a' | 'b') => {
     if (!nudge) return;
     const ref = (side === 'a' ? nudge.a : nudge.b)[0]!;
@@ -514,6 +548,8 @@ export function PatternCad({
     const piece = pieceAt(e.target as Element);
     if (draw.down(p, piece)) return;
     if (match.down(p)) return;
+    if (build.down(p)) return;
+    if (marks.down(p)) return;
     const startPan = () => {
       gesture.current = { kind: 'pan', sx: e.clientX, sy: e.clientY, vx: v.x, vy: v.y };
     };
@@ -744,7 +780,10 @@ export function PatternCad({
     const p = toMm(e);
     setCursor(p);
     if (gesture.current?.kind !== 'pan' && draw.move(p, e.buttons)) return;
-    if (!gesture.current) match.move(p);
+    if (!gesture.current) {
+      match.move(p);
+      build.move(p);
+    }
     const g = gesture.current;
     if (!g) {
       if (tool === 'measure' && measure && !measure.b) {
@@ -958,7 +997,12 @@ export function PatternCad({
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
     if (e.ctrlKey || e.metaKey) return; // undo/redo/save stay global
     const k = e.key.toLowerCase();
-    if ((draw.busy && draw.key(k)) || (match.busy && match.key(k))) {
+    if (
+      (draw.busy && draw.key(k)) ||
+      (match.busy && match.key(k)) ||
+      (build.busy && build.key(k)) ||
+      (marks.busy && marks.key(k))
+    ) {
       e.preventDefault();
       e.stopPropagation();
       return;
@@ -1413,8 +1457,42 @@ export function PatternCad({
             unit={unit}
           />
         ) : null}
+        {nested?.length ? (
+          <g pointerEvents="none" data-testid="nested-sizes">
+            {nested.flatMap((set) => {
+              // Smaller sizes blue, larger red (further from the base: lighter).
+              const d = set.index - set.baseIndex;
+              const color =
+                d < 0
+                  ? `hsl(215 80% ${Math.min(75, 40 + -d * 8)}%)`
+                  : `hsl(0 75% ${Math.min(75, 40 + d * 8)}%)`;
+              return shown
+                .filter((p) => set.outlines.has(p.pieceId))
+                .map((p) => {
+                  const o = offset(p);
+                  return (
+                    <polygon
+                      key={`${set.size}-${p.pieceId}`}
+                      transform={`translate(${o.x} ${o.y})`}
+                      points={set.outlines
+                        .get(p.pieceId)!
+                        .map((q) => `${q.x},${q.y}`)
+                        .join(' ')}
+                      fill="none"
+                      stroke={color}
+                      strokeWidth={1}
+                      vectorEffect="non-scaling-stroke"
+                      data-size={set.size}
+                    />
+                  );
+                });
+            })}
+          </g>
+        ) : null}
         {draw.svg}
         {match.svg}
+        {build.svg}
+        {marks.svg}
         {snapMark ? (
           <circle
             cx={snapMark.x}
@@ -1489,8 +1567,34 @@ export function PatternCad({
           onClose={() => setSeam(null)}
         />
       ) : null}
+      {nested?.length ? (
+        <div
+          className="pointer-events-none absolute right-2 bottom-8 z-10 flex flex-wrap gap-1.5 rounded-md border bg-background/90 px-2 py-1 text-[11px] shadow-sm"
+          data-testid="nested-legend"
+        >
+          {nested.map((set) => {
+            const d = set.index - set.baseIndex;
+            return (
+              <span key={set.size} className="flex items-center gap-1">
+                <span
+                  className="inline-block h-0.5 w-3"
+                  style={{
+                    background:
+                      d < 0
+                        ? `hsl(215 80% ${Math.min(75, 40 + -d * 8)}%)`
+                        : `hsl(0 75% ${Math.min(75, 40 + d * 8)}%)`,
+                  }}
+                />
+                {set.size}
+              </span>
+            );
+          })}
+        </div>
+      ) : null}
       {draw.panel}
       {match.panel}
+      {build.panel}
+      {marks.panel}
       {nudge && editable ? (
         <SeamNudge
           pair={nudge}

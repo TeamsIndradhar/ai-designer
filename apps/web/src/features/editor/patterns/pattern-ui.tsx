@@ -34,6 +34,9 @@ export interface PatternUi {
   /** Linked editing (ADR-069): changes reach the front and back together. */
   linked: boolean;
   setLinked: (v: boolean) => void;
+  /** All-sizes view (ADR-072): the sizes drawn on top of the pattern, or null. */
+  nested: string[] | null;
+  setNested: (v: string[] | null) => void;
 }
 const Ctx = createContext<PatternUi | null>(null);
 
@@ -56,6 +59,7 @@ export function PatternUiProvider({ children }: { children: ReactNode }) {
   const [tool, setToolRaw] = useState<CadTool>('select');
   const [category, setCategoryRaw] = useState<ToolCategory>('select');
   const [linked, setLinked] = useState(false);
+  const [nested, setNested] = useState<string[] | null>(null);
   const setTool = (t: CadTool) => {
     setToolRaw(t);
     setCategoryRaw((c) =>
@@ -104,6 +108,8 @@ export function PatternUiProvider({ children }: { children: ReactNode }) {
         setSettings,
         linked,
         setLinked,
+        nested,
+        setNested,
       }}
     >
       {children}
@@ -123,7 +129,10 @@ export function useRedraft() {
   const apply = useEditor((s) => s.apply);
   return (spec: PatternSpec, label: string, redraftEdited = false) => {
     const draft = draftPattern(spec);
-    const next = draftToState(state, draft, { redraftEdited });
+    const next = draftToState(state, draft, {
+      redraftEdited,
+      ...(state.patternSpec ? { gradeFrom: state.patternSpec } : {}),
+    });
     apply(
       {
         type: 'set_pattern_draft',

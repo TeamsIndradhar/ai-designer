@@ -61,27 +61,38 @@ match (any tool, side panel included).
 | Blend across a seam    | Smooth one curve across two pieces (front + back armhole, neckline)                      | done (ADR-069)                                                            |
 | True a corner          | Fix where two seams meet so they sew flat                                                | done (ADR-069: square corners)                                            |
 
-## Phase 3 — Garment construction
+## Phase 3 — Garment construction (shipped ADR-070)
 
-| Tool                     | What it does                                                     | Status                  |
-| ------------------------ | ---------------------------------------------------------------- | ----------------------- |
-| Dart: add / move / close | Move a dart (shoulder → side) or close it into a seam            | todo                    |
-| Pleats and tucks         | Knife, box or inverted pleats from a line                        | todo                    |
-| Add fullness             | Spread at one end only, for flare or gathers                     | todo (even spread done) |
-| Facing                   | Make a facing piece from a neckline or armhole edge              | todo                    |
-| Extension                | Button stand, grown-on placket, wrap overlap                     | todo                    |
-| Unfold / fold            | Open a piece cut on the fold into a full piece, and fold it back | todo                    |
-| Ease                     | Add or remove ease along a seam (sleeve cap, back shoulder)      | todo                    |
+| Tool                     | What it does                                                     | Status                                                    |
+| ------------------------ | ---------------------------------------------------------------- | --------------------------------------------------------- |
+| Dart: add / move / close | Move a dart (shoulder → side) or close it into a seam            | done (ADR-070: add, move, split, resize, gathers, remove) |
+| Pleats and tucks         | Knife, box or inverted pleats from a line                        | done (ADR-070)                                            |
+| Add fullness             | Spread at one end only, for flare or gathers                     | done (ADR-070: slash and spread, 1–8 slashes)             |
+| Facing                   | Make a facing piece from a neckline or armhole edge              | done (ADR-070; also from a drawn line, ADR-068)           |
+| Extension                | Button stand, grown-on placket, wrap overlap                     | done (ADR-070)                                            |
+| Unfold / fold            | Open a piece cut on the fold into a full piece, and fold it back | done (ADR-070: unfold, cut a symmetric piece on the fold) |
+| Ease                     | Add or remove ease along a seam (sleeve cap, back shoulder)      | done (ADR-070)                                            |
 
-## Phase 4 — Markings
+## Phase 4 — Markings (shipped ADR-071)
 
-Buttons and buttonholes (with spacing) · drill holes · pocket and label placement · text notes on
-pieces · gather and stitch marks.
+| Tool                       | What it does                                                               | Status         |
+| -------------------------- | -------------------------------------------------------------------------- | -------------- |
+| Buttons and buttonholes    | Even spacing on the centre front; adds a button stand when there is none   | done (ADR-071) |
+| Drill holes                | Suggested at dart points; anywhere on a click                              | done (ADR-071) |
+| Pocket and label placement | Patch / chest pocket box with drill holes, welt line, label at centre back | done (ADR-071) |
+| Text notes                 | Your text or a common note                                                 | done (ADR-071) |
+| Gather and stitch marks    | Topstitch, edge stitch, gathering rows along a seam                        | done (ADR-071) |
 
-## Phase 5 — Sizes
+## Phase 5 — Sizes (shipped ADR-072)
 
-Grading (bigger or smaller per size) and an all-sizes view drawn on top of each other. The engine
-already redrafts by size, so this mostly covers pieces edited by hand.
+| Tool                     | What it does                                                                      | Status         |
+| ------------------------ | --------------------------------------------------------------------------------- | -------------- |
+| Grade hand-edited pieces | A size or measurement change moves edited and cut pieces like their drafted piece | done (ADR-072) |
+| All-sizes view           | Every size drawn on top of the pattern (View & output → All sizes, size chips)    | done (ADR-072) |
+| Graded exports           | DXF / print with every size                                                       | todo           |
+
+All five phases of the roadmap are shipped. Next candidates: graded exports, pattern flats
+(`11-pattern-flats.md`), more garments.
 
 ## Why this order
 

@@ -248,9 +248,40 @@ export function PieceVector({
         );
       })}
       {(piece.markings ?? []).map((m, i) =>
-        m.kind === 'button' || m.kind === 'buttonhole' ? (
+        m.kind === 'drill' ? (
+          <g key={i} pointerEvents="none" data-testid="drill-mark">
+            <circle
+              cx={m.points[0]!.x}
+              cy={m.points[0]!.y}
+              r={2.5}
+              fill="none"
+              stroke="#0f172a"
+              strokeWidth={1}
+              vectorEffect="non-scaling-stroke"
+            />
+            <path
+              d={`M${m.points[0]!.x - 4} ${m.points[0]!.y}h8M${m.points[0]!.x} ${m.points[0]!.y - 4}v8`}
+              stroke="#0f172a"
+              strokeWidth={1}
+              vectorEffect="non-scaling-stroke"
+            />
+          </g>
+        ) : m.kind === 'text' ? (
+          <text
+            key={i}
+            x={m.points[0]!.x}
+            y={m.points[0]!.y}
+            fontSize={fs * 0.9}
+            fill="#7c2d12"
+            fontStyle="italic"
+            pointerEvents="none"
+            data-testid="text-mark"
+          >
+            {m.label}
+          </text>
+        ) : m.kind === 'button' || m.kind === 'buttonhole' ? (
           m.kind === 'button' ? (
-            <g key={i} pointerEvents="none">
+            <g key={i} pointerEvents="none" data-testid="button-mark">
               <circle
                 cx={m.points[0]!.x}
                 cy={m.points[0]!.y}
@@ -306,7 +337,11 @@ export function PieceVector({
             }
             strokeWidth={m.kind === 'zip' ? 3 : 1.2}
             strokeDasharray={
-              m.kind === 'gather' || m.kind === 'line' || m.kind === 'fold' ? '4 3' : undefined
+              m.kind === 'gather' || m.kind === 'line' || m.kind === 'fold'
+                ? '4 3'
+                : m.kind === 'stitch'
+                  ? '2 2'
+                  : undefined
             }
             vectorEffect="non-scaling-stroke"
             pointerEvents="none"
@@ -445,6 +480,8 @@ export function PieceVector({
                   fill={e.fold ? '#7c3aed' : '#1e40af'}
                   transform={`rotate(${upright(e.angle)} ${x} ${y})`}
                   data-testid={`edge-label-${e.name}`}
+                  data-seam-x={Math.round(e.p.x * 10) / 10}
+                  data-seam-y={Math.round(e.p.y * 10) / 10}
                 >
                   <title>{full}</title>
                   {fits ? full : fmt(len, unit)}

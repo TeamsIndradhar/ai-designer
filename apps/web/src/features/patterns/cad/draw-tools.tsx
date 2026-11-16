@@ -1067,7 +1067,7 @@ function describe(r: DrawReading, pieces: readonly PatternPiece[], unit: Unit): 
   return `${s.label}${size}${where}`;
 }
 
-function SuggestionCard({
+export function SuggestionCard({
   title,
   items,
   active,
@@ -1076,9 +1076,12 @@ function SuggestionCard({
   onClose,
   side,
   testId,
+  children,
 }: {
   side: 'left' | 'right';
   title: string;
+  /** Inputs shown under the choices (amounts, depths). */
+  children?: ReactNode;
   items: { title: string; detail: string }[];
   active: number;
   onHover: (i: number) => void;
@@ -1149,6 +1152,9 @@ function SuggestionCard({
           </button>
         ))}
       </div>
+      {children ? (
+        <div className="flex flex-wrap items-center gap-2 px-1 pt-2">{children}</div>
+      ) : null}
       <div className="px-1 pt-1.5 text-[11px] text-muted-foreground">
         Hover to preview · 1–{items.length} or Enter to apply · Esc to discard
       </div>

@@ -1,0 +1,627 @@
+'use client';
+
+import type { PatternPiece } from '@ai-designer/garment-model';
+import {
+  addButtons,
+  addDrills,
+  addExtension,
+  addGather,
+  addNote,
+  addPlacement,
+  addPlacementLine,
+  addTopstitch,
+  buttonLayout,
+  centreLine,
+  drillSuggestions,
+  EDGE_LABELS,
+  ensurePath,
+  labelSpot,
+  markingAt,
+  nearestOnPath,
+  pointInPolygon,
+  removeMarking,
+} from '@ai-designer/pattern-model';
+import { type ReactNode, useEffect, useMemo, useState } from 'react';
+
+import { type Unit } from '../options';
+
+import { type PieceChange, SuggestionCard } from './draw-tools';
+import type { CadTool } from './tools';
+
+/**
+ * Markings tools (ADR-071): buttons and buttonholes, drill holes, pocket and label placement, text
+ * notes, topstitching and gathers. One click; a card with the usual choices first (the editor
+ * works out button spacing, where drill holes are missing, where a label goes), preview on hover.
+ */
+
+type Pt = { x: number; y: number };
+
+export const MARK_TOOLS: ReadonlySet<CadTool> = new Set([
+  'buttons',
+  'drill',
+  'placement',
+  'note',
+  'stitch',
+]);
+
+const KINDS: Record<string, string[]> = {
+  buttons: ['button', 'buttonhole'],
+  drill: ['drill'],
+  placement: ['placement'],
+  note: ['text'],
+  stitch: ['stitch', 'gather'],
+};
+const edgeName = (n: string) => EDGE_LABELS[n]?.toLowerCase() ?? n.replaceAll('_', ' ');
+const cm = (mm: number) => `${Math.round(mm) / 10} cm`;
+const QUICK_NOTES = [
+  'Interface',
+  'Right side up',
+  'Match the stripes',
+  'Cut 1 pair',
+  'Nap: one way',
+];
+
+interface Target {
+  pieceId: string;
+  at: Pt;
+  edge: string | null;
+  /** An existing marking was clicked. */
+  mark: number | null;
+  /** A suggested drill spot was clicked. */
+  suggested: boolean;
+}
+interface Choice {
+  title: string;
+  detail: string;
+  make: () => PieceChange | null;
+}
+
+export interface MarkToolsArgs {
+  tool: CadTool;
+  editable: boolean;
+  pieces: readonly PatternPiece[];
+  offset: (p: PatternPiece) => Pt;
+  zoom: number;
+  unit: Unit;
+  family?: string;
+  onSelect: (id: string | null) => void;
+  onChange: (change: PieceChange) => void;
+  visible: { x0: number; x1: number };
+}
+
+export function useMarkTools(a: MarkToolsArgs) {
+  const { tool, pieces, offset, zoom } = a;
+  const active = MARK_TOOLS.has(tool) && a.editable;
+  const [target, setTarget] = useState<Target | null>(null);
+  const [choice, setChoice] = useState(0);
+  const [count, setCount] = useState<number | null>(null);
+  const [size, setSize] = useState<number | null>(null);
+  const [text, setText] = useState('');
+  useEffect(() => {
+    setTarget(null);
+    setCount(null);
+    setSize(null);
+  }, [tool]);
+  const byId = (id: string) => pieces.find((p) => p.pieceId === id) ?? null;
+
+  const suggestions = useMemo(
+    () =>
+      tool === 'drill'
+        ? pieces.flatMap((piece) => drillSuggestions(piece).map((p) => ({ piece, p })))
+        : [],
+    [tool, pieces],
+  );
+
+  const hit = (p: Pt): Target | null => {
+    for (const piece of pieces) {
+      const o = offset(piece);
+      const local = { x: p.x - o.x, y: p.y - o.y };
+      const m = markingAt(piece, local, 7 / zoom, KINDS[tool]);
+      if (m !== null)
+        return { pieceId: piece.pieceId, at: local, edge: null, mark: m, suggested: false };
+      if (
+        tool === 'drill' &&
+        suggestions.some(
+          (s) => s.piece === piece && Math.hypot(s.p.x - local.x, s.p.y - local.y) * zoom <= 10,
+        )
+      )
+        return { pieceId: piece.pieceId, at: local, edge: null, mark: null, suggested: true };
+    }
+    for (const piece of pieces) {
+      const o = offset(piece);
+      const local = { x: p.x - o.x, y: p.y - o.y };
+      const path = ensurePath(piece);
+      const n = nearestOnPath(path, local);
+      if (tool === 'stitch' && n.d * zoom <= 9)
+        return {
+          pieceId: piece.pieceId,
+          at: n.point,
+          edge: path[n.seg]?.seg || null,
+          mark: null,
+          suggested: false,
+        };
+      if (pointInPolygon(local, piece.outline))
+        return { pieceId: piece.pieceId, at: local, edge: null, mark: null, suggested: false };
+    }
+    return null;
+  };
+
+  const choices: Choice[] = useMemo(() => {
+    if (!target) return [];
+    const piece = byId(target.pieceId);
+    if (!piece) return [];
+    const one = (next: PatternPiece | null, label: string): PieceChange | null =>
+      next ? { upsert: [next], remove: [], label } : null;
+    if (target.mark !== null) {
+      const m = piece.markings?.[target.mark];
+      if (!m) return [];
+      const what = m.kind === 'text' ? `note “${m.label}”` : (m.label ?? m.kind);
+      const out: Choice[] = [
+        {
+          title: `Remove the ${what}`,
+          detail: 'Only this marking is removed.',
+          make: () =>
+            one(removeMarking(piece, target.mark!), `Remove a marking from ${piece.name}`),
+        },
+      ];
+      if (m.kind === 'button' || m.kind === 'buttonhole') {
+        out.push({
+          title: 'Remove all buttons and buttonholes',
+          detail: `From ${piece.name}.`,
+          make: () =>
+            one(
+              {
+                ...piece,
+                markings: (piece.markings ?? []).filter(
+                  (x) => x.kind !== 'button' && x.kind !== 'buttonhole',
+                ),
+                source: 'user',
+                status: 'needs_review',
+              },
+              `Remove the buttons from ${piece.name}`,
+            ),
+        });
+      }
+      return out;
+    }
+    switch (tool) {
+      case 'buttons': {
+        const cl = centreLine(piece);
+        if (!cl) return [];
+        if (cl.needsStand) {
+          const withStand = addExtension(
+            piece,
+            ['cf', 'centre_front', 'center_front', 'front_edge'].find((e) =>
+              ensurePath(piece).some((n) => n.seg === e),
+            ) ?? 'cf',
+            'button_stand',
+          );
+          const lay = withStand
+            ? buttonLayout(withStand, {
+                family: a.family,
+                ...(count ? { count } : {}),
+                ...(size ? { sizeMm: size } : {}),
+              })
+            : null;
+          return [
+            {
+              title: lay
+                ? `Add a 2 cm button stand and ${lay.count} buttons`
+                : 'Add a 2 cm button stand',
+              detail:
+                'Buttons need an overlap past the centre front; the piece becomes a left/right pair.',
+              make: () =>
+                withStand
+                  ? one(
+                      lay ? addButtons(withStand, lay) : withStand,
+                      `Add a button stand and buttons to ${piece.name}`,
+                    )
+                  : null,
+            },
+            {
+              title: 'Add the button stand only',
+              detail: 'Place the buttons afterwards.',
+              make: () => one(withStand, `Add a button stand to ${piece.name}`),
+            },
+          ];
+        }
+        const base = buttonLayout(piece, { family: a.family, ...(size ? { sizeMm: size } : {}) });
+        if (!base) return [];
+        const n = count ?? base.count;
+        const out: Choice[] = [];
+        for (const c of count ? [n] : [n, n - 1, n + 1]) {
+          const lay = buttonLayout(piece, {
+            family: a.family,
+            count: c,
+            ...(size ? { sizeMm: size } : {}),
+          });
+          if (!lay) continue;
+          out.push({
+            title: `${lay.count} buttons, ${cm(lay.spacingMm)} apart, Ø ${cm(lay.sizeMm)}`,
+            detail:
+              'On the centre front, the first just below the neckline; buttonholes start 3 mm past it.',
+            make: () => one(addButtons(piece, lay), `Place ${lay.count} buttons on ${piece.name}`),
+          });
+        }
+        const lay = buttonLayout(piece, {
+          family: a.family,
+          count: n,
+          ...(size ? { sizeMm: size } : {}),
+        });
+        if (lay)
+          out.push({
+            title: 'Buttons only (no buttonholes)',
+            detail: 'For the side that gets the buttons.',
+            make: () => one(addButtons(piece, lay, false), `Place buttons on ${piece.name}`),
+          });
+        return out;
+      }
+      case 'drill': {
+        const mine = suggestions.filter((s) => s.piece === piece).map((s) => s.p);
+        const out: Choice[] = [];
+        if (mine.length)
+          out.push({
+            title: `Drill holes at the dart points (${mine.length})`,
+            detail: '1 cm inside each dart point, where they are missing.',
+            make: () => one(addDrills(piece, mine), `Add drill holes to ${piece.name}`),
+          });
+        out.push({
+          title: 'A drill hole here',
+          detail: 'Marks a point inside the piece (pocket corner, dart point…).',
+          make: () => one(addDrills(piece, [target.at]), `Add a drill hole to ${piece.name}`),
+        });
+        if (!target.suggested && out.length > 1) [out[0], out[1]] = [out[1]!, out[0]!];
+        return out;
+      }
+      case 'placement': {
+        const t = piece.draft?.template ?? piece.partOf ?? '';
+        const w = size ?? 120;
+        const out: Choice[] = [];
+        const spot = /back|yoke/.test(t) ? labelSpot(piece) : null;
+        if (spot)
+          out.push({
+            title: 'Brand label at the centre back',
+            detail: '4 × 2 cm, 2 cm below the neckline.',
+            make: () =>
+              one(addPlacement(piece, spot, 40, 20, 'label'), `Place a label on ${piece.name}`),
+          });
+        out.push(
+          {
+            title:
+              /front/.test(t) && !/trouser|skirt/.test(t)
+                ? `Chest pocket ${cm(w)} × ${cm(w * 1.15)} here`
+                : `Patch pocket ${cm(w)} × ${cm(w * 1.15)} here`,
+            detail: 'Placement box with drill holes at the top corners.',
+            make: () =>
+              one(
+                addPlacement(piece, target.at, w, w * 1.15, 'pocket', true),
+                `Place a pocket on ${piece.name}`,
+              ),
+          },
+          {
+            title: `Welt pocket opening ${cm(w + 20)} here`,
+            detail: 'A level placement line.',
+            make: () =>
+              one(
+                addPlacementLine(piece, target.at, w + 20, 'welt pocket'),
+                `Place a welt pocket on ${piece.name}`,
+              ),
+          },
+          {
+            title: 'Label here (4 × 2 cm)',
+            detail: 'Brand, size or care label.',
+            make: () =>
+              one(
+                addPlacement(piece, target.at, 40, 20, 'label'),
+                `Place a label on ${piece.name}`,
+              ),
+          },
+        );
+        return out;
+      }
+      case 'note':
+        return QUICK_NOTES.map((n) => ({
+          title: n,
+          detail: 'Written on the piece.',
+          make: () => one(addNote(piece, target.at, n), `Add a note to ${piece.name}`),
+        }));
+      case 'stitch': {
+        if (!target.edge) return [];
+        const d = size ?? 6;
+        return [
+          {
+            title: `Topstitch ${d} mm from the ${edgeName(target.edge)}`,
+            detail: 'A stitch line along the seam, inside the piece.',
+            make: () =>
+              one(
+                addTopstitch(piece, target.edge!, d),
+                `Topstitch the ${edgeName(target.edge!)} of ${piece.name}`,
+              ),
+          },
+          {
+            title: `Edge stitch 2 mm from the ${edgeName(target.edge)}`,
+            detail: 'Close to the edge.',
+            make: () =>
+              one(
+                addTopstitch(piece, target.edge!, 2),
+                `Edge stitch the ${edgeName(target.edge!)} of ${piece.name}`,
+              ),
+          },
+          {
+            title: `Gather the ${edgeName(target.edge)}`,
+            detail: 'Gathering rows marked along the seam.',
+            make: () =>
+              one(
+                addGather(piece, target.edge!),
+                `Gather the ${edgeName(target.edge!)} of ${piece.name}`,
+              ),
+          },
+        ];
+      }
+    }
+    return [];
+  }, [target, tool, count, size, pieces, suggestions, a.family]);
+
+  const preview = useMemo(() => choices[choice]?.make() ?? null, [choices, choice]);
+
+  const pick = (i: number) => {
+    const c = choices[i];
+    if (!c) return;
+    const change = c.make();
+    if (change) a.onChange(change);
+    setTarget(null);
+  };
+  const addText = () => {
+    const piece = target ? byId(target.pieceId) : null;
+    if (!piece || !target || !text.trim()) return;
+    a.onChange({
+      upsert: [addNote(piece, target.at, text)],
+      remove: [],
+      label: `Add a note to ${piece.name}`,
+    });
+    setText('');
+    setTarget(null);
+  };
+
+  const down = (p: Pt): boolean => {
+    if (!active) return false;
+    const h = hit(p);
+    if (!h) {
+      setTarget(null);
+      return false;
+    }
+    if (tool === 'stitch' && !h.edge && h.mark === null) {
+      a.onSelect(h.pieceId);
+      setTarget(null);
+      return true;
+    }
+    a.onSelect(h.pieceId);
+    setChoice(0);
+    setTarget(h);
+    return true;
+  };
+  const key = (k: string): boolean => {
+    if (!active || !target) return false;
+    if (k === 'escape') {
+      setTarget(null);
+      return true;
+    }
+    if (k === 'enter' && tool !== 'note') {
+      pick(0);
+      return true;
+    }
+    const n = Number(k);
+    if (tool !== 'note' && n >= 1 && n <= choices.length) {
+      pick(n - 1);
+      return true;
+    }
+    return false;
+  };
+
+  // ── overlay ──
+  const k = 1 / zoom;
+  const svg: ReactNode = !active ? null : (
+    <g pointerEvents="none" data-testid="mark-layer">
+      {suggestions.map((s, i) => {
+        const o = offset(s.piece);
+        return (
+          <g key={i} data-testid="drill-suggestion">
+            <circle
+              cx={s.p.x + o.x}
+              cy={s.p.y + o.y}
+              r={6 * k}
+              fill="#fff"
+              fillOpacity={0.6}
+              stroke="#ea580c"
+              strokeWidth={1.5}
+              strokeDasharray="3 2"
+              vectorEffect="non-scaling-stroke"
+            />
+          </g>
+        );
+      })}
+      {preview?.upsert.map((pc) => {
+        const orig = byId(pc.pieceId);
+        const o = orig ? offset(orig) : { x: 0, y: 0 };
+        const before = new Set((orig?.markings ?? []).map((m) => JSON.stringify(m)));
+        return (
+          <g key={pc.pieceId} transform={`translate(${o.x} ${o.y})`}>
+            {pc.outline !== orig?.outline ? (
+              <polygon
+                points={pc.outline.map((q) => `${q.x},${q.y}`).join(' ')}
+                fill="none"
+                stroke="#7c3aed"
+                strokeWidth={1.5}
+                strokeDasharray="6 4"
+                vectorEffect="non-scaling-stroke"
+              />
+            ) : null}
+            {(pc.markings ?? [])
+              .filter((m) => !before.has(JSON.stringify(m)))
+              .map((m, i) =>
+                m.points.length === 1 ? (
+                  <circle
+                    key={i}
+                    cx={m.points[0]!.x}
+                    cy={m.points[0]!.y}
+                    r={4 * k}
+                    fill="none"
+                    stroke="#7c3aed"
+                    strokeWidth={2}
+                    vectorEffect="non-scaling-stroke"
+                  />
+                ) : (
+                  <polyline
+                    key={i}
+                    points={m.points.map((q) => `${q.x},${q.y}`).join(' ')}
+                    fill="none"
+                    stroke="#7c3aed"
+                    strokeWidth={2}
+                    vectorEffect="non-scaling-stroke"
+                  />
+                ),
+              )}
+          </g>
+        );
+      })}
+    </g>
+  );
+
+  // ── panel ──
+  const piece = target ? byId(target.pieceId) : null;
+  const focusX = target && piece ? offset(piece).x + target.at.x : null;
+  const side: 'left' | 'right' =
+    focusX !== null && focusX < (a.visible.x0 + a.visible.x1) / 2 ? 'right' : 'left';
+  let panel: ReactNode = null;
+  if (active && target && piece && (choices.length || tool === 'note')) {
+    panel = (
+      <SuggestionCard
+        title={target.edge ? `${cap(edgeName(target.edge))} of ${piece.name}` : piece.name}
+        items={choices.map((c) => ({ title: c.title, detail: c.detail }))}
+        active={choice}
+        onHover={setChoice}
+        onPick={pick}
+        onClose={() => setTarget(null)}
+        side={side}
+        testId="mark-suggestions"
+      >
+        {tool === 'buttons' && target.mark === null ? (
+          <>
+            <label className="flex items-center gap-1.5">
+              Buttons
+              <input
+                type="number"
+                min={2}
+                max={14}
+                className="h-6 w-14 rounded border px-1 text-right"
+                placeholder="auto"
+                value={count ?? ''}
+                onChange={(e) => setCount(Number(e.target.value) || null)}
+                aria-label="Number of buttons"
+                data-testid="button-count"
+              />
+            </label>
+            <label className="flex items-center gap-1.5">
+              Size
+              <input
+                type="number"
+                min={5}
+                max={40}
+                className="h-6 w-14 rounded border px-1 text-right"
+                placeholder="auto"
+                value={size ?? ''}
+                onChange={(e) => setSize(Number(e.target.value) || null)}
+                aria-label="Button size (mm)"
+                data-testid="button-size"
+              />
+              mm
+            </label>
+          </>
+        ) : null}
+        {tool === 'placement' && target.mark === null ? (
+          <label className="flex items-center gap-1.5">
+            Width
+            <input
+              type="number"
+              min={10}
+              max={400}
+              className="h-6 w-16 rounded border px-1 text-right"
+              placeholder="120"
+              value={size ?? ''}
+              onChange={(e) => setSize(Number(e.target.value) || null)}
+              aria-label="Pocket width (mm)"
+            />
+            mm
+          </label>
+        ) : null}
+        {tool === 'stitch' && target.mark === null ? (
+          <label className="flex items-center gap-1.5">
+            Distance
+            <input
+              type="number"
+              min={1}
+              max={50}
+              className="h-6 w-14 rounded border px-1 text-right"
+              placeholder="6"
+              value={size ?? ''}
+              onChange={(e) => setSize(Number(e.target.value) || null)}
+              aria-label="Topstitch distance (mm)"
+            />
+            mm
+          </label>
+        ) : null}
+        {tool === 'note' && target.mark === null ? (
+          <form
+            className="flex flex-1 items-center gap-1.5"
+            onSubmit={(e) => {
+              e.preventDefault();
+              addText();
+            }}
+          >
+            <input
+              autoFocus
+              className="h-6 min-w-0 flex-1 rounded border px-1"
+              placeholder="Your note…"
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              aria-label="Note text"
+              data-testid="note-text"
+              maxLength={80}
+            />
+            <button
+              type="submit"
+              className="h-6 rounded-md border border-primary bg-primary px-2 text-primary-foreground"
+              data-testid="note-add"
+            >
+              Add
+            </button>
+          </form>
+        ) : null}
+      </SuggestionCard>
+    );
+  } else if (active) {
+    const hints: Record<string, string> = {
+      buttons:
+        'Click a front piece: the editor spaces the buttons along the centre front (and adds a button stand if there is none).',
+      drill: suggestions.length
+        ? `${suggestions.length} dart point${suggestions.length > 1 ? 's have' : ' has'} no drill hole (orange) — click one, or anywhere for a drill hole.`
+        : 'Click inside a piece to add a drill hole.',
+      placement:
+        'Click where a pocket or label goes (on a back piece the brand label is suggested at the centre back).',
+      note: 'Click on a piece to write a note on it.',
+      stitch: 'Click a seam to topstitch, edge stitch or gather it.',
+    };
+    panel = (
+      <div
+        className="pointer-events-none absolute top-2 left-1/2 z-10 -translate-x-1/2 rounded-md border bg-background/95 px-3 py-1.5 text-[12px] text-muted-foreground shadow-sm"
+        data-testid="mark-hint"
+      >
+        {hints[tool]}
+      </div>
+    );
+  }
+
+  return { down, key, svg, panel, busy: !!target };
+}
+
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);

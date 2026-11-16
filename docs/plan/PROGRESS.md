@@ -135,6 +135,30 @@ _(date — iteration — what changed — why — ADR link)_
 
 _Newest first. One entry per session. Keep entries short but sufficient for another machine to resume._
 
+### 2026-11-16 — Sizes: grading and the all-sizes view (editor roadmap phase 5) — DONE
+
+- Request: “next” — roadmap phase 5 (the last phase).
+- Built (ADR-072): `pattern-model/src/cad/grading.ts` (grade field from drafted pieces, `gradePiece`, `nestedOutlines`); `draftToState` grades kept edited/cut pieces on size or measurement changes (`gradeFrom`, passed by `useRedraft`); View & output → All sizes with size chips and legend; edited-pieces banner explains grading.
+- Tests: pattern-model `grading.test.ts` (4); e2e `grading.spec.ts`; verify green; e2e all passed (two halves: 24 + 18 incl. setup).
+- **Owner actions:** none (no migration). Restart `pnpm dev`.
+- **Next step:** all editor roadmap phases are shipped. Candidates: graded DXF / print, "Start pattern flats", more garment families.
+
+### 2026-11-16 — Markings tools (editor roadmap phase 4) — DONE
+
+- Request: “next” — roadmap phase 4.
+- Built (ADR-071): mark kinds `drill`/`text`/`stitch` (garment-model) drawn in the editor, tech pack, print, DXF; `pattern-model/src/cad/markings.ts` (button layout on the centre line, drill suggestions, placement, label spot, notes, topstitch/gather); Markings category (`web/features/patterns/cad/mark-tools.tsx`); button size in the tech pack BOM.
+- Tests: pattern-model `markings.test.ts` (3); e2e `markings.spec.ts`; verify green; e2e all passed (run in two halves: 24 + 17 incl. setup).
+- **Owner actions:** none (no migration). Restart `pnpm dev`.
+- **Next step:** roadmap phase 5 — sizes (grading hand-edited pieces, all sizes drawn on top of each other). Or "Start pattern flats".
+
+### 2026-11-16 — Garment construction tools (editor roadmap phase 3) — DONE
+
+- Request: “next” — roadmap phase 3.
+- Built (ADR-070): `pattern-model/src/cad/construct.ts` (move/split/resize/gather/remove/add darts, slash-and-spread fullness, pleats and tucks, facing, extension, ease, unfold, cut on the fold); Construction category (`web/features/patterns/cad/construct-tools.tsx`, cards with previews + one number), rail Unfold / Cut on the fold; seam note cleared on tool change; edge labels carry `data-seam-x/y` (tests).
+- Tests: pattern-model `construct.test.ts` (6); e2e `construction.spec.ts`; verify green; e2e 39 passed (full run ≈ 7.6 min — close to the 10-minute tool limit: run in two halves next time).
+- **Owner actions:** none (no migration). Restart `pnpm dev`.
+- **Next step:** roadmap phase 4 — markings (buttons and buttonholes with spacing, drill holes, pocket/label placement, text notes, gather/stitch marks).
+
 ### 2026-11-16 — Linked editing (editor roadmap phase 2) — DONE
 
 - Request: “next” — roadmap phase 2.

@@ -73,6 +73,8 @@ sequenceDiagram
   | Select          | **V** select and move pieces (arrows nudge 1 mm, Shift 10, Alt 0.1) · **H** pan (Space with any tool)                                                      |
   | Draw & cut      | **B** pencil · **Y** line and curve pen · **K** cut along a line · **J** join pieces (ADR-068, below)                                                      |
   | Match seams     | **Q** walk seams · **T** square corners · **I** blend curves across seams (ADR-069, below)                                                                 |
+  | Construction    | **D** darts · **O** pleats and tucks · **U** fullness · **Z** facing · extension · ease · rail: unfold / cut on the fold (ADR-070, below)                  |
+  | Markings        | buttons and buttonholes · drill holes · pocket and label placement · text note · topstitch and gather (ADR-071, below)                                     |
   | Points & curves | **A** edit points/handles (Shift or box select, Delete, arrows) · **P** add point on a seam · **X** delete point · **C** corner ↔ smooth, curve ↔ straight |
   | Size & shape    | **S** scale the whole piece (handles or typed width/height) · **L** lengthen and **W** widen at one or more lines · **F** size by measurement (redraft)    |
   | Transform       | **R** rotate (drag or angle; ±90°, 180°) · flip horizontally/vertically                                                                                    |
@@ -143,6 +145,59 @@ sequenceDiagram
   - **Blend (I)**: where front and back curves meet at a seam (armhole or hem at the side seam,
     neckline and armhole at the shoulder, crotch at the inseam), the kink is marked; click turns both
     curves so they run on smoothly once sewn; _Blend all_.
+
+- **Construction** (ADR-070, `construct-tools.tsx`, geometry in `pattern-model/src/cad/construct.ts`).
+  One click — on a dart, a seam or a spot on a piece — opens a card of ready-made choices (best
+  first, preview on hover) and one number to adjust (width, depth, amount, length).
+  - **Darts (D)**: darts are marked on the pieces with their width. Click a dart: _Move it_ / _Split
+    it_ (then click the seam), make it narrower, turn it into gathers, remove it. Click a seam: _Move
+    the bust dart here_ (pivoted around its point — slash and pivot — so the sewn seams keep their
+    length and the fit does not change), _Split it: half here_, or _Add a new dart_ pointing at the
+    existing dart point. Darts are marks `[leg, point, leg]` plus the seam's intake, like drafted ones.
+  - **Pleats and tucks (O)**: click on a piece; knife, box (suggested near the centre), inverted
+    pleat or tuck, with depth; the piece is spread by twice the depth, the folds are marked and the
+    seam at the top takes the pleat in.
+  - **Fullness (U)**: click a seam — a hem for flare, a waist for gathers; _a little_ (+25 %) or _a
+    lot_ (+60 %) or your amount, spread over 1–8 slashes; each slash pivots at the opposite seam, so
+    that seam keeps its length; the opening is smoothed.
+  - **Facing (Z)**: click a neckline, armhole, hem or front edge: a facing piece (usual depth 5 / 4 /
+    4 / 5 cm) is placed beside the piece.
+  - **Extension**: click a straight edge (centre front): button stand (2 cm), grown-on placket (stand
+    - facing with fold lines) or wrap overlap (8 cm); the old edge is marked "centre front"; a piece
+      cut on that fold becomes a left/right pair.
+  - **Ease**: click a seam; _Ease to fit_ the seam it is sewn to (e.g. sleeve cap to the armhole, using
+    the pair's allowed ease), _No ease_, or a length; the ends stay, the curve bows out or in.
+  - **Rail**: _Unfold_ a piece cut on the fold into the whole piece (other half's seams named
+    `…_mirror`), _Cut on the fold_ a symmetric piece (the editor finds the axis).
+  - The seam note (ADR-069) still applies: a new dart that shortens a side seam is pointed out.
+
+- **Markings** (ADR-071, `mark-tools.tsx`, geometry in `pattern-model/src/cad/markings.ts`). Click
+  an existing mark of the tool to remove it.
+  - **Buttons**: click a front piece. Buttons go on the centre front — the line a button stand leaves
+    ("centre front" mark) — evenly spaced from just below the neckline to well above the hem; size
+    and spacing by garment (shirt Ø 1.1 cm / 9 cm, dress 1.2 / 7, jacket 2.0 / 11); suggestions for
+    one fewer or one more; buttonholes start 3 mm past the centre line towards the edge. A piece
+    without an overlap gets _Add a 2 cm button stand and N buttons_ in one step. The tech pack's
+    bill of materials counts them with their size.
+  - **Drill holes**: dart points without a drill hole are shown (orange); click one for all of them
+    (1 cm inside each point), or anywhere for one.
+  - **Placement**: chest / patch pocket box (with drill holes at the top corners), welt pocket line,
+    label; on a back piece or yoke with the back neckline, _Brand label at the centre back_ comes
+    first (2 cm below the neckline).
+  - **Note**: write your own or pick _Interface_, _Right side up_, _Match the stripes_, …
+  - **Topstitch and gather**: click a seam — topstitch 6 mm (or your distance), edge stitch 2 mm,
+    gather.
+  - New mark kinds: `drill`, `text`, `stitch` (drawn on the canvas, the tech pack piece pages, the
+    1:1 print and the DXF `DRILL` layer).
+
+- **Sizes and grading** (ADR-072, `pattern-model/src/cad/grading.ts`). When the size or a
+  measurement changes in the Sizes tab, pieces edited by hand — and parts cut from drafted pieces —
+  are **graded**: each point moves the way the matching point of the drafted piece moves between the
+  two sizes (same seam, same place along it; points inside follow their neighbours), so your edits
+  stay. A style change still keeps edited pieces as they are; _Redraft them from the measurements_
+  restores the drafted set. **View & output → All sizes** draws every size of the standard on top
+  of the pattern (smaller in blue, larger in red, legend bottom right); size chips switch sizes on
+  and off. Pieces drawn from scratch (no drafted piece behind them) are not graded.
 
 - **Outputs**: _Print 1:1_ (tiled A4/Letter with a test square) and _DXF_ (for pattern CAD software
   and plotters).

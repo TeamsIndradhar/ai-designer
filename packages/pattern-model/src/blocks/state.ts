@@ -10,11 +10,13 @@ import {
   missingValue,
   type PatternPiece,
   patternPieceSchema,
+  patternSpecSchema,
   type PatternSpec,
   type RandomBytes,
   SCHEMA_VERSION,
 } from '@ai-designer/garment-model';
 
+import { gradePiece, onlyFitChanged } from '../cad/grading.js';
 import { attachPath, scalePiece } from '../cad/path.js';
 import { layoutCanvas } from '../cut.js';
 
@@ -31,6 +33,11 @@ export interface DraftToStateOptions {
   randomBytes?: RandomBytes;
   /** Replace hand-edited pieces too (default false: keep them). */
   redraftEdited?: boolean;
+  /**
+   * The spec the pieces were made with (ADR-072): when only measurements changed (size, body,
+   * ease), kept hand-edited pieces are graded to the new size instead of staying as they were.
+   */
+  gradeFrom?: PatternSpec;
 }
 
 export interface DraftToStateResult {
@@ -92,6 +99,11 @@ export function draftToState(
   );
   const pieces: PatternPiece[] = [];
   const kept: string[] = [];
+  const from = opts.gradeFrom ? patternSpecSchema.parse(opts.gradeFrom) : null;
+  const grade =
+    from && onlyFitChanged(from, draft.spec) && JSON.stringify(from) !== JSON.stringify(draft.spec)
+      ? (p: PatternPiece) => gradePiece(p, from, draft.spec)
+      : (p: PatternPiece) => p;
   // Hand-made pieces (ADR-068): templates a joined piece absorbed are not drafted again.
   const replaced = new Set(
     opts.redraftEdited
@@ -112,7 +124,7 @@ export function draftToState(
       if (replaced.has(d.template)) continue;
       const old = prevByTemplate.get(d.template);
       if (old && old.source === 'user' && !opts.redraftEdited) {
-        pieces.push({ ...old, componentId });
+        pieces.push({ ...grade(old), componentId });
         kept.push(old.name);
         continue;
       }
@@ -159,7 +171,7 @@ export function draftToState(
     const partIds = new Set(components.map((c) => c.componentId));
     for (const p of prevPieces)
       if (p.source === 'user' && !p.draft && partIds.has(p.componentId)) {
-        pieces.push(p);
+        pieces.push(grade(p));
         kept.push(p.name);
       }
   }

@@ -76,7 +76,7 @@ export function piecesToDxf(pieces: readonly Piece[]): string {
   g(2, 'TABLES');
   g(0, 'TABLE');
   g(2, 'LAYER');
-  g(70, 7);
+  g(70, 8);
   for (const [name, color] of [
     ['CUT', 7],
     ['SEAM', 5],
@@ -84,6 +84,7 @@ export function piecesToDxf(pieces: readonly Piece[]): string {
     ['FOLD', 6],
     ['NOTCH', 1],
     ['MARK', 4],
+    ['DRILL', 2],
     ['TEXT', 7],
   ] as const) {
     g(0, 'LAYER');
@@ -137,8 +138,23 @@ export function piecesToDxf(pieces: readonly Piece[]): string {
     if (p.foldLine) line('FOLD', p.foldLine.from, p.foldLine.to, dx, dy);
     for (const nt of p.notches)
       line('NOTCH', { x: nt.x, y: nt.y - 3 }, { x: nt.x, y: nt.y + 3 }, dx, dy);
-    for (const m of p.markings ?? [])
+    for (const m of p.markings ?? []) {
       if (m.points.length > 1) poly('MARK', m.points, false, dx, dy);
+      else if (m.kind === 'drill' || m.kind === 'button') {
+        const c = m.points[0]!;
+        const r = m.kind === 'drill' ? 2.5 : 5;
+        poly(
+          m.kind === 'drill' ? 'DRILL' : 'MARK',
+          Array.from({ length: 12 }, (_, i) => ({
+            x: c.x + r * Math.cos((i * Math.PI) / 6),
+            y: c.y + r * Math.sin((i * Math.PI) / 6),
+          })),
+          true,
+          dx,
+          dy,
+        );
+      }
+    }
     const b = pieceBounds(p);
     g(0, 'TEXT');
     g(8, 'TEXT');
@@ -199,12 +215,15 @@ export function tiledPrintHtml(
           (n) =>
             `<line x1="${n.x + dx}" y1="${n.y + dy - 3}" x2="${n.x + dx}" y2="${n.y + dy + 3}" stroke="#000" stroke-width="0.5"/>`,
         ),
-        ...(p.markings ?? [])
-          .filter((m) => m.points.length > 1)
-          .map(
-            (m) =>
-              `<polyline points="${pts(m.points)}" fill="none" stroke="#000" stroke-width="0.3"/>`,
-          ),
+        ...(p.markings ?? []).map((m) =>
+          m.points.length > 1
+            ? `<polyline points="${pts(m.points)}" fill="none" stroke="#000" stroke-width="0.3"/>`
+            : m.kind === 'drill' || m.kind === 'button'
+              ? `<circle cx="${m.points[0]!.x + dx}" cy="${m.points[0]!.y + dy}" r="${m.kind === 'drill' ? 2.5 : 5}" fill="none" stroke="#000" stroke-width="0.3"/>`
+              : m.kind === 'text'
+                ? `<text x="${m.points[0]!.x + dx}" y="${m.points[0]!.y + dy}" font-size="4" font-family="Helvetica, Arial, sans-serif">${esc(m.label ?? '')}</text>`
+                : '',
+        ),
         `<text x="${b.cx + dx}" y="${b.cy + dy}" font-size="6" text-anchor="middle" font-family="Helvetica, Arial, sans-serif">${esc(p.name)}</text>`,
         `<text x="${b.cx + dx}" y="${b.cy + dy + 8}" font-size="4" text-anchor="middle" font-family="Helvetica, Arial, sans-serif">Cut ${p.cutQuantity}${p.foldLine ? ' on fold' : ''} · SA ${sa} mm${p.allowances?.hem ? ` · hem ${p.allowances.hem} mm` : ''}</text>`,
       ].join('');

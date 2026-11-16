@@ -2,6 +2,7 @@
 
 import type { PatternPiece, PatternSpec } from '@ai-designer/garment-model';
 import {
+  foldPiece,
   layoutCanvas,
   type Lever,
   mirrorPiece,
@@ -11,10 +12,13 @@ import {
   rotatePiece,
   solveLever,
   suggestLevers,
+  symmetryAxis,
+  unfoldPiece,
 } from '@ai-designer/pattern-model';
 import {
   DownloadIcon,
   FlipHorizontal2Icon,
+  FoldHorizontalIcon,
   FlipVertical2Icon,
   Grid2x2CheckIcon,
   Grid3x3Icon,
@@ -31,6 +35,7 @@ import {
   RotateCwIcon,
   RulerDimensionLineIcon,
   SquareDashedIcon,
+  UnfoldHorizontalIcon,
 } from 'lucide-react';
 import { type ReactNode, useMemo, useState } from 'react';
 
@@ -165,7 +170,7 @@ export function ToolRail({ canEdit, actions }: { canEdit: boolean; actions?: Rea
             key={t}
             size="icon-sm"
             variant="ghost"
-            title={`${d.label} (${d.key})`}
+            title={d.key ? `${d.label} (${d.key})` : d.label}
             aria-label={d.label}
             aria-pressed={tool === t}
             disabled={!canEdit && d.edits}
@@ -218,6 +223,54 @@ export function RailAction({
 }
 
 /** Transform actions on the selected piece. */
+/** Construction rail (ADR-070): unfold a piece cut on the fold, or cut a symmetric piece on the fold. */
+export function ConstructActions({
+  piece,
+  canEdit,
+}: {
+  piece: PatternPiece | null;
+  canEdit: boolean;
+}) {
+  const edit = useEditPiece();
+  const symmetric = useMemo(
+    () => (piece && !piece.foldLine ? !!symmetryAxis(piece) : false),
+    [piece],
+  );
+  const keep = (p: PatternPiece) => (piece?.canvas ? { ...p, canvas: piece.canvas } : p);
+  return (
+    <>
+      <RailAction
+        label={
+          piece?.foldLine
+            ? `Unfold ${piece.name} (whole piece)`
+            : 'Unfold (select a piece cut on the fold)'
+        }
+        icon={UnfoldHorizontalIcon}
+        disabled={!canEdit || !piece?.foldLine}
+        onClick={() => {
+          const next = piece ? unfoldPiece(piece) : null;
+          if (piece && next) edit(keep(next), `Unfold ${piece.name}`);
+        }}
+        testId="rail-unfold"
+      />
+      <RailAction
+        label={
+          symmetric
+            ? `Cut ${piece?.name} on the fold (it is symmetric)`
+            : 'Cut on the fold (select a symmetric piece)'
+        }
+        icon={FoldHorizontalIcon}
+        disabled={!canEdit || !symmetric}
+        onClick={() => {
+          const next = piece ? foldPiece(piece) : null;
+          if (piece && next) edit(keep(next), `Cut ${piece.name} on the fold`);
+        }}
+        testId="rail-fold"
+      />
+    </>
+  );
+}
+
 export function TransformActions({
   piece,
   canEdit,
@@ -397,7 +450,14 @@ export function ViewOptions({
   refOpen,
   onRef,
   hasRef,
+  sizes,
+  nested,
+  onNested,
 }: {
+  /** Sizes of the pattern's size standard and the ones drawn on top (ADR-072). */
+  sizes?: { all: string[]; base: string };
+  nested?: string[] | null;
+  onNested?: (v: string[] | null) => void;
   settings: CadSettings;
   onSettings: (s: CadSettings) => void;
   onCalibrate: () => void;
@@ -436,6 +496,49 @@ export function ViewOptions({
           </Button>
         ))}
       </div>
+      {sizes && onNested ? (
+        <div
+          className="flex flex-wrap items-center gap-0.5 rounded-md border p-0.5"
+          role="group"
+          aria-label="All sizes"
+        >
+          <Button
+            size="sm"
+            variant="ghost"
+            className={cn('h-6 px-2 text-xs', nested && 'bg-accent text-accent-foreground')}
+            aria-pressed={!!nested}
+            onClick={() => onNested(nested ? null : sizes.all.filter((s) => s !== sizes.base))}
+            title="Draw every size on top of the pattern (graded)"
+            data-testid="toggle-all-sizes"
+          >
+            All sizes
+          </Button>
+          {nested
+            ? sizes.all.map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  disabled={s === sizes.base}
+                  aria-pressed={s === sizes.base || nested.includes(s)}
+                  onClick={() =>
+                    onNested(nested.includes(s) ? nested.filter((x) => x !== s) : [...nested, s])
+                  }
+                  className={cn(
+                    'h-6 rounded px-1.5 text-[11px]',
+                    s === sizes.base
+                      ? 'font-semibold text-foreground'
+                      : nested.includes(s)
+                        ? 'bg-primary/15 text-primary'
+                        : 'text-muted-foreground hover:bg-accent',
+                  )}
+                  data-testid={`nested-size-${s}`}
+                >
+                  {s}
+                </button>
+              ))
+            : null}
+        </div>
+      ) : null}
       <Button
         size="sm"
         variant="outline"

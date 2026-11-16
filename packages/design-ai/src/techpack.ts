@@ -431,6 +431,10 @@ export function buildTechPack(input: TechPackInput): TechPackDocument {
           (p.mirrored || p.cutQuantity > 1 ? 1 : 1),
       0,
     );
+    const btnSize = pieces
+      .flatMap((p) => p.markings ?? [])
+      .find((m) => m.kind === 'button' && /Ø/.test(m.label ?? ''))
+      ?.label?.replace(/^button\s*/, '');
     if (btns)
       bom.push({
         item: 'Buttons',
@@ -438,7 +442,9 @@ export function buildTechPack(input: TechPackInput): TechPackDocument {
         placement: 'As marked on the pattern',
         quantity: `${btns} pcs`,
         status: 'estimate',
-        notes: 'Size, material and colour not specified',
+        notes: btnSize
+          ? `${btnSize}; material and colour not specified`
+          : 'Size, material and colour not specified',
       });
     missing.push({ area: 'Materials', item: 'Fabric not chosen' });
   } else if (!fabricUse.size) {

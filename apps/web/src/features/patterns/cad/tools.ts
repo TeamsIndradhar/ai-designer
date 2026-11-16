@@ -1,10 +1,19 @@
 import {
   CircleMinusIcon,
   CirclePlusIcon,
+  AlignJustifyIcon,
+  ChevronsLeftRightEllipsisIcon,
+  CircleDotIcon,
   CombineIcon,
+  CrosshairIcon,
   CornerDownRightIcon,
   FootprintsIcon,
   EyeIcon,
+  HammerIcon,
+  LayersIcon,
+  PanelLeftOpenIcon,
+  TriangleRightIcon,
+  WavesIcon,
   HandIcon,
   LayoutGridIcon,
   type LucideIcon,
@@ -17,12 +26,16 @@ import {
   PenIcon,
   PenToolIcon,
   RotateCwIcon,
+  RulerDimensionLineIcon,
   RulerIcon,
   ScalingIcon,
   ScissorsIcon,
   SlidersHorizontalIcon,
   SplineIcon,
   SplinePointerIcon,
+  SquareDashedBottomIcon,
+  StampIcon,
+  StickyNoteIcon,
   SquareMousePointerIcon,
   TriangleIcon,
   VectorSquareIcon,
@@ -58,10 +71,31 @@ export type CadTool =
   | 'join'
   | 'walk'
   | 'square'
-  | 'blend';
+  | 'blend'
+  | 'dart'
+  | 'pleat'
+  | 'fullness'
+  | 'facing'
+  | 'extension'
+  | 'ease'
+  | 'buttons'
+  | 'drill'
+  | 'placement'
+  | 'note'
+  | 'stitch';
 
 export type ToolCategory =
-  'select' | 'draw' | 'match' | 'points' | 'size' | 'transform' | 'mark' | 'arrange' | 'view';
+  | 'select'
+  | 'draw'
+  | 'match'
+  | 'details'
+  | 'build'
+  | 'points'
+  | 'size'
+  | 'transform'
+  | 'mark'
+  | 'arrange'
+  | 'view';
 
 export interface ToolDef {
   id: CadTool;
@@ -157,6 +191,105 @@ export const TOOLS: Record<CadTool, ToolDef> = {
     category: 'match',
     edits: true,
     hint: 'Where front and back curves meet at a seam (armhole, neckline, hem), the kink is marked. Click to make the curve run on smoothly across both pieces.',
+  },
+  dart: {
+    id: 'dart',
+    label: 'Darts',
+    key: 'D',
+    icon: TriangleRightIcon,
+    category: 'build',
+    edits: true,
+    hint: 'Click a dart to move, split, resize, gather or remove it; click a seam to move a dart there (the fit stays) or add a new one.',
+  },
+  pleat: {
+    id: 'pleat',
+    label: 'Pleats and tucks',
+    key: 'O',
+    icon: AlignJustifyIcon,
+    category: 'build',
+    edits: true,
+    hint: 'Click on a piece: choose knife, box or inverted pleat or a tuck and its depth. The piece is spread and the folds are marked.',
+  },
+  fullness: {
+    id: 'fullness',
+    label: 'Add fullness (flare or gathers)',
+    key: 'U',
+    icon: WavesIcon,
+    category: 'build',
+    edits: true,
+    hint: 'Click the seam that should get fuller — a hem for flare, a waist for gathers. The opposite seam keeps its length.',
+  },
+  facing: {
+    id: 'facing',
+    label: 'Facing',
+    key: 'Z',
+    icon: LayersIcon,
+    category: 'build',
+    edits: true,
+    hint: 'Click a neckline, armhole, hem or front edge: a facing piece is made from it.',
+  },
+  extension: {
+    id: 'extension',
+    label: 'Extension (button stand, placket, wrap)',
+    key: '',
+    icon: PanelLeftOpenIcon,
+    category: 'build',
+    edits: true,
+    hint: 'Click a straight edge (centre front): add a button stand, a grown-on placket or a wrap overlap.',
+  },
+  ease: {
+    id: 'ease',
+    label: 'Ease a seam',
+    key: '',
+    icon: ChevronsLeftRightEllipsisIcon,
+    category: 'build',
+    edits: true,
+    hint: 'Click a seam to let it out or in without moving its ends — e.g. a sleeve cap to ease into the armhole.',
+  },
+  buttons: {
+    id: 'buttons',
+    label: 'Buttons and buttonholes',
+    key: '',
+    icon: CircleDotIcon,
+    category: 'details',
+    edits: true,
+    hint: 'Click a front piece: buttons are spaced evenly on the centre front with buttonholes; change the number or size.',
+  },
+  drill: {
+    id: 'drill',
+    label: 'Drill holes',
+    key: '',
+    icon: CrosshairIcon,
+    category: 'details',
+    edits: true,
+    hint: 'Dart points without a drill hole are shown; click one (or anywhere) to add drill holes.',
+  },
+  placement: {
+    id: 'placement',
+    label: 'Pocket and label placement',
+    key: '',
+    icon: SquareDashedBottomIcon,
+    category: 'details',
+    edits: true,
+    hint: 'Click where a pocket, welt opening or label goes.',
+  },
+  note: {
+    id: 'note',
+    label: 'Text note',
+    key: '',
+    icon: StickyNoteIcon,
+    category: 'details',
+    edits: true,
+    hint: 'Click on a piece and write a note (or pick a common one).',
+  },
+  stitch: {
+    id: 'stitch',
+    label: 'Topstitch and gather',
+    key: '',
+    icon: RulerDimensionLineIcon,
+    category: 'details',
+    edits: true,
+    hint: 'Click a seam: topstitch, edge stitch or gather it.',
   },
   point: {
     id: 'point',
@@ -299,6 +432,18 @@ export const CATEGORIES: CategoryDef[] = [
     tools: ['walk', 'square', 'blend'],
   },
   {
+    id: 'build',
+    label: 'Construction',
+    icon: HammerIcon,
+    tools: ['dart', 'pleat', 'fullness', 'facing', 'extension', 'ease'],
+  },
+  {
+    id: 'details',
+    label: 'Markings',
+    icon: StampIcon,
+    tools: ['buttons', 'drill', 'placement', 'note', 'stitch'],
+  },
+  {
     id: 'points',
     label: 'Points & curves',
     icon: VectorSquareIcon,
@@ -325,5 +470,7 @@ export const CATEGORIES: CategoryDef[] = [
 export const POINT_TOOLS: ReadonlySet<CadTool> = new Set(['point', 'delete-point', 'convert']);
 
 export const TOOL_BY_KEY: Record<string, CadTool> = Object.fromEntries(
-  Object.values(TOOLS).map((t) => [t.key.toLowerCase(), t.id]),
+  Object.values(TOOLS)
+    .filter((t) => t.key)
+    .map((t) => [t.key.toLowerCase(), t.id]),
 );
