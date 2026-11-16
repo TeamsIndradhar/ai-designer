@@ -7,18 +7,18 @@ already made instead of drafting or generating it again.
 
 `pattern_library_items` (module `apps/api/src/modules/pattern-library`, owner of the table):
 
-| Field                         | Meaning                                                                                       |
-| ----------------------------- | --------------------------------------------------------------------------------------------- |
-| `kind`                        | `garment` (one garment, never a whole set) or `part` (`part_id`: collar, sleeve, legs…)       |
-| `owner_scope`                 | `user` = private to `owner_user_id` (nobody else sees it, 404) · `organization` = shared      |
-| `payload`                     | `{ patternSpec, patternPieces }` — single-garment spec, pieces with the set prefix taken off  |
-| `facets`                      | `family:top`, `audience:men`, `kind:part`, `part:collar`, `collar:mandarin`, `sleeve:long`, … |
-| `search_text`                 | lower-case name, description, tags and readable style names (“Mandarin collar”)               |
-| `source`                      | `generated` (saved automatically from an AI pattern) or `saved` (by a person)                 |
-| `content_hash`                | the same pattern is stored once per organization; saving it again returns the existing item   |
-| `preview`                     | a few simplified outlines for cards                                                           |
-| `usage_count`, `last_used_at` | counted on every use (sorting by “most used”)                                                 |
-| `status`                      | `active` · `archived` (removing archives; designs started from it keep their copy)            |
+| Field                         | Meaning                                                                                                                                |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `kind`                        | `garment` (one garment, never a whole set) or `part` (`part_id`: collar, sleeve, legs…)                                                |
+| `owner_scope`                 | `user` = private to `owner_user_id` (nobody else sees it, 404) · `organization` = shared                                               |
+| `payload`                     | `{ patternSpec, patternPieces }` — single-garment spec, pieces with the set prefix taken off                                           |
+| `facets`                      | `family:top`, `audience:men`, `kind:part`, `part:collar`, `collar:mandarin`, `sleeve:long`, `color:navy`, `print:stripes` (ADR-079), … |
+| `search_text`                 | lower-case name, description, tags and readable style names (“Mandarin collar”)                                                        |
+| `source`                      | `generated` (saved automatically from an AI pattern) or `saved` (by a person)                                                          |
+| `content_hash`                | the same pattern is stored once per organization; saving it again returns the existing item                                            |
+| `preview`                     | a few simplified outlines for cards                                                                                                    |
+| `usage_count`, `last_used_at` | counted on every use (sorting by “most used”)                                                                                          |
+| `status`                      | `active` · `archived` (removing archives; designs started from it keep their copy)                                                     |
 
 Facets and labels come from `libraryFacets` in `packages/pattern-model/src/blocks/library-items.ts`.
 
@@ -34,7 +34,7 @@ generated`. Saving never fails the generation.
   `family`, `audience`, `partId`, `facets` (all of them, GIN index), `scope` (all / mine /
   organization), `source`, sort recent / popular / name, cursor pages.
 - Similar (`POST …/pattern-library/similar`): same family, ranked by `facetSimilarity` (Jaccard over the
-  style facets, a little less for another audience). The generators will call this before asking the AI
+  style facets — colours and prints are searchable but not counted, similarity is about the cut, a little less for another audience). The generators will call this before asking the AI
   and reuse a close enough saved pattern (planned).
 
 ## Reuse

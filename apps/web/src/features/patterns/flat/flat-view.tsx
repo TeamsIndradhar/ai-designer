@@ -1,17 +1,23 @@
 'use client';
 
-import type { PatternPiece } from '@ai-designer/garment-model';
+import type { GarmentSurface, PatternPiece } from '@ai-designer/garment-model';
 import {
   type FlatDrawing,
+  type FlatShape,
   type FlatView,
+  flatPainter,
   flatSvg,
   garmentFlats,
   overlapFor,
+  type Paint,
+  paintFill,
 } from '@ai-designer/pattern-model';
 import { DownloadIcon, ShirtIcon, XIcon } from 'lucide-react';
 import { Fragment, type ReactNode, useMemo, useState } from 'react';
 
 import { cn } from '@/lib/utils';
+
+import { PaintDef } from '../surface/paint';
 
 /**
  * Garment flat beside the pattern (ADR-065): the front and back technical flat drawn from the
@@ -35,9 +41,14 @@ export function FlatPanel({
   children,
   hot,
   onPick,
+  surfaces,
+  fabricUrl,
 }: {
   hot?: (pieceId: string) => boolean;
   onPick?: (pieceId: string) => void;
+  /** Colours, prints and fabrics per garment (ADR-079). */
+  surfaces?: Record<string, GarmentSurface> | undefined;
+  fabricUrl?: (assetId: string) => string | null;
   children?: ReactNode;
   groups: FlatGroup[];
   audience: string | null | undefined;
@@ -47,12 +58,17 @@ export function FlatPanel({
   const [mode, setMode] = useState<Mode>('both');
   const overlap = overlapFor(audience);
   const flats = useMemo(
-    () => groups.map((g) => ({ ...g, flats: garmentFlats(g.pieces, { overlap }) })),
-    [groups, overlap],
+    () =>
+      groups.map((g) => ({
+        ...g,
+        flats: garmentFlats(g.pieces, { overlap }),
+        paint: flatPainter(surfaces?.[g.key], fabricUrl),
+      })),
+    [groups, overlap, surfaces, fabricUrl],
   );
   const notDrawn = flats.flatMap((g) => g.flats.notDrawn);
-  const download = (d: FlatDrawing, name: string | null) => {
-    const blob = new Blob([flatSvg(d)], { type: 'image/svg+xml' });
+  const download = (d: FlatDrawing, name: string | null, paint: Painter) => {
+    const blob = new Blob([flatSvg(d, { paint })], { type: 'image/svg+xml' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -115,6 +131,7 @@ export function FlatPanel({
                   {d.shapes.length ? (
                     <FlatSvg
                       drawing={d}
+                      paint={g.paint}
                       {...(hot ? { hot } : {})}
                       {...(onPick ? { onPick } : {})}
                     />
@@ -127,7 +144,7 @@ export function FlatPanel({
                     <button
                       type="button"
                       className="absolute right-1 bottom-1 rounded p-1 text-slate-500 hover:bg-slate-100"
-                      onClick={() => download(d, g.name)}
+                      onClick={() => download(d, g.name, g.paint)}
                       aria-label={`Download ${v} flat (SVG)`}
                       title="Download SVG"
                     >
@@ -168,13 +185,18 @@ const STROKE: Record<FlatDrawing['lines'][number]['kind'], { w: number; dash?: s
 
 const P = (ps: readonly { x: number; y: number }[]) => ps.map((p) => `${p.x},${p.y}`).join(' ');
 
+type Painter = ((shape: FlatShape) => Paint) | null;
+
 /** Same drawing as `flatSvg`, as React elements. */
 export function FlatSvg({
   drawing: d,
   hot,
   onPick,
+  paint,
 }: {
   drawing: FlatDrawing;
+  /** Colours and prints per shape (ADR-079); default white. */
+  paint?: Painter;
   /** Shapes of the part selected in the editor (ADR-077): highlighted. */
   hot?: (pieceId: string) => boolean;
   /** Click on a shape: select its piece in the editor. */
@@ -184,6 +206,8 @@ export function FlatSvg({
   const pad = 20;
   const b = d.bounds;
   const items: React.ReactNode[] = [];
+  const paints = d.shapes.map((s) => paint?.(s) ?? ({ kind: 'none' } as Paint));
+  const defs = [...new Map(paints.map((p) => [paintFill(p), p])).values()];
   for (let i = 0; i <= d.shapes.length; i++) {
     const s = d.shapes[i - 1];
     if (s)
@@ -191,10 +215,11 @@ export function FlatSvg({
         <polygon
           key={`s${i}`}
           points={P(s.points)}
-          fill="#fff"
+          fill={paintFill(paints[i - 1]!)}
           strokeWidth={1}
           vectorEffect="non-scaling-stroke"
           data-role={s.role}
+          data-fill={paintFill(paints[i - 1]!)}
           data-piece-id={s.pieceId}
           data-testid="flat-shape"
           className={onPick ? 'cursor-pointer' : undefined}
@@ -262,6 +287,13 @@ export function FlatSvg({
       aria-label={`${d.view} flat`}
       data-testid={`flat-${d.view}`}
     >
+      {defs.length ? (
+        <defs>
+          {defs.map((p) => (
+            <PaintDef key={paintFill(p)} paint={p} />
+          ))}
+        </defs>
+      ) : null}
       <g>
         {d.shapes.map((s, i) => (
           <polygon

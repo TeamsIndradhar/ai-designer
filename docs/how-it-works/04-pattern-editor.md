@@ -221,6 +221,18 @@ sequenceDiagram
     from a saved garment; the Library page searches and filters everything.
   - **Flat ↔ editor**: the selected piece's part lights up in the garment flat; clicking a part of
     the flat selects its piece, scrolls to it and opens its styles.
+  - **Colours, prints and fabrics** (ADR-079): the Library tab starts with _Colour & print_ for the
+    whole garment, and every part has a _Colour & print_ tab next to its styles (a white collar on a
+    floral dress, navy sleeves). Pick a palette colour or any colour (with a name like “Pantone
+    19-4024”), a print (stripes, checks, dots, floral, geometric, animal, camouflage — colours, size in
+    mm, direction) and a fabric (name, and an uploaded picture). Stored in the pattern spec
+    (`patternSpec.surface`), so it is part of revisions and saved library items; changing a colour
+    never redrafts the pieces. The garment flat is painted with it (prints at real scale).
+  - **Design wizard** (ADR-079, `features/studio/design-wizard.tsx`): no AI, one question at a
+    time — who (woman, man, girl, boy + size) → garment (top, bottom, dress, jacket, one-piece, set)
+    → each part (collar, front, sleeve, cuff, pockets…) with its styles drawn → colours → review, with
+    the painted flat beside it. From New design → _Design wizard_, and in the editor (header
+    _Wizard_ button, prefilled from the design; applying redrafts as one undoable change).
   - **Right-click menu** (`cad/context-menu.tsx`): offers what fits the point, dart, seam, piece or
     empty canvas under the cursor (styles, rotate, flip, notch, dart, facing, buttons, drill…).
   - **Print on A4**: View & output → _Print on A4…_ — choose pieces, paper and orientation; prints
@@ -280,8 +292,10 @@ line sketch of a set it is views × garments). Add an optional note ("longer sle
   other views match. The **original sketch, reference photos and the AI's reading of them are never
   sent**: the designer edits the patterns, so the look shows what the edited pieces make — it can
   look quite different from the sketch the design started from.
-- Colour is not part of the patterns: on a model the garment is in a plain neutral off-white fabric;
-  a line sketch is **black lines only** (no colour, fill, print or shading).
+- On a model the garment wears the design's **colours, prints and fabrics** (ADR-079): the flat
+  drawn from the patterns in its colours and the fabric pictures are passed too (the shape still
+  comes from the pattern sheet); with no colours set it is a plain neutral off-white. A line sketch
+  is **black lines only** (no colour, fill, print or shading).
 - Views appear in the **Looks** tab one by one as they are drawn (one AI image call per drawing,
   counted in the daily allowance; the preflight checks exactly that number). A view that fails shows why; the others still run.
 - Every look stays in the list, newest first, with its kind (_on a model_ / _line sketch_), its

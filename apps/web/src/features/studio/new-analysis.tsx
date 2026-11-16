@@ -23,6 +23,7 @@ import { cn } from '@/lib/utils';
 
 import { studioApi } from './api';
 import { BlockStart } from './block-start';
+import { WizardStart } from './design-wizard';
 import { LibraryStart } from './library-start';
 
 type Role = 'auto' | 'sketch' | 'reference' | 'pattern' | 'fabric';
@@ -81,6 +82,12 @@ const START_MODES = [
     title: 'From pattern pieces',
     text: 'Scans or photos of a paper pattern.',
     ready: false,
+  },
+  {
+    key: 'wizard',
+    title: 'Design wizard',
+    text: 'No AI: step by step — who it is for, the garment, each part (collar, sleeves…), colours and prints.',
+    ready: true,
   },
   { key: 'blank', title: 'Blank or template', text: 'Start without images.', ready: true },
 ] as const;
@@ -164,7 +171,7 @@ export function NewAnalysisPage({ projectId }: { projectId: string }) {
   const [notes, setNotes] = useState('');
   const [provider, setProvider] = useState('');
   const [blankOpen, setBlankOpen] = useState(false);
-  const [alt, setAlt] = useState<null | 'blocks' | 'library'>(null);
+  const [alt, setAlt] = useState<null | 'blocks' | 'library' | 'wizard'>(null);
   const blocks = alt !== null;
   const key = useRef(newIdempotencyKey());
 
@@ -225,7 +232,8 @@ export function NewAnalysisPage({ projectId }: { projectId: string }) {
               disabled={!m.ready}
               onClick={() => {
                 if (m.key === 'blank') return setBlankOpen(true);
-                if (m.key === 'blocks' || m.key === 'library') return setAlt(m.key);
+                if (m.key === 'blocks' || m.key === 'library' || m.key === 'wizard')
+                  return setAlt(m.key);
                 setAlt(null);
                 if (m.key === 'sketch' || m.key === 'photo' || m.key === 'fabric') {
                   if (m.key !== mode) setSketches([]);
@@ -249,6 +257,7 @@ export function NewAnalysisPage({ projectId }: { projectId: string }) {
         </section>
         {alt === 'blocks' ? <BlockStart projectId={projectId} /> : null}
         {alt === 'library' ? <LibraryStart projectId={projectId} /> : null}
+        {alt === 'wizard' ? <WizardStart projectId={projectId} /> : null}
         <div className={cn('grid gap-6 lg:grid-cols-[1fr_320px]', blocks && 'hidden')}>
           <section className="flex flex-col gap-4" aria-label="Upload">
             <h2 className="text-sm font-semibold">{text.upload}</h2>

@@ -56,6 +56,8 @@ import {
   photoToSketchPrompt,
   suggestFromFabric,
   patternSection,
+  patternFlatViews,
+  surfaceFabricIds,
 } from '@ai-designer/design-ai';
 import {
   canonicalJson,
@@ -341,6 +343,31 @@ export async function loadImage(
     width: info.width,
     height: info.height,
   };
+}
+
+/**
+ * Fabric / print pictures of the colours (ADR-079): as AI reference images, and as small data URIs
+ * the coloured flats draw with. Missing or unreadable pictures are skipped (colour and print stay).
+ */
+export async function loadFabrics(
+  deps: AiStudioDeps,
+  organizationId: string,
+  state: GarmentDesignState,
+): Promise<{ refs: AiImageInput[]; url: (assetId: string) => string | null }> {
+  const refs: AiImageInput[] = [];
+  const uris = new Map<string, string>();
+  for (const id of surfaceFabricIds(state).slice(0, 4)) {
+    const img = await loadImage(deps, organizationId, id).catch(() => null);
+    if (!img) continue;
+    refs.push({ ...img.image, label: 'fabric picture' });
+    const small = await sharp(img.buffer)
+      .resize({ width: 384, height: 384, fit: 'inside', withoutEnlargement: true })
+      .jpeg({ quality: 82 })
+      .toBuffer()
+      .catch(() => null);
+    if (small) uris.set(id, `data:image/jpeg;base64,${small.toString('base64')}`);
+  }
+  return { refs, url: (id) => uris.get(id) ?? null };
 }
 
 export async function storeImage(
@@ -850,7 +877,11 @@ export function techPackHandler(deps: AiStudioDeps): JobHandler {
           svg: v.svg,
         }));
       const patternFirst = !!state.patternSpec;
-      const flats = patternFirst ? [] : technicalFlats(state);
+      // Pattern-first: the flats drawn from the patterns, in the design's colours (ADR-079).
+      const fabrics = patternFirst
+        ? await loadFabrics(deps, row.organizationId, state)
+        : { refs: [], url: () => null };
+      const flats = patternFirst ? patternFlatViews(state, fabrics.url) : technicalFlats(state);
       // Original uploads: references for the document and the image model.
       const references: TechPackImage[] = [];
       let original: AiImageInput | null = null;
@@ -873,7 +904,9 @@ export function techPackHandler(deps: AiStudioDeps): JobHandler {
       }
       // The image model follows the final drawing; the original only helps with look and feel.
       let reference: AiImageInput | null = null;
-      const drawing = reconstructed[0]?.svg ?? flats[0]?.svg;
+      const drawing = patternFirst
+        ? (flats[0]?.svg ?? reconstructed[0]?.svg)
+        : (reconstructed[0]?.svg ?? flats[0]?.svg);
       if (drawing) {
         const png = await sharp(Buffer.from(drawing))
           .resize({ width: 1024 })
@@ -886,7 +919,9 @@ export function techPackHandler(deps: AiStudioDeps): JobHandler {
           label: 'finalized garment drawing',
         };
       }
-      const imageRefs = [reference, original].filter((x): x is AiImageInput => !!x);
+      const imageRefs = [reference, original, ...fabrics.refs].filter(
+        (x): x is AiImageInput => !!x,
+      );
 
       await stage('Drafting construction notes');
       let text: TechPackText | null = null;
@@ -933,7 +968,12 @@ export function techPackHandler(deps: AiStudioDeps): JobHandler {
         try {
           const out = await provider.generateImage({
             task: IMAGE_TASK[kind],
-            prompt: imagePrompt(kind, description, options.presentation ?? DEFAULT_PRESENTATION),
+            prompt: imagePrompt(
+              kind,
+              description,
+              options.presentation ?? DEFAULT_PRESENTATION,
+              fabrics.refs.length,
+            ),
             referenceImages: imageRefs,
             aspect: 'portrait',
           });

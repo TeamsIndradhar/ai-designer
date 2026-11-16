@@ -65,6 +65,7 @@ import { StudioViewport } from './studio/studio-viewport';
 import { TechPackButton } from './studio/techpack-button';
 import { ValidationProvider } from './validation/validation-context';
 import { ValidationPanel, ValidationTabCount } from './validation/validation-panel';
+import { WizardButton } from './wizard-button';
 
 const revLabel = (r: RevisionSummary | null) =>
   r ? `R${String(r.revisionNumber).padStart(3, '0')}` : null;
@@ -260,6 +261,7 @@ function EditorHeader() {
       ) : null}
       <div className="ml-auto flex items-center gap-2">
         <SaveStatusConnected />
+        <WizardButton />
         <LookButton />
         <TechPackButton />
         <CommitButton />

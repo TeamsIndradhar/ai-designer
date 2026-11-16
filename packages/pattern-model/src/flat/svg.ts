@@ -1,4 +1,5 @@
-import type { FlatDrawing, FlatLineKind } from './flat.js';
+import type { FlatDrawing, FlatLineKind, FlatShape } from './flat.js';
+import { type Paint, paintDefs, paintFill } from './paint.js';
 
 /**
  * A garment flat as SVG (ADR-065): black lines on white, technical-flat line weights. The outline
@@ -31,6 +32,8 @@ export interface FlatSvgOptions {
   /** Width/height attributes (default: none, the SVG scales to its box). */
   width?: number;
   height?: number;
+  /** Colours / prints per shape (ADR-079, `flatPainter`); default white. */
+  paint?: ((shape: FlatShape) => Paint) | null;
 }
 
 export function flatSvg(d: FlatDrawing, opts: FlatSvgOptions = {}): string {
@@ -50,12 +53,15 @@ export function flatSvg(d: FlatDrawing, opts: FlatSvgOptions = {}): string {
     m.kind === 'button'
       ? `<circle cx="${f(m.at.x)}" cy="${f(m.at.y)}" r="${f(m.size)}" fill="#fff" stroke-width="0.8"/>`
       : `<line x1="${f(m.at.x)}" y1="${f(m.at.y - m.size)}" x2="${f(m.at.x)}" y2="${f(m.at.y + m.size)}" stroke-width="0.8"/>`;
+  const paints = d.shapes.map((s) => opts.paint?.(s) ?? ({ kind: 'none' } as Paint));
+  const fills = paints.map(paintFill);
+  const defs = [...new Map(paints.map((p) => [paintFill(p), paintDefs(p)])).values()].join('');
   // Shapes in order; each piece's lines and marks right after it, so pieces on top cover them.
   let body = '';
   for (let i = 0; i <= d.shapes.length; i++) {
     const s = d.shapes[i - 1];
     if (s)
-      body += `<polygon points="${pts(s.points)}" fill="#fff" stroke-width="1" data-role="${s.role}"/>`;
+      body += `<polygon points="${pts(s.points)}" fill="${fills[i - 1]}" stroke-width="1" data-role="${s.role}"/>`;
     body += d.lines
       .filter((l) => l.over === i)
       .map(line)
@@ -67,7 +73,8 @@ export function flatSvg(d: FlatDrawing, opts: FlatSvgOptions = {}): string {
   }
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}"${size} fill="none" stroke="${ink}" stroke-linejoin="round" stroke-linecap="round">` +
-    `<style>*{vector-effect:non-scaling-stroke}</style>` +
+    `<style>g *{vector-effect:non-scaling-stroke}</style>` +
+    (defs ? `<defs>${defs}</defs>` : '') +
     `<rect x="${f(b.x - pad)}" y="${f(b.y - pad)}" width="${f(b.width + 2 * pad)}" height="${f(b.height + 2 * pad)}" fill="#fff" stroke="none"/>` +
     `<g ${ns}>${halo}</g><g>${body}</g></svg>`
   );

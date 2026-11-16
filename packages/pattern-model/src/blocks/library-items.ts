@@ -19,6 +19,7 @@ import {
   withPartStyle,
 } from './part-library.js';
 import { draftToState } from './state.js';
+import { colorName, PRINT_LABELS } from './surface.js';
 
 /**
  * Saved patterns and parts (ADR-078): what goes into the organization's pattern library, how it is
@@ -93,10 +94,34 @@ export function libraryFacets(spec: PatternSpec, garment = 'main', partId?: Part
           : `${name} ${kl}`,
     );
   }
+  // Colours and prints (ADR-079): searchable, but not part of the cut (`facetSimilarity` skips them).
+  const surf = gs.surface?.main;
+  const looks = partId
+    ? [surf?.parts[partId] ?? surf?.base]
+    : [surf?.base, ...Object.values(surf?.parts ?? {})];
+  for (const l of looks) {
+    if (!l) continue;
+    const c = l.colorName ?? (l.color ? colorName(l.color) : null);
+    if (c) {
+      facets.push(`color:${c.toLowerCase()}`);
+      labels.push(c);
+    }
+    if (l.print && l.print.kind !== 'solid') {
+      facets.push(`print:${l.print.kind}`);
+      labels.push(PRINT_LABELS[l.print.kind] ?? l.print.kind);
+    }
+    if (l.fabricName) labels.push(l.fabricName);
+  }
   const text = [gs.family, gs.audience, ...parts.map((p) => p.title), ...labels]
     .join(' ')
     .toLowerCase();
-  return { family: gs.family, audience: gs.audience, facets: [...new Set(facets)], labels, text };
+  return {
+    family: gs.family,
+    audience: gs.audience,
+    facets: [...new Set(facets)],
+    labels: [...new Set(labels)],
+    text,
+  };
 }
 
 /**
@@ -110,7 +135,7 @@ export function facetSimilarity(
   const fam = (xs: readonly string[]) => xs.find((x) => x.startsWith('family:'));
   if (fam(a) !== fam(b)) return { score: 0, matched: [] };
   const style = (xs: readonly string[]) =>
-    new Set(xs.filter((x) => !x.startsWith('family:') && !x.startsWith('audience:')));
+    new Set(xs.filter((x) => !/^(family|audience|color|print):/.test(x)));
   const sa = style(a);
   const sb = style(b);
   const matched = [...sa].filter((x) => sb.has(x));

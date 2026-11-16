@@ -3,6 +3,7 @@
 import type { PatternLibraryItem, SavePatternLibraryItem } from '@ai-designer/contracts';
 import {
   garmentSpec,
+  type PartSurfaceInput,
   type PatternPiece,
   type PatternSpec,
   patternSpecSchema,
@@ -18,9 +19,10 @@ import {
   partPreview,
   partStyles,
   withPartStyle,
+  withSurface,
 } from '@ai-designer/pattern-model';
 import { useMutation } from '@tanstack/react-query';
-import { CheckIcon, ChevronRightIcon, LibraryIcon } from 'lucide-react';
+import { CheckIcon, ChevronRightIcon, LibraryIcon, PaletteIcon } from 'lucide-react';
 import { useDeferredValue, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
@@ -35,13 +37,14 @@ import {
 } from '@/features/library/saved-patterns';
 import { useOrganization } from '@/features/organizations/organization-provider';
 import { Thumb } from '@/features/patterns/cad/part-library';
+import { SurfaceEditor } from '@/features/patterns/surface/surface-editor';
 import { cn } from '@/lib/utils';
 
 import { PanelTabContent, PanelTabs } from '../components/panel-tabs';
 import { useEditor } from '../store-context';
 
 import { usePartFocus, usePatternLeftTab } from './library-store';
-import { ALL_GARMENTS, useGarmentPieces, usePatternUi, useRedraft } from './pattern-ui';
+import { ALL_GARMENTS, useGarmentPieces, usePatternUi, useRedraft, useSetSpec } from './pattern-ui';
 import { PatternPieceList } from './pattern-workspace';
 
 /**
@@ -118,6 +121,7 @@ function PatternLibraryPanel() {
           ))}
         </div>
       ) : null}
+      <GarmentColours spec={spec} garment={garment} canEdit={canEdit} />
       <SavedGarments spec={spec} garment={garment} canEdit={canEdit} />
       {parts.map((p) => (
         <PartRow
@@ -153,6 +157,7 @@ function PartRow({
   const redraft = useRedraft();
   const groups = useMemo(() => partStyles(spec, part), [spec, part]);
   const [g, setG] = useState(0);
+  const colours = g === -1;
   const group = groups[g] ?? groups[0]!;
   const own = pieces.filter((x) => {
     const info = partInfo(spec, templateOf(x));
@@ -184,50 +189,158 @@ function PartRow({
       </button>
       {open ? (
         <div className="flex flex-col gap-1.5 border-t p-2">
-          {groups.length > 1 ? (
-            <div className="flex flex-wrap gap-1" role="tablist">
-              {groups.map((x, i) => (
-                <button
-                  key={x.key}
-                  type="button"
-                  role="tab"
-                  aria-selected={x.key === group.key}
-                  onClick={() => setG(i)}
-                  className={cn(
-                    'rounded px-1.5 py-0.5 text-[11px]',
-                    x.key === group.key ? 'bg-primary text-primary-foreground' : 'hover:bg-accent',
-                  )}
-                  data-testid={`library-group-${x.key}`}
-                >
-                  {x.label}
-                </button>
+          <div className="flex flex-wrap gap-1" role="tablist">
+            {groups.map((x, i) => (
+              <button
+                key={x.key}
+                type="button"
+                role="tab"
+                aria-selected={!colours && x.key === group.key}
+                onClick={() => setG(i)}
+                className={cn(
+                  'rounded px-1.5 py-0.5 text-[11px]',
+                  !colours && x.key === group.key
+                    ? 'bg-primary text-primary-foreground'
+                    : 'hover:bg-accent',
+                )}
+                data-testid={`library-group-${x.key}`}
+              >
+                {x.label}
+              </button>
+            ))}
+            <button
+              type="button"
+              role="tab"
+              aria-selected={colours}
+              onClick={() => setG(-1)}
+              className={cn(
+                'flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px]',
+                colours ? 'bg-primary text-primary-foreground' : 'hover:bg-accent',
+              )}
+              data-testid="library-group-colour"
+            >
+              <PaletteIcon className="size-3" aria-hidden /> Colour &amp; print
+            </button>
+          </div>
+          {colours ? (
+            <PartColours spec={spec} part={part} canEdit={canEdit} />
+          ) : (
+            <div className="grid grid-cols-2 gap-1.5">
+              {group.options.map((o) => (
+                <Option
+                  key={String(o.value)}
+                  spec={spec}
+                  part={part}
+                  groupKey={group.key}
+                  value={o.value}
+                  label={o.label}
+                  current={o.value === group.current}
+                  disabled={!canEdit}
+                  onPick={() =>
+                    redraft(
+                      withPartStyle(spec, part.garment, group.key, o.value),
+                      `${part.title} ${group.label.toLowerCase()}: ${o.label}`,
+                    )
+                  }
+                />
               ))}
             </div>
-          ) : null}
-          <div className="grid grid-cols-2 gap-1.5">
-            {group.options.map((o) => (
-              <Option
-                key={String(o.value)}
-                spec={spec}
-                part={part}
-                groupKey={group.key}
-                value={o.value}
-                label={o.label}
-                current={o.value === group.current}
-                disabled={!canEdit}
-                onPick={() =>
-                  redraft(
-                    withPartStyle(spec, part.garment, group.key, o.value),
-                    `${part.title} ${group.label.toLowerCase()}: ${o.label}`,
-                  )
-                }
-              />
-            ))}
-          </div>
+          )}
           <SavedForPart part={part} spec={spec} canEdit={canEdit} />
         </div>
       ) : null}
     </section>
+  );
+}
+
+const surfaceLabel = (s: PartSurfaceInput | null) =>
+  s
+    ? [s.colorName, s.print?.kind && s.print.kind !== 'solid' ? s.print.kind : null, s.fabricName]
+        .filter(Boolean)
+        .join(' ')
+    : '';
+
+/** Colour, print and fabric of the whole garment (ADR-079). */
+function GarmentColours({
+  spec,
+  garment,
+  canEdit,
+}: {
+  spec: PatternSpec;
+  garment: string;
+  canEdit: boolean;
+}) {
+  const { active } = useOrganization();
+  const setSpec = useSetSpec();
+  const [open, setOpen] = useState(false);
+  const value = spec.surface?.[garment]?.base ?? null;
+  return (
+    <section className="rounded-md border bg-background" data-testid="library-garment-colour">
+      <button
+        type="button"
+        className="flex w-full items-center gap-1.5 px-2 py-1.5 text-left hover:bg-accent"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+        data-testid="library-garment-colour-toggle"
+      >
+        <ChevronRightIcon className={cn('size-3.5 transition-transform', open && 'rotate-90')} />
+        <PaletteIcon className="size-3.5 text-muted-foreground" aria-hidden />
+        <span className="font-medium">Colour &amp; print</span>
+        <span className="ml-auto truncate text-[11px] text-muted-foreground">
+          {value ? surfaceLabel(value) || 'set' : 'whole garment'}
+        </span>
+      </button>
+      {open ? (
+        <div className="border-t p-2">
+          <SurfaceEditor
+            orgId={active.id}
+            scope="whole garment"
+            value={value}
+            disabled={!canEdit}
+            onChange={(next) =>
+              setSpec(
+                withSurface(spec, garment, null, next),
+                next
+                  ? `Garment colour: ${surfaceLabel(next) || 'changed'}`
+                  : 'Garment colour removed',
+              )
+            }
+          />
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+/** Colour, print and fabric of one part over the garment's (a white collar, striped cuffs). */
+function PartColours({
+  spec,
+  part,
+  canEdit,
+}: {
+  spec: PatternSpec;
+  part: PartInfo;
+  canEdit: boolean;
+}) {
+  const { active } = useOrganization();
+  const setSpec = useSetSpec();
+  const g = spec.surface?.[part.garment];
+  return (
+    <SurfaceEditor
+      orgId={active.id}
+      scope={part.title.toLowerCase()}
+      value={g?.parts[part.id] ?? null}
+      inherited={g?.base ?? null}
+      disabled={!canEdit}
+      onChange={(next) =>
+        setSpec(
+          withSurface(spec, part.garment, part.id, next),
+          next
+            ? `${part.title} colour: ${surfaceLabel(next) || 'changed'}`
+            : `${part.title}: same colour as the garment`,
+        )
+      }
+    />
   );
 }
 

@@ -21,6 +21,7 @@ import type { TechPackText } from './analysis-schema.js';
 import { ATTRIBUTE_PROPERTY } from './library-match.js';
 import { type PatternSection, patternSection } from './techpack-pattern.js';
 import { type SizeChartSection, sizeChartSection, type TechPackSizing } from './techpack-sizes.js';
+import { surfaceLines } from './techpack-surface.js';
 import { componentShapeSvg, pieceDetailSvg } from './techpack-vector.js';
 
 /**
@@ -397,6 +398,10 @@ export function buildTechPack(input: TechPackInput): TechPackDocument {
     });
     if (!f.composition) missing.push({ area: f.name, item: 'Fabric composition and weight' });
   }
+  const mainLook = surfaceLines(state)
+    .filter((l) => l.includes('whole garment — '))
+    .map((l) => l.slice(l.indexOf('whole garment — ') + 16))
+    .join('; ');
   if (!fabricUse.size && pattern) {
     // Pattern-first: estimate the yardage from the pieces themselves.
     // Pattern-first: yardage from the cutting layout (+5 % for shrinkage and ends).
@@ -410,8 +415,20 @@ export function buildTechPack(input: TechPackInput): TechPackDocument {
         quantity: `≈ ${metres.toFixed(2)} m at ${m.fabricWidthMm / 10} cm width`,
         status: 'estimate',
         notes: main
-          ? `Choose the fabric; from the cutting layout (${Math.round(m.efficiency * 100)} % used) + 5 %`
+          ? `${mainLook ? `${mainLook}; from` : 'Choose the fabric; from'} the cutting layout (${Math.round(m.efficiency * 100)} % used) + 5 %`
           : `From the cutting layout (${Math.round(m.efficiency * 100)} % used) + 5 %`,
+      });
+    }
+    // Contrast colours, prints and fabrics of single parts (ADR-079).
+    for (const line of surfaceLines(state).filter((l) => !l.includes('whole garment — '))) {
+      const [placement, what] = line.split(' — ');
+      bom.push({
+        item: 'Contrast fabric',
+        type: 'fabric',
+        placement: placement ?? '',
+        quantity: 'cut from the pieces of that part',
+        status: 'specified',
+        notes: what ?? line,
       });
     }
     const zips = pieces.flatMap((p) => p.markings ?? []).filter((m) => m.kind === 'zip');

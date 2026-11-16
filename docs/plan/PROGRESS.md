@@ -135,6 +135,14 @@ _(date — iteration — what changed — why — ADR link)_
 
 _Newest first. One entry per session. Keep entries short but sufficient for another machine to resume._
 
+### 2026-11-16 — Colours, prints and fabrics per part + design wizard — DONE
+
+- Request: beyond styles, give parts (sleeves, collar…) colours, prints (colour patterns on the cloth) and an attached fabric, used by the tech pack and the "on a model" images; a wizard to build a garment from scratch (who → top/bottom… → components → colours) from the blank start and inside the editor.
+- Built (ADR-079): `patternSpec.surface` (garment-model `schema/surface.ts`; optional, older hashes unchanged); pattern-model `blocks/surface.ts` (`withSurface`, `describeSurface`, `PALETTE`, `colorName`) and `flat/paint.ts` (`flatPainter`, real-scale print tiles) + `flatSvg({ paint })`; colour/print library facets; fabric pictures pinned in `extractRefs`; design-ai `techpack-surface.ts` (`patternFlatViews`, `surfaceLines`), colours in `patternDescription`, BOM (contrast parts), `imagePrompt` fabric refs, `lookPrompt` colours; worker: coloured flats as tech pack drawings + AI reference, `loadFabrics`, model looks with coloured flat + fabrics; web: `SurfaceEditor` (Library tab: whole garment + per-part _Colour & print_), painted flat panel, `DesignWizard` (New design → Design wizard; editor header Wizard button).
+- Tests: pattern-model `paint.test.ts` (7), design-ai `techpack-surface.test.ts` (4), api `change-summary.test.ts` (fabric pin); integration 143 passed; e2e `design-wizard.spec.ts` (new); verify green; e2e all passed (two halves).
+- **Owner actions:** none (no migration); restart `pnpm dev` (packages rebuilt).
+- **Next step:** Looks line sketch = exact flat without AI; dimension callouts on the tech pack flats; generators call `similar` before the AI.
+
 ### 2026-11-16 — Pattern library: private / shared, auto-saved AI patterns, search, reuse — DONE
 
 - Request: let the team save parts and garments privately or for the organization; save every AI-generated pattern by default; organize them so they can be searched and reused (later: generators reuse similar designs instead of calling the AI).

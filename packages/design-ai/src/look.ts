@@ -2,6 +2,7 @@ import type { GarmentDesignState, PatternPiece } from '@ai-designer/garment-mode
 import { pieceDimensions, sewingOrder } from '@ai-designer/pattern-model';
 
 import { patternSection } from './techpack-pattern.js';
+import { surfaceLines } from './techpack-surface.js';
 
 /**
  * Look preview (ADR-064): how the garment would look when it is actually cut and sewn from the
@@ -12,7 +13,8 @@ import { patternSection } from './techpack-pattern.js';
  * the look must show the edited patterns, even when that differs from where the design started.
  *
  * - **model** — the outfit worn by a real model, from the views the user chose
- *   (front, back, left, right), in a plain neutral fabric (colour is not part of the patterns);
+ *   (front, back, left, right), in the design's colours, prints and fabrics (ADR-079: the coloured
+ *   flat and fabric pictures are passed too), else a plain neutral fabric;
  * - **sketch** — a flat technical line drawing of one garment on its own: black lines only, no
  *   colour, no person, dummy or hanger; front or back. A set gets one drawing per garment.
  *
@@ -137,6 +139,11 @@ export interface LookPromptInput {
    * those). Omit for the whole design.
    */
   garment?: { name: string; pieces: readonly PatternPiece[]; ofSet: boolean } | null;
+  /**
+   * Model looks with colours (ADR-079): whether the coloured flat is passed (after the sheet) and
+   * how many fabric pictures follow the other references.
+   */
+  colours?: { flat: boolean; fabrics: number } | null;
 }
 
 export function lookPrompt(view: LookView, input: LookPromptInput): string {
@@ -146,10 +153,19 @@ export function lookPrompt(view: LookView, input: LookPromptInput): string {
   const name = garment?.name.toLowerCase() ?? 'garment';
   const edited = pieces.filter((p) => p.source === 'user').map((p) => p.name);
   const steps = garment?.ofSet ? null : assembly(state);
+  const colours = input.style === 'model' ? surfaceLines(state) : [];
+  const n = { i: 1 };
+  const next = () => n.i++;
   const refs = [
-    `Reference image 1 is the PATTERN SHEET: the flat pattern pieces ${garment?.ofSet ? `of the ${name}` : 'of the garment'}, with their names, cut quantity and size. These pieces are cut from fabric and sewn together — the garment you draw is exactly what they make: silhouette, lengths, widths, flare, sleeve and leg shape, neckline, collar, pockets and every seam come from these pieces and nothing else.`,
+    `Reference image ${next()} is the PATTERN SHEET: the flat pattern pieces ${garment?.ofSet ? `of the ${name}` : 'of the garment'}, with their names, cut quantity and size. These pieces are cut from fabric and sewn together — the garment you draw is exactly what they make: silhouette, lengths, widths, flare, sleeve and leg shape, neckline, collar, pockets and every seam come from these pieces and nothing else.`,
+    input.style === 'model' && input.colours?.flat
+      ? `Reference image ${next()} is the COLOURED FLAT: the same garment drawn flat from these patterns in its colours and prints. Take the colour, print and its scale and direction, and which parts have a contrast colour, from it; the shape still comes from the pattern sheet.`
+      : null,
     input.reference
-      ? `Reference image 2 is the ${input.reference.toUpperCase()} view already drawn from these same patterns: keep the same garment, proportions${input.style === 'model' ? ', fabric and model' : ' and line style'}.`
+      ? `Reference image ${next()} is the ${input.reference.toUpperCase()} view already drawn from these same patterns: keep the same garment, proportions${input.style === 'model' ? ', fabric and model' : ' and line style'}.`
+      : null,
+    input.style === 'model' && input.colours?.fabrics
+      ? `Reference image${input.colours.fabrics > 1 ? 's' : ''} ${Array.from({ length: input.colours.fabrics }, next).join(', ')} ${input.colours.fabrics > 1 ? 'are the fabric pictures' : 'is the fabric picture'}: make the garment from this fabric (its colour, print, weave and texture) where the colours below say so.`
       : null,
   ].filter(Boolean);
   const look =
@@ -161,7 +177,9 @@ export function lookPrompt(view: LookView, input: LookPromptInput): string {
         ]
       : [
           `View: ${FACING[view]}. The garment is worn by ${wearer(state)}, full body from head to feet in frame, centred, natural relaxed standing pose.`,
-          'Make it a realistic fashion photograph: a real person (not a mannequin or dress form), soft even studio light, plain light grey background. The fabric is a plain, solid, neutral off-white with no print or pattern (fabric and colour are not part of the patterns); the garment fits and drapes exactly as these pieces make it.',
+          colours.length
+            ? `Make it a realistic fashion photograph: a real person (not a mannequin or dress form), soft even studio light, plain light grey background. The garment fits and drapes exactly as these pieces make it, in exactly these colours, prints and fabrics (per part where given; a part not listed is like the whole garment):\n${colours.map((l) => `- ${l}`).join('\n')}`
+            : 'Make it a realistic fashion photograph: a real person (not a mannequin or dress form), soft even studio light, plain light grey background. The fabric is a plain, solid, neutral off-white with no print or pattern (fabric and colour are not part of the patterns); the garment fits and drapes exactly as these pieces make it.',
         ];
   return [
     input.style === 'sketch'

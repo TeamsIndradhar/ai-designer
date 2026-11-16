@@ -183,8 +183,13 @@ export function imagePrompt(
   kind: 'front' | 'back' | 'side' | 'mannequin' | 'model',
   description: string,
   presentation: Presentation = DEFAULT_PRESENTATION,
+  /** Fabric pictures passed last among the references (ADR-079). */
+  fabrics = 0,
 ): string {
-  const base = `Garment design (the finalized structured design — reproduce it faithfully: same silhouette, proportions, component placement, colours and details; do not add or remove anything): ${description}\nThe first reference image is the finalized garment drawing; follow it over any other reference.`;
+  const fabric = fabrics
+    ? `\nThe last ${fabrics > 1 ? `${fabrics} reference images are fabric pictures` : 'reference image is a fabric picture'}: make the garment — or the parts the description names for it — from that fabric (its colour, print, weave and texture).`
+    : '';
+  const base = `Garment design (the finalized structured design — reproduce it faithfully: same silhouette, proportions, component placement, colours and details; do not add or remove anything): ${description}\nThe first reference image is the finalized garment drawing (in its colours and prints when it has them); follow it over any other reference.${fabric}`;
   const facing = presentation.view === 'back' ? 'BACK view (seen from behind)' : 'FRONT view';
   switch (kind) {
     case 'front':

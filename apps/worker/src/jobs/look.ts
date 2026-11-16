@@ -4,6 +4,8 @@ import {
   type LookStyle,
   type LookView,
   lookPrompt,
+  patternFlatViews,
+  surfaceLines,
 } from '@ai-designer/design-ai';
 import { canonicalJson, readAnyVersion, sha256Hex } from '@ai-designer/garment-model';
 import {
@@ -18,6 +20,7 @@ import { z } from 'zod';
 import {
   type AiStudioDeps,
   errorOf,
+  loadFabrics,
   storeImage,
   studioProvider,
   usageRecorder,
@@ -128,6 +131,29 @@ export function lookHandler(deps: AiStudioDeps): JobHandler {
       };
       // Legacy 'realistic' looks were a dress form; they are drawn on a model now.
       const style: LookStyle = row.style === 'sketch' ? 'sketch' : 'model';
+      // Model looks wear the design's colours (ADR-079): the flat drawn from the patterns in its
+      // colours (the shape is still the pattern sheet's) and the fabric pictures.
+      let coloured: AiImageInput | null = null;
+      let fabricRefs: AiImageInput[] = [];
+      if (style === 'model' && surfaceLines(state).length) {
+        const fabrics = await loadFabrics(deps, row.organizationId, state);
+        fabricRefs = fabrics.refs;
+        const flat = patternFlatViews(state, fabrics.url)[0]?.svg;
+        const png = flat
+          ? await sharp(Buffer.from(flat))
+              .resize({ width: 1024 })
+              .flatten({ background: '#ffffff' })
+              .png()
+              .toBuffer()
+              .catch(() => null)
+          : null;
+        if (png)
+          coloured = {
+            mediaType: 'image/png',
+            data: new Uint8Array(png),
+            label: 'coloured flat (colours and prints)',
+          };
+      }
       const references = new Map<string, { view: LookView; image: AiImageInput }>();
       let lastError: ReturnType<typeof errorOf> | null = null;
       for (const [i, entry] of views.entries()) {
@@ -152,10 +178,13 @@ export function lookHandler(deps: AiStudioDeps): JobHandler {
                       ofSet: garments.length > 1,
                     }
                   : null,
+              colours: style === 'model' ? { flat: !!coloured, fabrics: fabricRefs.length } : null,
             }),
             // Only the patterns (and a drawing already made from them) — never the original
             // sketch or reference photos (ADR-064).
-            referenceImages: [sheet, reference?.image].filter((x): x is AiImageInput => !!x),
+            referenceImages: [sheet, coloured, reference?.image, ...fabricRefs].filter(
+              (x): x is AiImageInput => !!x,
+            ),
             aspect: 'portrait',
           });
           // Normalize to PNG (the fake provider returns SVG placeholders).

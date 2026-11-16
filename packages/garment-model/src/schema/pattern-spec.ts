@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { garmentSurfaceSchema } from './surface.js';
+
 /**
  * Pattern-first designs (ADR-058): the AI reads the style from a sketch; the pattern engine
  * (`@ai-designer/pattern-model` `draftPattern`) drafts the pieces from body measurements + style.
@@ -262,6 +264,9 @@ export const patternSpecSchema = z.object({
     .max(3)
     .default([])
     .refine((g) => new Set(g.map((x) => x.key)).size === g.length, 'garment keys must be unique'),
+  /** Colours, prints and fabrics per garment key (`main`, `trousers`, …) (ADR-079). */
+  /** (Optional so specs saved before it keep their content hash.) */
+  surface: z.record(z.string().max(24), garmentSurfaceSchema).optional(),
 });
 export type PatternSpec = z.infer<typeof patternSpecSchema>;
 export type PatternSpecInput = z.input<typeof patternSpecSchema>;
@@ -273,8 +278,12 @@ export function garmentsOf(spec: PatternSpec): SetGarment[] {
 
 /** The spec of one garment of a set (shared wearer, size, body and allowances; no `garments`). */
 export function garmentSpec(spec: PatternSpec, key: string): PatternSpec {
-  if (key === 'main') return { ...spec, garments: [] };
+  // The garment's own colours become the single garment's `main` surface.
+  const own = spec.surface?.[key];
+  const { surface: _all, ...rest } = spec;
+  const surface = own ? { surface: { main: own } } : {};
+  if (key === 'main') return { ...rest, garments: [], ...surface };
   const g = spec.garments.find((x) => x.key === key);
   if (!g) throw new Error(`No garment ${key} in the spec`);
-  return { ...spec, family: g.family, style: g.style, garments: [] };
+  return { ...rest, family: g.family, style: g.style, garments: [], ...surface };
 }

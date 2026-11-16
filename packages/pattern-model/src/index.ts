@@ -37,3 +37,5 @@ export * from './blocks/part-library.js';
 export * from './flat/flat.js';
 export { flatSvg } from './flat/svg.js';
 export * from './blocks/library-items.js';
+export * from './flat/paint.js';
+export * from './blocks/surface.js';

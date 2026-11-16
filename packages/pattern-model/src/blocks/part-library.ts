@@ -56,7 +56,7 @@ export interface PartInfo {
   keys: string[];
 }
 
-const TITLES: Record<PartId, string> = {
+export const PART_TITLES: Record<PartId, string> = {
   collar: 'Collar',
   sleeve: 'Sleeve',
   cuff: 'Cuff',
@@ -247,7 +247,7 @@ export function partInfo(spec: PatternSpec, template: string | null | undefined)
   const gs = garmentSpec(parsed, p.garment);
   return {
     id: p.id,
-    title: TITLES[p.id],
+    title: PART_TITLES[p.id],
     garment: p.garment,
     keys: KEYS[p.id](gs.family).filter((k) => k in OPTIONS),
   };
@@ -327,7 +327,12 @@ const PARTS_BY_FAMILY: Record<string, PartId[]> = {
 /** A part of one garment of the spec, whether or not it is drafted now (a collar can be added). */
 export function partFor(spec: PatternSpec, garment: string, id: PartId): PartInfo {
   const gs = garmentSpec(patternSpecSchema.parse(spec), garment);
-  return { id, title: TITLES[id], garment, keys: KEYS[id](gs.family).filter((k) => k in OPTIONS) };
+  return {
+    id,
+    title: PART_TITLES[id],
+    garment,
+    keys: KEYS[id](gs.family).filter((k) => k in OPTIONS),
+  };
 }
 
 /** The library of one garment: its parts with the style settings each offers. */

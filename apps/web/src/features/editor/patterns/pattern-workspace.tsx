@@ -50,6 +50,7 @@ import { type FlatGroup, FlatPanel } from '@/features/patterns/flat/flat-view';
 import { GarmentStyleForms } from '@/features/patterns/garment-forms';
 import { fmt, type Unit } from '@/features/patterns/options';
 import { ChecksList, GarmentBasics, MeasurementsForm } from '@/features/patterns/pattern-forms';
+import { fabricUrlFor } from '@/features/patterns/surface/surface-editor';
 import { cn } from '@/lib/utils';
 
 import { useEditor } from '../store-context';
@@ -185,6 +186,7 @@ export function PatternViewport() {
   const changePieces = useChangePieces();
   const redraftStyle = useRedraft();
   const { active } = useOrganization();
+  const fabricUrl = useMemo(() => fabricUrlFor(active.id), [active.id]);
   const [refOpen, setRefOpen] = useState(true);
   const [calOpen, setCalOpen] = useState(false);
   const [fabricCm, setFabricCm] = useState(150);
@@ -284,7 +286,8 @@ export function PatternViewport() {
       }));
     return [
       {
-        key: garments.active,
+        // The garment key in the spec (its colours): a single garment is `main`.
+        key: garments.tabs.some((t) => t.key === garments.active) ? garments.active : 'main',
         name: garments.tabs.find((t) => t.key === garments.active)?.name ?? null,
         pieces,
       },
@@ -449,6 +452,8 @@ export function PatternViewport() {
             onClose={() => setFlatOpen(false)}
             hot={(id) => !!selectedPart && partKeyOf(id) === selectedPart}
             onPick={pickFromFlat}
+            surfaces={state.patternSpec?.surface}
+            fabricUrl={fabricUrl}
           >
             {/* One panel beside the canvas: the sketch reference sits under the flat. */}
             {refOpen && sources.length ? (

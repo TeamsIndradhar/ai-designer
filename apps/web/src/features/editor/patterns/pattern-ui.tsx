@@ -224,6 +224,29 @@ export function useRedraft() {
   };
 }
 
+/**
+ * Changes the colours of the design (ADR-079): the spec only — the pieces are not redrafted, so
+ * hand edits stay. One undo step.
+ */
+export function useSetSpec() {
+  const store = useEditorStore();
+  const apply = useEditor((s) => s.apply);
+  return (spec: PatternSpec, label: string) => {
+    const state = store.getState().display;
+    apply(
+      {
+        type: 'set_pattern_draft',
+        patternSpec: spec,
+        components: state.components,
+        patternPieces: state.patternPieces ?? [],
+        ...(state.garmentType ? { garmentType: state.garmentType } : {}),
+        ...(state.garmentCategory ? { garmentCategory: state.garmentCategory } : {}),
+      },
+      { label },
+    );
+  };
+}
+
 export function useEditPiece() {
   const state = useEditor((s) => s.display);
   const apply = useEditor((s) => s.apply);
