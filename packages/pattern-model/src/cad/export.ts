@@ -132,8 +132,7 @@ export function piecesToDxf(pieces: readonly Piece[]): string {
   };
   for (const { piece: p, dx, dy } of placed) {
     poly('SEAM', p.outline, true, dx, dy);
-    if ((p.seamAllowanceMm ?? 0) > 0)
-      poly('CUT', cutOutline(p), true, dx, dy);
+    if ((p.seamAllowanceMm ?? 0) > 0) poly('CUT', cutOutline(p), true, dx, dy);
     if (p.grainline) line('GRAIN', p.grainline.from, p.grainline.to, dx, dy);
     if (p.foldLine) line('FOLD', p.foldLine.from, p.foldLine.to, dx, dy);
     for (const nt of p.notches)

@@ -135,6 +135,15 @@ _(date — iteration — what changed — why — ADR link)_
 
 _Newest first. One entry per session. Keep entries short but sufficient for another machine to resume._
 
+### 2026-11-16 — Smart drawing tools (editor roadmap phase 1) — DONE
+
+- Request: start the editor tools; made for normal users — the editor should understand what the user is drawing and suggest it.
+- Built (ADR-068): Draw & cut category — pencil (B), pen (Y), cut (K), join (J); `pattern-model/src/cad/draw.ts` (stroke cleanup, shape recognition, `readDrawing` intents) and `ops.ts` (split, join, reshape, parallel line, facing, piece from shape, marking); suggestion card with previews (`web/features/patterns/cad/draw-tools.tsx`); `useChangePieces` (one undo group); `PatternPiece.replaces` + redraft keeps hand-made pieces.
+- Tests: pattern-model `draw.test.ts` (21), e2e `draw-tools.spec.ts`; verify green, e2e 37 passed.
+- Roadmap: phase 1 ticked in `docs/plan/10-editor-tools-roadmap.md` (trim/extend partly).
+- **Owner actions:** none (no migration). Restart `pnpm dev` to pick up the rebuilt packages.
+- **Next step:** owner tries the drawing tools; then phase 2 — linked editing (Linked switch, seam pairs, walk seams).
+
 ### 2026-11-10 — Size standards + premium tech pack (owner request) — DONE
 
 - Request: UK/US/EU/International and custom sizes; choose standard and sizes when generating the tech pack; remove clutter and make the PDF premium.

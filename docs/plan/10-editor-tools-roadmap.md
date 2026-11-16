@@ -31,18 +31,22 @@ rotate / flip · measure · seam length and allowance · notches · grainline ·
 print 1:1 · DXF · look preview (ADR-064, not a tool: a button that renders the garment from the
 patterns).
 
-## Phase 1 — Pencil and shape editing
+## Phase 1 — Pencil and shape editing (shipped ADR-068)
 
-| Tool              | What it does                                                            | Status |
-| ----------------- | ----------------------------------------------------------------------- | ------ |
-| Pencil (freehand) | Draw by hand; the stroke is smoothed into an editable curve             | todo   |
-| Line / curve pen  | Precise straight lines and curves, snapping to points and seams         | todo   |
-| Cut along line    | Split a piece in two (a yoke from a bodice, a panel from a leg)         | todo   |
-| Add shape         | Join a drawn shape to the piece (extension, flare, pocket bag)          | todo   |
-| Remove shape      | Cut an area away (neckline, cut-out, curved hem)                        | todo   |
-| Join pieces       | Merge two pieces along a seam (a yoke back into the bodice)             | todo   |
-| Trim / extend     | Shorten or extend a line to meet another                                | todo   |
-| Parallel line     | A line at a set distance from a seam (facings, topstitching, hem lines) | todo   |
+The editor reads what is drawn and suggests what it is for (best guess first, preview on hover) —
+see `docs/how-it-works/04-pattern-editor.md` § Smart drawing. Later tools should follow the same
+idea: suggest, preview, then apply.
+
+| Tool              | What it does                                                            | Status                                                            |
+| ----------------- | ----------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| Pencil (freehand) | Draw by hand; the stroke is smoothed into an editable curve             | done (ADR-068)                                                    |
+| Line / curve pen  | Precise straight lines and curves, snapping to points and seams         | done (ADR-068)                                                    |
+| Cut along line    | Split a piece in two (a yoke from a bodice, a panel from a leg)         | done (ADR-068)                                                    |
+| Add shape         | Join a drawn shape to the piece (extension, flare, pocket bag)          | done (ADR-068, pencil/pen suggestion)                             |
+| Remove shape      | Cut an area away (neckline, cut-out, curved hem)                        | done (ADR-068, pencil/pen suggestion)                             |
+| Join pieces       | Merge two pieces along a seam (a yoke back into the bodice)             | done (ADR-068)                                                    |
+| Trim / extend     | Shorten or extend a line to meet another                                | partly (ADR-068: drawn lines are trimmed / finished to the seams) |
+| Parallel line     | A line at a set distance from a seam (facings, topstitching, hem lines) | done (ADR-068, recognised from a drawn line; facing piece)        |
 
 ## Phase 2 — Linked editing
 

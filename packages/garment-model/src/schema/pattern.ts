@@ -112,6 +112,11 @@ export const patternPieceSchema = z.object({
    * hem. Edges on the fold line never get allowance, whatever is set here.
    */
   allowances: z.record(z.string().trim().min(1).max(40), z.number().min(0).max(100)).optional(),
+  /**
+   * Drafted templates this hand-made piece stands in for (ADR-068): a piece joined from two drafted
+   * pieces replaces both, so a redraft does not bring the absorbed piece back.
+   */
+  replaces: z.array(z.string().max(80)).max(20).optional(),
   /** Where the piece sits on the editor canvas (mm); layout only, not geometry. */
   canvas: z.object({ x: z.number().finite(), y: z.number().finite() }).optional(),
 });

@@ -26,4 +26,6 @@ export {
 export * from './cad/fit.js';
 export * from './cad/path.js';
 export * from './cad/export.js';
+export * from './cad/ops.js';
+export * from './cad/draw.js';
 export * from './blocks/garments.js';

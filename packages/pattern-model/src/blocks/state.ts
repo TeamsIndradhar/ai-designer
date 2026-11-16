@@ -92,6 +92,12 @@ export function draftToState(
   );
   const pieces: PatternPiece[] = [];
   const kept: string[] = [];
+  // Hand-made pieces (ADR-068): templates a joined piece absorbed are not drafted again.
+  const replaced = new Set(
+    opts.redraftEdited
+      ? []
+      : prevPieces.filter((p) => p.source === 'user').flatMap((p) => p.replaces ?? []),
+  );
   // Sleeves finished by a cuff or band are seamed to it: their hem takes the seam allowance.
   const sleeveFinished = new Set(
     draft.parts.flatMap((p) =>
@@ -103,6 +109,7 @@ export function draftToState(
   for (const part of draft.parts) {
     const componentId = ids.get(part.key)!;
     for (const d of part.pieces) {
+      if (replaced.has(d.template)) continue;
       const old = prevByTemplate.get(d.template);
       if (old && old.source === 'user' && !opts.redraftEdited) {
         pieces.push({ ...old, componentId });
@@ -146,6 +153,15 @@ export function draftToState(
         }),
       );
     }
+  }
+  // Pieces drawn or cut by hand (no template) stay with their part while it exists.
+  if (!opts.redraftEdited) {
+    const partIds = new Set(components.map((c) => c.componentId));
+    for (const p of prevPieces)
+      if (p.source === 'user' && !p.draft && partIds.has(p.componentId)) {
+        pieces.push(p);
+        kept.push(p.name);
+      }
   }
   const layout = layoutCanvas(pieces);
   const placed = pieces.map((p) => (p.canvas ? p : { ...p, canvas: layout.get(p.pieceId)! }));

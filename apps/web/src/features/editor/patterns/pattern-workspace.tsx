@@ -62,7 +62,13 @@ import {
   useArrange,
   ViewOptions,
 } from './cad-chrome';
-import { PatternUiProvider, useEditPiece, usePatternUi, useRedraft } from './pattern-ui';
+import {
+  PatternUiProvider,
+  useChangePieces,
+  useEditPiece,
+  usePatternUi,
+  useRedraft,
+} from './pattern-ui';
 
 export { PatternUiProvider };
 
@@ -168,6 +174,7 @@ export function PatternViewport() {
     setNodes,
   } = ui;
   const edit = useEditPiece();
+  const changePieces = useChangePieces();
   const { active } = useOrganization();
   const [refOpen, setRefOpen] = useState(true);
   const [calOpen, setCalOpen] = useState(false);
@@ -270,6 +277,7 @@ export function PatternViewport() {
             nodes={nodes}
             onNodes={setNodes}
             onCommit={(p, label, group) => edit(p, label, group)}
+            onChangePieces={changePieces}
             apiRef={cad}
             fabric={
               category === 'arrange'

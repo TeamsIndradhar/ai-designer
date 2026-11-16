@@ -4,6 +4,7 @@ import type { PatternPiece, PatternSpec } from '@ai-designer/garment-model';
 import { draftPattern, draftToState } from '@ai-designer/pattern-model';
 import { createContext, type ReactNode, useContext, useState } from 'react';
 
+import type { PieceChange } from '@/features/patterns/cad/draw-tools';
 import type { CadSettings } from '@/features/patterns/cad/pattern-cad';
 import { type CadTool, CATEGORIES, type ToolCategory, TOOLS } from '@/features/patterns/cad/tools';
 import type { Unit } from '@/features/patterns/options';
@@ -170,6 +171,42 @@ export function useEditPieces() {
           pieces: own.map((p) => next.get(p.pieceId) ?? p),
         },
         { label, groupId },
+      );
+    }
+  };
+}
+
+/**
+ * Adds, changes and removes pieces as ONE undo step (cut, join, new piece — ADR-068): one
+ * `replace_pattern_pieces` per part touched, sharing a group id.
+ */
+export function useChangePieces() {
+  const store = useEditorStore();
+  const apply = useEditor((s) => s.apply);
+  return (change: PieceChange) => {
+    const current = store.getState().display.patternPieces ?? [];
+    const byId = new Map(current.map((p) => [p.pieceId, p]));
+    const removed = new Set(change.remove);
+    const parts = new Set<string>();
+    for (const p of change.upsert) parts.add(p.componentId);
+    for (const id of change.remove) {
+      const p = byId.get(id);
+      if (p) parts.add(p.componentId);
+    }
+    if (!parts.size) return;
+    const groupId = globalThis.crypto.randomUUID();
+    const upserts = new Map(change.upsert.map((p) => [p.pieceId, p]));
+    for (const componentId of parts) {
+      const latest = store.getState().display.patternPieces ?? [];
+      const own = latest
+        .filter((p) => p.componentId === componentId && !removed.has(p.pieceId))
+        .map((p) => upserts.get(p.pieceId) ?? p);
+      const added = change.upsert.filter(
+        (p) => p.componentId === componentId && !latest.some((x) => x.pieceId === p.pieceId),
+      );
+      apply(
+        { type: 'replace_pattern_pieces', componentId, pieces: [...own, ...added] },
+        { label: change.label, groupId },
       );
     }
   };

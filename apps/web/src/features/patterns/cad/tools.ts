@@ -1,6 +1,7 @@
 import {
   CircleMinusIcon,
   CirclePlusIcon,
+  CombineIcon,
   EyeIcon,
   HandIcon,
   LayoutGridIcon,
@@ -9,10 +10,14 @@ import {
   MoveHorizontalIcon,
   MoveVerticalIcon,
   NavigationIcon,
+  PencilIcon,
+  PencilLineIcon,
+  PenIcon,
   PenToolIcon,
   RotateCwIcon,
   RulerIcon,
   ScalingIcon,
+  ScissorsIcon,
   SlidersHorizontalIcon,
   SplineIcon,
   SquareMousePointerIcon,
@@ -43,9 +48,14 @@ export type CadTool =
   | 'measure'
   | 'seam'
   | 'notch'
-  | 'grain';
+  | 'grain'
+  | 'pencil'
+  | 'pen'
+  | 'cut'
+  | 'join';
 
-export type ToolCategory = 'select' | 'points' | 'size' | 'transform' | 'mark' | 'arrange' | 'view';
+export type ToolCategory =
+  'select' | 'draw' | 'points' | 'size' | 'transform' | 'mark' | 'arrange' | 'view';
 
 export interface ToolDef {
   id: CadTool;
@@ -78,6 +88,42 @@ export const TOOLS: Record<CadTool, ToolDef> = {
     category: 'select',
     edits: false,
     hint: 'Drag to move the view. Hold Space with any tool to pan; scroll to zoom.',
+  },
+  pencil: {
+    id: 'pencil',
+    label: 'Pencil',
+    key: 'B',
+    icon: PencilLineIcon,
+    category: 'draw',
+    edits: true,
+    hint: 'Draw by hand. Shaky lines come out straight, circles round; ends snap onto seams. Then pick what the line is for — the editor suggests the most likely first.',
+  },
+  pen: {
+    id: 'pen',
+    label: 'Line and curve pen',
+    key: 'Y',
+    icon: PenIcon,
+    category: 'draw',
+    edits: true,
+    hint: 'Click to place points (drag for a curve). Snaps to corners, seams, seam middles, level and square lines. Enter or double-click finishes; click the first point to close a shape.',
+  },
+  cut: {
+    id: 'cut',
+    label: 'Cut along a line',
+    key: 'K',
+    icon: ScissorsIcon,
+    category: 'draw',
+    edits: true,
+    hint: 'Drag a line across a piece to cut it in two (a yoke, a panel). It snaps level, upright, 45° and square to the seam you start on; both parts get the new seam and matching notches.',
+  },
+  join: {
+    id: 'join',
+    label: 'Join pieces',
+    key: 'J',
+    icon: CombineIcon,
+    category: 'draw',
+    edits: true,
+    hint: 'Click a piece, then the piece to join to it. Pieces that fit are outlined in green; the editor finds the matching seam and lines them up.',
   },
   point: {
     id: 'point',
@@ -207,6 +253,12 @@ export interface CategoryDef {
 
 export const CATEGORIES: CategoryDef[] = [
   { id: 'select', label: 'Select', icon: SquareMousePointerIcon, tools: ['select', 'pan'] },
+  {
+    id: 'draw',
+    label: 'Draw & cut',
+    icon: PencilIcon,
+    tools: ['pencil', 'pen', 'cut', 'join'],
+  },
   {
     id: 'points',
     label: 'Points & curves',

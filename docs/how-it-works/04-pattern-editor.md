@@ -71,6 +71,7 @@ sequenceDiagram
   | Category        | Tools (key)                                                                                                                                                |
   | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
   | Select          | **V** select and move pieces (arrows nudge 1 mm, Shift 10, Alt 0.1) · **H** pan (Space with any tool)                                                      |
+  | Draw & cut      | **B** pencil · **Y** line and curve pen · **K** cut along a line · **J** join pieces (ADR-068, below)                                                      |
   | Points & curves | **A** edit points/handles (Shift or box select, Delete, arrows) · **P** add point on a seam · **X** delete point · **C** corner ↔ smooth, curve ↔ straight |
   | Size & shape    | **S** scale the whole piece (handles or typed width/height) · **L** lengthen and **W** widen at one or more lines · **F** size by measurement (redraft)    |
   | Transform       | **R** rotate (drag or angle; ±90°, 180°) · flip horizontally/vertically                                                                                    |
@@ -82,6 +83,41 @@ sequenceDiagram
   measurements that drive it (most effective first — e.g. bust/chest for a bodice width, shirt
   length for its height), finds the value that gives that size and redrafts the whole pattern, so
   the front follows the back and seams still match. Scale and spread change only that piece.
+
+- **Smart drawing** (ADR-068, `draw-tools.tsx`, geometry in `pattern-model/src/cad/draw.ts` +
+  `ops.ts`). Made for people who have never used CAD: you draw, the editor works out what you
+  mean and suggests it — best guess first, a preview on hover, keys 1–4 / Enter, Esc to drop.
+  Nothing changes until you pick.
+  - **Pencil (B)**: a shaky straight line comes out straight (level / upright / 45° when close), a
+    rough circle or rectangle becomes exact; ends near a seam snap onto it (corners first); lines
+    drawn past the edge are trimmed to the piece. Then it reads the drawing:
+
+    | You drew                                      | Suggested first                                                                                               | Also offered                           |
+    | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+    | across the piece, seam to seam                | **Cut into two pieces** (new seam, matching notch)                                                            | cut the smaller part away · style line |
+    | a scoop on one seam (or a small corner)       | **Reshape the hem / neckline…** (cut it away)                                                                 | cut into two · style line              |
+    | a bump outside the piece                      | **Extend the seam / add the shape**                                                                           | drawn line                             |
+    | a line at a roughly even distance from a seam | **Stitch line 4.0 cm from the hem** (made exact) — or a **facing** for hems, necklines, armholes, front edges | cut along it · line as drawn           |
+    | a line that stops short of the seams          | **Finish the line to the seams and cut**                                                                      | style line                             |
+    | a closed shape inside a piece                 | **Mark a pocket position**                                                                                    | pocket piece from it · drawn line      |
+    | a closed shape outside every piece            | **Make a new piece from this shape**                                                                          | —                                      |
+
+  - **Pen (Y)**: click points, drag for a curve; snaps to corners, seam middles, onto seams, level /
+    upright / 45° and square to the seam you started on, with the reason shown next to the cursor.
+    Enter or double-click finishes; clicking the first point closes a shape; Backspace removes the
+    last point. The result is read like a pencil line.
+  - **Cut (K)**: drag a straight line across a piece — live preview of the two parts; it snaps the
+    same way. Both parts get the new seam (`style_seam_N`, default allowance) and a notch at its
+    middle; notches, markings, grain and fold go to the part they are on (a part without the grain
+    gets a parallel one). The bigger part keeps the piece; the smaller one is named from where it
+    is (“Back yoke”, “Back lower panel”, never a name already used).
+  - **Join (J)**: click a piece; pieces with a seam about as long are outlined green; click one and
+    the editor lists the seams that fit (a seam that was cut is the obvious one), turns and moves the
+    second piece onto the first and merges them. The bigger piece stays.
+
+  Cut, join and new pieces are one undo step (`useChangePieces`). Pieces made this way are kept when
+  sizes or style change; a joined piece remembers the drafted pieces it absorbed (`replaces`) so a
+  redraft does not bring them back. _Redraft them from the measurements_ restores the drafted set.
 
 - **Outputs**: _Print 1:1_ (tiled A4/Letter with a test square) and _DXF_ (for pattern CAD software
   and plotters).

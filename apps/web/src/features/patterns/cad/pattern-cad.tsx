@@ -37,6 +37,7 @@ import { cn } from '@/lib/utils';
 
 import { fmt, type Unit } from '../options';
 
+import { type PieceChange, useDrawTools } from './draw-tools';
 import { PieceVector } from './piece-vector';
 import { type CadTool, POINT_TOOLS, TOOL_BY_KEY, TOOLS } from './tools';
 
@@ -104,6 +105,7 @@ export function PatternCad({
   nodes,
   onNodes,
   onCommit,
+  onChangePieces,
   apiRef,
   overlay,
   fabric,
@@ -119,6 +121,8 @@ export function PatternCad({
   nodes: readonly number[];
   onNodes: (n: number[]) => void;
   onCommit: (piece: PatternPiece, label: string, group?: string) => void;
+  /** Changes that add or remove pieces (cut, join, new piece — ADR-068): one undo step. */
+  onChangePieces?: (change: PieceChange) => void;
   apiRef?: React.RefObject<CadApi | null>;
   overlay?: ReactNode;
   /** Arrange: the fabric band pieces are packed into (canvas mm). */
@@ -315,6 +319,18 @@ export function PatternCad({
   const selected = shown.find((p) => p.pieceId === selectedId) ?? null;
   const base = pieces.find((p) => p.pieceId === selectedId) ?? null;
   const selectedPath = useMemo(() => (selected ? ensurePath(selected) : null), [selected]);
+  const draw = useDrawTools({
+    tool,
+    editable: editable && !!onChangePieces,
+    pieces,
+    offset,
+    zoom: v.z,
+    unit,
+    selectedId,
+    onSelect,
+    onChange: (c) => onChangePieces?.(c),
+    visible: { x0: v.x, x1: v.x + size.w / v.z },
+  });
 
   /** Piece under a canvas point (topmost), via the SVG hit target or a geometric test. */
   const pieceAt = (target: Element): PatternPiece | null => {
@@ -380,6 +396,7 @@ export function PatternCad({
     }
     if (e.button !== 0) return;
     const piece = pieceAt(e.target as Element);
+    if (draw.down(p, piece)) return;
     const startPan = () => {
       gesture.current = { kind: 'pan', sx: e.clientX, sy: e.clientY, vx: v.x, vy: v.y };
     };
@@ -609,6 +626,7 @@ export function PatternCad({
   const onPointerMove = (e: ReactPointerEvent) => {
     const p = toMm(e);
     setCursor(p);
+    if (gesture.current?.kind !== 'pan' && draw.move(p, e.buttons)) return;
     const g = gesture.current;
     if (!g) {
       if (tool === 'measure' && measure && !measure.b) {
@@ -728,6 +746,7 @@ export function PatternCad({
   };
 
   const onPointerUp = (e: ReactPointerEvent) => {
+    if (!gesture.current && draw.up()) return;
     const g = gesture.current;
     gesture.current = null;
     setSnapMark(null);
@@ -789,6 +808,7 @@ export function PatternCad({
   };
 
   const onDoubleClick = (e: React.MouseEvent) => {
+    if (draw.doubleClick()) return;
     // Point tool shortcut: double-click a seam to add a point.
     if (!editable || tool !== 'point' || !selected) return;
     const n = nearOutline(selected, toMm(e));
@@ -819,6 +839,11 @@ export function PatternCad({
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
     if (e.ctrlKey || e.metaKey) return; // undo/redo/save stay global
     const k = e.key.toLowerCase();
+    if (draw.busy && draw.key(k)) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
     if (TOOL_BY_KEY[k] && !e.altKey) {
       const t = TOOL_BY_KEY[k]!;
       if (editable || !TOOLS[t].edits) onTool(t);
@@ -1269,6 +1294,7 @@ export function PatternCad({
             unit={unit}
           />
         ) : null}
+        {draw.svg}
         {snapMark ? (
           <circle
             cx={snapMark.x}
@@ -1334,6 +1360,7 @@ export function PatternCad({
           onClose={() => setSeam(null)}
         />
       ) : null}
+      {draw.panel}
       {overlay}
     </div>
   );

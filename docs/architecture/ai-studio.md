@@ -29,12 +29,13 @@ Sketch → **Component 1** (AI reads) → pattern engine → **Component 2** (pa
 
 ### Pattern CAD editor (ADR-059)
 
-| Piece                                                                                                                                      | Where                                                  |
-| ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------ |
-| Bézier path model, fitting, flattening, node ops, lengthen/widen (`spreadPiece`), exact seam length (`setEdgeLength`), rotate/mirror/scale | `pattern-model/src/cad/path.ts`, `fit.ts`, `bezier.ts` |
-| DXF + tiled 1:1 print                                                                                                                      | `pattern-model/src/cad/export.ts`                      |
-| Canvas: rulers, grid, zoom/1:1, snapping, tools, overlays                                                                                  | `web/features/patterns/cad/pattern-cad.tsx`            |
-| Toolbar, calibration, inspector (transform, points, seam lengths, numeric lengthen/widen)                                                  | `web/features/editor/patterns/pattern-workspace.tsx`   |
+| Piece                                                                                                                                                                                                                               | Where                                                                                     |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Bézier path model, fitting, flattening, node ops, lengthen/widen (`spreadPiece`), exact seam length (`setEdgeLength`), rotate/mirror/scale                                                                                          | `pattern-model/src/cad/path.ts`, `fit.ts`, `bezier.ts`                                    |
+| DXF + tiled 1:1 print                                                                                                                                                                                                               | `pattern-model/src/cad/export.ts`                                                         |
+| Smart drawing (ADR-068): `cleanStroke` (shape recognition), `readDrawing` (intent → ranked suggestions), `splitPiece`, `joinCandidates`/`joinPieces`, `reshapePiece`, `parallelLine`, `facingPiece`, `pieceFromShape`, `addMarking` | `pattern-model/src/cad/draw.ts`, `ops.ts` ; UI `web/features/patterns/cad/draw-tools.tsx` |
+| Canvas: rulers, grid, zoom/1:1, snapping, tools, overlays                                                                                                                                                                           | `web/features/patterns/cad/pattern-cad.tsx`                                               |
+| Toolbar, calibration, inspector (transform, points, seam lengths, numeric lengthen/widen)                                                                                                                                           | `web/features/editor/patterns/pattern-workspace.tsx`                                      |
 
 Tools (ADR-062) are defined in `web/features/patterns/cad/tools.ts` (category, key, hint); the
 chrome (category bar, tool rail, options strip, arrange/view/fit options) is in

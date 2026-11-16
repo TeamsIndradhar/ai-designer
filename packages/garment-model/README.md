@@ -93,3 +93,5 @@ Schemas and inferred types · `templates.create` · registries and `extendCatalo
 Persistence (I12), operations (I14), geometry/SVG (I16), versioned business constraint sets (I20), the production specification (I38).
 
 **Sizes (ADR-067):** `patternSpec.sizeSystem` (`intl` · `uk` · `us` · `eu` · `custom`, default `intl`) says which standard `size` belongs to; `customChart` is a copy of an organization size chart when it is `custom`. The size tables live in `pattern-model` (`sizes.ts`).
+
+**Hand-made pieces (ADR-068):** a piece cut, joined or drawn in the editor has `source: 'user'`; a new one has `draft: null` and stays with its part on a redraft. `replaces` lists the drafted templates a joined piece absorbed, so a redraft skips them (unless edited pieces are redrafted).
