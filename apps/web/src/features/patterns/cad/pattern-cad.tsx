@@ -114,6 +114,10 @@ export interface CadSettings {
 
 export interface CadApi {
   zoomTo(level: 'fit' | 'actual' | 'in' | 'out'): void;
+  /** Bring a piece into view (keeps the zoom). */
+  reveal?(pieceId: string): void;
+  /** Open the part library card for a piece (ADR-077). */
+  openStyles?(pieceId: string): boolean;
 }
 
 const RULER = 22;
@@ -313,6 +317,7 @@ export function PatternCad({
   useEffect(() => {
     if (!apiRef) return;
     apiRef.current = {
+      ...apiRef.current,
       zoomTo: (level) => {
         if (level === 'fit') fit();
         else if (level === 'in') zoomAt(1.25);
@@ -442,6 +447,28 @@ export function PatternCad({
     zoom: v.z,
     editable,
     ...(onStyle ? { onStyle } : {}),
+  });
+  // Reveal a piece / open its styles from outside the canvas (the flat, the library, ADR-077).
+  useEffect(() => {
+    if (!apiRef?.current) return;
+    apiRef.current = {
+      ...apiRef.current,
+      reveal: (id) => {
+        const p = pieces.find((x) => x.pieceId === id);
+        if (!p) return;
+        const b = pieceBounds(p);
+        const o = offset(p);
+        setView((c) => {
+          const cur = c ?? { z: 1, x: 0, y: 0 };
+          return {
+            ...cur,
+            x: o.x + b.cx - size.w / cur.z / 2,
+            y: o.y + b.cy - size.h / cur.z / 2,
+          };
+        });
+      },
+      openStyles: (id) => library.open(pieces.find((x) => x.pieceId === id) ?? null),
+    };
   });
   /** Commits a change; with Linked on, `partner` makes the same change on the front/back counterparts. */
   const commitLinked = (

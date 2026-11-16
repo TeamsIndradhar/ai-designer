@@ -33,7 +33,11 @@ export function FlatPanel({
   designName,
   onClose,
   children,
+  hot,
+  onPick,
 }: {
+  hot?: (pieceId: string) => boolean;
+  onPick?: (pieceId: string) => void;
   children?: ReactNode;
   groups: FlatGroup[];
   audience: string | null | undefined;
@@ -109,7 +113,11 @@ export function FlatPanel({
               <figure key={v} className="flex flex-col gap-1">
                 <div className="relative rounded-md border bg-white">
                   {d.shapes.length ? (
-                    <FlatSvg drawing={d} />
+                    <FlatSvg
+                      drawing={d}
+                      {...(hot ? { hot } : {})}
+                      {...(onPick ? { onPick } : {})}
+                    />
                   ) : (
                     <div className="flex h-32 items-center justify-center px-3 text-center text-[11px] text-muted-foreground">
                       This garment&apos;s flat comes in a later step.
@@ -161,7 +169,18 @@ const STROKE: Record<FlatDrawing['lines'][number]['kind'], { w: number; dash?: s
 const P = (ps: readonly { x: number; y: number }[]) => ps.map((p) => `${p.x},${p.y}`).join(' ');
 
 /** Same drawing as `flatSvg`, as React elements. */
-export function FlatSvg({ drawing: d }: { drawing: FlatDrawing }) {
+export function FlatSvg({
+  drawing: d,
+  hot,
+  onPick,
+}: {
+  drawing: FlatDrawing;
+  /** Shapes of the part selected in the editor (ADR-077): highlighted. */
+  hot?: (pieceId: string) => boolean;
+  /** Click on a shape: select its piece in the editor. */
+  onPick?: (pieceId: string) => void;
+}) {
+  const [over, setOver] = useState<string | null>(null);
   const pad = 20;
   const b = d.bounds;
   const items: React.ReactNode[] = [];
@@ -177,7 +196,14 @@ export function FlatSvg({ drawing: d }: { drawing: FlatDrawing }) {
           vectorEffect="non-scaling-stroke"
           data-role={s.role}
           data-piece-id={s.pieceId}
-        />,
+          data-testid="flat-shape"
+          className={onPick ? 'cursor-pointer' : undefined}
+          onClick={onPick ? () => onPick(s.pieceId) : undefined}
+          onPointerEnter={onPick ? () => setOver(s.pieceId) : undefined}
+          onPointerLeave={onPick ? () => setOver(null) : undefined}
+        >
+          <title>{s.name}</title>
+        </polygon>,
       );
     d.lines.forEach((l, j) => {
       if (l.over !== i) return;
@@ -190,6 +216,7 @@ export function FlatSvg({ drawing: d }: { drawing: FlatDrawing }) {
           strokeWidth={st.w}
           strokeDasharray={st.dash}
           vectorEffect="non-scaling-stroke"
+          pointerEvents="none"
           data-kind={l.kind}
         />,
       );
@@ -199,6 +226,7 @@ export function FlatSvg({ drawing: d }: { drawing: FlatDrawing }) {
       items.push(
         m.kind === 'button' ? (
           <circle
+            pointerEvents="none"
             key={`m${i}-${j}`}
             cx={m.at.x}
             cy={m.at.y}
@@ -209,6 +237,7 @@ export function FlatSvg({ drawing: d }: { drawing: FlatDrawing }) {
           />
         ) : (
           <line
+            pointerEvents="none"
             key={`m${i}-${j}`}
             x1={m.at.x}
             y1={m.at.y - m.size}
@@ -244,6 +273,22 @@ export function FlatSvg({ drawing: d }: { drawing: FlatDrawing }) {
         ))}
       </g>
       <g>{items}</g>
+      <g pointerEvents="none" data-testid="flat-hot">
+        {d.shapes.map((s, i) =>
+          hot?.(s.pieceId) || over === s.pieceId ? (
+            <polygon
+              key={i}
+              points={P(s.points)}
+              fill="#7c3aed"
+              fillOpacity={hot?.(s.pieceId) ? 0.2 : 0.08}
+              stroke="#7c3aed"
+              strokeWidth={hot?.(s.pieceId) ? 2 : 1.2}
+              vectorEffect="non-scaling-stroke"
+              data-hot-piece={s.pieceId}
+            />
+          ) : null,
+        )}
+      </g>
     </svg>
   );
 }

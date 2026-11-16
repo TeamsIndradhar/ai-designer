@@ -2,10 +2,18 @@
 
 import type { GarmentDesignState, PatternPiece, PatternSpec } from '@ai-designer/garment-model';
 import { draftPattern, draftToState } from '@ai-designer/pattern-model';
-import { createContext, type ReactNode, useContext, useMemo, useState } from 'react';
+import {
+  createContext,
+  type ReactNode,
+  type RefObject,
+  useContext,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 
 import type { PieceChange } from '@/features/patterns/cad/draw-tools';
-import type { CadSettings } from '@/features/patterns/cad/pattern-cad';
+import type { CadApi, CadSettings } from '@/features/patterns/cad/pattern-cad';
 import { type CadTool, CATEGORIES, type ToolCategory, TOOLS } from '@/features/patterns/cad/tools';
 import type { Unit } from '@/features/patterns/options';
 
@@ -40,6 +48,8 @@ export interface PatternUi {
   /** Garment tab (ADR-073): the garment of a set shown in the editor; `ALL_GARMENTS` = all. */
   garmentTab: string | null;
   setGarmentTab: (v: string | null) => void;
+  /** The canvas (zoom, reveal a piece, open a part's styles), shared with the side panels. */
+  cad: RefObject<CadApi | null>;
 }
 
 export const ALL_GARMENTS = '__all';
@@ -123,6 +133,7 @@ export function PatternUiProvider({ children }: { children: ReactNode }) {
   const [linked, setLinked] = useState(false);
   const [nested, setNested] = useState<string[] | null>(null);
   const [garmentTab, setGarmentTab] = useState<string | null>(null);
+  const cad = useRef<CadApi | null>(null);
   const setTool = (t: CadTool) => {
     setToolRaw(t);
     setCategoryRaw((c) =>
@@ -175,6 +186,7 @@ export function PatternUiProvider({ children }: { children: ReactNode }) {
         setNested,
         garmentTab,
         setGarmentTab,
+        cad,
       }}
     >
       {children}

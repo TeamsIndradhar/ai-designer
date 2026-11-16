@@ -135,6 +135,22 @@ _(date — iteration — what changed — why — ADR link)_
 
 _Newest first. One entry per session. Keep entries short but sufficient for another machine to resume._
 
+### 2026-11-16 — Part library everywhere, part dependencies, flat ↔ editor — DONE
+
+- Request: library in the editor's left panel and an updated Library page; parts depend on each other (a collar changes the front); clicking the flat highlights/selects the part in the editor and back.
+- Built (ADR-077): `libraryParts`/`partEffects` (pattern-model); Pieces · Library tabs in the pattern editor; flat highlight + click-to-select-and-open-styles; Library page = garment parts catalogue (old artifacts UI removed, owner decision; `features/library/library-page.tsx` deleted).
+- Tests: part-library unit tests (5); e2e `library.spec.ts` rewritten, `flats.spec.ts` extended (flat click, Library tab, add a collar); verify green; e2e all passed (two halves).
+- **Owner actions:** none (no migration). Restart `pnpm dev`. `apps/web/src/features/library/library-page.tsx` was deleted.
+- **Next step:** flats session 4 (Looks line sketch = exact flat, tech pack flats page); organisation part library (save an edited part and reuse it).
+
+### 2026-11-16 — Pattern flats session 3: trousers, shorts, jumpsuits, dungarees — DONE
+
+- Request: “next”.
+- Built (ADR-076): `flat/legs.ts` (seat + straight legs, exact leg opening, piece→flat warp); fly, waistband button/eyelets/belt loops/elastic, back patch/welt/cargo pockets (+flap), front patch and bib pockets, dungaree bib and straps, wrap ties. Drafting: placement marks for front patch pockets (trousers, skirts) and the bib pocket.
+- Tests: `flat.test.ts` (30) — the matrix now requires every visible piece drawn; verify green; e2e all passed (two halves: 25 + 19).
+- **Owner actions:** none. Restart `pnpm dev`.
+- **Next step:** flats session 4 — Looks line sketch = exact flat (no AI), tech pack flats page with dimensions, flat as the guide image for the model look.
+
 ### 2026-11-16 — Pattern flats session 2: collars, hoods, lapels, plackets — DONE
 
 - Request: “next”.

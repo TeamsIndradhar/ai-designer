@@ -115,7 +115,7 @@ test('AI studio: sketch → patterns → pattern editor → tech pack (ADR-058)'
 
   // Lengthen the skirt front by 5 cm across a line (slash and spread).
   await item('Skirt front').click();
-  await page.getByRole('tab', { name: 'Piece' }).click();
+  await page.getByRole('tab', { name: 'Piece', exact: true }).click();
   const h0 = parseFloat((await dim('Skirt front', 'height').textContent()) ?? '0');
   await page.getByTestId('spread-input').fill('5');
   await page.getByTestId('spread-numeric-apply').click();

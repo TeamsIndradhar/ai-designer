@@ -208,6 +208,13 @@ sequenceDiagram
     Select tool, hovering a piece names its part (_Collar · click for styles_); a click opens the
     styles as small drafted drawings; hovering one previews it on the pattern, clicking redrafts the
     garment with it. Parts are recognised from the drafting template, not by AI.
+  - **Library tab and page** (ADR-077): the left panel has _Pieces_ and _Library_. The library lists
+    every part the garment can have (also ones it has not got yet) with its styles; each style says
+    what else it changes (`partEffects`: “Also adds Front facing; reshapes Front”), because parts
+    depend on each other and the garment is redrafted as a whole. The app's Library page shows the
+    same catalogue for any garment.
+  - **Flat ↔ editor**: the selected piece's part lights up in the garment flat; clicking a part of
+    the flat selects its piece, scrolls to it and opens its styles.
   - **Right-click menu** (`cad/context-menu.tsx`): offers what fits the point, dart, seam, piece or
     empty canvas under the cursor (styles, rotate, flip, notch, dart, facing, buttons, drill…).
   - **Print on A4**: View & output → _Print on A4…_ — choose pieces, paper and orientation; prints
@@ -220,9 +227,11 @@ sequenceDiagram
   ruffles sit on their seams, patch pockets on their placement marks, buttons, zips, darts and pleat
   lines where the pieces put them. Collars and stands, hoods, lapels (turned back on the roll line),
   button and sleeve plackets and the kangaroo pocket are drawn round the neckline / on their marks
-  from their measurements (ADR-075, `flat/details.ts`); pockets, cuffs and plackets get topstitching. It redraws on every change. Front/Back/Both, one flat per garment
+  from their measurements (ADR-075, `flat/details.ts`); pockets, cuffs and plackets get topstitching.
+  Trousers, shorts, jumpsuits and dungarees (ADR-076, `flat/legs.ts`): seat and legs from both leg
+  pieces (leg opening exact), fly, waistband with belt loops, back/welt/cargo pockets, bib and straps. It redraws on every change. Front/Back/Both, one flat per garment
   on _All garments_, SVG download; pieces it cannot draw yet (trousers, shorts, dungarees, ties…) are listed
-  under it, never guessed. Hide/show: View & output → _Garment flat_.
+  under it, never guessed (today every drafted garment is fully drawn). Hide/show: View & output → _Garment flat_.
 
 - **Outputs**: _Print 1:1_ (tiled A4/Letter with a test square) and _DXF_ (for pattern CAD software
   and plotters).

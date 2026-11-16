@@ -36,6 +36,7 @@ import {
   sub,
   type Warp,
 } from './geometry.js';
+import { buildLegs, type LegBuild } from './legs.js';
 import { type Attach, baseTemplate, type FlatRole, type FlatView, recipeOf } from './recipes.js';
 
 /**
@@ -510,6 +511,95 @@ function draw(pieces: readonly PatternPiece[], view: FlatView, opts: FlatOptions
   if (hood && hoodPiece && frame && view === 'front')
     detail(hoodPiece, 'hood', 'hood', hoodOuter(frame, hood, 'front'), true);
 
+  // Trouser legs (ADR-076): built from both leg pieces, hung from the bodice waist if any.
+  const pieceOf = (t: string) =>
+    pieces.find((p) => p.draft && baseTemplate(p.draft.template) === t) ?? null;
+  const legG = groups.get(view === 'front' ? 'trouser_front' : 'trouser_back');
+  let legs: (LegBuild & { at: Pt }) | null = null;
+  if (legG) {
+    const fp = pieceOf('trouser_front');
+    const bp = pieceOf('trouser_back');
+    const sf = pieces.filter((p) => templateKey(p) === 'side_front');
+    const b = fp && bp ? buildLegs(fp, bp, sf, view) : null;
+    if (b) {
+      const waistG = order.find((g) => groupEdge(g, 'waist') && !g.key.startsWith('bib'));
+      const ws = waistG ? flatEdge(waistG, 'waist') : null;
+      const at = ws ? ws.reduce((m, q) => (Math.abs(q.x) < Math.abs(m.x) ? q : m)) : { x: 0, y: 0 };
+      legs = { ...b, at };
+      const place = (p: Pt) => add(b.warp(p), at);
+      legG.place = place;
+      const sfG = groups.get('side_front');
+      if (sfG) sfG.place = place;
+    }
+  }
+  const waistbandPiece = pieceOf('waistband');
+  const bandH = waistbandPiece ? bandHeight(waistbandPiece) : 0;
+  // A dungaree bib stands on the waistband.
+  const bibG = groups.get(view === 'front' ? 'bib_front' : 'bib_back');
+  if (bibG && legs) {
+    const e = groupEdge(bibG, 'waist');
+    if (e) {
+      const c = e.pts.reduce((m, q) => (Math.abs(q.x) < Math.abs(m.x) ? q : m));
+      const t = sub({ x: legs.at.x, y: legs.at.y - bandH }, c);
+      bibG.place = (p) => add(p, t);
+      order.push(bibG);
+    }
+  }
+  if (legs && legG) {
+    const poly = legs.poly.map((p) => add(p, legs!.at));
+    shapes.push(...emit(legG, { ...legG.parts[0]!, half: true, fold: false }, poly, 'body'));
+    for (const g of [legG, groups.get('side_front')])
+      for (const p of g?.parts ?? []) drawn.add(p.piece.pieceId);
+    const crotchY = legs.at.y + legs.crotchY;
+    for (const p of legG.parts) {
+      const asIs = { ...p, darts: (q: Pt) => q };
+      lines.push(
+        ...markingLines(asIs, legG.place!)
+          // Pleats are pressed down only to the hip; creases are not drawn.
+          .filter((l) => l.kind !== 'fold' && l.kind !== 'zip')
+          .map((l) =>
+            l.kind === 'pleat'
+              ? { ...l, points: l.points.filter((q) => q.y <= legs!.at.y + legs!.crotchY * 0.4) }
+              : l,
+          )
+          .filter((l) => l.points.length >= 2)
+          .map((l) => ({ ...l, over: shapes.length })),
+      );
+      marks.push(...markingMarks(asIs, legG.place!));
+      // Slant or scoop pocket opening.
+      const pe = edgeOf(p.piece, 'pocket');
+      if (pe)
+        lines.push({
+          kind: 'seam',
+          points: edgePoints(p.piece, pe).map(legG.place!),
+          over: shapes.length,
+        });
+      // The fly: a J of topstitching on one side of the centre front.
+      const zip = (p.piece.markings ?? []).find((m) => m.kind === 'zip');
+      if (zip && view === 'front') {
+        const len = Math.min(
+          Math.abs(zip.points[zip.points.length - 1]!.y - zip.points[0]!.y) + 10,
+          crotchY - legs.at.y - 20,
+        );
+        const fw = 32;
+        const y0 = legs.at.y;
+        const j = [
+          { x: fw, y: y0 },
+          { x: fw, y: y0 + len - fw },
+          ...Array.from({ length: 7 }, (_, i) => {
+            const a = (Math.PI / 2) * (i / 6);
+            return { x: fw * Math.cos(a), y: y0 + len - fw + fw * Math.sin(a) };
+          }),
+        ];
+        lines.push({ kind: 'stitch', points: j, over: shapes.length, solo: true });
+        for (const k of ['fly_facing', 'fly_shield']) {
+          const fp = pieceOf(k);
+          if (fp) drawn.add(fp.pieceId);
+        }
+      }
+    }
+  }
+
   // Lower pieces first so the seam above sits on top of a gathered edge.
   for (const g of [...order].reverse())
     for (const part of g.parts) {
@@ -559,6 +649,133 @@ function draw(pieces: readonly PatternPiece[], view: FlatView, opts: FlatOptions
       }
   }
 
+  // The waistband of trousers sits on the legs.
+  const bandG = groups.get('waistband');
+  if (bandG && legs && !drawn.has(bandG.parts[0]!.piece.pieceId)) {
+    const c = legs.at;
+    const o = { x: legs.at.x + legs.waist, y: legs.at.y };
+    const poly = [c, o, { x: o.x, y: o.y - bandH }, { x: c.x, y: c.y - bandH }];
+    shapes.push(...emit(bandG, { ...bandG.parts[0]!, half: true }, poly, 'band'));
+    for (const p of bandG.parts) drawn.add(p.piece.pieceId);
+  }
+  // Belt loops, the waistband button, eyelets, elastic.
+  const bandShape = bandG
+    ? shapes.find((x) => x.template === 'waistband' && x.role === 'band')
+    : null;
+  if (bandG && bandShape) {
+    const bp = bandG.parts[0]!.piece;
+    const ys = bandShape.points.map((q) => q.y);
+    const top = Math.min(...ys);
+    const bot = Math.max(...ys);
+    const half = Math.max(...bandShape.points.map((q) => q.x));
+    const xs = bp.outline.map((q) => q.x);
+    const L = Math.max(...xs) - Math.min(...xs);
+    const loopAt = (f: number): number | null =>
+      view === 'front'
+        ? f < 0.25
+          ? -(f / 0.25) * half
+          : f > 0.75
+            ? ((1 - f) / 0.25) * half
+            : null
+        : f >= 0.25 && f <= 0.75
+          ? ((0.5 - f) / 0.25) * half
+          : null;
+    let loops = 0;
+    for (const m of bp.markings ?? []) {
+      if (m.kind === 'placement' && pieceOf('belt_loops')) {
+        const x = loopAt(m.points[0]!.x / L);
+        if (x === null) continue;
+        const cx = Math.max(-half + 6, Math.min(half - 6, x));
+        const loop = [
+          { x: cx - 5, y: top - 4 },
+          { x: cx + 5, y: top - 4 },
+          { x: cx + 5, y: bot + 4 },
+          { x: cx - 5, y: bot + 4 },
+        ];
+        shapes.push({
+          pieceId: pieceOf('belt_loops')!.pieceId,
+          name: 'Belt loop',
+          template: 'belt_loops',
+          role: 'band',
+          points: loop,
+        });
+        loops++;
+      }
+      if (view === 'front' && m.kind === 'button')
+        marks.push({ kind: 'button', at: { x: 0, y: (top + bot) / 2 }, size: 6 });
+      if (view === 'front' && m.kind === 'buttonhole' && /eyelet/i.test(m.label ?? ''))
+        marks.push({ kind: 'button', at: { x: 14, y: (top + bot) / 2 }, size: 2.5 });
+      if (view === 'back' && m.kind === 'gather') {
+        for (let x = -half + 6; x <= half - 6; x += 12)
+          lines.push({
+            kind: 'gather',
+            points: [
+              { x, y: top + 3 },
+              { x, y: bot - 3 },
+            ],
+            over: shapes.length,
+            solo: true,
+          });
+      }
+    }
+    if (loops) drawn.add(pieceOf('belt_loops')!.pieceId);
+  }
+  // Straps of dungarees from the bib over the shoulders (crossing at the back).
+  const strapP = pieceOf('strap');
+  if (strapP && bibG?.place) {
+    const top = flatEdge(bibG, 'top');
+    if (top) {
+      const outer = top.reduce((m, q) => (q.x > m.x ? q : m));
+      const w = strapWidth(strapP);
+      const ys = strapP.outline.map((q) => q.y);
+      const vis = Math.min((Math.max(...ys) - Math.min(...ys)) * 0.4, 240);
+      const base = { x: outer.x - w / 2 - 4, y: outer.y + 6 };
+      const dir =
+        view === 'front' ? norm({ x: 0.08, y: -1 }) : norm({ x: -(base.x * 1.6) / vis, y: -1 });
+      const n = { x: -dir.y, y: dir.x };
+      const poly = [
+        add(base, mul(n, -w / 2)),
+        add(base, mul(n, w / 2)),
+        add(add(base, mul(n, w / 2)), mul(dir, vis)),
+        add(add(base, mul(n, -w / 2)), mul(dir, vis)),
+      ];
+      const g = groups.get('strap')!;
+      shapes.push(...emit(g, { ...g.parts[0]!, half: true, fold: false }, poly, 'band'));
+      lines.push({ kind: 'stitch', points: closeRing(inset(poly, 3)), over: shapes.length });
+      drawn.add(strapP.pieceId);
+    }
+  }
+  // Wrap ties hanging from the side of the waist.
+  const tieP = groups.get('ties')?.parts[0]?.piece;
+  if (tieP && root) {
+    const waist = flatEdge(root, 'waist');
+    if (waist) {
+      const at = waist.reduce((m, q) => (q.x > m.x ? q : m));
+      const tw = bandHeight(tieP);
+      const xs = tieP.outline.map((q) => q.x);
+      const len = (Math.max(...xs) - Math.min(...xs)) * 0.22;
+      for (const deg of [6, -14]) {
+        const r = (deg * Math.PI) / 180;
+        const d = { x: Math.sin(r), y: Math.cos(r) };
+        const n = { x: -d.y, y: d.x };
+        const poly = [
+          add(at, mul(n, -tw / 2)),
+          add(at, mul(n, tw / 2)),
+          add(add(at, mul(n, tw / 2)), mul(d, len)),
+          add(add(at, mul(n, -tw / 2)), mul(d, len)),
+        ];
+        shapes.push({
+          pieceId: tieP.pieceId,
+          name: tieP.name,
+          template: 'ties',
+          role: 'band',
+          points: poly,
+        });
+      }
+      drawn.add(tieP.pieceId);
+    }
+  }
+
   // 3. Sleeves hung from the armhole, cuffs at their hem.
   let sleeveAngle: number | null = null;
   let sleeveHem: { hem: [Pt, Pt]; dir: Pt } | null = null;
@@ -589,9 +806,10 @@ function draw(pieces: readonly PatternPiece[], view: FlatView, opts: FlatOptions
     .filter((g) => recipeOf(g.key).role === 'pocket')
     .flatMap((g) => g.parts.map((p) => ({ g, p })));
   const used = new Set<string>();
-  for (const g of order)
+  const flap = groups.get('cargo_flap')?.parts[0]?.piece;
+  for (const g of [...order, ...(legG?.place ? [legG] : [])])
     for (const part of g.parts) {
-      const w = compose(part.darts, g.place!);
+      const w = g === legG ? g.place! : compose(part.darts, g.place!);
       for (const m of part.piece.markings ?? []) {
         if (m.kind !== 'placement' || m.points.length < 2 || !/pocket/i.test(m.label ?? ''))
           continue;
@@ -604,7 +822,21 @@ function draw(pieces: readonly PatternPiece[], view: FlatView, opts: FlatOptions
           ) ?? pockets.find((x) => !used.has(x.p.piece.pieceId));
         if (!pick) continue;
         used.add(pick.p.piece.pieceId);
-        const poly = pocketShape(pick.p.piece, w(m.points[0]!), w(m.points[m.points.length - 1]!));
+        // The first two points are the pocket's top edge (a patch mark may go round the pocket).
+        const a = w(m.points[0]!);
+        const b = w(m.points[1]!);
+        const welt = pick.g.key === 'welt';
+        let poly = welt ? weltShape(pick.p.piece, a, b) : pocketShape(pick.p.piece, a, b);
+        // A pocket on the side seam (cargo) is seen from the front only up to the leg's edge.
+        if (g === legG && legs) {
+          const leg = legs.poly.map((q) => add(q, legs!.at));
+          let over = 0;
+          for (const q of poly) {
+            const sp = spanAt([leg], q.y);
+            if (sp) over = Math.max(over, q.x - sp.max);
+          }
+          if (over > 0) poly = poly.map((q) => ({ x: q.x - over, y: q.y }));
+        }
         const side = sideOf(m, view);
         const base = {
           pieceId: pick.p.piece.pieceId,
@@ -620,12 +852,60 @@ function draw(pieces: readonly PatternPiece[], view: FlatView, opts: FlatOptions
             ];
         for (const pp of placed) {
           shapes.push({ ...base, points: pp });
+          if (welt) {
+            // The opening between the two lips.
+            const ys = pp.map((q) => q.y);
+            const mid = (Math.min(...ys) + Math.max(...ys)) / 2;
+            const xs = pp.map((q) => q.x);
+            lines.push({
+              kind: 'seam',
+              points: [
+                { x: Math.min(...xs), y: mid },
+                { x: Math.max(...xs), y: mid },
+              ],
+              over: shapes.length,
+              solo: true,
+            });
+            continue;
+          }
           lines.push({
             kind: 'stitch',
             points: closeRing(inset(pp, 6)),
             over: shapes.length,
             solo: true,
           });
+          if (pick.g.key === 'cargo_pocket' && flap) {
+            // The flap covers the top of the pocket, buttoned in the middle.
+            const top = pp.reduce((mm, q) => (q.y < mm.y ? q : mm)).y;
+            const xs = pp.map((q) => q.x);
+            const fy = flap.outline.map((q) => q.y);
+            const fh = (Math.max(...fy) - Math.min(...fy)) * 0.8;
+            const fp = [
+              { x: Math.min(...xs) - 3, y: top - 10 },
+              { x: Math.max(...xs) + 3, y: top - 10 },
+              { x: Math.max(...xs) + 3, y: top - 10 + fh },
+              { x: Math.min(...xs) - 3, y: top - 10 + fh },
+            ];
+            shapes.push({
+              pieceId: flap.pieceId,
+              name: flap.name,
+              template: 'cargo_flap',
+              role: 'pocket',
+              points: fp,
+            });
+            lines.push({
+              kind: 'stitch',
+              points: closeRing(inset(fp, 4)),
+              over: shapes.length,
+              solo: true,
+            });
+            marks.push({
+              kind: 'button',
+              at: { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: top - 10 + fh - 12 },
+              size: 6,
+            });
+            drawn.add(flap.pieceId);
+          }
         }
         drawn.add(pick.p.piece.pieceId);
       }
@@ -836,9 +1116,31 @@ function sideOf(m: PatternMarking, view: FlatView): 'both' | 'right-half' | 'lef
   const l = (m.label ?? '').toLowerCase();
   const wearerLeft = /\bleft\b/.test(l);
   const wearerRight = /\bright\b/.test(l);
+  // A pocket centred on the centre line (bib) is drawn once.
+  if (/\b(centre|center)\b/.test(l)) return 'right-half';
   if (wearerLeft === wearerRight) return 'both';
   const rightHalf = view === 'front' ? wearerLeft : wearerRight;
   return rightHalf ? 'right-half' : 'left-half';
+}
+
+/** A welt pocket: a narrow box of the two lips on the opening a→b. */
+function weltShape(p: PatternPiece, a: Pt, b: Pt): Pt[] {
+  const h = Math.min(16, bandHeight(p) / 2);
+  const u = norm(sub(b, a));
+  const v = { x: -u.y, y: u.x };
+  return [
+    add(a, mul(v, -h / 2)),
+    add(b, mul(v, -h / 2)),
+    add(b, mul(v, h / 2)),
+    add(a, mul(v, h / 2)),
+  ];
+}
+
+/** Finished width of a strap folded lengthwise. */
+function strapWidth(p: PatternPiece): number {
+  const xs = p.outline.map((q) => q.x);
+  const w = Math.max(...xs) - Math.min(...xs);
+  return p.foldLine && Math.abs(p.foldLine.from.x - p.foldLine.to.x) < 1 ? w / 2 : w;
 }
 
 /** A pocket piece's visible shape (below its hem fold) sewn with its top on a→b. */
@@ -859,7 +1161,9 @@ function pocketShape(p: PatternPiece, a: Pt, b: Pt): Pt[] {
   const x1 = Math.max(...tops);
   const s = dist(a, b) / Math.max(1, x1 - x0);
   const u = norm(sub(b, a));
-  const v = { x: -u.y, y: u.x };
+  // The pocket hangs below its top edge whichever way the mark runs.
+  const v0 = { x: -u.y, y: u.x };
+  const v = v0.y < 0 ? { x: -v0.x, y: -v0.y } : v0;
   return vis.map((q) => add(a, add(mul(u, (q.x - x0) * s), mul(v, (q.y - top) * s))));
 }
 

@@ -1,6 +1,6 @@
 # Garment flats drawn from the patterns (ADR-065) — plan
 
-**Status:** agreed with the owner on 2026-11-09 (Option 1). Sessions 1 and 2 shipped 2026-11-16 (ADR-074, ADR-075), with the live editor panel and the “not drawn” list from sessions 4–5. Next: session 3 (trousers, shorts, jumpsuits, dungarees).
+**Status:** agreed with the owner on 2026-11-09 (Option 1). Sessions 1 and 2 shipped 2026-11-16 (ADR-074, ADR-075), with the live editor panel and the “not drawn” list from sessions 4–5. Session 3 shipped too (ADR-076). Next: session 4 (Looks line sketch = exact flat, tech pack flats page, flat as the guide for the model look).
 **Read this before starting.** Build in the order of §9 and tick items off here as they ship.
 
 **Start phrase:** when the owner says **"Start pattern flats"** (or "continue pattern flats"), pick
@@ -121,7 +121,7 @@ a separate later decision.
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------ |
 | 1       | Engine core: piece preparation (unfold, pairs, darts), recipe registry + edge-align solver, front/back of tops without sleeves, dresses (bodice + skirt), skirts; markings: buttons, zips, darts, pleats, gathers, fold lines; SVG; matrix tests | done (ADR-074)     |
 | 2       | Sleeves, cuffs, bands, patch pockets (ADR-074); sleeve plackets, collars / stands, hoods, front plackets, lapels, kangaroo pockets, topstitching (ADR-075)                                                                                       | done (ADR-074/075) |
-| 3       | Trousers and shorts (waistband, fly, belt loops, front/back/cargo pockets), jumpsuits, dungarees, jackets, sets (one flat per garment + outfit view)                                                                                             | todo               |
+| 3       | Trousers and shorts (waistband, fly, belt loops, front/back/cargo/welt pockets), jumpsuits, dungarees (bib, straps), wrap ties (ADR-076); jackets and sets were already drawn (ADR-074/075)                                                      | done (ADR-076)     |
 | 4       | Integration: editor Flat view (live) — **done (ADR-074)**; still to do: Looks line sketch = exact flat (no AI), tech pack flats page with dimensions, flat as guide for the model look                                                           | partly done        |
 | 5       | Polish: SVG export and "not placed" list — **done (ADR-074)**; still to do: dimension callouts, PNG export, accuracy report in the Checks tab                                                                                                    | partly done        |
 

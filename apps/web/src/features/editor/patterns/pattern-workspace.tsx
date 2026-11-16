@@ -25,6 +25,7 @@ import {
   sizesFor,
   spreadPiece,
   withPath,
+  partOfTemplate,
 } from '@ai-designer/pattern-model';
 import {
   LayoutGridIcon,
@@ -36,14 +37,14 @@ import {
   ScissorsIcon,
   Trash2Icon,
 } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { assetContentUrl } from '@/features/assets/api';
 import { useOrganization } from '@/features/organizations/organization-provider';
-import { type CadApi, type CadSettings, PatternCad } from '@/features/patterns/cad/pattern-cad';
+import { type CadSettings, PatternCad } from '@/features/patterns/cad/pattern-cad';
 import { TOOLS } from '@/features/patterns/cad/tools';
 import { type FlatGroup, FlatPanel } from '@/features/patterns/flat/flat-view';
 import { GarmentStyleForms } from '@/features/patterns/garment-forms';
@@ -66,6 +67,7 @@ import {
   useArrange,
   ViewOptions,
 } from './cad-chrome';
+import { usePartFocus } from './library-store';
 import {
   PatternUiProvider,
   ALL_GARMENTS,
@@ -186,7 +188,7 @@ export function PatternViewport() {
   const [refOpen, setRefOpen] = useState(true);
   const [calOpen, setCalOpen] = useState(false);
   const [fabricCm, setFabricCm] = useState(150);
-  const cad = useRef<CadApi | null>(null);
+  const cad = ui.cad;
   const garments = useGarmentPieces();
   const pieces = garments.pieces;
   const piece = pieces.find((p) => p.pieceId === selected) ?? null;
@@ -240,6 +242,38 @@ export function PatternViewport() {
   ));
   // Garment flat drawn live from the pieces (ADR-065), one per garment on the All tab.
   const [flatOpen, setFlatOpen] = useState(true);
+  // Flat ↔ editor (ADR-077): the selected piece's part is highlighted in the flat; a click on the
+  // flat selects that piece, brings it into view and opens its styles.
+  const setFocus = usePartFocus((s) => s.setFocus);
+  const partKeyOf = (id: string) => {
+    const p = (state.patternPieces ?? []).find((x) => x.pieceId === id);
+    const t = p ? (p.draft?.template ?? p.partOf ?? null) : null;
+    const info = t ? partOfTemplate(t) : null;
+    return info ? `${info.garment}:${info.id}` : id;
+  };
+  const selectedPart = selected ? partKeyOf(selected) : null;
+  useEffect(() => {
+    if (!selected) return;
+    const p = (state.patternPieces ?? []).find((x) => x.pieceId === selected);
+    const t = p ? (p.draft?.template ?? p.partOf ?? null) : null;
+    const info = t ? partOfTemplate(t) : null;
+    if (info) setFocus(info);
+  }, [selected, state.patternPieces, setFocus]);
+  const pickFromFlat = (id: string) => {
+    const p = (state.patternPieces ?? []).find((x) => x.pieceId === id);
+    if (!p) return;
+    if (
+      garments.tabs.length &&
+      garments.active !== ALL_GARMENTS &&
+      garments.garmentOf(p) !== garments.active
+    )
+      garments.setActive(garments.garmentOf(p));
+    setSelected(id);
+    requestAnimationFrame(() => {
+      cad.current?.reveal?.(id);
+      cad.current?.openStyles?.(id);
+    });
+  };
   const allPieces = state.patternPieces;
   const flatGroups = useMemo<FlatGroup[]>(() => {
     if (garments.tabs.length && garments.active === ALL_GARMENTS)
@@ -413,6 +447,8 @@ export function PatternViewport() {
             audience={state.patternSpec?.audience}
             designName={designName}
             onClose={() => setFlatOpen(false)}
+            hot={(id) => !!selectedPart && partKeyOf(id) === selectedPart}
+            onPick={pickFromFlat}
           >
             {/* One panel beside the canvas: the sketch reference sits under the flat. */}
             {refOpen && sources.length ? (

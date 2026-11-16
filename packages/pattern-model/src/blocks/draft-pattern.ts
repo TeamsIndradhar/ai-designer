@@ -516,6 +516,13 @@ function skirt(ctx0: Ctx, add: Add) {
     const overlap = Math.round(waistFull / 6);
     pieces = pieces.map((p) => (p.template === 'skirt_front' ? wrapFront(ctx, p, overlap) : p));
   }
+  const patch = style.pockets === 'patch' ? draftFrontPatchPockets(ctx) : null;
+  if (patch)
+    placePatchOnFront(
+      pieces.find((p) => p.template === 'skirt_front'),
+      patch,
+      'side',
+    );
   add('skirt', 'skirt_panel', style.skirt === 'tiered' ? 'Tiered skirt' : 'Skirt', pieces);
   if (style.waistband) {
     add('waistband', 'waistband', 'Waistband', draftBottomWaistband(ctx, waistFull));
@@ -525,14 +532,47 @@ function skirt(ctx0: Ctx, add: Add) {
   if (style.wrap) add('ties', 'custom', 'Ties', [draftTies(ctx, waistFull)]);
   if (style.pockets === 'side_seam' || style.pockets === 'slant' || style.pockets === 'scoop')
     add('pocket_bags', 'pocket', 'Side-seam pockets', [draftPocketBag(ctx)]);
-  if (style.pockets === 'patch')
-    add('pockets', 'pocket', 'Front patch pockets', [draftFrontPatchPockets(ctx)]);
+  if (patch) add('pockets', 'pocket', 'Front patch pockets', [patch]);
   ruffleParts(ctx, add, { hem: pieces.reduce((t, p) => t + 2 * len(p, 'hem'), 0) });
 }
 
 /** Legs with their pockets, fly, back/cargo pockets (shared by trousers, jumpsuits, dungarees). */
+/**
+ * Placement mark for a front patch pocket (ADR-076): its top edge, 30 mm in from the side seam and
+ * a little below the waist, so the garment flat and the tech pack show it where it is sewn.
+ */
+function placePatchOnFront(
+  front: DraftPiece | undefined,
+  pocket: DraftPiece,
+  side: 'outseam' | 'side',
+) {
+  if (!front) return;
+  const xs = pocket.outline.map((q) => q.x);
+  const w = Math.max(...xs) - Math.min(...xs);
+  const waist = front.edges?.find((e) => e.name === 'waist');
+  if (!waist) return;
+  const a = front.outline[waist.from]!;
+  const b = front.outline[waist.to]!;
+  const y = Math.max(a.y, b.y) + 70;
+  // Trouser legs: the outseam is the low-x end of the waist; skirt fronts: the side is high x.
+  const x0 = side === 'outseam' ? Math.min(a.x, b.x) + 30 : Math.max(a.x, b.x) - 30 - w;
+  front.markings = [
+    ...(front.markings ?? []),
+    mark('placement', [P(x0, y), P(x0 + w, y)], 'front patch pocket'),
+  ];
+}
+
 function legs(ctx: Ctx, add: Add, opts: TrouserOptions = {}) {
   const t = draftTrousers(ctx, opts);
+  const st = ctx.style;
+  const patch =
+    !t.pocketPieces.length && st.pockets === 'patch' ? draftFrontPatchPockets(ctx) : null;
+  if (patch)
+    placePatchOnFront(
+      t.pieces.find((p) => p.template === 'trouser_front'),
+      patch,
+      'outseam',
+    );
   add(
     'legs',
     'leg_panel',
@@ -543,7 +583,6 @@ function legs(ctx: Ctx, add: Add, opts: TrouserOptions = {}) {
   );
   const fly = t.pieces.filter((p) => p.template.startsWith('fly'));
   if (fly.length) add('fly', 'facing', 'Fly', fly);
-  const st = ctx.style;
   if (t.pocketPieces.length)
     add(
       'pocket_bags',
@@ -553,8 +592,7 @@ function legs(ctx: Ctx, add: Add, opts: TrouserOptions = {}) {
     );
   else if (st.pockets === 'side_seam')
     add('pocket_bags', 'pocket', 'Side-seam pockets', [draftPocketBag(ctx)]);
-  else if (st.pockets === 'patch')
-    add('pockets', 'pocket', 'Front patch pockets', [draftFrontPatchPockets(ctx)]);
+  else if (patch) add('pockets', 'pocket', 'Front patch pockets', [patch]);
   const back = draftBackPockets(ctx);
   if (back.length) add('back_pockets', 'pocket', 'Back pockets', back);
   const cargo = draftCargoPockets(ctx);
@@ -631,10 +669,22 @@ function dungarees(ctx: Ctx, add: Add) {
       inputs: { width: halfW * 2, height },
     } satisfies DraftPiece;
   };
-  add('bib', 'bib', 'Bibs', [
-    bib('Front bib', 'bib_front', h),
-    bib('Back bib', 'bib_back', Math.round(h * 0.6)),
-  ]);
+  const bibFront: DraftPiece = bib('Front bib', 'bib_front', h);
+  const bibPocket =
+    style.pockets === 'patch'
+      ? { ...draftPatchPocket(ctx), template: 'bib_pocket', name: 'Bib pocket', cutQuantity: 1 }
+      : null;
+  if (bibPocket) {
+    // Centred on the front bib (ADR-076: every sewn-on pocket has its placement mark).
+    const xs = bibPocket.outline.map((q) => q.x);
+    const w = Math.max(...xs) - Math.min(...xs);
+    const y = ctx.kids ? 40 : 55;
+    bibFront.markings = [
+      ...(bibFront.markings ?? []),
+      mark('placement', [P(-w / 2, y), P(w / 2, y)], 'bib pocket (centre)'),
+    ];
+  }
+  add('bib', 'bib', 'Bibs', [bibFront, bib('Back bib', 'bib_back', Math.round(h * 0.6))]);
   const strapW = ctx.kids ? 30 : 40;
   const strapL = Math.round(ctx.m.back_length + h * 0.4 + (ctx.kids ? 120 : 180));
   add('straps', 'strap', 'Straps', [
@@ -662,14 +712,7 @@ function dungarees(ctx: Ctx, add: Add) {
       inputs: { length: strapL, width: strapW },
     },
   ]);
-  if (style.pockets === 'patch')
-    add(
-      'bib_pocket',
-      'pocket',
-      'Bib pocket',
-      [{ ...draftPatchPocket(ctx), template: 'bib_pocket', name: 'Bib pocket', cutQuantity: 1 }],
-      'bib',
-    );
+  if (bibPocket) add('bib_pocket', 'pocket', 'Bib pocket', [bibPocket], 'bib');
   ctx.notes.push('Side openings at the top of the outseams close with 2 buttons each');
 }
 

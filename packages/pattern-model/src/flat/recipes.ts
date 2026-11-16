@@ -17,6 +17,10 @@ export type FlatRole =
   | 'placket'
   | 'collar'
   | 'hood'
+  | 'legs'
+  | 'flap'
+  | 'strap'
+  | 'ties'
   | 'hidden'
   | 'later';
 
@@ -93,6 +97,7 @@ export const RECIPES: Record<string, Recipe> = {
     role: 'band',
     views: FB,
     side: 'up',
+    // On trousers the waistband sits on the legs (drawn in flat.ts).
     attach: [att('long', ['skirt_front', 'skirt_back', 'tier_1'], 'waist')],
   },
   ruffle_hem: {
@@ -126,6 +131,23 @@ export const RECIPES: Record<string, Recipe> = {
   collar_stand: { role: 'collar', views: FB },
   collar_band: { role: 'collar', views: FB },
   hood: { role: 'hood', views: FB },
+  // Trousers (legs.ts): legs drawn from both leg pieces; the pocket facing shows in the opening.
+  trouser_front: { role: 'legs', views: F },
+  trouser_back: { role: 'legs', views: B },
+  side_front: { role: 'legs', views: F },
+  // Dungarees: bibs above the waistband, straps over the shoulders.
+  bib_front: { role: 'body', views: F },
+  bib_back: { role: 'body', views: B },
+  strap: { role: 'strap', views: FB },
+  // More pockets on placement marks; a cargo flap goes with its pocket.
+  front_patch_pocket: { role: 'pocket', views: F },
+  bib_pocket: { role: 'pocket', views: F },
+  back_pocket: { role: 'pocket', views: B },
+  welt: { role: 'pocket', views: B },
+  cargo_pocket: { role: 'pocket', views: FB },
+  cargo_flap: { role: 'flap', views: FB },
+  belt_loops: { role: 'band', views: FB },
+  ties: { role: 'ties', views: F },
   // Never visible from outside.
   facing_front: { role: 'hidden', views: [] },
   facing_back: { role: 'hidden', views: [] },

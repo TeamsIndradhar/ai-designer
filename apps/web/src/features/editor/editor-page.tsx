@@ -39,18 +39,14 @@ import { editorApi } from './api';
 import { SceneProvider } from './canvas/scene-context';
 import { ConflictDialog } from './components/conflict-dialog';
 import { SaveStatusChip } from './components/save-status';
-import { PanelTitle, Placeholder, ToolButton, WorkspaceLayout } from './editor-workspace';
+import { Placeholder, ToolButton, WorkspaceLayout } from './editor-workspace';
 import { useEditorShortcuts } from './hooks/use-editor-shortcuts';
 import { useUnsavedGuard } from './hooks/use-unsaved-guard';
 import { LeftPanelContent, LeftPanelTabs } from './library/left-panel';
 import { LookButton } from './looks/look-button';
+import { PatternLeftContent, PatternLeftTabs } from './patterns/pattern-library-panel';
 import { PatternRightContent, PatternRightTabs } from './patterns/pattern-right-panel';
-import {
-  PatternPieceList,
-  PatternStatusBar,
-  PatternUiProvider,
-  PatternViewport,
-} from './patterns/pattern-workspace';
+import { PatternStatusBar, PatternUiProvider, PatternViewport } from './patterns/pattern-workspace';
 import { CommitButton } from './revisions/commit-dialog';
 import { RevisionInspector } from './revisions/revision-inspector';
 import { useRevisionSnapshot } from './revisions/use-revisions';
@@ -144,8 +140,8 @@ function Editor() {
         <WorkspaceLayout
           header={<EditorHeader />}
           tools={<EditorTools />}
-          hierarchy={<PatternPieceList />}
-          hierarchyHeader={<PanelTitle>Pattern pieces</PanelTitle>}
+          hierarchy={<PatternLeftContent />}
+          hierarchyHeader={<PatternLeftTabs />}
           viewport={<PatternViewport />}
           properties={<PatternRightContent changes={<HistoryList />} />}
           propertiesHeader={<PatternRightTabs />}

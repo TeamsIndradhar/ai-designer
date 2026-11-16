@@ -63,6 +63,35 @@ test('the garment flat is drawn from the pieces and follows a style change (ADR-
   await lib.getByTestId('part-option').filter({ hasText: 'Half circle' }).click();
   await expect.poll(width, { timeout: 15_000 }).toBeGreaterThan(before + 100);
 
+  // Flat ↔ editor (ADR-077): click the sleeve in the flat → the sleeve is selected, its styles open,
+  // and its part is highlighted in the flat.
+  await page.keyboard.press('Escape');
+  await front.locator('[data-testid="flat-shape"][data-role="sleeve"]').first().click();
+  await expect(page.getByTestId('part-library')).toContainText('Sleeve styles');
+  await expect(front.getByTestId('flat-hot').locator('polygon')).toHaveCount(2);
+  await page.keyboard.press('Escape');
+  // Library tab: the sleeve part is open; cuffs say what else they change.
+  await page.getByRole('tab', { name: 'Library' }).click();
+  const library = page.getByTestId('pattern-library');
+  const sleevePart = library.getByTestId('library-part-sleeve');
+  await expect(sleevePart.getByTestId('library-part-toggle')).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  );
+  await sleevePart.getByTestId('library-group-sleeve').click();
+  await sleevePart.getByTestId('library-option').filter({ hasText: 'Long' }).click();
+  await expect(page.getByText('Sleeve length: Long').first()).toBeVisible();
+  // Add a collar the dress does not have yet.
+  await library.getByTestId('library-part-collar').getByTestId('library-part-toggle').click();
+  await expect(library.getByTestId('library-part-collar')).toContainText('not in the garment');
+  await library
+    .getByTestId('library-part-collar')
+    .getByTestId('library-option')
+    .filter({ hasText: 'Peter Pan' })
+    .click();
+  await expect(front.locator('[data-role="collar"]').first()).toBeVisible();
+  await page.getByRole('tab', { name: 'Pieces' }).click();
+
   // Only the front; hide and show again from View & output.
   await panel.getByTestId('flat-mode-front').click();
   await expect(panel.getByTestId('flat-back')).toHaveCount(0);
