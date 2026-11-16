@@ -31,6 +31,9 @@ export interface PatternUi {
   setCategory: (c: ToolCategory) => void;
   settings: CadSettings;
   setSettings: (s: CadSettings) => void;
+  /** Linked editing (ADR-069): changes reach the front and back together. */
+  linked: boolean;
+  setLinked: (v: boolean) => void;
 }
 const Ctx = createContext<PatternUi | null>(null);
 
@@ -52,6 +55,7 @@ export function PatternUiProvider({ children }: { children: ReactNode }) {
   const [nodes, setNodes] = useState<number[]>([]);
   const [tool, setToolRaw] = useState<CadTool>('select');
   const [category, setCategoryRaw] = useState<ToolCategory>('select');
+  const [linked, setLinked] = useState(false);
   const setTool = (t: CadTool) => {
     setToolRaw(t);
     setCategoryRaw((c) =>
@@ -98,6 +102,8 @@ export function PatternUiProvider({ children }: { children: ReactNode }) {
         setCategory,
         settings,
         setSettings,
+        linked,
+        setLinked,
       }}
     >
       {children}

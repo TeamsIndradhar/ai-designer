@@ -382,6 +382,9 @@ export function splitPiece(
     replaces: undefined,
     canvas: { x: r2(canvas.x + dir.x * gap), y: r2(canvas.y + dir.y * gap) },
   };
+  const from = piece.draft?.template ?? piece.partOf;
+  if (from) added.partOf = from;
+  else delete added.partOf;
   if (!kept.markings) delete kept.markings;
   if (!added.markings) delete added.markings;
   delete added.replaces;
@@ -820,8 +823,9 @@ export function facingPiece(
   if (!split) return null;
   const hasEdge = (p: Piece) => (p.path ?? []).some((n) => n.seg === edge);
   const part = hasEdge(split.added) || !hasEdge(split.kept) ? split.added : split.kept;
+  const { partOf: _partOf, ...rest } = part;
   return {
-    ...part,
+    ...rest,
     pieceId: opts.newPieceId,
     name: opts.name ?? `${piece.name} — ${edge.replaceAll('_', ' ')} facing`,
     draft: null,

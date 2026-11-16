@@ -278,6 +278,7 @@ export function PatternViewport() {
             onNodes={setNodes}
             onCommit={(p, label, group) => edit(p, label, group)}
             onChangePieces={changePieces}
+            linked={ui.linked}
             apiRef={cad}
             fabric={
               category === 'arrange'

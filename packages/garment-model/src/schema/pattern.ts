@@ -117,6 +117,11 @@ export const patternPieceSchema = z.object({
    * pieces replaces both, so a redraft does not bring the absorbed piece back.
    */
   replaces: z.array(z.string().max(80)).max(20).optional(),
+  /**
+   * Drafted template this piece was cut from (ADR-069): a lower panel cut off the back is part of
+   * `back`, so its side seam still counts in the back's seams (checks, linked editing).
+   */
+  partOf: z.string().max(80).optional(),
   /** Where the piece sits on the editor canvas (mm); layout only, not geometry. */
   canvas: z.object({ x: z.number().finite(), y: z.number().finite() }).optional(),
 });

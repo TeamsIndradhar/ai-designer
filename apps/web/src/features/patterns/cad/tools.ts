@@ -2,6 +2,8 @@ import {
   CircleMinusIcon,
   CirclePlusIcon,
   CombineIcon,
+  CornerDownRightIcon,
+  FootprintsIcon,
   EyeIcon,
   HandIcon,
   LayoutGridIcon,
@@ -20,6 +22,7 @@ import {
   ScissorsIcon,
   SlidersHorizontalIcon,
   SplineIcon,
+  SplinePointerIcon,
   SquareMousePointerIcon,
   TriangleIcon,
   VectorSquareIcon,
@@ -52,10 +55,13 @@ export type CadTool =
   | 'pencil'
   | 'pen'
   | 'cut'
-  | 'join';
+  | 'join'
+  | 'walk'
+  | 'square'
+  | 'blend';
 
 export type ToolCategory =
-  'select' | 'draw' | 'points' | 'size' | 'transform' | 'mark' | 'arrange' | 'view';
+  'select' | 'draw' | 'match' | 'points' | 'size' | 'transform' | 'mark' | 'arrange' | 'view';
 
 export interface ToolDef {
   id: CadTool;
@@ -124,6 +130,33 @@ export const TOOLS: Record<CadTool, ToolDef> = {
     category: 'draw',
     edits: true,
     hint: 'Click a piece, then the piece to join to it. Pieces that fit are outlined in green; the editor finds the matching seam and lines them up.',
+  },
+  walk: {
+    id: 'walk',
+    label: 'Walk seams',
+    key: 'Q',
+    icon: FootprintsIcon,
+    category: 'match',
+    edits: false,
+    hint: 'Click a seam: the seam it is sewn to lights up. Walk one along the other to compare lengths and notches; make them match or copy notches across.',
+  },
+  square: {
+    id: 'square',
+    label: 'Square corners',
+    key: 'T',
+    icon: CornerDownRightIcon,
+    category: 'match',
+    edits: true,
+    hint: 'Corners where a curve should meet a seam at 90° (neckline at centre front, armhole at the side seam, hems) are marked with their angle. Click one, or square them all.',
+  },
+  blend: {
+    id: 'blend',
+    label: 'Blend curves across seams',
+    key: 'I',
+    icon: SplinePointerIcon,
+    category: 'match',
+    edits: true,
+    hint: 'Where front and back curves meet at a seam (armhole, neckline, hem), the kink is marked. Click to make the curve run on smoothly across both pieces.',
   },
   point: {
     id: 'point',
@@ -258,6 +291,12 @@ export const CATEGORIES: CategoryDef[] = [
     label: 'Draw & cut',
     icon: PencilIcon,
     tools: ['pencil', 'pen', 'cut', 'join'],
+  },
+  {
+    id: 'match',
+    label: 'Match seams',
+    icon: FootprintsIcon,
+    tools: ['walk', 'square', 'blend'],
   },
   {
     id: 'points',

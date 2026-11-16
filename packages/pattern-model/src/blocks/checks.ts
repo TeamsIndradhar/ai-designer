@@ -27,7 +27,7 @@ export interface SeamCheck {
   hint: string;
 }
 
-type PieceLike = Pick<PatternPiece, 'outline' | 'edges' | 'draft' | 'name'>;
+type PieceLike = Pick<PatternPiece, 'outline' | 'edges' | 'draft' | 'name' | 'partOf'>;
 type Term = { template: string | string[]; edge: string; factor?: number; withIntake?: boolean };
 
 export function seamChecks(
@@ -41,14 +41,16 @@ export function seamChecks(
       const pre = g.key === 'main' ? '' : `${g.key}.`;
       const own = pieces
         .filter((p) => {
-          const t = p.draft?.template ?? '';
+          const t = p.draft?.template ?? p.partOf ?? '';
           return pre ? t.startsWith(pre) : !t.includes('.');
         })
-        .map((p) =>
-          pre && p.draft
+        .map((p) => {
+          if (!pre) return p;
+          const q = p.draft
             ? { ...p, draft: { ...p.draft, template: p.draft.template.slice(pre.length) } }
-            : p,
-        );
+            : p;
+          return q.partOf ? { ...q, partOf: q.partOf.slice(pre.length) } : q;
+        });
       const gs = garmentSpec(parsed, g.key);
       const name = garmentName(gs);
       return garmentChecks(own, gs).map((c) => ({
@@ -68,13 +70,26 @@ function garmentChecks(
   const byTemplate = new Map<string, PieceLike>();
   for (const p of pieces)
     if (p.draft?.template && !byTemplate.has(p.draft.template)) byTemplate.set(p.draft.template, p);
+  // Parts cut from a drafted piece (ADR-069) add their share of its seams.
+  const parts = new Map<string, PieceLike[]>();
+  for (const p of pieces) {
+    const t = p.draft?.template ?? p.partOf;
+    if (t) parts.set(t, [...(parts.get(t) ?? []), p]);
+  }
   const len = (t: Term): number | null => {
     const templates = Array.isArray(t.template) ? t.template : [t.template];
     for (const tpl of templates) {
-      const p = byTemplate.get(tpl);
-      const e = p?.edges?.find((x) => x.name === t.edge);
-      if (!p || !e || e.from >= p.outline.length || e.to >= p.outline.length) continue;
-      return (edgeLength(p.outline, e) - (t.withIntake ? 0 : e.intakeMm)) * (t.factor ?? 1);
+      if (!byTemplate.has(tpl)) continue;
+      let total = 0;
+      let found = false;
+      for (const p of parts.get(tpl) ?? []) {
+        for (const e of p.edges ?? []) {
+          if (e.name !== t.edge || e.from >= p.outline.length || e.to >= p.outline.length) continue;
+          total += edgeLength(p.outline, e) - (t.withIntake ? 0 : e.intakeMm);
+          found = true;
+        }
+      }
+      if (found) return total * (t.factor ?? 1);
     }
     return null;
   };

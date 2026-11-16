@@ -20,6 +20,8 @@ import {
   Grid3x3Icon,
   ImageIcon,
   LayoutGridIcon,
+  Link2Icon,
+  Link2OffIcon,
   MagnetIcon,
   MinusIcon,
   PackageIcon,
@@ -56,7 +58,7 @@ export function CategoryBar({
   canEdit: boolean;
   cad: React.RefObject<CadApi | null>;
 }) {
-  const { category, setCategory, unit, setUnit } = usePatternUi();
+  const { category, setCategory, unit, setUnit, linked, setLinked } = usePatternUi();
   return (
     <div
       className="flex flex-wrap items-center gap-1 border-b bg-panel/95 px-2 py-1 text-xs"
@@ -88,6 +90,19 @@ export function CategoryBar({
         })}
       </div>
       <div className="ml-auto flex items-center gap-1">
+        <Button
+          size="sm"
+          variant={linked ? 'default' : 'outline'}
+          className="h-7 gap-1 px-2 text-xs"
+          aria-pressed={linked}
+          disabled={!canEdit}
+          title="Linked: lengthen, widen, scale, seam lengths and square corners change the front and back together"
+          onClick={() => setLinked(!linked)}
+          data-testid="linked-toggle"
+        >
+          {linked ? <Link2Icon className="size-3.5" /> : <Link2OffIcon className="size-3.5" />}
+          {linked ? 'Linked' : 'Not linked'}
+        </Button>
         <UnitToggle unit={unit} onChange={setUnit} />
         <div className="flex rounded-md border p-0.5" role="group" aria-label="Zoom">
           <Button

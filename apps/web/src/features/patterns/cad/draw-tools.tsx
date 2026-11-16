@@ -377,6 +377,8 @@ export function useDrawTools(a: DrawToolsArgs) {
   const [live, setLive] = useState<Pt[] | null>(null);
   const [reading, setReading] = useState<DrawReading | null>(null);
   const [choice, setChoice] = useState(0);
+  /** Picked with the arrow keys; Enter applies it (hovering only previews). */
+  const [keyChoice, setKeyChoice] = useState(0);
   const [pen, setPen] = useState<PenState | null>(null);
   const [penHover, setPenHover] = useState<Snap | null>(null);
   const [cut, setCut] = useState<CutState | null>(null);
@@ -389,6 +391,7 @@ export function useDrawTools(a: DrawToolsArgs) {
     setLive(null);
     setReading(null);
     setChoice(0);
+    setKeyChoice(0);
     setPen(null);
     setPenHover(null);
     setCut(null);
@@ -425,6 +428,7 @@ export function useDrawTools(a: DrawToolsArgs) {
     setNote(null);
     setReading(r);
     setChoice(0);
+    setKeyChoice(0);
     if (r.pieceId && r.pieceId !== a.selectedId) a.onSelect(r.pieceId);
   };
 
@@ -693,7 +697,7 @@ export function useDrawTools(a: DrawToolsArgs) {
         return true;
       }
       if (k === 'enter') {
-        choose(choice);
+        choose(keyChoice);
         return true;
       }
       const n = Number(k);
@@ -703,7 +707,9 @@ export function useDrawTools(a: DrawToolsArgs) {
       }
       if (k === 'arrowdown' || k === 'arrowup') {
         const len = reading.suggestions.length;
-        setChoice((c) => (c + (k === 'arrowdown' ? 1 : len - 1)) % len);
+        const next = (keyChoice + (k === 'arrowdown' ? 1 : len - 1)) % len;
+        setKeyChoice(next);
+        setChoice(next);
         return true;
       }
     }
@@ -713,7 +719,7 @@ export function useDrawTools(a: DrawToolsArgs) {
         return true;
       }
       if (k === 'enter') {
-        doJoin(joinChoice);
+        doJoin(0);
         return true;
       }
       const n = Number(k);

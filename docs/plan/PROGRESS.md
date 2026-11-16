@@ -135,6 +135,14 @@ _(date — iteration — what changed — why — ADR link)_
 
 _Newest first. One entry per session. Keep entries short but sufficient for another machine to resume._
 
+### 2026-11-16 — Linked editing (editor roadmap phase 2) — DONE
+
+- Request: “next” — roadmap phase 2.
+- Built (ADR-069): `pattern-model/src/cad/seams.ts` (seam pairs, linked pieces, walking, notches, match length, square corners, blend); `PatternPiece.partOf` for cut parts (seam checks count them); Linked switch in the canvas bar; seam nudge after edits; Match seams category — walk (Q), square corners (T), blend (I) (`web/features/patterns/cad/match-tools.tsx`). Suggestion cards: Enter applies the suggested option (hover previews only).
+- Tests: pattern-model `seams.test.ts` (7); e2e `linked-editing.spec.ts`; verify green; e2e 38 passed.
+- **Owner actions:** none (no migration). Restart `pnpm dev`.
+- **Next step:** roadmap phase 3 — garment construction (darts, pleats, fullness, facings, extensions, unfold, ease).
+
 ### 2026-11-16 — Smart drawing tools (editor roadmap phase 1) — DONE
 
 - Request: start the editor tools; made for normal users — the editor should understand what the user is drawing and suggest it.

@@ -48,15 +48,18 @@ idea: suggest, preview, then apply.
 | Trim / extend     | Shorten or extend a line to meet another                                | partly (ADR-068: drawn lines are trimmed / finished to the seams) |
 | Parallel line     | A line at a set distance from a seam (facings, topstitching, hem lines) | done (ADR-068, recognised from a drawn line; facing piece)        |
 
-## Phase 2 — Linked editing
+## Phase 2 — Linked editing (shipped ADR-069)
 
-| Tool                   | What it does                                                                             | Status |
-| ---------------------- | ---------------------------------------------------------------------------------------- | ------ |
-| Linked switch + groups | Apply a change to one piece or the whole group                                           | todo   |
-| Seam pairs             | The editor knows which seams sew together (side, inseam, shoulder, armhole ↔ sleeve cap) | todo   |
-| Walk seams             | Lay one seam along its partner to check lengths and notches                              | todo   |
-| Blend across a seam    | Smooth one curve across two pieces (front + back armhole, neckline)                      | todo   |
-| True a corner          | Fix where two seams meet so they sew flat                                                | todo   |
+Also: when an edit makes a seam pair stop fitting, the editor says so and offers to make one side
+match (any tool, side panel included).
+
+| Tool                   | What it does                                                                             | Status                                                                    |
+| ---------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| Linked switch + groups | Apply a change to one piece or the whole group                                           | done (ADR-069: front ↔ back; lengthen, widen, scale, seam length, square) |
+| Seam pairs             | The editor knows which seams sew together (side, inseam, shoulder, armhole ↔ sleeve cap) | done (ADR-069)                                                            |
+| Walk seams             | Lay one seam along its partner to check lengths and notches                              | done (ADR-069)                                                            |
+| Blend across a seam    | Smooth one curve across two pieces (front + back armhole, neckline)                      | done (ADR-069)                                                            |
+| True a corner          | Fix where two seams meet so they sew flat                                                | done (ADR-069: square corners)                                            |
 
 ## Phase 3 — Garment construction
 

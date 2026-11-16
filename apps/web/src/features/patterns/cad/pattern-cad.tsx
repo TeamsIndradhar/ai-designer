@@ -8,13 +8,20 @@ import {
   ensurePath,
   insertNode,
   layoutCanvas,
+  linkedPieces,
+  mapAcross,
+  matchSeamLength,
   moveHandle,
   moveNodes,
   nearestOnPath,
+  pairsOf,
   pathEdgeLength,
   pieceBounds,
   rotatePiece,
   scalePieceFrom,
+  type SeamPair,
+  seamLength,
+  seamPairs,
   setEdgeLength,
   setSegmentCurved,
   setSmooth,
@@ -38,6 +45,7 @@ import { cn } from '@/lib/utils';
 import { fmt, type Unit } from '../options';
 
 import { type PieceChange, useDrawTools } from './draw-tools';
+import { useMatchTools } from './match-tools';
 import { PieceVector } from './piece-vector';
 import { type CadTool, POINT_TOOLS, TOOL_BY_KEY, TOOLS } from './tools';
 
@@ -106,6 +114,7 @@ export function PatternCad({
   onNodes,
   onCommit,
   onChangePieces,
+  linked = false,
   apiRef,
   overlay,
   fabric,
@@ -123,6 +132,8 @@ export function PatternCad({
   onCommit: (piece: PatternPiece, label: string, group?: string) => void;
   /** Changes that add or remove pieces (cut, join, new piece — ADR-068): one undo step. */
   onChangePieces?: (change: PieceChange) => void;
+  /** Linked editing (ADR-069): size changes and seam lengths reach the front and back together. */
+  linked?: boolean;
   apiRef?: React.RefObject<CadApi | null>;
   overlay?: ReactNode;
   /** Arrange: the fabric band pieces are packed into (canvas mm). */
@@ -332,6 +343,105 @@ export function PatternCad({
     visible: { x0: v.x, x1: v.x + size.w / v.z },
   });
 
+  // ── linked editing and seam matching (ADR-069) ──
+  const pairs = useMemo(() => seamPairs(pieces), [pieces]);
+  const match = useMatchTools({
+    tool,
+    editable,
+    linked,
+    pieces,
+    pairs,
+    offset,
+    zoom: v.z,
+    unit,
+    onSelect,
+    onChange: (c) =>
+      onChangePieces ? onChangePieces(c) : c.upsert[0] && onCommit(c.upsert[0], c.label),
+  });
+  /** Commits a change; with Linked on, `partner` makes the same change on the front/back counterparts. */
+  const commitLinked = (
+    primary: PatternPiece,
+    label: string,
+    partner: (p: PatternPiece) => PatternPiece | null,
+  ) => {
+    const others =
+      linked && onChangePieces
+        ? linkedPieces(pieces, primary.pieceId)
+            .map(partner)
+            .filter((p): p is PatternPiece => !!p)
+        : [];
+    if (!others.length) return onCommit(primary, label);
+    onChangePieces!({
+      upsert: [primary, ...others],
+      remove: [],
+      label: `${label} (linked: ${others.map((p) => p.name).join(', ')})`,
+    });
+  };
+  /** The partner seam's change that keeps a 1:1 seam pair fitting after `next` changed. */
+  const partnerSeamFix = (next: PatternPiece, edge: string): PatternPiece | null => {
+    const pair = pairsOf(pairs, { pieceId: next.pieceId, edge }).find(
+      (q) => q.a.length === 1 && q.b.length === 1,
+    );
+    if (!pair) return null;
+    const inA = pair.a[0]!.pieceId === next.pieceId && pair.a[0]!.edge === edge;
+    const other = inA ? pair.b[0]! : pair.a[0]!;
+    const op = pieces.find((p) => p.pieceId === other.pieceId);
+    if (!op || op.pieceId === next.pieceId) return null;
+    const mid = (pair.range[0] + pair.range[1]) / 2;
+    const L = seamLength(next, edge);
+    return matchSeamLength(op, other.edge, inA ? L + mid : L - mid);
+  };
+  const linkedScale = (before: PatternPiece, after: PatternPiece) => (p: PatternPiece) => {
+    const b0 = pieceBounds(before);
+    const b1 = pieceBounds(after);
+    const sx = b1.width / b0.width;
+    const sy = b1.height / b0.height;
+    const pb = pieceBounds(p);
+    const centred = Math.abs(b1.x - b0.x) > 0.05 || Math.abs(b1.y - b0.y) > 0.05;
+    return {
+      ...scalePieceFrom(p, sx, sy, centred ? { x: pb.cx, y: pb.cy } : { x: pb.x, y: pb.y }),
+      ...(p.canvas ? { canvas: p.canvas } : {}),
+    };
+  };
+
+  // Seams that stopped fitting after an edit: offer to make them match.
+  const [nudge, setNudge] = useState<SeamPair | null>(null);
+  const prevSeams = useRef<{ pairs: SeamPair[]; pieces: readonly PatternPiece[] }>({
+    pairs,
+    pieces,
+  });
+  useEffect(() => {
+    const before = prevSeams.current;
+    prevSeams.current = { pairs, pieces };
+    if (before.pieces === pieces) return;
+    const broken = pairs.find(
+      (q) =>
+        !q.multi && q.status !== 'ok' && before.pairs.find((x) => x.id === q.id)?.status === 'ok',
+    );
+    setNudge(
+      (cur) =>
+        broken ??
+        (cur && pairs.find((x) => x.id === cur.id)?.status !== 'ok'
+          ? pairs.find((x) => x.id === cur.id)!
+          : null),
+    );
+  }, [pairs, pieces]);
+  const fixNudge = (side: 'a' | 'b') => {
+    if (!nudge) return;
+    const ref = (side === 'a' ? nudge.a : nudge.b)[0]!;
+    const piece = pieces.find((p) => p.pieceId === ref.pieceId);
+    if (!piece) return;
+    const target =
+      side === 'b'
+        ? nudge.lengthA + (nudge.range[0] + nudge.range[1]) / 2
+        : nudge.lengthB - (nudge.range[0] + nudge.range[1]) / 2;
+    onCommit(
+      matchSeamLength(piece, ref.edge, target),
+      `Match the ${nudge.label.toLowerCase()}: change ${piece.name}`,
+    );
+    setNudge(null);
+  };
+
   /** Piece under a canvas point (topmost), via the SVG hit target or a geometric test. */
   const pieceAt = (target: Element): PatternPiece | null => {
     const id = target.closest('[data-piece-id]')?.getAttribute('data-piece-id') ?? null;
@@ -375,14 +485,20 @@ export function PatternCad({
           : amount > 0
             ? 'Widen'
             : 'Narrow';
-        onCommit(
+        commitLinked(
           spreadAtLines(piece, lines, amount),
           `${verb} ${piece.name} by ${fmt(Math.abs(amount), unit)} ${unit}${lines.length > 1 ? ` at ${lines.length} lines` : ''}`,
+          (p) =>
+            spreadAtLines(
+              p,
+              lines.map((l) => ({ point: mapAcross(piece, p, l.point), dir: l.dir })),
+              amount,
+            ),
         );
       }
       setSpread(null);
     },
-    [spread, pieces, onCommit, unit],
+    [spread, pieces, onCommit, unit, linked],
   );
 
   // ── pointer handling ──
@@ -397,6 +513,7 @@ export function PatternCad({
     if (e.button !== 0) return;
     const piece = pieceAt(e.target as Element);
     if (draw.down(p, piece)) return;
+    if (match.down(p)) return;
     const startPan = () => {
       gesture.current = { kind: 'pan', sx: e.clientX, sy: e.clientY, vx: v.x, vy: v.y };
     };
@@ -627,6 +744,7 @@ export function PatternCad({
     const p = toMm(e);
     setCursor(p);
     if (gesture.current?.kind !== 'pan' && draw.move(p, e.buttons)) return;
+    if (!gesture.current) match.move(p);
     const g = gesture.current;
     if (!g) {
       if (tool === 'measure' && measure && !measure.b) {
@@ -779,9 +897,10 @@ export function PatternCad({
       const b0 = pieceBounds(g.piece);
       const b1 = pieceBounds(draft);
       if (Math.abs(b1.width - b0.width) > 0.2 || Math.abs(b1.height - b0.height) > 0.2)
-        onCommit(
+        commitLinked(
           { ...draft, canvas: g.piece.canvas ?? draft.canvas },
           `Scale ${g.piece.name} to ${fmt(b1.width, unit)} × ${fmt(b1.height, unit)} ${unit}`,
+          linkedScale(g.piece, draft),
         );
     } else if (g.kind === 'rotate' && draft) {
       const deg = Number(draft.notes[0] ?? 0);
@@ -839,7 +958,7 @@ export function PatternCad({
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
     if (e.ctrlKey || e.metaKey) return; // undo/redo/save stay global
     const k = e.key.toLowerCase();
-    if (draw.busy && draw.key(k)) {
+    if ((draw.busy && draw.key(k)) || (match.busy && match.key(k))) {
       e.preventDefault();
       e.stopPropagation();
       return;
@@ -1295,6 +1414,7 @@ export function PatternCad({
           />
         ) : null}
         {draw.svg}
+        {match.svg}
         {snapMark ? (
           <circle
             cx={snapMark.x}
@@ -1343,7 +1463,11 @@ export function PatternCad({
         </FloatingBar>
       ) : null}
       {tool === 'scale' && base && editable ? (
-        <ScaleBar piece={base} unit={unit} onCommit={onCommit} />
+        <ScaleBar
+          piece={base}
+          unit={unit}
+          onCommit={(p, l) => commitLinked(p, l, linkedScale(base, p))}
+        />
       ) : null}
       {tool === 'rotate' && base && editable ? (
         <RotateBar
@@ -1356,17 +1480,80 @@ export function PatternCad({
           piece={pieces.find((p) => p.pieceId === seam.pieceId) ?? seamPiece}
           edge={seam.edge}
           unit={unit}
-          onCommit={onCommit}
+          onCommit={(p, l) => {
+            const fix = linked ? partnerSeamFix(p, seam.edge) : null;
+            if (fix && onChangePieces)
+              onChangePieces({ upsert: [p, fix], remove: [], label: `${l} (linked: ${fix.name})` });
+            else onCommit(p, l);
+          }}
           onClose={() => setSeam(null)}
         />
       ) : null}
       {draw.panel}
+      {match.panel}
+      {nudge && editable ? (
+        <SeamNudge
+          pair={nudge}
+          names={(id) => pieces.find((p) => p.pieceId === id)?.name ?? ''}
+          unit={unit}
+          onFix={fixNudge}
+          onClose={() => setNudge(null)}
+        />
+      ) : null}
       {overlay}
     </div>
   );
 }
 
 // ── tool bars ─────────────────────────────────────────────────────────────────
+
+/** A seam pair stopped fitting after an edit (ADR-069): offer to make one side match the other. */
+function SeamNudge({
+  pair,
+  names,
+  unit,
+  onFix,
+  onClose,
+}: {
+  pair: SeamPair;
+  names: (pieceId: string) => string;
+  unit: Unit;
+  onFix: (side: 'a' | 'b') => void;
+  onClose: () => void;
+}) {
+  const single = pair.a.length === 1 && pair.b.length === 1;
+  const A = names(pair.a[0]!.pieceId);
+  const B = names(pair.b[0]!.pieceId);
+  const label = (
+    EDGE_LABELS[pair.a[0]!.edge] ?? pair.a[0]!.edge.replaceAll('_', ' ')
+  ).toLowerCase();
+  return (
+    <div
+      className="absolute bottom-8 left-1/2 z-20 flex max-w-[calc(100%-32px)] -translate-x-1/2 flex-wrap items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[12px] text-amber-950 shadow-lg dark:bg-amber-950 dark:text-amber-50"
+      data-testid="seam-nudge"
+      role="status"
+    >
+      <span>
+        The {pair.label.toLowerCase()} no longer fit: {A} {label} {fmt(pair.lengthA, unit)} {unit},{' '}
+        {B} {fmt(pair.lengthB, unit)} {unit} — {B} is {fmt(Math.abs(pair.difference), unit)} {unit}{' '}
+        {pair.difference > 0 ? 'longer' : 'shorter'}.
+      </span>
+      {single ? (
+        <>
+          <BarButton primary onClick={() => onFix('b')} testId="nudge-fix-b">
+            Make {B} match
+          </BarButton>
+          <BarButton onClick={() => onFix('a')} testId="nudge-fix-a">
+            Make {A} match
+          </BarButton>
+        </>
+      ) : null}
+      <BarButton onClick={onClose} testId="nudge-dismiss">
+        Keep as is
+      </BarButton>
+    </div>
+  );
+}
 
 function FloatingBar({ children, testId }: { children: ReactNode; testId?: string }) {
   return (

@@ -72,6 +72,7 @@ sequenceDiagram
   | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
   | Select          | **V** select and move pieces (arrows nudge 1 mm, Shift 10, Alt 0.1) · **H** pan (Space with any tool)                                                      |
   | Draw & cut      | **B** pencil · **Y** line and curve pen · **K** cut along a line · **J** join pieces (ADR-068, below)                                                      |
+  | Match seams     | **Q** walk seams · **T** square corners · **I** blend curves across seams (ADR-069, below)                                                                 |
   | Points & curves | **A** edit points/handles (Shift or box select, Delete, arrows) · **P** add point on a seam · **X** delete point · **C** corner ↔ smooth, curve ↔ straight |
   | Size & shape    | **S** scale the whole piece (handles or typed width/height) · **L** lengthen and **W** widen at one or more lines · **F** size by measurement (redraft)    |
   | Transform       | **R** rotate (drag or angle; ±90°, 180°) · flip horizontally/vertically                                                                                    |
@@ -118,6 +119,30 @@ sequenceDiagram
   Cut, join and new pieces are one undo step (`useChangePieces`). Pieces made this way are kept when
   sizes or style change; a joined piece remembers the drafted pieces it absorbed (`replaces`) so a
   redraft does not bring them back. _Redraft them from the measurements_ restores the drafted set.
+
+- **Linked editing** (ADR-069, `match-tools.tsx`, geometry in `pattern-model/src/cad/seams.ts`).
+  The editor knows which seams sew together (`seamPairs`: side, shoulder, underarm, waist bodice ↔
+  skirt, skirt side, inseam, outseam, armhole ↔ sleeve cap, neckline ↔ collar, and the new seam of a
+  cut piece) and which pieces belong together (`linkedPieces`: front ↔ back of the same part, with
+  the parts cut from them — a cut part remembers its piece in `partOf`, so its seams still count).
+  - **Linked switch** (bar above the canvas, off by default): lengthen / widen (the line goes to the
+    same place on the back — same fraction of height or width, mirrored when the back faces the
+    other way), scale, exact seam length (the partner seam is set to fit) and square corners change
+    the front and back together, as one undo step.
+  - **Seam nudge**: whenever an edit (any tool or panel) makes a pair of seams stop fitting, a note
+    says by how much and offers _Make the back match_ / _Make the front match_ / _Keep as is_. The
+    free end moves (the lower end, or the end away from the centre line).
+  - **Walk seams (Q)**: click a seam; its partner lights up and the other piece is laid along it
+    (a slider walks it from end to end). The card shows both lengths, the difference and what is
+    allowed, whether notches line up, and buttons to make one side match or copy notches across.
+    Seams made of several pieces (armhole ↔ cap) are compared as a whole.
+  - **Square corners (T)**: corners where a curve should meet a seam at 90° (neckline at centre
+    front/back, armhole and hem at the side seam, sleeve cap at the underarm, crotch at the inseam)
+    are marked with their angle; hover previews, click squares it (only the curve's handle at the
+    corner turns), _Square all_ does every piece.
+  - **Blend (I)**: where front and back curves meet at a seam (armhole or hem at the side seam,
+    neckline and armhole at the shoulder, crotch at the inseam), the kink is marked; click turns both
+    curves so they run on smoothly once sewn; _Blend all_.
 
 - **Outputs**: _Print 1:1_ (tiled A4/Letter with a test square) and _DXF_ (for pattern CAD software
   and plotters).
