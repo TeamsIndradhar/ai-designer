@@ -555,4 +555,31 @@ describe('AI studio: analyzer and tech packs (integration)', () => {
       expect(res.status).toBe(422);
     }
   });
+
+  it('garment blocks (ADR-073): a three-piece suit drafted without a sketch or AI', async () => {
+    const base = `${org()}/projects/${project.id}/block-designs`;
+    const spec = {
+      family: 'top',
+      audience: 'men',
+      size: 'L',
+      style: { topType: 'shirt', collar: 'shirt', closure: 'front_buttons', sleeve: 'long' },
+      garments: [
+        { key: 'jacket', family: 'jacket', style: { jacketType: 'blazer', collar: 'notched' } },
+        { key: 'trousers', family: 'trousers', style: {} },
+      ],
+    };
+    const res = await designer.post(base, { name: 'Suit', patternSpec: spec });
+    expect(res.status, await res.clone().text()).toBe(201);
+    const { design } = await json<{ design: { id: string } }>(res);
+    const wc = await json<{
+      state: { components: { componentType: string }[]; patternPieces: unknown[] };
+    }>(await designer.get(`${org()}/designs/${design.id}/working-copy`));
+    expect(wc.state.components.filter((c) => c.componentType === 'set_garment')).toHaveLength(3);
+    expect(wc.state.patternPieces.length).toBeGreaterThan(10);
+    // Invalid options and viewers are refused.
+    expect(
+      (await designer.post(base, { name: 'Bad', patternSpec: { family: 'cape' } })).status,
+    ).toBe(400);
+    expect((await viewer.post(base, { name: 'Nope', patternSpec: spec })).status).toBe(403);
+  });
 });

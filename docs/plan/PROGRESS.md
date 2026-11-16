@@ -135,6 +135,30 @@ _(date — iteration — what changed — why — ADR link)_
 
 _Newest first. One entry per session. Keep entries short but sufficient for another machine to resume._
 
+### 2026-11-16 — Pattern flats session 2: collars, hoods, lapels, plackets — DONE
+
+- Request: “next”.
+- Built (ADR-075): `flat/details.ts` (shirt / roll / flat / notched collars, stands, hood, topstitch inset); lapels mirrored back along the roll line; button and sleeve plackets; kangaroo pocket; buttons always on top. Tops, dresses, jackets and hoodies of the matrix now draw every visible piece.
+- Tests: `flat.test.ts` (28); verify green; e2e flats, garment-editor, ai-studio passed (web unchanged).
+- **Owner actions:** none. Restart `pnpm dev`.
+- **Next step:** flats session 3 — trousers, shorts, jumpsuits, dungarees (legs, waistband, fly, belt loops, front/back/cargo/welt pockets, bib, straps, ties); then session 4 (Looks line sketch = flat, tech pack flats page).
+
+### 2026-11-16 — Pattern flats: engine + live garment flat in the editor — DONE
+
+- Request: “next” — the live line sketch from the patterns (flats plan, `11-pattern-flats.md`).
+- Built (ADR-074): `pattern-model/src/flat/` (recipes, piece preparation, seam-to-seam placement, ease, bands, sleeves, pockets, markings, unfold/mirror, `flatSvg`); editor _Garment flat_ panel (live, front/back, per garment, SVG download, not-drawn list; the sketch reference now sits in the same panel). Matrix moved to `blocks/matrix.fixture.ts`.
+- Tests: `flat.test.ts` (24: matrix, accuracy, edit propagation, ease, overlap, SVG); e2e `flats.spec.ts`; verify green; e2e all passed (two halves: 25 + 19).
+- **Owner actions:** none (no migration). Restart `pnpm dev`.
+- **Next step:** flats session 2 rest (collars, stands, hoods, plackets, lapels, kangaroo pockets, topstitching), then session 3 (trousers, shorts, jumpsuits, dungarees), then Looks line sketch / tech pack flats (session 4).
+
+### 2026-11-16 — Garment-aware editor (roadmap phase 6) — DONE
+
+- Request: blank-canvas start, right-click menu, print on A4, part library with hover/click styles (no AI), one tab per garment of a set; later: prompt edits on a selection and a live line sketch.
+- Built (ADR-073): part library (`pattern-model/src/blocks/part-library.ts`, canvas card), garment tabs, right-click menu, A4 print dialog (`printPlan`, assembly map), start from garment blocks (`POST …/block-designs`, `studio/block-start.tsx`).
+- Tests: `part-library.test.ts` (3), `cad.test.ts` print; integration ai-studio (block designs) + tenant isolation; e2e `garment-editor.spec.ts`; two set specs now open _All garments_; verify green; e2e all passed (two halves).
+- **Owner actions:** none (no migration). Restart `pnpm dev`; regenerate the API client if you use one (`docs/api/openapi.json` changed).
+- **Next step:** live line sketch from the patterns ("Start pattern flats"), organisation part library, prompt edits on a selection (AI), graded exports.
+
 ### 2026-11-16 — Sizes: grading and the all-sizes view (editor roadmap phase 5) — DONE
 
 - Request: “next” — roadmap phase 5 (the last phase).

@@ -1,0 +1,298 @@
+import {
+  BackPocketOptions,
+  ClosureOptions,
+  CollarOptions,
+  CuffOptions,
+  FitOptions,
+  garmentSpec,
+  garmentsOf,
+  HemShapeOptions,
+  JacketTypeOptions,
+  LegShapeOptions,
+  LengthOptions,
+  NecklineOptions,
+  type PatternSpec,
+  patternSpecSchema,
+  PlacketOptions,
+  PleatOptions,
+  PocketOptions,
+  SkirtShapeOptions,
+  SleeveLengthOptions,
+  SleeveStyleOptions,
+  TopTypeOptions,
+  WaistbandTypeOptions,
+} from '@ai-designer/garment-model';
+
+import { draftPattern } from './draft-pattern.js';
+
+/**
+ * The part library (ADR-073): a garment is made of a known set of parts — collar, sleeves, cuffs,
+ * front, back, pockets, waistband, legs… — and each part comes in a known set of styles. The
+ * editor recognises the part under the cursor from the piece's drafting template and offers its
+ * styles; picking one redrafts the garment with it (no AI). Previews are drafted outlines.
+ */
+
+export type PartId =
+  | 'collar'
+  | 'sleeve'
+  | 'cuff'
+  | 'front'
+  | 'back'
+  | 'yoke'
+  | 'skirt'
+  | 'legs'
+  | 'waistband'
+  | 'pocket'
+  | 'hood'
+  | 'placket';
+
+export interface PartInfo {
+  id: PartId;
+  /** "Collar" */
+  title: string;
+  /** Garment key in the spec (`main` or a set garment). */
+  garment: string;
+  /** Style settings of this part, in the order offered. */
+  keys: string[];
+}
+
+const TITLES: Record<PartId, string> = {
+  collar: 'Collar',
+  sleeve: 'Sleeve',
+  cuff: 'Cuff',
+  front: 'Front',
+  back: 'Back',
+  yoke: 'Yoke',
+  skirt: 'Skirt',
+  legs: 'Legs',
+  waistband: 'Waistband',
+  pocket: 'Pockets',
+  hood: 'Hood',
+  placket: 'Placket',
+};
+
+/** Which part a drafting template belongs to. */
+export function partOfTemplate(template: string): { id: PartId; garment: string } | null {
+  const garment = template.includes('.') ? template.slice(0, template.indexOf('.')) : 'main';
+  const t = template.slice(template.lastIndexOf('.') + 1);
+  const id: PartId | null = /^collar/.test(t)
+    ? 'collar'
+    : /^(sleeve|lining_sleeve)$/.test(t)
+      ? 'sleeve'
+      : /^(cuff|sleeve_band|rib_cuff)$/.test(t)
+        ? 'cuff'
+        : /^(front|bodice_front|frock_front|lining_front|facing_front|bib_front)$/.test(t)
+          ? 'front'
+          : /^(back|bodice_back|frock_back|lining_back|facing_back|bib_back)$/.test(t)
+            ? 'back'
+            : /^yoke/.test(t)
+              ? 'yoke'
+              : /^(skirt_|tier_)/.test(t)
+                ? 'skirt'
+                : /^trouser_/.test(t)
+                  ? 'legs'
+                  : /^(waistband|rib_hem)$/.test(t)
+                    ? 'waistband'
+                    : /pocket|welt|pocket_bag/.test(t)
+                      ? 'pocket'
+                      : /^hood/.test(t)
+                        ? 'hood'
+                        : /placket/.test(t)
+                          ? 'placket'
+                          : null;
+  return id ? { id, garment } : null;
+}
+
+/** The style settings each part offers, by garment family. */
+const KEYS: Record<PartId, (family: string) => string[]> = {
+  collar: (f) => (f === 'jacket' ? ['collar', 'jacketType'] : ['collar']),
+  sleeve: () => ['sleeve', 'sleeveStyle', 'cuff'],
+  cuff: () => ['cuff', 'sleeve'],
+  front: (f) =>
+    f === 'trousers' || f === 'skirt'
+      ? ['pockets']
+      : f === 'jacket'
+        ? ['jacketType', 'collar', 'closure', 'pockets', 'fit']
+        : f === 'top'
+          ? ['topType', 'neckline', 'collar', 'closure', 'fit', 'hemShape', 'darts', 'pockets']
+          : ['neckline', 'collar', 'closure', 'fit', 'darts', 'pockets'],
+  back: (f) =>
+    f === 'top'
+      ? ['yoke', 'backPleat', 'hemShape', 'fit']
+      : f === 'jacket'
+        ? ['hood', 'fit']
+        : ['closure', 'fit'],
+  yoke: () => ['yoke', 'backPleat'],
+  skirt: () => ['skirt', 'length', 'pockets'],
+  legs: () => ['leg', 'length', 'fit', 'pockets', 'backPockets', 'pleats', 'turnUps'],
+  waistband: () => ['waistbandType', 'beltLoops'],
+  pocket: (f) => (f === 'trousers' || f === 'dungarees' ? ['pockets', 'backPockets'] : ['pockets']),
+  hood: () => ['hood'],
+  placket: () => ['placket', 'closure'],
+};
+
+const OPTIONS: Record<string, readonly (string | boolean | number)[]> = {
+  collar: CollarOptions,
+  jacketType: JacketTypeOptions,
+  sleeve: SleeveLengthOptions,
+  sleeveStyle: SleeveStyleOptions,
+  cuff: CuffOptions,
+  topType: TopTypeOptions,
+  neckline: NecklineOptions,
+  closure: ClosureOptions,
+  fit: FitOptions,
+  hemShape: HemShapeOptions,
+  darts: [true, false],
+  pockets: PocketOptions,
+  yoke: [true, false],
+  backPleat: [true, false],
+  hood: [true, false],
+  skirt: SkirtShapeOptions,
+  length: LengthOptions,
+  leg: LegShapeOptions,
+  backPockets: BackPocketOptions,
+  pleats: PleatOptions,
+  turnUps: [true, false],
+  waistbandType: WaistbandTypeOptions,
+  beltLoops: [0, 5, 7],
+  placket: PlacketOptions,
+};
+
+const KEY_LABELS: Record<string, string> = {
+  collar: 'Collar',
+  jacketType: 'Jacket type',
+  sleeve: 'Length',
+  sleeveStyle: 'Style',
+  cuff: 'Cuff',
+  topType: 'Type',
+  neckline: 'Neckline',
+  closure: 'Opening',
+  fit: 'Fit',
+  hemShape: 'Hem',
+  darts: 'Darts',
+  pockets: 'Pockets',
+  yoke: 'Yoke',
+  backPleat: 'Back pleat',
+  hood: 'Hood',
+  skirt: 'Shape',
+  length: 'Length',
+  leg: 'Leg shape',
+  backPockets: 'Back pockets',
+  pleats: 'Pleats',
+  turnUps: 'Turn-ups',
+  waistbandType: 'Type',
+  beltLoops: 'Belt loops',
+  placket: 'Placket',
+};
+
+const VALUE_LABELS: Record<string, string> = {
+  none: 'None',
+  peter_pan: 'Peter Pan',
+  shirt: 'Shirt',
+  mandarin: 'Mandarin',
+  camp: 'Camp (revere)',
+  notched: 'Notched lapel',
+  shirt_jacket: 'Shirt jacket',
+  v_neck: 'V-neck',
+  back_zip: 'Back zip',
+  side_zip: 'Side zip',
+  front_buttons: 'Front buttons',
+  fly_zip: 'Fly zip',
+  front_zip: 'Front zip',
+  side_buttons: 'Side buttons',
+  three_quarter: '¾',
+  a_line: 'A-line',
+  half_circle: 'Half circle',
+  above_knee: 'Above knee',
+  side_seam: 'In the side seam',
+  elastic_back: 'Elastic back',
+  grown_on: 'Grown-on',
+  tshirt: 'T-shirt',
+};
+
+export const optionLabel = (key: string, v: string | boolean | number): string => {
+  if (typeof v === 'boolean') return v ? 'Yes' : 'No';
+  if (typeof v === 'number') return v === 0 ? 'None' : String(v);
+  if (key === 'cuff' && v === 'shirt') return 'Shirt cuff';
+  if (key === 'collar' && v === 'shirt') return 'Shirt collar';
+  return VALUE_LABELS[v] ?? v.charAt(0).toUpperCase() + v.slice(1).replaceAll('_', ' ');
+};
+
+export interface PartStyleGroup {
+  key: string;
+  label: string;
+  current: string | boolean | number;
+  options: { value: string | boolean | number; label: string }[];
+}
+
+/** The part a piece belongs to, with the style settings it offers. */
+export function partInfo(spec: PatternSpec, template: string | null | undefined): PartInfo | null {
+  if (!template) return null;
+  const p = partOfTemplate(template);
+  if (!p) return null;
+  const parsed = patternSpecSchema.parse(spec);
+  if (!garmentsOf(parsed).some((g) => g.key === p.garment)) return null;
+  const gs = garmentSpec(parsed, p.garment);
+  return {
+    id: p.id,
+    title: TITLES[p.id],
+    garment: p.garment,
+    keys: KEYS[p.id](gs.family).filter((k) => k in OPTIONS),
+  };
+}
+
+/** The styles a part offers now (current value of each setting). */
+export function partStyles(spec: PatternSpec, part: PartInfo): PartStyleGroup[] {
+  const gs = garmentSpec(patternSpecSchema.parse(spec), part.garment);
+  const style = gs.style as Record<string, unknown>;
+  return part.keys.map((key) => ({
+    key,
+    label: KEY_LABELS[key] ?? key,
+    current: style[key] as string | boolean | number,
+    options: OPTIONS[key]!.map((value) => ({ value, label: optionLabel(key, value) })),
+  }));
+}
+
+/** The spec with one style setting of one garment changed. */
+export function withPartStyle(
+  spec: PatternSpec,
+  garment: string,
+  key: string,
+  value: string | boolean | number,
+): PatternSpec {
+  const s = patternSpecSchema.parse(spec);
+  if (garment === 'main')
+    return patternSpecSchema.parse({ ...s, style: { ...s.style, [key]: value } });
+  return patternSpecSchema.parse({
+    ...s,
+    garments: s.garments.map((g) =>
+      g.key === garment ? { ...g, style: { ...g.style, [key]: value } } : g,
+    ),
+  });
+}
+
+/**
+ * Drafted outlines of a part with a style setting changed (thumbnails and previews). Returns the
+ * pieces of the same part, by template.
+ */
+export function partPreview(
+  spec: PatternSpec,
+  part: PartInfo,
+  key: string,
+  value: string | boolean | number,
+): { template: string; name: string; outline: { x: number; y: number }[] }[] {
+  let draft;
+  try {
+    draft = draftPattern(withPartStyle(spec, part.garment, key, value));
+  } catch {
+    return [];
+  }
+  const out: { template: string; name: string; outline: { x: number; y: number }[] }[] = [];
+  for (const pt of draft.parts)
+    for (const pc of pt.pieces) {
+      const info = partOfTemplate(pc.template);
+      if (info && info.id === part.id && info.garment === part.garment)
+        out.push({ template: pc.template, name: pc.name, outline: pc.outline });
+    }
+  return out;
+}

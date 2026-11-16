@@ -4,7 +4,11 @@ import { AiModule } from '../ai/ai.module.js';
 import { ArtifactsModule } from '../artifacts/artifacts.module.js';
 import { DesignsModule } from '../designs/designs.module.js';
 
-import { AnalysesController, ProjectAnalysesController } from './analysis.controller.js';
+import {
+  AnalysesController,
+  BlockDesignsController,
+  ProjectAnalysesController,
+} from './analysis.controller.js';
 import { AnalysisService } from './analysis.service.js';
 
 /**
@@ -14,7 +18,7 @@ import { AnalysisService } from './analysis.service.js';
  */
 @Module({
   imports: [AiModule, DesignsModule, ArtifactsModule],
-  controllers: [ProjectAnalysesController, AnalysesController],
+  controllers: [ProjectAnalysesController, AnalysesController, BlockDesignsController],
   providers: [AnalysisService],
   exports: [AnalysisService],
 })

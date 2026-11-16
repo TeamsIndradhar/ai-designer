@@ -5,6 +5,8 @@ import {
   createAnalysisRequestSchema,
   createDesignFromAnalysisRequestSchema,
   createDesignFromAnalysisResponseSchema,
+  createBlockDesignRequestSchema,
+  createBlockDesignResponseSchema,
   projectParamsSchema,
 } from '@ai-designer/contracts';
 import { Body, Controller, Get, Param, Post, Req } from '@nestjs/common';
@@ -117,5 +119,32 @@ export class AnalysesController {
     @Body() body: z.output<typeof chooseFabricSuggestionRequestSchema>,
   ) {
     return this.analyses.chooseFabricSuggestion(authzContext(req), analysisId, body);
+  }
+}
+
+/** Start a pattern from garment blocks, without a sketch (ADR-073). */
+@Controller('orgs/:orgId/projects/:projectId/block-designs')
+export class BlockDesignsController {
+  constructor(private readonly analyses: AnalysisService) {}
+
+  @Post()
+  @Idempotent()
+  @RequirePermission('design.create', { resource: PROJECT })
+  @Endpoint({
+    summary:
+      'CreateBlockDesign: draft the chosen garment(s) for a wearer and size and open them as a pattern-first design (no AI)',
+    tags: ['ai-studio'],
+    params: projectParamsSchema,
+    body: createBlockDesignRequestSchema,
+    response: createBlockDesignResponseSchema,
+    successStatus: 201,
+    errors: ['NOT_FOUND', 'PERMISSION_DENIED', 'VALIDATION_FAILED', 'INVALID_STATE_TRANSITION'],
+  })
+  create(
+    @Req() req: Request,
+    @Param('projectId') projectId: string,
+    @Body() body: z.output<typeof createBlockDesignRequestSchema>,
+  ) {
+    return this.analyses.createBlockDesign(authzContext(req), projectId, body);
   }
 }

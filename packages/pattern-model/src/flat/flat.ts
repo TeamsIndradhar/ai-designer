@@ -1,0 +1,982 @@
+import type { PatternEdge, PatternMarking, PatternPiece } from '@ai-designer/garment-model';
+
+import { edgePoints as geomEdgePoints } from '../blocks/geom.js';
+
+import {
+  backBand,
+  type CollarSpec,
+  type CollarStyle,
+  collarBack,
+  collarFront,
+  hoodFace,
+  hoodOuter,
+  type HoodSpec,
+  inset,
+  type NeckFrame,
+  standBand,
+} from './details.js';
+import {
+  add,
+  boundsOf,
+  clipSide,
+  clipX,
+  compose,
+  dist,
+  distToPoly,
+  dot,
+  mirrorX,
+  mul,
+  norm,
+  polyLength,
+  type Pt,
+  rayHit,
+  reflect,
+  sideOfLine,
+  spanAt,
+  sub,
+  type Warp,
+} from './geometry.js';
+import { type Attach, baseTemplate, type FlatRole, type FlatView, recipeOf } from './recipes.js';
+
+/**
+ * Garment flats drawn from the pattern pieces (ADR-065, `docs/plan/11-pattern-flats.md`): front
+ * and back technical flats assembled from the seam lines — no AI, every line a measurement of the
+ * pieces, so the drawing follows every edit. Coordinates are mm; x = 0 is the centre front/back,
+ * y grows downwards from the top of the root piece (the neck point, or the waist of a skirt).
+ *
+ * Pipeline per view: group the pieces by template → prepare each piece (cut away a grown-on facing,
+ * close waist darts) → place the root body piece and attach the others seam to seam (gathers and
+ * pleats eased in) → bands along seams → sleeves hung from the armhole (angle solved from the
+ * underarm seam length) with their cuffs → pockets on their placement marks → markings → mirror the
+ * right half to the left.
+ */
+
+export type { FlatRole, FlatView } from './recipes.js';
+
+export interface FlatShape {
+  pieceId: string;
+  name: string;
+  template: string;
+  role: FlatRole;
+  /** Closed polygon, flat coordinates. */
+  points: Pt[];
+}
+
+export type FlatLineKind = 'seam' | 'dart' | 'stitch' | 'fold' | 'pleat' | 'gather' | 'zip';
+
+export interface FlatLine {
+  kind: FlatLineKind;
+  points: Pt[];
+  /** Drawn after this many shapes (pieces laid on top later cover it). */
+  over: number;
+}
+
+export interface FlatMark {
+  kind: 'button' | 'buttonhole';
+  at: Pt;
+  /** Button radius / buttonhole half length (mm). */
+  size: number;
+  over: number;
+}
+
+export interface NotDrawn {
+  pieceId: string;
+  name: string;
+  /** `later`: drawn in a later session of the flats plan; `unknown`: no drafting template. */
+  reason: 'later' | 'unknown';
+}
+
+export interface FlatDrawing {
+  view: FlatView;
+  /** Filled shapes in drawing order (later ones cover earlier ones). */
+  shapes: FlatShape[];
+  lines: FlatLine[];
+  marks: FlatMark[];
+  bounds: { x: number; y: number; width: number; height: number };
+  /** Pieces drawn in this view. */
+  drawn: string[];
+  /** Sleeve angle from the vertical (degrees), when there are sleeves. */
+  sleeveAngle: number | null;
+}
+
+export interface FlatOptions {
+  /** Which front goes on top: the wearer's `right` (men's) or `left` (women's). */
+  overlap?: 'left' | 'right';
+  /** Fixed sleeve angle from the vertical (degrees); default: solved from the underarm seam. */
+  sleeveAngle?: number;
+}
+
+/** `men`/`boys` button right over left, everyone else left over right. */
+export const overlapFor = (audience: string | null | undefined): 'left' | 'right' =>
+  audience === 'men' || audience === 'boys' ? 'right' : 'left';
+
+// ── pieces ──────────────────────────────────────────────────────────────────
+
+interface Prepared {
+  piece: PatternPiece;
+  /** Outline after cutting away grown-on facings / lapels (piece coordinates). */
+  outline: Pt[];
+  /** Darts closed (piece coordinates → piece coordinates). */
+  darts: Warp;
+  /** Intake taken by closed darts per edge name. */
+  closed: Map<string, number>;
+  /** Edges with darts on them (open or closed). */
+  darted: Set<string>;
+  /** x where a grown-on facing was cut away (front edge), or null. */
+  clipAt: number | null;
+  /** Half of a symmetric piece (cut on fold or as a mirrored pair): drawn twice. */
+  half: boolean;
+  /** Cut on a fold along the centre line. */
+  fold: boolean;
+  /** Lapel turned back along the roll line (piece coordinates), drawn over the front. */
+  lapel: Pt[] | null;
+  /** Roll line of a lapel, or null. */
+  roll: [Pt, Pt] | null;
+}
+
+const templateKey = (p: PatternPiece): string | null => {
+  const t = p.draft?.template ?? p.partOf ?? null;
+  return t ? baseTemplate(t) : null;
+};
+
+const edgePoints = (piece: Pick<PatternPiece, 'outline'>, e: PatternEdge): Pt[] =>
+  geomEdgePoints(piece.outline, e);
+
+const edgeOf = (p: PatternPiece, name: string) => p.edges?.find((e) => e.name === name) ?? null;
+
+function prepare(piece: PatternPiece): Prepared {
+  let outline: Pt[] = piece.outline.map((q) => ({ x: q.x, y: q.y }));
+  // A grown-on facing (shirt) or lapel (blazer) folds back: keep the piece up to the extension.
+  let clipAt: number | null = null;
+  // A lapel turns back along its roll line: the part beyond it is mirrored onto the front.
+  let lapel: Pt[] | null = null;
+  let roll: [Pt, Pt] | null = null;
+  const rollMark = (piece.markings ?? []).find(
+    (m) => m.kind === 'fold' && /roll/i.test(m.label ?? '') && m.points.length >= 2,
+  );
+  if (rollMark) {
+    const a = rollMark.points[0]!;
+    const b = rollMark.points[rollMark.points.length - 1]!;
+    const c = mul(
+      outline.reduce((m, q) => add(m, q), { x: 0, y: 0 }),
+      1 / outline.length,
+    );
+    const side = sideOfLine(c, a, b) || 1;
+    const body = clipSide(outline, a, b, side);
+    const far = clipSide(outline, a, b, -side);
+    if (body.length >= 3 && far.length >= 3) {
+      outline = body;
+      lapel = far.map((q) => reflect(q, a, b));
+      roll = [a, b];
+    }
+  }
+  const ext = edgeOf(piece, 'neck_ext') ?? edgeOf(piece, 'hem_ext');
+  if (!roll && ext && Math.min(...outline.map((q) => q.x)) < -1) {
+    const pts = edgePoints(piece, ext);
+    const w = Math.max(...pts.map((q) => Math.abs(q.x)));
+    if (w > 1 && Math.min(...outline.map((q) => q.x)) < -w - 1) {
+      clipAt = -w;
+      outline = clipX(outline, -w);
+    }
+  }
+  // Close darts whose legs sit on a horizontal-ish seam (waist, hem, shoulder): the side moves in.
+  const closed = new Map<string, number>();
+  const darted = new Set<string>();
+  const warps: Warp[] = [];
+  for (const m of piece.markings ?? []) {
+    if (m.kind !== 'dart' || m.points.length !== 3) continue;
+    const [l1, apex, l2] = m.points as [Pt, Pt, Pt];
+    // Every seam with a dart on it takes its intake up in the dart, not in gathers.
+    const on = (piece.edges ?? []).find(
+      (x) => distToPoly(mul(add(l1, l2), 0.5), edgePoints(piece, x)) < 3.5,
+    );
+    if (on) darted.add(on.name);
+    if (Math.abs(l1.y - l2.y) > Math.abs(l1.x - l2.x)) continue;
+    if (distToPoly(l1, piece.outline) > 3 || distToPoly(l2, piece.outline) > 3) continue;
+    const [lf, lm] = Math.abs(l1.x) < Math.abs(l2.x) ? [l1, l2] : [l2, l1];
+    const mid = mul(add(l1, l2), 0.5);
+    const u = norm(sub(mid, apex));
+    const d = dist(mid, apex);
+    if (d < 5) continue;
+    const v = { x: -u.y, y: u.x };
+    const sideM = Math.sign(dot(sub(lm, apex), v));
+    const dx = lf.x - lm.x;
+    warps.push((p) => {
+      const q = sub(p, apex);
+      if (Math.sign(dot(q, v)) !== sideM) return p;
+      const w = Math.max(0, Math.min(1, dot(q, u) / d));
+      return w ? { x: p.x + dx * w, y: p.y } : p;
+    });
+    const e = (piece.edges ?? []).find((x) => distToPoly(mid, edgePoints(piece, x)) < 3.5);
+    if (e) closed.set(e.name, (closed.get(e.name) ?? 0) + Math.abs(dx));
+  }
+  return {
+    piece,
+    outline,
+    darts: compose(...warps),
+    closed,
+    darted,
+    clipAt,
+    half: !!piece.foldLine || piece.mirrored,
+    fold:
+      !!piece.foldLine && Math.abs(piece.foldLine.from.x) < 1 && Math.abs(piece.foldLine.to.x) < 1,
+    lapel,
+    roll,
+  };
+}
+
+// ── groups and placement ────────────────────────────────────────────────────
+
+interface Group {
+  key: string;
+  parts: Prepared[];
+  /** Local (darts closed) → flat right half. */
+  place: Warp | null;
+}
+
+function groupEdge(
+  g: Group,
+  name: string,
+): { part: Prepared; edge: PatternEdge; pts: Pt[] } | null {
+  for (const part of g.parts) {
+    const e = edgeOf(part.piece, name);
+    if (e) return { part, edge: e, pts: edgePoints(part.piece, e).map(part.darts) };
+  }
+  return null;
+}
+
+/** Edge of a placed group in flat coordinates. */
+function flatEdge(g: Group, name: string): Pt[] | null {
+  const e = groupEdge(g, name);
+  return e && g.place ? e.pts.map(g.place) : null;
+}
+
+const maxX = (pts: readonly Pt[]) => Math.max(...pts.map((q) => q.x));
+
+/**
+ * Ease a gathered or pleated seam in: x is scaled towards the centre line, fully at the seam and
+ * less and less across the piece (the fabric flares out below the gathers).
+ */
+function easeIn(g: Group, edgePts: Pt[], k0: number): Warp {
+  if (k0 > 0.995) return (p) => p;
+  const a = edgePts[0]!;
+  const b = edgePts[edgePts.length - 1]!;
+  const n = norm({ x: -(b.y - a.y), y: b.x - a.x });
+  const off = (p: Pt) => Math.abs(dot(sub(p, a), n));
+  let h = 1;
+  for (const part of g.parts) for (const q of part.outline) h = Math.max(h, off(part.darts(q)));
+  const kFar = Math.min(1, k0 * 1.4);
+  return (p) => {
+    const t = Math.min(1, off(p) / h);
+    return { x: p.x * (k0 + (kFar - k0) * t), y: p.y };
+  };
+}
+
+/** Intake of an edge not taken up by closed darts (gathers, pleats). */
+function openIntake(g: Group, name: string): number {
+  const e = groupEdge(g, name);
+  if (!e || e.part.darted.has(name)) return 0;
+  const a = e.pts[0]!;
+  const b = e.pts[e.pts.length - 1]!;
+  if (Math.abs(b.y - a.y) > Math.abs(b.x - a.x)) return 0;
+  return Math.max(0, e.edge.intakeMm - (e.part.closed.get(name) ?? 0));
+}
+
+function placeRoot(g: Group): void {
+  // Ease in the root's own gathers (a pleated skirt's waist) to the finished width.
+  for (const part of g.parts)
+    for (const e of part.piece.edges ?? []) {
+      const extra = openIntake(g, e.name);
+      if (extra < 2) continue;
+      const pts = edgePoints(part.piece, e).map(part.darts);
+      const w = maxX(pts);
+      if (w <= extra) continue;
+      g.place = easeIn(g, pts, (w - extra) / w);
+      return;
+    }
+  g.place = (p) => p;
+}
+
+function attachTo(g: Group, a: Attach, parent: Group): boolean {
+  const mine = groupEdge(g, a.edge);
+  const theirs = flatEdge(parent, a.toEdge);
+  if (!mine || !theirs) return false;
+  const w = maxX(mine.pts);
+  const extra = openIntake(g, a.edge);
+  const target = Math.min(maxX(theirs), w - extra);
+  const ease =
+    w > 1 && target < w - 1 ? easeIn(g, mine.pts, Math.max(0.05, target / w)) : (p: Pt) => p;
+  const centre = (pts: Pt[]) => pts.reduce((m, q) => (Math.abs(q.x) < Math.abs(m.x) ? q : m));
+  const t = sub(centre(theirs), ease(centre(mine.pts)));
+  g.place = (p) => add(ease(p), t);
+  return true;
+}
+
+// ── sleeves ─────────────────────────────────────────────────────────────────
+
+interface SleeveBuild {
+  poly: Pt[];
+  hem: [Pt, Pt];
+  dir: Pt;
+  angle: number;
+}
+
+/** Armhole of the placed body pieces, from the shoulder point down to the underarm. */
+function armholeChain(groups: Group[]): Pt[] | null {
+  const parts: Pt[][] = [];
+  for (const g of groups) {
+    const pts = g.place ? flatEdge(g, 'armhole') : null;
+    if (!pts || pts.length < 2) continue;
+    parts.push(pts[0]!.y <= pts[pts.length - 1]!.y ? pts : [...pts].reverse());
+  }
+  if (!parts.length) return null;
+  parts.sort((p, q) => p[0]!.y - q[0]!.y);
+  return parts.flat();
+}
+
+function buildSleeve(
+  sleeve: PatternPiece,
+  chain: Pt[],
+  view: FlatView,
+  fixed?: number,
+  cuff?: PatternPiece,
+): SleeveBuild | null {
+  const cap = edgeOf(sleeve, 'cap');
+  const hem = edgeOf(sleeve, 'hem');
+  const under = edgeOf(sleeve, view === 'front' ? 'underarm_front' : 'underarm_back');
+  if (!cap || !hem) return null;
+  const capPts = edgePoints(sleeve, cap);
+  const crown = capPts.reduce((m, q) => (q.y < m.y ? q : m));
+  const hemPts = edgePoints(sleeve, hem);
+  const hemMid = mul(add(hemPts[0]!, hemPts[hemPts.length - 1]!), 0.5);
+  const length = dist(crown, hemMid);
+  let hemHalf = Math.max(20, (polyLength(hemPts) - hem.intakeMm) / 2);
+  // A rib cuff or band pulls the hem in to its own length.
+  if (cuff) {
+    const xs = cuff.outline.map((q) => q.x);
+    hemHalf = Math.min(hemHalf, (Math.max(...xs) - Math.min(...xs)) / 2);
+  }
+  const underLen = under ? polyLength(edgePoints(sleeve, under)) : length * 0.8;
+  const p0 = chain[0]!;
+  const p3 = chain[chain.length - 1]!;
+  const make = (deg: number) => {
+    const r = (deg * Math.PI) / 180;
+    const dir = { x: Math.sin(r), y: Math.cos(r) };
+    const p1 = add(p0, mul(dir, length));
+    const p2 = add(p1, mul({ x: -dir.y, y: dir.x }, hemHalf));
+    return { dir, p1, p2 };
+  };
+  // The conventional 30°, opened up until the hem clears the body (short, wide sleeves stand out
+  // further) and a long sleeve is not much wider at the hem than at the armhole.
+  const topWidth = (dir: Pt) =>
+    Math.max(...chain.map((q) => dot(sub(q, p0), { x: -dir.y, y: dir.x })));
+  let angle = fixed ?? 30;
+  if (fixed === undefined)
+    while (
+      angle < 75 &&
+      (make(angle).p2.x < p3.x + Math.min(underLen, 60) * 0.2 ||
+        (length > hemHalf * 2.2 && topWidth(make(angle).dir) < hemHalf * 0.85))
+    )
+      angle += 0.5;
+  const { dir, p1, p2 } = make(angle);
+  return { poly: [p0, p1, p2, ...[...chain].reverse().slice(0, -1)], hem: [p1, p2], dir, angle };
+}
+
+/** Finished height of a band piece (folded bands count once). */
+function bandHeight(p: PatternPiece): number {
+  const ys = p.outline.map((q) => q.y);
+  const h = Math.max(...ys) - Math.min(...ys);
+  const f = p.foldLine;
+  if (f && Math.abs(f.from.y - f.to.y) < 1)
+    return Math.max(f.from.y - Math.min(...ys), Math.max(...ys) - f.from.y);
+  return h;
+}
+
+// ── the drawing ─────────────────────────────────────────────────────────────
+
+const cache = new WeakMap<readonly PatternPiece[], Map<string, FlatDrawing>>();
+
+/** Front or back flat of one garment's pieces (pass the pieces of a single garment). */
+export function garmentFlat(
+  pieces: readonly PatternPiece[],
+  view: FlatView,
+  opts: FlatOptions = {},
+): FlatDrawing {
+  const ck = `${view}|${opts.overlap ?? ''}|${opts.sleeveAngle ?? ''}`;
+  const hit = cache.get(pieces)?.get(ck);
+  if (hit) return hit;
+  const out = draw(pieces, view, opts);
+  if (!cache.has(pieces)) cache.set(pieces, new Map());
+  cache.get(pieces)!.set(ck, out);
+  return out;
+}
+
+function draw(pieces: readonly PatternPiece[], view: FlatView, opts: FlatOptions): FlatDrawing {
+  const groups = new Map<string, Group>();
+  for (const p of pieces) {
+    const key = templateKey(p);
+    if (!key) continue;
+    const r = recipeOf(key);
+    if (!r.views.includes(view)) continue;
+    if (p.fabricRole === 'lining' || p.fabricRole === 'interfacing') continue;
+    if (!groups.has(key)) groups.set(key, { key, parts: [], place: null });
+    groups.get(key)!.parts.push(prepare(p));
+  }
+  const all = [...groups.values()];
+  const shapes: FlatShape[] = [];
+  const lines: (FlatLine & { solo?: boolean })[] = [];
+  const marks: Omit<FlatMark, 'over'>[] = [];
+  const drawn = new Set<string>();
+
+  // 1. Bodies: root, then attach seam to seam until nothing more fits.
+  const bodies = all.filter((g) => recipeOf(g.key).role === 'body');
+  const root = bodies
+    .filter((g) => recipeOf(g.key).root !== undefined)
+    .filter((g) => !(recipeOf(g.key).attach ?? []).some((a) => a.to.some((t) => groups.has(t))))
+    .sort((a, b) => recipeOf(a.key).root! - recipeOf(b.key).root!)[0];
+  const order: Group[] = [];
+  if (root) {
+    placeRoot(root);
+    order.push(root);
+    for (let changed = true; changed;) {
+      changed = false;
+      for (const g of bodies) {
+        if (g.place) continue;
+        for (const a of recipeOf(g.key).attach ?? []) {
+          const parent = a.to.map((t) => groups.get(t)).find((x) => x?.place);
+          if (parent && attachTo(g, a, parent)) {
+            order.push(g);
+            changed = true;
+            break;
+          }
+        }
+      }
+    }
+  }
+
+  const right = opts.overlap === 'right';
+  const emit = (g: Group, part: Prepared, poly: Pt[], role: FlatRole) => {
+    const base = { pieceId: part.piece.pieceId, name: part.piece.name, template: g.key, role };
+    const r = { ...base, points: poly };
+    if (!part.half) return [r];
+    // Cut on the fold (or a band): one piece across the centre, no seam down the middle.
+    if (part.fold || role === 'band') {
+      const whole = unfold(poly);
+      if (whole) return [{ ...base, points: whole }];
+    }
+    const l = { ...base, points: poly.map(mirrorX) };
+    // The front on top is drawn last. Right half of the drawing = the wearer's left.
+    return view === 'front' && right ? [r, l] : [l, r];
+  };
+
+  /** A detail shape across the centre line: one unfolded shape, or a mirrored pair. */
+  const detail = (piece: PatternPiece, key: string, role: FlatRole, poly: Pt[], whole: boolean) => {
+    const base = { pieceId: piece.pieceId, name: piece.name, template: key, role };
+    const one = whole ? unfold(poly) : null;
+    shapes.push(
+      ...(one
+        ? [{ ...base, points: one }]
+        : [
+            { ...base, points: poly.map(mirrorX) },
+            { ...base, points: poly },
+          ]),
+    );
+    drawn.add(piece.pieceId);
+  };
+
+  // The neckline the collar, stand and hood are drawn round.
+  const neckGroup = order.find((g) => groupEdge(g, 'neck'));
+  const neckPts = neckGroup ? flatEdge(neckGroup, 'neck') : null;
+  const frame: NeckFrame | null =
+    neckPts && neckPts.length >= 2
+      ? {
+          n:
+            Math.abs(neckPts[0]!.x) <= Math.abs(neckPts[neckPts.length - 1]!.x)
+              ? neckPts
+              : [...neckPts].reverse(),
+          backDrop: backDropOf(pieces),
+        }
+      : null;
+  const hoodPiece = groups.get('hood')?.parts[0]?.piece;
+  const hood: HoodSpec | null = hoodPiece
+    ? {
+        height: edgeLength(hoodPiece, 'front') ?? 350,
+        depth:
+          Math.max(...hoodPiece.outline.map((q) => q.x)) -
+          Math.min(...hoodPiece.outline.map((q) => q.x)),
+      }
+    : null;
+  // A hood up behind the head, under the body in the front view.
+  if (hood && hoodPiece && frame && view === 'front')
+    detail(hoodPiece, 'hood', 'hood', hoodOuter(frame, hood, 'front'), true);
+
+  // Lower pieces first so the seam above sits on top of a gathered edge.
+  for (const g of [...order].reverse())
+    for (const part of g.parts) {
+      const w = compose(part.darts, g.place!);
+      const poly = part.outline.map(w);
+      const copies = emit(g, part, poly, 'body');
+      if (part.lapel) {
+        const lp = part.lapel.map(w);
+        for (const c of copies) {
+          shapes.push(c);
+          shapes.push({ ...c, role: 'lapel', points: c.points === poly ? lp : lp.map(mirrorX) });
+        }
+      } else shapes.push(...copies);
+      drawn.add(part.piece.pieceId);
+      lines.push(...markingLines(part, w).map((l) => ({ ...l, over: shapes.length })));
+      marks.push(...markingMarks(part, w));
+    }
+
+  // 2. Bands along a seam of a placed piece.
+  for (const g of all.filter((x) => recipeOf(x.key).role === 'band')) {
+    const r = recipeOf(g.key);
+    for (const a of r.attach ?? [])
+      for (const t of a.to) {
+        const parent = groups.get(t);
+        const seam = parent?.place ? flatEdge(parent, a.toEdge) : null;
+        if (!seam || drawn.has(g.parts[0]!.piece.pieceId)) continue;
+        const c = seam.reduce((m, q) => (Math.abs(q.x) < Math.abs(m.x) ? q : m));
+        const o = seam.reduce((m, q) => (Math.abs(q.x) > Math.abs(m.x) ? q : m));
+        const h = bandHeight(g.parts[0]!.piece) * (r.side === 'up' ? -1 : 1);
+        // A gathered band (ruffle) flares out a little at its free edge.
+        const flare = r.gathered ? Math.abs(h) * 0.35 : 0;
+        const poly = [c, o, { x: o.x + flare, y: o.y + h }, { x: c.x, y: c.y + h }];
+        const part = { ...g.parts[0]!, half: true };
+        shapes.push(...emit(g, part, poly, 'band'));
+        if (r.gathered) {
+          const n = Math.max(4, Math.round(Math.abs(o.x - c.x) / 14));
+          for (let i = 0; i <= n; i++) {
+            const q = add(c, mul(sub(o, c), i / n));
+            lines.push({
+              kind: 'gather',
+              points: [q, { x: q.x, y: q.y + Math.sign(h) * 9 }],
+              over: shapes.length,
+            });
+          }
+        }
+        for (const p of g.parts) drawn.add(p.piece.pieceId);
+      }
+  }
+
+  // 3. Sleeves hung from the armhole, cuffs at their hem.
+  let sleeveAngle: number | null = null;
+  let sleeveHem: { hem: [Pt, Pt]; dir: Pt } | null = null;
+  const sleeve = groups.get('sleeve')?.parts[0];
+  const chain = sleeve ? armholeChain(order) : null;
+  const cuff = ['cuff', 'sleeve_band', 'rib_cuff'].map((k) => groups.get(k)).find(Boolean);
+  if (sleeve && chain) {
+    const s = buildSleeve(sleeve.piece, chain, view, opts.sleeveAngle, cuff?.parts[0]?.piece);
+    if (s) {
+      sleeveAngle = s.angle;
+      sleeveHem = { hem: s.hem, dir: s.dir };
+      const g = groups.get('sleeve')!;
+      shapes.push(...emit(g, { ...sleeve, half: true }, s.poly, 'sleeve'));
+      for (const p of g.parts) drawn.add(p.piece.pieceId);
+      if (cuff) {
+        const h = bandHeight(cuff.parts[0]!.piece);
+        const [p1, p2] = s.hem;
+        const poly = [p1, add(p1, mul(s.dir, h)), add(p2, mul(s.dir, h)), p2];
+        shapes.push(...emit(cuff, { ...cuff.parts[0]!, half: true }, poly, 'cuff'));
+        lines.push({ kind: 'stitch', points: closeRing(inset(poly, 5)), over: shapes.length });
+        for (const p of cuff.parts) drawn.add(p.piece.pieceId);
+      }
+    }
+  }
+
+  // 4. Pockets on their placement marks.
+  const pockets = all
+    .filter((g) => recipeOf(g.key).role === 'pocket')
+    .flatMap((g) => g.parts.map((p) => ({ g, p })));
+  const used = new Set<string>();
+  for (const g of order)
+    for (const part of g.parts) {
+      const w = compose(part.darts, g.place!);
+      for (const m of part.piece.markings ?? []) {
+        if (m.kind !== 'placement' || m.points.length < 2 || !/pocket/i.test(m.label ?? ''))
+          continue;
+        const words = (m.label ?? '').toLowerCase();
+        const pick =
+          pockets.find(
+            (x) =>
+              !used.has(x.p.piece.pieceId) &&
+              words.includes(x.p.piece.name.toLowerCase().split(' ')[0]!),
+          ) ?? pockets.find((x) => !used.has(x.p.piece.pieceId));
+        if (!pick) continue;
+        used.add(pick.p.piece.pieceId);
+        const poly = pocketShape(pick.p.piece, w(m.points[0]!), w(m.points[m.points.length - 1]!));
+        const side = sideOf(m, view);
+        const base = {
+          pieceId: pick.p.piece.pieceId,
+          name: pick.p.piece.name,
+          template: pick.g.key,
+          role: 'pocket' as const,
+        };
+        const placed = pick.p.fold
+          ? [unfold(poly) ?? poly]
+          : [
+              ...(side !== 'left-half' ? [poly] : []),
+              ...(side !== 'right-half' ? [poly.map(mirrorX)] : []),
+            ];
+        for (const pp of placed) {
+          shapes.push({ ...base, points: pp });
+          lines.push({
+            kind: 'stitch',
+            points: closeRing(inset(pp, 6)),
+            over: shapes.length,
+            solo: true,
+          });
+        }
+        drawn.add(pick.p.piece.pieceId);
+      }
+    }
+
+  // 5. Plackets: the button stand down the centre front, the slit at the back of the sleeve.
+  const placket = groups.get('button_placket')?.parts[0]?.piece;
+  if (placket && frame && root) {
+    const folds = (placket.markings ?? []).filter((m) => m.kind === 'fold' && m.points.length >= 2);
+    const xs = placket.outline.map((q) => q.x);
+    const w =
+      folds.length >= 2
+        ? Math.abs(folds[1]!.points[0]!.x - folds[0]!.points[0]!.x)
+        : (Math.max(...xs) - Math.min(...xs)) / 2;
+    const hem = flatEdge(root, 'hem');
+    const bottom = hem
+      ? hem.reduce((m, q) => (Math.abs(q.x) < Math.abs(m.x) ? q : m)).y
+      : root.parts[0]!.outline.reduce((m, q) => Math.max(m, q.y), 0);
+    const top = frame.n[0]!.y;
+    const poly = [
+      { x: -w / 2, y: top },
+      { x: w / 2, y: top },
+      { x: w / 2, y: bottom },
+      { x: -w / 2, y: bottom },
+    ];
+    shapes.push({
+      pieceId: placket.pieceId,
+      name: placket.name,
+      template: 'button_placket',
+      role: 'placket',
+      points: poly,
+    });
+    lines.push({
+      kind: 'stitch',
+      points: closeRing(inset(poly, 2.5)),
+      over: shapes.length,
+      solo: true,
+    });
+    drawn.add(placket.pieceId);
+  }
+  const slit = groups.get('sleeve_placket')?.parts[0]?.piece;
+  if (slit && sleeveHem) {
+    const [p1, p2] = sleeveHem.hem;
+    const base = add(p2, mul(sub(p1, p2), 0.35));
+    const ys = slit.outline.map((q) => q.y);
+    const l = (Math.max(...ys) - Math.min(...ys)) * 0.8;
+    const across = norm(sub(p1, p2));
+    const back = mul(sleeveHem.dir, -l);
+    const poly = [
+      base,
+      add(base, mul(across, 22)),
+      add(add(base, mul(across, 22)), back),
+      add(base, back),
+    ];
+    const part = groups.get('sleeve_placket')!.parts[0]!;
+    shapes.push(
+      ...emit(groups.get('sleeve_placket')!, { ...part, half: true, fold: false }, poly, 'placket'),
+    );
+    drawn.add(slit.pieceId);
+  }
+
+  // 6. Collar, stand and hood round the neckline.
+  const standG = groups.get('collar_stand') ?? groups.get('collar_band');
+  const collarG = groups.get('collar');
+  if (frame && (standG || collarG)) {
+    const standPiece = standG?.parts[0]?.piece;
+    const standH = standPiece ? (edgeLength(standPiece, 'cb') ?? bandHeight(standPiece)) : 0;
+    const collarPart = collarG?.parts[0];
+    const spec = collarPart ? collarSpecOf(collarPart.piece, standH, root) : null;
+    if (view === 'front') {
+      if (spec && collarPart) {
+        const d = collarFront(frame, spec);
+        if (d.back) detail(collarPart.piece, 'collar', 'collar', d.back, true);
+        if (standPiece) {
+          detail(standPiece, 'collar_stand', 'collar', standBand(frame, standH), true);
+          marks.push({ kind: 'button', at: { x: 0, y: frame.n[0]!.y - standH / 2 }, size: 5 });
+        }
+        detail(collarPart.piece, 'collar', 'collar', d.wing, false);
+      } else if (standPiece) {
+        detail(standPiece, 'collar_stand', 'collar', backBand(frame, standH), true);
+        detail(standPiece, 'collar_stand', 'collar', standBand(frame, standH), true);
+        marks.push({ kind: 'button', at: { x: 0, y: frame.n[0]!.y - standH / 2 }, size: 5 });
+      }
+    } else if (spec && collarPart) {
+      detail(collarPart.piece, 'collar', 'collar', collarBack(frame, spec), collarPart.fold);
+      if (standPiece) drawn.add(standPiece.pieceId);
+    } else if (standPiece)
+      detail(standPiece, 'collar_stand', 'collar', standBand(frame, standH), true);
+  }
+  if (hood && hoodPiece && frame) {
+    if (view === 'front') detail(hoodPiece, 'hood', 'hood', hoodFace(frame, hood), true);
+    else detail(hoodPiece, 'hood', 'hood', hoodOuter(frame, hood, 'back'), false);
+  }
+
+  // 7. Mirror the markings of half pieces and drop duplicates on the centre line.
+  const allLines = dedupe(
+    lines
+      .flatMap((l) => (l.solo ? [l] : [l, { ...l, points: l.points.map(mirrorX) }]))
+      .map(({ solo: _solo, ...l }) => l),
+    (l) => l.points.map((q) => `${Math.round(q.x)},${Math.round(q.y)}`).join(' '),
+  );
+  // Buttons sit on top of everything.
+  const allMarks = dedupe(
+    marks.flatMap((m) => [m, { ...m, at: mirrorX(m.at) }]),
+    (m) => `${m.kind}${Math.round(m.at.x)},${Math.round(m.at.y)}`,
+  ).map((m) => ({ ...m, over: shapes.length }));
+
+  return {
+    view,
+    shapes,
+    lines: allLines,
+    marks: allMarks,
+    bounds: boundsOf(shapes.map((s) => s.points)),
+    drawn: [...drawn],
+    sleeveAngle,
+  };
+}
+
+const closeRing = (ps: Pt[]): Pt[] => (ps.length ? [...ps, ps[0]!] : ps);
+
+function edgeLength(p: PatternPiece, name: string): number | null {
+  const e = edgeOf(p, name);
+  return e ? polyLength(edgePoints(p, e)) : null;
+}
+
+/** How far the back neck sits below the side neck point (from the back or yoke piece). */
+function backDropOf(pieces: readonly PatternPiece[]): number {
+  for (const p of pieces) {
+    const key = templateKey(p);
+    if (!key || !['yoke', 'yoke_back', 'back', 'bodice_back'].includes(key)) continue;
+    const e = edgeOf(p, 'neck');
+    if (!e) continue;
+    const pts = edgePoints(p, e);
+    const cb = pts.reduce((m, q) => (Math.abs(q.x) < Math.abs(m.x) ? q : m));
+    const snp = pts.reduce((m, q) => (q.x > m.x ? q : m));
+    return Math.max(5, cb.y - snp.y);
+  }
+  return 20;
+}
+
+/** What kind of collar a collar piece makes, with its measurements. */
+function collarSpecOf(p: PatternPiece, stand: number, root: Group | undefined): CollarSpec {
+  const height = edgeLength(p, 'cb') ?? bandHeight(p);
+  const pointLength = edgeLength(p, 'front') ?? height;
+  const lapelPart = root?.parts.find((x) => x.roll);
+  let style: CollarStyle = 'roll';
+  let gorge: [Pt, Pt] | undefined;
+  if (stand > 0) style = 'shirt';
+  else if (lapelPart?.roll && root?.place) {
+    style = 'notched';
+    const e = edgeOf(lapelPart.piece, 'gorge');
+    if (e) {
+      const [a, b] = lapelPart.roll;
+      const pts = edgePoints(lapelPart.piece, e).map((q) => reflect(q, a, b));
+      const w = compose(lapelPart.darts, root.place);
+      const ends = [w(pts[0]!), w(pts[pts.length - 1]!)];
+      // The gorge from the neck end (nearest the shoulder) towards the lapel.
+      ends.sort((u, v) => v.x - u.x);
+      gorge = [ends[0]!, ends[1]!];
+    }
+  } else {
+    const e = edgeOf(p, 'neck');
+    if (e) {
+      const pts = edgePoints(p, e);
+      if (dist(pts[0]!, pts[pts.length - 1]!) < 0.7 * polyLength(pts)) style = 'flat';
+    }
+  }
+  return { style, height, pointLength, stand, ...(gorge ? { gorge } : {}) };
+}
+
+/**
+ * A half piece drawn whole: the outline is walked from the fold round the piece and back on the
+ * mirrored side, so the fold leaves no line. Null when the outline has no segment on the centre.
+ */
+function unfold(poly: readonly Pt[]): Pt[] | null {
+  const on = (p: Pt) => Math.abs(p.x) < 0.6;
+  const n = poly.length;
+  let best = -1;
+  let bestLen = 0;
+  for (let i = 0; i < n; i++) {
+    const a = poly[i]!;
+    const b = poly[(i + 1) % n]!;
+    if (on(a) && on(b) && Math.abs(a.y - b.y) > bestLen) {
+      best = i;
+      bestLen = Math.abs(a.y - b.y);
+    }
+  }
+  if (best < 0) return null;
+  let seq = Array.from({ length: n }, (_, k) => poly[(best + 1 + k) % n]!);
+  while (seq.length > 2 && on(seq[0]!) && on(seq[1]!)) seq = seq.slice(1);
+  while (seq.length > 2 && on(seq[seq.length - 1]!) && on(seq[seq.length - 2]!))
+    seq = seq.slice(0, -1);
+  return [...seq, ...seq.slice(1, -1).reverse().map(mirrorX)];
+}
+
+function dedupe<T>(xs: T[], key: (x: T) => string): T[] {
+  const seen = new Set<string>();
+  return xs.filter((x) => {
+    const k = key(x);
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}
+
+/** Placement marks for one side only: the wearer's left is the right half in the front view. */
+function sideOf(m: PatternMarking, view: FlatView): 'both' | 'right-half' | 'left-half' {
+  const l = (m.label ?? '').toLowerCase();
+  const wearerLeft = /\bleft\b/.test(l);
+  const wearerRight = /\bright\b/.test(l);
+  if (wearerLeft === wearerRight) return 'both';
+  const rightHalf = view === 'front' ? wearerLeft : wearerRight;
+  return rightHalf ? 'right-half' : 'left-half';
+}
+
+/** A pocket piece's visible shape (below its hem fold) sewn with its top on a→b. */
+function pocketShape(p: PatternPiece, a: Pt, b: Pt): Pt[] {
+  const fold = p.markings?.find((m) => m.kind === 'fold' && m.points.length >= 2);
+  const ys = p.outline.map((q) => q.y);
+  const top =
+    fold && Math.abs(fold.points[0]!.y - fold.points[1]!.y) < 1
+      ? fold.points[0]!.y
+      : Math.min(...ys);
+  // Clip y >= top (clip on x of the rotated polygon).
+  const rot = p.outline.map((q) => ({ x: q.y, y: q.x }));
+  const vis = clipX(rot, top).map((q) => ({ x: q.y, y: q.x }));
+  // The placement mark is the pocket's top edge (a kangaroo pocket's top is narrower than it).
+  const topEdge = edgeOf(p, 'top');
+  const tops = topEdge ? edgePoints(p, topEdge).map((q) => q.x) : vis.map((q) => q.x);
+  const x0 = Math.min(...tops);
+  const x1 = Math.max(...tops);
+  const s = dist(a, b) / Math.max(1, x1 - x0);
+  const u = norm(sub(b, a));
+  const v = { x: -u.y, y: u.x };
+  return vis.map((q) => add(a, add(mul(u, (q.x - x0) * s), mul(v, (q.y - top) * s))));
+}
+
+function markingLines(part: Prepared, w: Warp): Omit<FlatLine, 'over'>[] {
+  const out: Omit<FlatLine, 'over'>[] = [];
+  const sample = (a: Pt, b: Pt, n = 8) =>
+    Array.from({ length: n + 1 }, (_, i) => w(add(a, mul(sub(b, a), i / n))));
+  for (const m of part.piece.markings ?? []) {
+    const pts = m.points;
+    if (m.kind === 'dart') {
+      if (pts.length === 3) {
+        const [l1, apex, l2] = pts as [Pt, Pt, Pt];
+        const mid = mul(add(l1, l2), 0.5);
+        // Closed darts: both legs land on the same point; open ones: from the middle.
+        const from = Math.abs(l1.x) < Math.abs(l2.x) ? l1 : l2;
+        const closed = dist(w(l1), w(l2)) < 1.5;
+        out.push({ kind: 'dart', points: [w(closed ? from : mid), w(apex)] });
+      } else if (pts.length === 4) out.push({ kind: 'dart', points: [w(pts[0]!), w(pts[2]!)] });
+    } else if (m.kind === 'zip' && pts.length >= 2) out.push({ kind: 'zip', points: pts.map(w) });
+    else if (m.kind === 'stitch' && pts.length >= 2)
+      out.push({ kind: 'stitch', points: pts.map(w) });
+    else if (m.kind === 'pleat' && pts.length >= 2) {
+      const a = pts[0]!;
+      const b = pts[pts.length - 1]!;
+      const mid = mul(add(a, b), 0.5);
+      const along = norm(sub(b, a));
+      let dir = { x: -along.y, y: along.x };
+      const probe = add(mid, mul(dir, 5));
+      if (spanAt([part.outline], probe.y) === null || distToPoly(probe, part.outline) < 0.1)
+        dir = mul(dir, -1);
+      const inside = (q: Pt) => {
+        const s = spanAt([part.outline], q.y);
+        return !!s && q.x >= s.min - 0.5 && q.x <= s.max + 0.5;
+      };
+      if (!inside(add(mid, mul(dir, 5)))) dir = mul(dir, -1);
+      const end = rayHit(mid, dir, part.outline);
+      if (end) out.push({ kind: 'pleat', points: sample(mid, end) });
+    } else if (m.kind === 'gather' && pts.length >= 2) {
+      const total = polyLength(pts);
+      const n = Math.max(3, Math.round(total / 14));
+      for (let i = 0; i <= n; i++) {
+        const q = pointAlong(pts, (total * i) / n);
+        const t = norm(sub(pts[pts.length - 1]!, pts[0]!));
+        let nrm = { x: -t.y, y: t.x };
+        if (distToPoly(add(q, mul(nrm, 6)), part.outline) < 1) nrm = mul(nrm, -1);
+        out.push({ kind: 'gather', points: [w(q), w(add(q, mul(nrm, 9)))] });
+      }
+    } else if (
+      m.kind === 'fold' &&
+      pts.length >= 2 &&
+      part.clipAt !== null &&
+      pts.every((q) => Math.abs(q.x - part.clipAt!) < 1)
+    ) {
+      // The fold of a grown-on facing is the front edge itself.
+    } else if (m.kind === 'line' && /crease/i.test(m.label ?? '') && pts.length >= 2) {
+      out.push({ kind: 'fold', points: pts.map(w) });
+    }
+  }
+  return out;
+}
+
+function pointAlong(pts: readonly Pt[], at: number): Pt {
+  let left = at;
+  for (let i = 1; i < pts.length; i++) {
+    const l = dist(pts[i - 1]!, pts[i]!);
+    if (left <= l) return add(pts[i - 1]!, mul(sub(pts[i]!, pts[i - 1]!), l ? left / l : 0));
+    left -= l;
+  }
+  return pts[pts.length - 1]!;
+}
+
+function markingMarks(part: Prepared, w: Warp): Omit<FlatMark, 'over'>[] {
+  const out: Omit<FlatMark, 'over'>[] = [];
+  for (const m of part.piece.markings ?? []) {
+    if (m.kind === 'button') out.push({ kind: 'button', at: w(m.points[0]!), size: 5.5 });
+    else if (m.kind === 'buttonhole')
+      out.push({ kind: 'buttonhole', at: w(m.points[0]!), size: 8 });
+  }
+  return out;
+}
+
+// ── both views ──────────────────────────────────────────────────────────────
+
+export interface GarmentFlats {
+  front: FlatDrawing;
+  back: FlatDrawing;
+  /** Pieces drawn in neither view (never the hidden ones: facings, linings, pocket bags). */
+  notDrawn: NotDrawn[];
+}
+
+export function garmentFlats(
+  pieces: readonly PatternPiece[],
+  opts: FlatOptions = {},
+): GarmentFlats {
+  const front = garmentFlat(pieces, 'front', opts);
+  const back = garmentFlat(pieces, 'back', opts);
+  const drawn = new Set([...front.drawn, ...back.drawn]);
+  const notDrawn: NotDrawn[] = [];
+  for (const p of pieces) {
+    if (drawn.has(p.pieceId)) continue;
+    const key = templateKey(p);
+    if (p.fabricRole === 'lining' || p.fabricRole === 'interfacing') continue;
+    if (!key) {
+      notDrawn.push({ pieceId: p.pieceId, name: p.name, reason: 'unknown' });
+      continue;
+    }
+    if (recipeOf(key).role === 'hidden') continue;
+    notDrawn.push({ pieceId: p.pieceId, name: p.name, reason: 'later' });
+  }
+  return { front, back, notDrawn };
+}
+
+/** Width of the drawing's shapes (optionally of some roles) at height y. */
+export function flatWidthAt(d: FlatDrawing, y: number, roles: FlatRole[] = ['body']): number {
+  const s = spanAt(
+    d.shapes.filter((x) => roles.includes(x.role)).map((x) => x.points),
+    y,
+  );
+  return s ? s.max - s.min : 0;
+}

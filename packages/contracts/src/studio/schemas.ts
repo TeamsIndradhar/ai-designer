@@ -115,6 +115,17 @@ export const createDesignFromAnalysisResponseSchema = z.object({
   notes: z.array(z.string()),
 });
 
+/**
+ * Start from garment blocks (ADR-073): no sketch, no AI — the drafting engine drafts the chosen
+ * garment(s) for the wearer and size; the editor's part library changes collars, sleeves, …
+ */
+export const createBlockDesignRequestSchema = z.object({
+  name: z.string().trim().min(1, { message: 'Enter a name' }).max(120),
+  patternSpec: z.record(z.string(), z.unknown()),
+});
+export type CreateBlockDesignRequest = z.input<typeof createBlockDesignRequestSchema>;
+export const createBlockDesignResponseSchema = z.object({ design: designSchema });
+
 // ── tech packs ───────────────────────────────────────────────────────────────
 
 export const createTechPackRequestSchema = z.object({

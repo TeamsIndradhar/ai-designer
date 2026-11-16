@@ -244,6 +244,9 @@ test('AI studio: a shirt + shorts sketch becomes a co-ord set with every bottom 
 
   // Editor: pieces grouped by garment; the set's style per garment.
   await expect(page.getByTestId('pattern-workspace')).toBeVisible({ timeout: 30_000 });
+  // One tab per garment (ADR-073): the shorts have their own tab.
+  await expect(page.getByTestId('garment-tab-shorts')).toBeVisible();
+  await page.getByTestId('garment-tab-__all').click();
   await expect(page.getByTestId('piece-list-garment')).toHaveText(['Shirt', 'Shorts']);
   for (const name of [
     'Button placket',

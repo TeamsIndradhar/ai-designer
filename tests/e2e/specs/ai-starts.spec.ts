@@ -106,5 +106,8 @@ test('from a fabric: suggestions, pick one, design + line sketch, then the sketc
   await page.getByLabel('Design name').fill('Daisy set');
   await page.getByTestId('create-patterns-button').click();
   await expect(page.getByTestId('pattern-workspace')).toBeVisible({ timeout: 30_000 });
+  // One tab per garment (ADR-073): the shorts have their own tab.
+  await expect(page.getByTestId('garment-tab-shorts')).toBeVisible();
+  await page.getByTestId('garment-tab-__all').click();
   await expect(page.getByTestId('piece-list')).toContainText('Shorts');
 });

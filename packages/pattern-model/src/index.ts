@@ -33,3 +33,6 @@ export * from './cad/construct.js';
 export * from './cad/markings.js';
 export * from './cad/grading.js';
 export * from './blocks/garments.js';
+export * from './blocks/part-library.js';
+export * from './flat/flat.js';
+export { flatSvg } from './flat/svg.js';

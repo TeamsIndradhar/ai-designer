@@ -1,8 +1,8 @@
 'use client';
 
-import type { PatternPiece, PatternSpec } from '@ai-designer/garment-model';
+import type { GarmentDesignState, PatternPiece, PatternSpec } from '@ai-designer/garment-model';
 import { draftPattern, draftToState } from '@ai-designer/pattern-model';
-import { createContext, type ReactNode, useContext, useState } from 'react';
+import { createContext, type ReactNode, useContext, useMemo, useState } from 'react';
 
 import type { PieceChange } from '@/features/patterns/cad/draw-tools';
 import type { CadSettings } from '@/features/patterns/cad/pattern-cad';
@@ -37,6 +37,68 @@ export interface PatternUi {
   /** All-sizes view (ADR-072): the sizes drawn on top of the pattern, or null. */
   nested: string[] | null;
   setNested: (v: string[] | null) => void;
+  /** Garment tab (ADR-073): the garment of a set shown in the editor; `ALL_GARMENTS` = all. */
+  garmentTab: string | null;
+  setGarmentTab: (v: string | null) => void;
+}
+
+export const ALL_GARMENTS = '__all';
+
+export interface GarmentTab {
+  /** Garment key in the spec (`main`, `trousers`, …). */
+  key: string;
+  name: string;
+}
+
+/**
+ * Garments of a co-ord set (ADR-073) and the garment each piece belongs to, from the component
+ * tree: pieces → part → `set_garment` (tagged `part:g.<key>`).
+ */
+export function garmentTabs(state: Pick<GarmentDesignState, 'components' | 'patternPieces'>): {
+  tabs: GarmentTab[];
+  garmentOf: (p: PatternPiece) => string | null;
+} {
+  const byId = new Map(state.components.map((c) => [c.componentId, c]));
+  const keyOf = (c: (typeof state.components)[number]) =>
+    c.tags.find((t) => t.startsWith('part:g.'))?.slice('part:g.'.length) ?? null;
+  const tabs = state.components
+    .filter((c) => c.componentType === 'set_garment')
+    .map((c) => ({ key: keyOf(c) ?? c.componentId, name: c.displayName }));
+  const cache = new Map<string, string | null>();
+  const garmentOf = (p: PatternPiece) => {
+    if (cache.has(p.componentId)) return cache.get(p.componentId)!;
+    let c = byId.get(p.componentId);
+    let found: string | null = null;
+    for (let guard = 0; c && guard < 12; guard++) {
+      if (c.componentType === 'set_garment') {
+        found = keyOf(c) ?? c.componentId;
+        break;
+      }
+      c = c.parentComponentId ? byId.get(c.parentComponentId) : undefined;
+    }
+    cache.set(p.componentId, found);
+    return found;
+  };
+  return { tabs, garmentOf };
+}
+
+/** The garment tabs and the pieces of the active one (all pieces when the design is not a set). */
+export function useGarmentPieces() {
+  const state = useEditor((s) => s.display);
+  const { garmentTab, setGarmentTab } = usePatternUi();
+  const { tabs, garmentOf } = useMemo(() => garmentTabs(state), [state]);
+  const all = state.patternPieces ?? [];
+  const active =
+    tabs.length > 1
+      ? garmentTab === ALL_GARMENTS || tabs.some((t) => t.key === garmentTab)
+        ? garmentTab!
+        : tabs[0]!.key
+      : ALL_GARMENTS;
+  const pieces = useMemo(
+    () => (active === ALL_GARMENTS ? all : all.filter((p) => garmentOf(p) === active)),
+    [all, active, garmentOf],
+  );
+  return { tabs: tabs.length > 1 ? tabs : [], active, setActive: setGarmentTab, pieces, garmentOf };
 }
 const Ctx = createContext<PatternUi | null>(null);
 
@@ -60,6 +122,7 @@ export function PatternUiProvider({ children }: { children: ReactNode }) {
   const [category, setCategoryRaw] = useState<ToolCategory>('select');
   const [linked, setLinked] = useState(false);
   const [nested, setNested] = useState<string[] | null>(null);
+  const [garmentTab, setGarmentTab] = useState<string | null>(null);
   const setTool = (t: CadTool) => {
     setToolRaw(t);
     setCategoryRaw((c) =>
@@ -110,6 +173,8 @@ export function PatternUiProvider({ children }: { children: ReactNode }) {
         setLinked,
         nested,
         setNested,
+        garmentTab,
+        setGarmentTab,
       }}
     >
       {children}

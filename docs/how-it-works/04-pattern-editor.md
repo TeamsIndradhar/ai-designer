@@ -199,6 +199,31 @@ sequenceDiagram
   of the pattern (smaller in blue, larger in red, legend bottom right); size chips switch sizes on
   and off. Pieces drawn from scratch (no drafted piece behind them) are not graded.
 
+- **Garment-aware editor** (ADR-073).
+  - **Start without a sketch**: New design → _From garment blocks_; pick garments (or a set such as a
+    three-piece suit), who it is for and the size; the preview shows the pieces, _Draft the
+    patterns_ creates the design.
+  - **Garment tabs**: a set gets one tab per garment above the tools, plus _All garments_.
+  - **Part library** (`pattern-model/src/blocks/part-library.ts`, `cad/part-library.tsx`): with the
+    Select tool, hovering a piece names its part (_Collar · click for styles_); a click opens the
+    styles as small drafted drawings; hovering one previews it on the pattern, clicking redrafts the
+    garment with it. Parts are recognised from the drafting template, not by AI.
+  - **Right-click menu** (`cad/context-menu.tsx`): offers what fits the point, dart, seam, piece or
+    empty canvas under the cursor (styles, rotate, flip, notch, dart, facing, buttons, drill…).
+  - **Print on A4**: View & output → _Print on A4…_ — choose pieces, paper and orientation; prints
+    real size across sheets with an assembly map, labels (A1, A2…) and a 10 cm test square. Screen
+    calibration is in the same dialog.
+- **Garment flat** (ADR-074, `pattern-model/src/flat/`, panel `features/patterns/flat/flat-view.tsx`).
+  Beside the canvas the editor draws the front and back technical flat of the garment from its
+  pieces — no AI. Bodies are placed seam to seam (darts closed at the waist, gathers and pleats eased
+  in), sleeves hang from the armhole at their real length and hem width, cuffs, waistbands, ribs and
+  ruffles sit on their seams, patch pockets on their placement marks, buttons, zips, darts and pleat
+  lines where the pieces put them. Collars and stands, hoods, lapels (turned back on the roll line),
+  button and sleeve plackets and the kangaroo pocket are drawn round the neckline / on their marks
+  from their measurements (ADR-075, `flat/details.ts`); pockets, cuffs and plackets get topstitching. It redraws on every change. Front/Back/Both, one flat per garment
+  on _All garments_, SVG download; pieces it cannot draw yet (trousers, shorts, dungarees, ties…) are listed
+  under it, never guessed. Hide/show: View & output → _Garment flat_.
+
 - **Outputs**: _Print 1:1_ (tiled A4/Letter with a test square) and _DXF_ (for pattern CAD software
   and plotters).
 

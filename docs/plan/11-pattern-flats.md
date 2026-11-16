@@ -1,6 +1,6 @@
 # Garment flats drawn from the patterns (ADR-065) — plan
 
-**Status:** agreed with the owner on 2026-11-09 (Option 1); to be built from the next session.
+**Status:** agreed with the owner on 2026-11-09 (Option 1). Sessions 1 and 2 shipped 2026-11-16 (ADR-074, ADR-075), with the live editor panel and the “not drawn” list from sessions 4–5. Next: session 3 (trousers, shorts, jumpsuits, dungarees).
 **Read this before starting.** Build in the order of §9 and tick items off here as they ship.
 
 **Start phrase:** when the owner says **"Start pattern flats"** (or "continue pattern flats"), pick
@@ -117,17 +117,19 @@ a separate later decision.
 
 ## 9. Build order
 
-| Session | Scope                                                                                                                                                                                                                                            | Status |
-| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------ |
-| 1       | Engine core: piece preparation (unfold, pairs, darts), recipe registry + edge-align solver, front/back of tops without sleeves, dresses (bodice + skirt), skirts; markings: buttons, zips, darts, pleats, gathers, fold lines; SVG; matrix tests | todo   |
-| 2       | Sleeves (angle, cuffs, bands, plackets), collars / stands / neckbands, hoods, front plackets and lapels, pockets on tops, topstitching                                                                                                           | todo   |
-| 3       | Trousers and shorts (waistband, fly, belt loops, front/back/cargo pockets), jumpsuits, dungarees, jackets, sets (one flat per garment + outfit view)                                                                                             | todo   |
-| 4       | Integration: editor Flat view (live), Looks line sketch = exact flat (no AI), tech pack flats page with dimensions, flat as guide for the model look                                                                                             | todo   |
-| 5       | Polish: dimension callouts, SVG/PNG export, "not placed" list, accuracy report in the Checks tab                                                                                                                                                 | todo   |
+| Session | Scope                                                                                                                                                                                                                                            | Status             |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------ |
+| 1       | Engine core: piece preparation (unfold, pairs, darts), recipe registry + edge-align solver, front/back of tops without sleeves, dresses (bodice + skirt), skirts; markings: buttons, zips, darts, pleats, gathers, fold lines; SVG; matrix tests | done (ADR-074)     |
+| 2       | Sleeves, cuffs, bands, patch pockets (ADR-074); sleeve plackets, collars / stands, hoods, front plackets, lapels, kangaroo pockets, topstitching (ADR-075)                                                                                       | done (ADR-074/075) |
+| 3       | Trousers and shorts (waistband, fly, belt loops, front/back/cargo pockets), jumpsuits, dungarees, jackets, sets (one flat per garment + outfit view)                                                                                             | todo               |
+| 4       | Integration: editor Flat view (live) — **done (ADR-074)**; still to do: Looks line sketch = exact flat (no AI), tech pack flats page with dimensions, flat as guide for the model look                                                           | partly done        |
+| 5       | Polish: SVG export and "not placed" list — **done (ADR-074)**; still to do: dimension callouts, PNG export, accuracy report in the Checks tab                                                                                                    | partly done        |
 
 ## 10. Decisions taken with defaults (change if the owner prefers)
 
-- Sleeves hang at **about 30° from the side** in the front/back flat (common flat convention).
+- Sleeves hang at **about 30° from the side** in the front/back flat (common flat convention); ADR-074 opens the angle (up to 75°) until the hem clears the body and the sleeve is no wider at the hem than at the armhole, so short wide sleeves stand out further.
+- Gathers and pleats are eased into their seam; the fabric widens to 1.4× that across the piece (capped at the cut width).
+- Men's and boys' garments button right over left; everyone else left over right.
 - Symmetrical garments are drawn from the right half and mirrored; asymmetric ones (wrap fronts)
   from both halves.
 - Views: **front and back only** (standard for flats); side views stay AI-only.

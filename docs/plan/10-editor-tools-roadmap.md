@@ -91,8 +91,24 @@ match (any tool, side panel included).
 | All-sizes view           | Every size drawn on top of the pattern (View & output → All sizes, size chips)    | done (ADR-072) |
 | Graded exports           | DXF / print with every size                                                       | todo           |
 
-All five phases of the roadmap are shipped. Next candidates: graded exports, pattern flats
-(`11-pattern-flats.md`), more garments.
+## Phase 6 — Garment-aware editor (shipped ADR-073)
+
+For textile users who do not edit curves: the editor knows the garment.
+
+| Tool                        | What it does                                                                                               | Status               |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------- | -------------------- |
+| Garment tabs                | One tab per garment of a set (shirt, blazer, trousers) plus All garments                                   | done (ADR-073)       |
+| Part library                | Hover names the part (collar, sleeve…); click shows its styles as drafted thumbnails; pick redrafts        | done (ADR-073)       |
+| Right-click menu            | Actions for the point, dart, seam, piece or empty canvas under the cursor                                  | done (ADR-073)       |
+| Print on A4                 | Real size tiled on A4/Letter with an assembly map, sheet labels and a test square                          | done (ADR-073)       |
+| Start from garment blocks   | New design without a sketch: pick garments or a set, audience, size                                        | done (ADR-073)       |
+| Prompt edits on a selection | Select a part, describe the change; AI proposes, the user applies (explicit action, metered)               | later                |
+| Live line sketch            | Garment flat drawn from the patterns, updated live (`11-pattern-flats.md`); tops, dresses, skirts, jackets | partly (ADR-074/075) |
+| Organisation part library   | Save an edited part (e.g. a house collar) and reuse it in other designs                                    | later                |
+| Tool polishing              | Ongoing: fewer clicks, clearer hints, better defaults                                                      | ongoing              |
+
+Next candidates: live line sketch (pattern flats), organisation part library, graded exports, more
+garments.
 
 ## Why this order
 

@@ -1,9 +1,15 @@
 'use client';
 
-import type { PatternPiece } from '@ai-designer/garment-model';
+import type { PatternPiece, PatternSpec } from '@ai-designer/garment-model';
 import {
+  centreLine,
   type CutLine,
+  dartsOf,
   deleteNodes,
+  foldPiece,
+  mirrorPiece,
+  symmetryAxis,
+  unfoldPiece,
   EDGE_LABELS,
   ensurePath,
   insertNode,
@@ -17,6 +23,7 @@ import {
   pairsOf,
   pathEdgeLength,
   pieceBounds,
+  pointInPolygon,
   rotatePiece,
   scalePieceFrom,
   type SeamPair,
@@ -28,6 +35,37 @@ import {
   spreadAtLines,
   withPath,
 } from '@ai-designer/pattern-model';
+import {
+  CircleDotIcon,
+  CombineIcon,
+  CrosshairIcon,
+  FlipHorizontal2Icon,
+  FoldHorizontalIcon,
+  LayersIcon,
+  LibraryIcon,
+  MaximizeIcon,
+  MousePointer2Icon,
+  PenIcon,
+  PenToolIcon,
+  RotateCcwIcon,
+  RotateCwIcon,
+  ScissorsIcon,
+  SquareDashedBottomIcon,
+  StickyNoteIcon,
+  TriangleIcon,
+  TriangleRightIcon,
+  UnfoldHorizontalIcon,
+  WavesIcon,
+  WaypointsIcon,
+  FootprintsIcon,
+  AlignJustifyIcon,
+  ChevronsLeftRightEllipsisIcon,
+  PanelLeftOpenIcon,
+  RulerDimensionLineIcon,
+  CirclePlusIcon,
+  CircleMinusIcon,
+  SplineIcon,
+} from 'lucide-react';
 import {
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
@@ -45,9 +83,11 @@ import { cn } from '@/lib/utils';
 import { fmt, type Unit } from '../options';
 
 import { useConstructTools } from './construct-tools';
+import { ContextMenu, type MenuSection } from './context-menu';
 import { type PieceChange, useDrawTools } from './draw-tools';
 import { useMarkTools } from './mark-tools';
 import { useMatchTools } from './match-tools';
+import { usePartLibrary } from './part-library';
 import { PieceVector } from './piece-vector';
 import { type CadTool, POINT_TOOLS, TOOL_BY_KEY, TOOLS } from './tools';
 
@@ -119,6 +159,8 @@ export function PatternCad({
   linked = false,
   family,
   nested,
+  spec,
+  onStyle,
   apiRef,
   overlay,
   fabric,
@@ -142,6 +184,9 @@ export function PatternCad({
   family?: string;
   /** All-sizes view (ADR-072): each size's outlines (canvas offset of each piece applies). */
   nested?: { size: string; outlines: Map<string, Pt[]>; index: number; baseIndex: number }[] | null;
+  /** The drafting spec and how to apply a style change (part library, ADR-073). */
+  spec?: PatternSpec | null;
+  onStyle?: (spec: PatternSpec, label: string) => void;
   apiRef?: React.RefObject<CadApi | null>;
   overlay?: ReactNode;
   /** Arrange: the fabric band pieces are packed into (canvas mm). */
@@ -389,6 +434,14 @@ export function PatternCad({
     onSelect,
     onChange: (c) => onChangePieces?.(c),
     visible: { x0: v.x, x1: v.x + size.w / v.z },
+  });
+  const library = usePartLibrary({
+    spec,
+    pieces,
+    offset,
+    zoom: v.z,
+    editable,
+    ...(onStyle ? { onStyle } : {}),
   });
   /** Commits a change; with Linked on, `partner` makes the same change on the front/back counterparts. */
   const commitLinked = (
@@ -783,6 +836,7 @@ export function PatternCad({
     if (!gesture.current) {
       match.move(p);
       build.move(p);
+      library.hoverAt(tool === 'select' ? pieceAt(e.target as Element) : null, p);
     }
     const g = gesture.current;
     if (!g) {
@@ -908,7 +962,8 @@ export function PatternCad({
     gesture.current = null;
     setSnapMark(null);
     if (!g) return;
-    if (g.kind === 'move-piece' && g.moved && draft?.canvas)
+    if (g.kind === 'move-piece' && !g.moved) library.open(g.piece);
+    else if (g.kind === 'move-piece' && g.moved && draft?.canvas)
       onCommit({ ...g.piece, canvas: draft.canvas }, `Move ${g.piece.name}`);
     else if ((g.kind === 'nodes' || g.kind === 'handle') && draft)
       onCommit(
@@ -975,6 +1030,302 @@ export function PatternCad({
     onNodes([n.seg + 1]);
   };
 
+  // ── right-click menu (ADR-073) ──
+  const [menu, setMenu] = useState<{ at: Pt; sections: MenuSection[] } | null>(null);
+  /** A click to replay in the tool the menu switched to (the tool's first click). */
+  const pending = useRef<{
+    p: Pt;
+    piece: PatternPiece | null;
+    seam?: { pieceId: string; edge: string };
+  } | null>(null);
+  useEffect(() => {
+    const job = pending.current;
+    if (!job) return;
+    pending.current = null;
+    if (job.seam) {
+      setSeam(job.seam);
+      return;
+    }
+    if (draw.down(job.p, job.piece)) return;
+    if (match.down(job.p)) return;
+    if (build.down(job.p)) return;
+    marks.down(job.p);
+    // The tools' own hooks are rebuilt for the new tool before this runs.
+  }, [tool]);
+  const startTool = (t: CadTool, p: Pt, piece: PatternPiece | null = null) => {
+    if (t === tool) {
+      if (!draw.down(p, piece) && !match.down(p) && !build.down(p)) marks.down(p);
+      return;
+    }
+    pending.current = { p, piece };
+    onTool(t);
+  };
+  const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+  const onContextMenu = (e: React.MouseEvent) => {
+    e.preventDefault();
+    const p = toMm(e);
+    const r = wrap.current?.getBoundingClientRect();
+    if (!r) return;
+    const at = {
+      x: Math.max(4, Math.min(e.clientX - r.left, r.width - 248)),
+      y: Math.max(4, Math.min(e.clientY - r.top, r.height - 320)),
+    };
+    const target = e.target as Element;
+    const sections: MenuSection[] = [];
+    if (tool !== 'select')
+      sections.push({
+        items: [
+          {
+            label: 'Back to Select',
+            icon: MousePointer2Icon,
+            hint: 'Esc',
+            onSelect: () => onTool('select'),
+          },
+        ],
+      });
+    // A point of the selected piece (point tools).
+    const nodeEl = target.closest('[data-testid="path-node"]');
+    if (nodeEl && selected && editable) {
+      const i = Number(nodeEl.getAttribute('data-index'));
+      const path = ensurePath(selected);
+      sections.push({
+        title: `Point ${i + 1} of ${selected.name}`,
+        items: [
+          {
+            label: path[i]?.smooth ? 'Make it a corner' : 'Make it smooth',
+            icon: SplineIcon,
+            onSelect: () =>
+              onCommit(
+                withPath(selected, setSmooth(path, i, !path[i]?.smooth)),
+                `Change a point of ${selected.name}`,
+              ),
+          },
+          {
+            label: 'Delete point',
+            icon: CircleMinusIcon,
+            disabled: path.length <= 3,
+            onSelect: () =>
+              onCommit(
+                withPath(selected, deleteNodes(path, [i])),
+                `Delete a point of ${selected.name}`,
+              ),
+          },
+        ],
+      });
+      setMenu({ at, sections });
+      return;
+    }
+    const seamHit = outlineAt(p);
+    // Labels and dimensions sit outside the piece group: fall back to the outline under the cursor.
+    const inside = [...shown].reverse().find((q) => {
+      const o = offset(q);
+      return pointInPolygon({ x: p.x - o.x, y: p.y - o.y }, q.outline);
+    });
+    const piece = pieceAt(target) ?? seamHit?.piece ?? inside ?? null;
+    // A dart.
+    if (piece && editable) {
+      const o = offset(piece);
+      const local = { x: p.x - o.x, y: p.y - o.y };
+      const near = dartsOf(piece).find((d) => {
+        const seg = (a: Pt, b: Pt) => {
+          const ab = { x: b.x - a.x, y: b.y - a.y };
+          const L2 = ab.x * ab.x + ab.y * ab.y || 1;
+          const t = Math.min(
+            1,
+            Math.max(0, ((local.x - a.x) * ab.x + (local.y - a.y) * ab.y) / L2),
+          );
+          return Math.hypot(a.x + ab.x * t - local.x, a.y + ab.y * t - local.y) * v.z;
+        };
+        return Math.min(seg(d.legA, d.apex), seg(d.apex, d.legB)) <= 8;
+      });
+      if (near)
+        sections.push({
+          title: `${cap(near.label ?? 'dart')} of ${piece.name}`,
+          items: [
+            {
+              label: 'Move, split, resize or remove…',
+              icon: TriangleRightIcon,
+              onSelect: () => startTool('dart', p),
+            },
+          ],
+        });
+    }
+    if (seamHit?.edge && editable) {
+      const pc = seamHit.piece;
+      const edge = seamHit.edge;
+      const lbl = (EDGE_LABELS[edge] ?? edge.replaceAll('_', ' ')).toLowerCase();
+      onSelect(pc.pieceId);
+      sections.push({
+        title: `${cap(lbl)} of ${pc.name}`,
+        items: [
+          {
+            label: 'Exact length and seam allowance…',
+            icon: WaypointsIcon,
+            onSelect: () => {
+              if (tool === 'seam') setSeam({ pieceId: pc.pieceId, edge });
+              else {
+                pending.current = { p, piece: pc, seam: { pieceId: pc.pieceId, edge } };
+                onTool('seam');
+              }
+            },
+          },
+          {
+            label: 'Add a notch here',
+            icon: TriangleIcon,
+            onSelect: () =>
+              onCommit(
+                {
+                  ...pc,
+                  notches: [
+                    ...pc.notches,
+                    {
+                      x: Math.round(seamHit.point.x * 10) / 10,
+                      y: Math.round(seamHit.point.y * 10) / 10,
+                    },
+                  ],
+                },
+                `Add a notch to ${pc.name}`,
+              ),
+          },
+          {
+            label: 'Add a point here',
+            icon: CirclePlusIcon,
+            onSelect: () =>
+              onCommit(
+                withPath(pc, insertNode(seamHit.path, seamHit.seg, seamHit.t)),
+                `Add a point to ${pc.name}`,
+              ),
+          },
+          {
+            label: 'Walk it along its partner seam',
+            icon: FootprintsIcon,
+            onSelect: () => startTool('walk', p),
+          },
+          {
+            label: 'Add a dart here…',
+            icon: TriangleRightIcon,
+            onSelect: () => startTool('dart', p),
+          },
+          {
+            label: 'Add fullness (flare or gathers)…',
+            icon: WavesIcon,
+            onSelect: () => startTool('fullness', p),
+          },
+          { label: 'Make a facing…', icon: LayersIcon, onSelect: () => startTool('facing', p) },
+          {
+            label: 'Ease it…',
+            icon: ChevronsLeftRightEllipsisIcon,
+            onSelect: () => startTool('ease', p),
+          },
+          {
+            label: 'Topstitch or gather…',
+            icon: RulerDimensionLineIcon,
+            onSelect: () => startTool('stitch', p),
+          },
+          {
+            label: 'Button stand or extension…',
+            icon: PanelLeftOpenIcon,
+            onSelect: () => startTool('extension', p),
+          },
+        ],
+      });
+    }
+    if (piece) {
+      onSelect(piece.pieceId);
+      const part = library.infoOf(piece);
+      const keep = (q: PatternPiece) => ({ ...q, canvas: piece.canvas ?? offset(piece) });
+      const sym = !piece.foldLine && !!symmetryAxis(piece);
+      const items: MenuSection['items'] = [];
+      if (part && onStyle && editable)
+        items.push({
+          label: `${part.title} styles…`,
+          icon: LibraryIcon,
+          onSelect: () => library.open(piece),
+        });
+      if (editable) {
+        items.push(
+          {
+            label: 'Rotate 90° right',
+            icon: RotateCwIcon,
+            onSelect: () => onCommit(keep(rotatePiece(piece, 90)), `Rotate ${piece.name} +90°`),
+          },
+          {
+            label: 'Rotate 90° left',
+            icon: RotateCcwIcon,
+            onSelect: () => onCommit(keep(rotatePiece(piece, -90)), `Rotate ${piece.name} −90°`),
+          },
+          {
+            label: 'Flip',
+            icon: FlipHorizontal2Icon,
+            onSelect: () => onCommit(keep(mirrorPiece(piece, 'vertical')), `Flip ${piece.name}`),
+          },
+        );
+        if (piece.foldLine)
+          items.push({
+            label: 'Unfold (whole piece)',
+            icon: UnfoldHorizontalIcon,
+            onSelect: () => {
+              const n = unfoldPiece(piece);
+              if (n) onCommit(keep(n), `Unfold ${piece.name}`);
+            },
+          });
+        if (sym)
+          items.push({
+            label: 'Cut on the fold',
+            icon: FoldHorizontalIcon,
+            onSelect: () => {
+              const n = foldPiece(piece);
+              if (n) onCommit(keep(n), `Cut ${piece.name} on the fold`);
+            },
+          });
+        if (centreLine(piece))
+          items.push({
+            label: 'Buttons…',
+            icon: CircleDotIcon,
+            onSelect: () => startTool('buttons', p),
+          });
+        items.push(
+          {
+            label: 'Pleat or tuck here…',
+            icon: AlignJustifyIcon,
+            onSelect: () => startTool('pleat', p),
+          },
+          {
+            label: 'Pocket or label here…',
+            icon: SquareDashedBottomIcon,
+            onSelect: () => startTool('placement', p),
+          },
+          { label: 'Drill hole here…', icon: CrosshairIcon, onSelect: () => startTool('drill', p) },
+          { label: 'Note here…', icon: StickyNoteIcon, onSelect: () => startTool('note', p) },
+          { label: 'Cut it with a line', icon: ScissorsIcon, onSelect: () => onTool('cut') },
+          {
+            label: 'Join it to another piece…',
+            icon: CombineIcon,
+            onSelect: () => startTool('join', p, piece),
+          },
+          { label: 'Edit its points', icon: PenToolIcon, onSelect: () => onTool('point') },
+        );
+      }
+      sections.push({ title: piece.name, items });
+    }
+    if (!piece && !seamHit)
+      sections.push({
+        title: 'Canvas',
+        items: [
+          {
+            label: 'Fit everything on screen',
+            icon: MaximizeIcon,
+            hint: '0',
+            onSelect: () => fit(),
+          },
+          ...(editable
+            ? [{ label: 'Draw a new piece', icon: PenIcon, onSelect: () => onTool('pen') }]
+            : []),
+        ],
+      });
+    setMenu({ at, sections });
+  };
+
   // ── keyboard ──
   const cancel = () => {
     if (gesture.current) {
@@ -997,6 +1348,12 @@ export function PatternCad({
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
     if (e.ctrlKey || e.metaKey) return; // undo/redo/save stay global
     const k = e.key.toLowerCase();
+    if (library.isOpen && k === 'escape') {
+      library.close();
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
     if (
       (draw.busy && draw.key(k)) ||
       (match.busy && match.key(k)) ||
@@ -1155,8 +1512,10 @@ export function PatternCad({
         onPointerLeave={() => {
           setCursor(null);
           setHover(null);
+          library.hoverAt(null, { x: 0, y: 0 });
         }}
         onDoubleClick={onDoubleClick}
+        onContextMenu={onContextMenu}
         onWheel={(e) => zoomAt(e.deltaY < 0 ? 1.15 : 1 / 1.15, toMm(e))}
         role="img"
         aria-label="Pattern pieces (CAD)"
@@ -1489,6 +1848,7 @@ export function PatternCad({
             })}
           </g>
         ) : null}
+        {library.svg}
         {draw.svg}
         {match.svg}
         {build.svg}
@@ -1590,6 +1950,10 @@ export function PatternCad({
             );
           })}
         </div>
+      ) : null}
+      {library.panel}
+      {menu ? (
+        <ContextMenu at={menu.at} sections={menu.sections} onClose={() => setMenu(null)} />
       ) : null}
       {draw.panel}
       {match.panel}

@@ -2,6 +2,7 @@ import {
   type Analysis,
   type chooseFabricSuggestionRequestSchema,
   type createAnalysisRequestSchema,
+  type createBlockDesignRequestSchema,
   type createDesignFromAnalysisRequestSchema,
   DisplayIdPrefixes,
   JobKinds,
@@ -404,6 +405,46 @@ export class AnalysisService implements OnModuleInit {
       data: { designId: design.id },
     });
     return { design, libraryEntriesCreated, fabricsCreated, notes: notes.slice(0, 30) };
+  }
+
+  /**
+   * Garment blocks (ADR-073): a pattern-first design drafted straight from a spec — no sketch, no
+   * analysis, no AI.
+   */
+  async createBlockDesign(
+    ctx: AuthzContext,
+    projectId: string,
+    body: z.output<typeof createBlockDesignRequestSchema>,
+  ) {
+    const parsed = patternSpecSchema.safeParse(body.patternSpec);
+    if (!parsed.success)
+      throw new AppError('VALIDATION_FAILED', 'The pattern options are not valid', {
+        issues: parsed.error.issues.slice(0, 20).map((i) => ({
+          path: `patternSpec.${i.path.join('.')}`,
+          message: i.message,
+          code: i.code,
+        })),
+      });
+    const draft = draftPattern(parsed.data);
+    const state = patternDesignState(draft, { createdFrom: 'user', sources: [] });
+    state.metadata = { garmentLabel: draft.rootName, startedFrom: 'blocks' };
+    const issues = validateDesignState(state).findings.filter((f) => f.outcome === 'error');
+    if (issues.length)
+      throw new AppError(
+        'VALIDATION_FAILED',
+        `The drafted pattern is not valid: ${issues[0]!.message}`,
+        {
+          issues: issues
+            .slice(0, 20)
+            .map((f) => ({ path: 'pattern', message: f.message, code: f.ruleId })),
+        },
+      );
+    const design = await this.designs.createFromState(ctx, projectId, {
+      name: body.name,
+      state,
+      summary: `Patterns drafted from garment blocks (${draft.rootName})`,
+    });
+    return { design };
   }
 
   /**

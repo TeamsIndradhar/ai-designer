@@ -9,17 +9,19 @@ import {
   packCanvas,
   pieceBounds,
   type PieceDim,
+  printPlan,
   rotatePiece,
   solveLever,
   suggestLevers,
   symmetryAxis,
+  tiledPrintHtml,
   unfoldPiece,
 } from '@ai-designer/pattern-model';
 import {
   DownloadIcon,
   FlipHorizontal2Icon,
-  FoldHorizontalIcon,
   FlipVertical2Icon,
+  FoldHorizontalIcon,
   Grid2x2CheckIcon,
   Grid3x3Icon,
   ImageIcon,
@@ -34,6 +36,7 @@ import {
   RotateCcwIcon,
   RotateCwIcon,
   RulerDimensionLineIcon,
+  ShirtIcon,
   SquareDashedIcon,
   UnfoldHorizontalIcon,
 } from 'lucide-react';
@@ -444,7 +447,6 @@ export function ArrangeOptions({
 export function ViewOptions({
   settings,
   onSettings,
-  onCalibrate,
   onPrint,
   onDxf,
   refOpen,
@@ -453,14 +455,18 @@ export function ViewOptions({
   sizes,
   nested,
   onNested,
+  flatOpen,
+  onFlat,
 }: {
+  /** Garment flat panel (ADR-065). */
+  flatOpen?: boolean;
+  onFlat?: () => void;
   /** Sizes of the pattern's size standard and the ones drawn on top (ADR-072). */
   sizes?: { all: string[]; base: string };
   nested?: string[] | null;
   onNested?: (v: string[] | null) => void;
   settings: CadSettings;
   onSettings: (s: CadSettings) => void;
-  onCalibrate: () => void;
   onPrint: () => void;
   onDxf: () => void;
   refOpen: boolean;
@@ -539,24 +545,29 @@ export function ViewOptions({
             : null}
         </div>
       ) : null}
-      <Button
-        size="sm"
-        variant="outline"
-        className="h-6 px-2 text-xs"
-        onClick={onCalibrate}
-        data-testid="calibrate"
-      >
-        Calibrate 1:1
-      </Button>
+
+      {onFlat ? (
+        <Button
+          size="sm"
+          variant="ghost"
+          className={cn('h-6 gap-1 px-2 text-xs', flatOpen && 'bg-accent text-accent-foreground')}
+          aria-pressed={!!flatOpen}
+          onClick={onFlat}
+          title="Front and back flat of the garment, drawn live from the pieces"
+          data-testid="flat-toggle"
+        >
+          <ShirtIcon /> Garment flat
+        </Button>
+      ) : null}
       <Button
         size="sm"
         variant="outline"
         className="h-6 gap-1 px-2 text-xs"
         onClick={onPrint}
-        title="Print at true size on A4 (tiled)"
-        data-testid="print-1to1"
+        title="Print the pattern at real size on A4 sheets to tape together"
+        data-testid="print-a4"
       >
-        <PrinterIcon /> Print 1:1
+        <PrinterIcon /> Print on A4…
       </Button>
       <Button
         size="sm"
@@ -698,3 +709,141 @@ export function FitOptions({
 }
 
 export type { CadTool };
+
+/**
+ * Print on A4 (ADR-073): real size, cut into A4 (or Letter) sheets with an assembly map; choose
+ * the pieces, the paper and the orientation; empty sheets are left out.
+ */
+export function PrintDialog({
+  pieces,
+  garmentPieces,
+  garmentName,
+  selected,
+  title,
+  onClose,
+  onCalibrate,
+}: {
+  pieces: readonly PatternPiece[];
+  garmentPieces: readonly PatternPiece[] | null;
+  garmentName: string | null;
+  selected: PatternPiece | null;
+  title: string;
+  onClose: () => void;
+  onCalibrate: () => void;
+}) {
+  const [which, setWhich] = useState<'garment' | 'all' | 'selected'>(
+    garmentPieces ? 'garment' : 'all',
+  );
+  const [paper, setPaper] = useState<'a4' | 'letter'>('a4');
+  const [orientation, setOrientation] = useState<'auto' | 'portrait' | 'landscape'>('auto');
+  const [skipBlank, setSkipBlank] = useState(true);
+  const list =
+    which === 'selected' && selected
+      ? [selected]
+      : which === 'garment' && garmentPieces
+        ? garmentPieces
+        : pieces;
+  const plan = useMemo(
+    () => (list.length ? printPlan(list, { paper, orientation, skipBlank }) : null),
+    [list, paper, orientation, skipBlank],
+  );
+  const print = () => {
+    const w = window.open('', '_blank');
+    if (!w) return;
+    w.document.open();
+    w.document.write(
+      tiledPrintHtml(list, { paper, orientation, skipBlank, title }).replace(
+        '</body>',
+        '<script>window.onload=()=>setTimeout(()=>window.print(),300)</' + 'script></body>',
+      ),
+    );
+    w.document.close();
+    onClose();
+  };
+  const radio = <T extends string>(
+    v: T,
+    cur: T,
+    set: (v: T) => void,
+    label: string,
+    testId?: string,
+  ) => (
+    <label className="flex items-center gap-1.5">
+      <input type="radio" checked={v === cur} onChange={() => set(v)} data-testid={testId} />
+      {label}
+    </label>
+  );
+  return (
+    <div
+      className="absolute top-2 left-1/2 z-30 flex w-[min(400px,calc(100%-32px))] -translate-x-1/2 flex-col gap-2 rounded-lg border bg-background p-3 text-[12px] shadow-lg"
+      role="dialog"
+      aria-label="Print on A4"
+      data-testid="print-dialog"
+    >
+      <div className="flex items-center gap-2 font-medium">
+        <PrinterIcon className="size-3.5" /> Print the pattern at real size
+      </div>
+      <fieldset className="flex flex-wrap gap-3">
+        <legend className="mb-1 text-[11px] text-muted-foreground">Pieces</legend>
+        {garmentPieces
+          ? radio('garment', which, setWhich, `${garmentName} (${garmentPieces.length})`)
+          : null}
+        {radio('all', which, setWhich, `All pieces (${pieces.length})`, 'print-all')}
+        {selected
+          ? radio('selected', which, setWhich, `Only ${selected.name}`, 'print-selected')
+          : null}
+      </fieldset>
+      <fieldset className="flex flex-wrap gap-3">
+        <legend className="mb-1 text-[11px] text-muted-foreground">Paper</legend>
+        {radio('a4', paper, setPaper, 'A4')}
+        {radio('letter', paper, setPaper, 'Letter')}
+        <span className="mx-1 text-muted-foreground">·</span>
+        {radio('auto', orientation, setOrientation, 'Fewest sheets')}
+        {radio('portrait', orientation, setOrientation, 'Portrait')}
+        {radio('landscape', orientation, setOrientation, 'Landscape')}
+      </fieldset>
+      <label className="flex items-center gap-1.5">
+        <input
+          type="checkbox"
+          checked={skipBlank}
+          onChange={(e) => setSkipBlank(e.target.checked)}
+        />
+        Leave out empty sheets
+      </label>
+      {plan ? (
+        <p className="rounded-md bg-muted px-2 py-1.5" data-testid="print-summary">
+          <strong>
+            {plan.sheets.length} sheet{plan.sheets.length === 1 ? '' : 's'}
+          </strong>{' '}
+          of {paper === 'a4' ? 'A4' : 'Letter'} ({plan.orientation}, {plan.rows} × {plan.cols} grid
+          {plan.blank ? `, ${plan.blank} empty left out` : ''}) + an assembly map. Print at 100 %
+          (“actual size”) and check the 10 cm square on sheet A1.
+        </p>
+      ) : null}
+      <div className="flex items-center gap-2">
+        <Button
+          size="sm"
+          className="h-7 text-xs"
+          onClick={print}
+          disabled={!list.length}
+          data-testid="print-go"
+        >
+          <PrinterIcon /> Print
+        </Button>
+        <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={onClose}>
+          Cancel
+        </Button>
+        <button
+          type="button"
+          className="ml-auto text-[11px] text-muted-foreground underline"
+          onClick={() => {
+            onClose();
+            onCalibrate();
+          }}
+          data-testid="calibrate"
+        >
+          Screen true size…
+        </button>
+      </div>
+    </div>
+  );
+}

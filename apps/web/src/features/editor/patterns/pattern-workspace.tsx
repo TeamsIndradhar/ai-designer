@@ -24,7 +24,6 @@ import {
   setSmooth,
   sizesFor,
   spreadPiece,
-  tiledPrintHtml,
   withPath,
 } from '@ai-designer/pattern-model';
 import {
@@ -46,6 +45,7 @@ import { assetContentUrl } from '@/features/assets/api';
 import { useOrganization } from '@/features/organizations/organization-provider';
 import { type CadApi, type CadSettings, PatternCad } from '@/features/patterns/cad/pattern-cad';
 import { TOOLS } from '@/features/patterns/cad/tools';
+import { type FlatGroup, FlatPanel } from '@/features/patterns/flat/flat-view';
 import { GarmentStyleForms } from '@/features/patterns/garment-forms';
 import { fmt, type Unit } from '@/features/patterns/options';
 import { ChecksList, GarmentBasics, MeasurementsForm } from '@/features/patterns/pattern-forms';
@@ -56,6 +56,7 @@ import { useEditor } from '../store-context';
 import {
   ArrangeOptions,
   CategoryBar,
+  PrintDialog,
   ConstructActions,
   FitOptions,
   OptionsStrip,
@@ -67,8 +68,10 @@ import {
 } from './cad-chrome';
 import {
   PatternUiProvider,
+  ALL_GARMENTS,
   useChangePieces,
   useEditPiece,
+  useGarmentPieces,
   usePatternUi,
   useRedraft,
 } from './pattern-ui';
@@ -88,7 +91,7 @@ export { PatternUiProvider };
 export function PatternPieceList() {
   const state = useEditor((s) => s.display);
   const { selected, setSelected } = usePatternUi();
-  const pieces = state.patternPieces ?? [];
+  const { pieces } = useGarmentPieces();
   const byId = new Map(state.components.map((c) => [c.componentId, c]));
   // Co-ord sets: the garment (set_garment) each part belongs to.
   const garmentOf = (id: string) => {
@@ -178,12 +181,14 @@ export function PatternViewport() {
   } = ui;
   const edit = useEditPiece();
   const changePieces = useChangePieces();
+  const redraftStyle = useRedraft();
   const { active } = useOrganization();
   const [refOpen, setRefOpen] = useState(true);
   const [calOpen, setCalOpen] = useState(false);
   const [fabricCm, setFabricCm] = useState(150);
   const cad = useRef<CadApi | null>(null);
-  const pieces = useMemo(() => state.patternPieces ?? [], [state.patternPieces]);
+  const garments = useGarmentPieces();
+  const pieces = garments.pieces;
   const piece = pieces.find((p) => p.pieceId === selected) ?? null;
   const arrange = useArrange(pieces, fabricCm);
   // All-sizes view (ADR-072).
@@ -221,18 +226,36 @@ export function PatternViewport() {
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
   };
-  const print = (paper: 'a4' | 'letter') => {
-    const w = window.open('', '_blank');
-    if (!w) return;
-    w.document.open();
-    w.document.write(
-      tiledPrintHtml(pieces, { paper, title: designName }).replace(
-        '</body>',
-        '<script>window.onload=()=>setTimeout(()=>window.print(),300)</' + 'script></body>',
-      ),
-    );
-    w.document.close();
-  };
+  const [printOpen, setPrintOpen] = useState(false);
+  const references = sources.map((s) => (
+    <figure key={s.assetId} className="flex flex-col gap-1">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={assetContentUrl(active.id, s.assetId, 'preview_1024')}
+        alt={s.label ?? 'Reference sketch'}
+        className="w-full rounded-md border bg-white object-contain"
+      />
+      <figcaption className="text-[11px] text-muted-foreground">{s.label ?? 'Sketch'}</figcaption>
+    </figure>
+  ));
+  // Garment flat drawn live from the pieces (ADR-065), one per garment on the All tab.
+  const [flatOpen, setFlatOpen] = useState(true);
+  const allPieces = state.patternPieces;
+  const flatGroups = useMemo<FlatGroup[]>(() => {
+    if (garments.tabs.length && garments.active === ALL_GARMENTS)
+      return garments.tabs.map((t) => ({
+        key: t.key,
+        name: t.name,
+        pieces: (allPieces ?? []).filter((p) => garments.garmentOf(p) === t.key),
+      }));
+    return [
+      {
+        key: garments.active,
+        name: garments.tabs.find((t) => t.key === garments.active)?.name ?? null,
+        pieces,
+      },
+    ];
+  }, [garments.tabs, garments.active, garments.garmentOf, allPieces, pieces]);
   const options =
     category === 'arrange' ? (
       <ArrangeOptions
@@ -248,8 +271,7 @@ export function PatternViewport() {
       <ViewOptions
         settings={settings}
         onSettings={setSettings}
-        onCalibrate={() => setCalOpen((v) => !v)}
-        onPrint={() => print('a4')}
+        onPrint={() => setPrintOpen(true)}
         onDxf={exportDxf}
         refOpen={refOpen}
         onRef={() => setRefOpen((v) => !v)}
@@ -257,12 +279,54 @@ export function PatternViewport() {
         {...(sizeList ? { sizes: sizeList } : {})}
         nested={ui.nested}
         onNested={ui.setNested}
+        flatOpen={flatOpen}
+        onFlat={() => setFlatOpen((v) => !v)}
       />
     ) : tool === 'fit' ? (
       <FitOptions spec={state.patternSpec!} piece={piece} unit={unit} canEdit={canEdit} />
     ) : null;
   return (
     <div className="flex h-full min-h-0 flex-col" data-testid="pattern-workspace">
+      {garments.tabs.length ? (
+        <div
+          role="tablist"
+          aria-label="Garments"
+          className="flex items-center gap-0.5 border-b bg-muted/40 px-2 pt-1"
+          data-testid="garment-tabs"
+        >
+          {[...garments.tabs, { key: ALL_GARMENTS, name: 'All garments' }].map((t) => (
+            <button
+              key={t.key}
+              type="button"
+              role="tab"
+              aria-selected={garments.active === t.key}
+              onClick={() => {
+                garments.setActive(t.key);
+                const p = (state.patternPieces ?? []).find((x) => x.pieceId === selected);
+                if (p && t.key !== ALL_GARMENTS && garments.garmentOf(p) !== t.key)
+                  setSelected(null);
+              }}
+              className={cn(
+                '-mb-px rounded-t-md border px-3 py-1 text-[12px]',
+                garments.active === t.key
+                  ? 'border-b-background bg-background font-medium'
+                  : 'border-transparent text-muted-foreground hover:text-foreground',
+              )}
+              data-testid={`garment-tab-${t.key}`}
+            >
+              {t.name}
+              {t.key !== ALL_GARMENTS ? (
+                <span className="ml-1.5 text-[10px] text-muted-foreground">
+                  {
+                    (state.patternPieces ?? []).filter((p) => garments.garmentOf(p) === t.key)
+                      .length
+                  }
+                </span>
+              ) : null}
+            </button>
+          ))}
+        </div>
+      ) : null}
       <CategoryBar canEdit={canEdit} cad={cad} />
       <OptionsStrip>{options}</OptionsStrip>
       <div className="flex min-h-0 flex-1">
@@ -310,6 +374,8 @@ export function PatternViewport() {
             linked={ui.linked}
             family={state.patternSpec?.family}
             nested={nested}
+            spec={state.patternSpec ?? null}
+            onStyle={(s, label) => redraftStyle(s, label)}
             apiRef={cad}
             fabric={
               category === 'arrange'
@@ -317,7 +383,21 @@ export function PatternViewport() {
                 : null
             }
             overlay={
-              calOpen ? (
+              printOpen ? (
+                <PrintDialog
+                  pieces={state.patternPieces ?? []}
+                  garmentPieces={
+                    garments.tabs.length && garments.active !== ALL_GARMENTS
+                      ? garments.pieces
+                      : null
+                  }
+                  garmentName={garments.tabs.find((t) => t.key === garments.active)?.name ?? null}
+                  selected={piece}
+                  title={designName}
+                  onClose={() => setPrintOpen(false)}
+                  onCalibrate={() => setCalOpen(true)}
+                />
+              ) : calOpen ? (
                 <Calibration
                   settings={settings}
                   onChange={setSettings}
@@ -327,25 +407,31 @@ export function PatternViewport() {
             }
           />
         </div>
-        {refOpen && sources.length ? (
+        {flatOpen ? (
+          <FlatPanel
+            groups={flatGroups}
+            audience={state.patternSpec?.audience}
+            designName={designName}
+            onClose={() => setFlatOpen(false)}
+          >
+            {/* One panel beside the canvas: the sketch reference sits under the flat. */}
+            {refOpen && sources.length ? (
+              <section
+                className="flex flex-col gap-2 border-t pt-2"
+                aria-label="Reference"
+                data-testid="reference-panel"
+              >
+                {references}
+              </section>
+            ) : null}
+          </FlatPanel>
+        ) : refOpen && sources.length ? (
           <aside
             className="flex w-56 shrink-0 flex-col gap-2 overflow-auto border-l bg-muted/30 p-2"
             aria-label="Reference"
             data-testid="reference-panel"
           >
-            {sources.map((s) => (
-              <figure key={s.assetId} className="flex flex-col gap-1">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={assetContentUrl(active.id, s.assetId, 'preview_1024')}
-                  alt={s.label ?? 'Reference sketch'}
-                  className="w-full rounded-md border bg-white object-contain"
-                />
-                <figcaption className="text-[11px] text-muted-foreground">
-                  {s.label ?? 'Sketch'}
-                </figcaption>
-              </figure>
-            ))}
+            {references}
           </aside>
         ) : null}
       </div>

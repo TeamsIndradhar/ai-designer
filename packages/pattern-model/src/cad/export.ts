@@ -178,22 +178,86 @@ const esc = (s: string) =>
   s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const PAPER = { a4: { w: 210, h: 297 }, letter: { w: 215.9, h: 279.4 } } as const;
 
+export interface PrintOptions {
+  paper?: 'a4' | 'letter';
+  /** `auto`: the orientation that needs fewer sheets. */
+  orientation?: 'portrait' | 'landscape' | 'auto';
+  title?: string;
+  /** Leave out sheets with nothing on them (default true). */
+  skipBlank?: boolean;
+}
+
+export interface PrintPlan {
+  paper: { w: number; h: number };
+  orientation: 'portrait' | 'landscape';
+  cols: number;
+  rows: number;
+  /** Printable area of a sheet (mm). */
+  cw: number;
+  ch: number;
+  /** Sheets to print, in order, with their label (A1 = row A, column 1). */
+  sheets: { r: number; c: number; label: string }[];
+  blank: number;
+  layout: ReturnType<typeof layoutForOutput>;
+}
+
+const MARGIN = 10;
+const rowLabel = (r: number) => (r < 26 ? String.fromCharCode(65 + r) : `R${r + 1}`);
+
 /**
- * A printable HTML document at 1:1: the pattern laid out and cut into pages (CSS millimetres,
- * print at 100 % / "actual size"). Page 1 carries a 10 cm test square; every page has its
- * row/column and overlap marks for taping.
+ * How a pattern is printed at real size on A4 (or Letter) sheets (ADR-073): the pieces laid out
+ * to fit the sheet width, cut into a grid of sheets; sheets with nothing on them are skipped.
  */
-export function tiledPrintHtml(
-  pieces: readonly Piece[],
-  opts: { paper?: 'a4' | 'letter'; title?: string } = {},
-): string {
-  const paper = PAPER[opts.paper ?? 'a4'];
-  const margin = 10;
-  const cw = paper.w - margin * 2;
-  const ch = paper.h - margin * 2;
-  const { placed, width, height } = layoutForOutput(pieces, 1000, 25);
-  const cols = Math.max(1, Math.ceil(width / cw));
-  const rows = Math.max(1, Math.ceil(height / ch));
+export function printPlan(pieces: readonly Piece[], opts: PrintOptions = {}): PrintPlan {
+  const base = PAPER[opts.paper ?? 'a4'];
+  const plan = (orientation: 'portrait' | 'landscape'): PrintPlan => {
+    const paper = orientation === 'portrait' ? base : { w: base.h, h: base.w };
+    const cw = paper.w - MARGIN * 2;
+    const ch = paper.h - MARGIN * 2;
+    // Lay the pieces out over a whole number of sheet widths (about 1 m wide).
+    const layout = layoutForOutput(pieces, Math.max(cw, Math.floor(1000 / cw) * cw), 25);
+    const cols = Math.max(1, Math.ceil(layout.width / cw));
+    const rows = Math.max(1, Math.ceil(layout.height / ch));
+    const boxes = layout.placed.map((q) => ({
+      x0: q.dx + pieceBounds({ outline: cutOutline(q.piece) }).x,
+      y0: q.dy + pieceBounds({ outline: cutOutline(q.piece) }).y,
+      w: q.w,
+      h: q.h,
+    }));
+    const sheets: PrintPlan['sheets'] = [];
+    let blank = 0;
+    for (let r = 0; r < rows; r++)
+      for (let c = 0; c < cols; c++) {
+        const x = c * cw;
+        const y = r * ch;
+        const used =
+          (r === 0 && c === 0) ||
+          boxes.some((b) => b.x0 < x + cw && b.x0 + b.w > x && b.y0 < y + ch && b.y0 + b.h > y);
+        if (!used && opts.skipBlank !== false) {
+          blank++;
+          continue;
+        }
+        sheets.push({ r, c, label: `${rowLabel(r)}${c + 1}` });
+      }
+    return { paper, orientation, cols, rows, cw, ch, sheets, blank, layout };
+  };
+  if (opts.orientation === 'portrait' || opts.orientation === 'landscape')
+    return plan(opts.orientation);
+  const p = plan('portrait');
+  const l = plan('landscape');
+  return l.sheets.length < p.sheets.length ? l : p;
+}
+
+/**
+ * A printable HTML document at real size (CSS millimetres; print at 100 % / "actual size"): an
+ * assembly map first (which sheet goes where), then the sheets, each labelled (A1, A2, B1…) with
+ * the neighbours' labels on its edges and corner marks for taping. Sheet A1 carries a 10 cm test
+ * square to check the printer.
+ */
+export function tiledPrintHtml(pieces: readonly Piece[], opts: PrintOptions = {}): string {
+  const plan = printPlan(pieces, opts);
+  const { paper, cw, ch, rows, cols, layout } = plan;
+  const placed = layout.placed;
   const shapes = placed
     .map(({ piece: p, dx, dy }) => {
       const pts = (a: readonly { x: number; y: number }[]) =>
@@ -229,18 +293,47 @@ export function tiledPrintHtml(
       ].join('');
     })
     .join('');
-  const pages: string[] = [];
+  const has = new Set(plan.sheets.map((s) => `${s.r}:${s.c}`));
+  const label = (r: number, c: number) => `${rowLabel(r)}${c + 1}`;
+  const title = esc(opts.title ?? 'Pattern');
+  // Assembly map: the whole layout scaled to the sheet, with the grid of sheets.
+  const W = cols * cw;
+  const H = rows * ch;
+  const k = Math.min(cw / W, (ch - 30) / H);
+  const grid: string[] = [];
   for (let r = 0; r < rows; r++)
     for (let c = 0; c < cols; c++) {
-      const x = c * cw;
-      const y = r * ch;
-      const test =
-        r === 0 && c === 0
-          ? `<g><rect x="${x + 5}" y="${y + 5}" width="100" height="100" fill="none" stroke="#000" stroke-width="0.5"/><text x="${x + 55}" y="${y + 58}" font-size="5" text-anchor="middle" font-family="Helvetica, Arial, sans-serif">10 cm test square</text></g>`
-          : '';
-      pages.push(
-        `<section class="page"><svg xmlns="http://www.w3.org/2000/svg" width="${cw}mm" height="${ch}mm" viewBox="${x} ${y} ${cw} ${ch}">${test}${shapes}<rect x="${x}" y="${y}" width="${cw}" height="${ch}" fill="none" stroke="#999" stroke-width="0.2"/></svg><div class="label">${esc(opts.title ?? 'Pattern')} · row ${r + 1} col ${c + 1} of ${rows}×${cols} · print at 100 % (actual size)</div></section>`,
+      const used = has.has(`${r}:${c}`);
+      grid.push(
+        `<rect x="${c * cw}" y="${r * ch}" width="${cw}" height="${ch}" fill="${used ? 'none' : '#f3f4f6'}" stroke="#2563eb" stroke-width="${0.6 / k}"/>` +
+          `<text x="${c * cw + cw / 2}" y="${r * ch + ch / 2}" font-size="${Math.min(cw, ch) * 0.18}" text-anchor="middle" dominant-baseline="middle" fill="${used ? '#2563eb' : '#9ca3af'}" font-family="Helvetica, Arial, sans-serif">${label(r, c)}</text>`,
       );
     }
-  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(opts.title ?? 'Pattern')} — 1:1</title><style>@page{size:${paper.w}mm ${paper.h}mm;margin:${margin}mm}body{margin:0;font-family:Helvetica,Arial,sans-serif}.page{width:${cw}mm;height:${ch}mm;position:relative;page-break-after:always;overflow:hidden}.page svg{display:block}.label{position:absolute;bottom:1mm;right:2mm;font-size:8pt;color:#555}</style></head><body>${pages.join('')}</body></html>`;
+  const map = `<section class="page"><div class="map-title">${title} — assembly map</div><div class="map-sub">${plan.sheets.length} sheet${plan.sheets.length === 1 ? '' : 's'} (${opts.paper === 'letter' ? 'Letter' : 'A4'} ${plan.orientation})${plan.blank ? ` · ${plan.blank} empty sheet${plan.blank === 1 ? '' : 's'} left out (grey)` : ''}. Print at 100 % ("actual size"), check the 10 cm square on A1, trim one edge of each sheet and tape them as shown.</div><svg xmlns="http://www.w3.org/2000/svg" width="${(W * k).toFixed(1)}mm" height="${(H * k).toFixed(1)}mm" viewBox="0 0 ${W} ${H}"><g opacity="0.55">${shapes}</g>${grid.join('')}</svg></section>`;
+  const cross = (x: number, y: number) =>
+    `<path d="M${x - 4} ${y}h8M${x} ${y - 4}v8" stroke="#000" stroke-width="0.25"/>`;
+  const pages = plan.sheets.map(({ r, c, label: lbl }) => {
+    const x = c * cw;
+    const y = r * ch;
+    const test =
+      r === 0 && c === 0
+        ? `<g><rect x="${x + 5}" y="${y + 5}" width="100" height="100" fill="none" stroke="#000" stroke-width="0.5"/><text x="${x + 55}" y="${y + 58}" font-size="5" text-anchor="middle" font-family="Helvetica, Arial, sans-serif">10 cm test square</text></g>`
+        : '';
+    const edge = (rr: number, cc: number, tx: number, ty: number, anchor: string) =>
+      has.has(`${rr}:${cc}`)
+        ? `<text x="${tx}" y="${ty}" font-size="3.5" text-anchor="${anchor}" fill="#2563eb" font-family="Helvetica, Arial, sans-serif">${label(rr, cc)}</text>`
+        : '';
+    const marks = [
+      cross(x, y),
+      cross(x + cw, y),
+      cross(x, y + ch),
+      cross(x + cw, y + ch),
+      edge(r - 1, c, x + cw / 2, y + 4, 'middle'),
+      edge(r + 1, c, x + cw / 2, y + ch - 2, 'middle'),
+      edge(r, c - 1, x + 2, y + ch / 2, 'start'),
+      edge(r, c + 1, x + cw - 2, y + ch / 2, 'end'),
+    ].join('');
+    return `<section class="page"><svg xmlns="http://www.w3.org/2000/svg" width="${cw}mm" height="${ch}mm" viewBox="${x} ${y} ${cw} ${ch}">${test}${shapes}<rect x="${x}" y="${y}" width="${cw}" height="${ch}" fill="none" stroke="#999" stroke-width="0.2"/>${marks}<text x="${x + cw - 3}" y="${y + 9}" font-size="7" font-weight="bold" text-anchor="end" fill="#2563eb" font-family="Helvetica, Arial, sans-serif">${lbl}</text></svg><div class="label">${title} · sheet ${lbl} (${rows}×${cols}) · print at 100 % (actual size)</div></section>`;
+  });
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${title} — print on ${opts.paper === 'letter' ? 'Letter' : 'A4'}</title><style>@page{size:${paper.w}mm ${paper.h}mm;margin:${MARGIN}mm}body{margin:0;font-family:Helvetica,Arial,sans-serif}.page{width:${cw}mm;height:${ch}mm;position:relative;page-break-after:always;overflow:hidden}.page svg{display:block}.label{position:absolute;bottom:1mm;right:2mm;font-size:8pt;color:#555}.map-title{font-size:14pt;font-weight:bold;margin:2mm 0}.map-sub{font-size:9pt;color:#444;margin-bottom:4mm}</style></head><body>${map}${pages.join('')}</body></html>`;
 }

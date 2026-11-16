@@ -10,6 +10,9 @@ import {
   type CreateDesignFromAnalysisRequest,
   createDesignFromAnalysisRequestSchema,
   createDesignFromAnalysisResponseSchema,
+  type CreateBlockDesignRequest,
+  createBlockDesignRequestSchema,
+  createBlockDesignResponseSchema,
   type CreateLookRequest,
   createLookRequestSchema,
   type CreateTechPackRequest,
@@ -97,6 +100,18 @@ export const studioApi = {
       method: 'POST',
       body: chooseFabricSuggestionRequestSchema.parse(body),
       schema: analysisSchema,
+      idempotencyKey,
+    }),
+  createBlockDesign: (
+    orgId: string,
+    projectId: string,
+    body: CreateBlockDesignRequest,
+    idempotencyKey: string,
+  ) =>
+    apiRequest(`${org(orgId)}/projects/${encodeURIComponent(projectId)}/block-designs`, {
+      method: 'POST',
+      body: createBlockDesignRequestSchema.parse(body),
+      schema: createBlockDesignResponseSchema,
       idempotencyKey,
     }),
   createDesign: (

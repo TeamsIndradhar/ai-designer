@@ -22,6 +22,7 @@ import { queryKeys } from '@/lib/query/keys';
 import { cn } from '@/lib/utils';
 
 import { studioApi } from './api';
+import { BlockStart } from './block-start';
 
 type Role = 'auto' | 'sketch' | 'reference' | 'pattern' | 'fabric';
 
@@ -60,6 +61,12 @@ const START_MODES = [
     key: 'fabric',
     title: 'From a fabric',
     text: 'Upload a fabric. AI suggests garments that suit it, then designs and sketches the one you pick.',
+    ready: true,
+  },
+  {
+    key: 'blocks',
+    title: 'From garment blocks',
+    text: 'No sketch, no AI: pick the garment (or a set like a three-piece suit), wearer and size. Standard blocks to edit.',
     ready: true,
   },
   {
@@ -150,6 +157,7 @@ export function NewAnalysisPage({ projectId }: { projectId: string }) {
   const [notes, setNotes] = useState('');
   const [provider, setProvider] = useState('');
   const [blankOpen, setBlankOpen] = useState(false);
+  const [blocks, setBlocks] = useState(false);
   const key = useRef(newIdempotencyKey());
 
   const status = useQuery({
@@ -186,8 +194,8 @@ export function NewAnalysisPage({ projectId }: { projectId: string }) {
   return (
     <div className="flex flex-col">
       <PageHeader
-        title="New design with AI"
-        description="Choose how to start. Every way ends in a line sketch: AI reads the garment and we draft its flat patterns — every piece has real dimensions you can edit."
+        title="New design"
+        description="Choose how to start: from a sketch, photo or fabric (AI reads the garment), or straight from garment blocks without AI. Either way you get flat patterns with real dimensions to edit."
         actions={
           <Button variant="ghost" size="sm" asChild>
             <Link href={`/projects/${projectId}`}>
@@ -199,7 +207,7 @@ export function NewAnalysisPage({ projectId }: { projectId: string }) {
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 p-6">
         <section
           aria-label="How do you want to start?"
-          className="grid gap-3 sm:grid-cols-5"
+          className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6"
           data-testid="start-modes"
         >
           {START_MODES.map((m) => (
@@ -209,15 +217,18 @@ export function NewAnalysisPage({ projectId }: { projectId: string }) {
               disabled={!m.ready}
               onClick={() => {
                 if (m.key === 'blank') return setBlankOpen(true);
+                if (m.key === 'blocks') return setBlocks(true);
+                setBlocks(false);
                 if (m.key === 'sketch' || m.key === 'photo' || m.key === 'fabric') {
                   if (m.key !== mode) setSketches([]);
                   setMode(m.key);
                 }
               }}
-              aria-pressed={m.key === mode}
+              aria-pressed={blocks ? m.key === 'blocks' : m.key === mode}
               className={cn(
                 'flex flex-col gap-1 rounded-lg border p-3 text-left',
-                m.key === mode && 'border-primary ring-2 ring-primary/30',
+                (blocks ? m.key === 'blocks' : m.key === mode) &&
+                  'border-primary ring-2 ring-primary/30',
                 !m.ready && 'cursor-not-allowed opacity-50',
               )}
               data-testid={`start-${m.key}`}
@@ -228,7 +239,8 @@ export function NewAnalysisPage({ projectId }: { projectId: string }) {
             </button>
           ))}
         </section>
-        <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
+        {blocks ? <BlockStart projectId={projectId} /> : null}
+        <div className={cn('grid gap-6 lg:grid-cols-[1fr_320px]', blocks && 'hidden')}>
           <section className="flex flex-col gap-4" aria-label="Upload">
             <h2 className="text-sm font-semibold">{text.upload}</h2>
             <UploadDropzone

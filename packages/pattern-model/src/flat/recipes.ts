@@ -1,0 +1,151 @@
+/**
+ * Assembly recipes of the flat engine (ADR-065): what each drafting template is in a garment flat
+ * — a body piece (with the seam that joins it to the piece above), a band along a seam, a sleeve,
+ * a cuff, a pocket sewn on a placement mark — or a piece that is never visible (facings, linings,
+ * pocket bags), or one whose drawing comes in a later session of `docs/plan/11-pattern-flats.md`.
+ */
+
+export type FlatView = 'front' | 'back';
+
+export type FlatRole =
+  | 'body'
+  | 'lapel'
+  | 'band'
+  | 'sleeve'
+  | 'cuff'
+  | 'pocket'
+  | 'placket'
+  | 'collar'
+  | 'hood'
+  | 'hidden'
+  | 'later';
+
+export interface Attach {
+  /** Edge of this piece. */
+  edge: string;
+  /** Templates it can join, in order of preference. */
+  to: string[];
+  /** Edge of the other piece. */
+  toEdge: string;
+}
+
+export interface Recipe {
+  role: FlatRole;
+  views: FlatView[];
+  /** Root priority (lower first): the piece everything else is placed from. */
+  root?: number;
+  attach?: Attach[];
+  /** Bands: which side of the seam the band sits on. */
+  side?: 'up' | 'down';
+  /** Bands gathered into the seam (ruffles). */
+  gathered?: boolean;
+}
+
+const F: FlatView[] = ['front'];
+const B: FlatView[] = ['back'];
+const FB: FlatView[] = ['front', 'back'];
+
+const att = (edge: string, to: string[], toEdge: string): Attach => ({ edge, to, toEdge });
+
+export const RECIPES: Record<string, Recipe> = {
+  // Bodies (roots by priority).
+  yoke_front: { role: 'body', views: F, root: 1 },
+  yoke_back: { role: 'body', views: B, root: 1 },
+  yoke: { role: 'body', views: B, root: 1 },
+  bodice_front: { role: 'body', views: F, root: 2 },
+  bodice_back: { role: 'body', views: B, root: 2 },
+  front: { role: 'body', views: F, root: 3 },
+  back: { role: 'body', views: B, root: 3, attach: [att('seam', ['yoke'], 'seam')] },
+  frock_front: {
+    role: 'body',
+    views: F,
+    root: 4,
+    attach: [att('yoke_seam', ['yoke_front'], 'yoke_seam')],
+  },
+  frock_back: {
+    role: 'body',
+    views: B,
+    root: 4,
+    attach: [att('yoke_seam', ['yoke_back'], 'yoke_seam')],
+  },
+  skirt_front: {
+    role: 'body',
+    views: F,
+    root: 5,
+    attach: [att('waist', ['bodice_front'], 'waist'), att('waist', ['front'], 'hem')],
+  },
+  skirt_back: {
+    role: 'body',
+    views: B,
+    root: 5,
+    attach: [att('waist', ['bodice_back'], 'waist'), att('waist', ['back'], 'hem')],
+  },
+  tier_1: {
+    role: 'body',
+    views: FB,
+    root: 6,
+    attach: [att('top', ['bodice_front', 'bodice_back'], 'waist')],
+  },
+  tier_2: { role: 'body', views: FB, attach: [att('top', ['tier_1'], 'bottom')] },
+  tier_3: { role: 'body', views: FB, attach: [att('top', ['tier_2'], 'bottom')] },
+  // Bands along a seam.
+  waistband: {
+    role: 'band',
+    views: FB,
+    side: 'up',
+    attach: [att('long', ['skirt_front', 'skirt_back', 'tier_1'], 'waist')],
+  },
+  ruffle_hem: {
+    role: 'band',
+    views: FB,
+    side: 'down',
+    gathered: true,
+    attach: [
+      att('top', ['frock_front', 'frock_back', 'skirt_front', 'skirt_back', 'tier_3'], 'hem'),
+    ],
+  },
+  rib_hem: {
+    role: 'band',
+    views: FB,
+    side: 'down',
+    attach: [att('long', ['front', 'back'], 'hem')],
+  },
+  // Sleeves and what finishes them.
+  sleeve: { role: 'sleeve', views: FB },
+  cuff: { role: 'cuff', views: FB },
+  sleeve_band: { role: 'cuff', views: FB },
+  rib_cuff: { role: 'cuff', views: FB },
+  // Pockets sewn on a placement mark.
+  patch_pocket: { role: 'pocket', views: FB },
+  kangaroo_pocket: { role: 'pocket', views: FB },
+  // Plackets: the button stand down the centre front, the slit placket at the back of the sleeve.
+  button_placket: { role: 'placket', views: F },
+  sleeve_placket: { role: 'placket', views: B },
+  // Drawn round the neckline from their measurements (details.ts).
+  collar: { role: 'collar', views: FB },
+  collar_stand: { role: 'collar', views: FB },
+  collar_band: { role: 'collar', views: FB },
+  hood: { role: 'hood', views: FB },
+  // Never visible from outside.
+  facing_front: { role: 'hidden', views: [] },
+  facing_back: { role: 'hidden', views: [] },
+  front_facing: { role: 'hidden', views: [] },
+  lining_front: { role: 'hidden', views: [] },
+  lining_back: { role: 'hidden', views: [] },
+  lining_sleeve: { role: 'hidden', views: [] },
+  pocket_bag: { role: 'hidden', views: [] },
+  pocket_bag_front: { role: 'hidden', views: [] },
+  welt_bag: { role: 'hidden', views: [] },
+  fly_facing: { role: 'hidden', views: [] },
+  fly_shield: { role: 'hidden', views: [] },
+  sleeve_underlap: { role: 'hidden', views: [] },
+  drawstring: { role: 'hidden', views: [] },
+  armhole_binding: { role: 'hidden', views: [] },
+};
+
+/** Template without the set-garment prefix (`shorts.waistband` → `waistband`). */
+export const baseTemplate = (t: string): string => t.slice(t.lastIndexOf('.') + 1);
+
+export function recipeOf(template: string): Recipe {
+  return RECIPES[baseTemplate(template)] ?? { role: 'later', views: [] };
+}

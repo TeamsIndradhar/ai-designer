@@ -5,7 +5,7 @@ import { draftPattern } from '../blocks/draft-pattern.js';
 import { edgeLength } from '../blocks/geom.js';
 import { draftToState } from '../blocks/state.js';
 
-import { piecesToDxf, tiledPrintHtml } from './export.js';
+import { piecesToDxf, printPlan, tiledPrintHtml } from './export.js';
 import {
   deleteNodes,
   ensurePath,
@@ -145,7 +145,16 @@ describe('editable vector outline (ADR-059)', () => {
     expect(dxf.trim().endsWith('EOF')).toBe(true);
     const html = tiledPrintHtml(pieces, { paper: 'a4', title: 'Dress' });
     expect(html).toContain('10 cm test square');
-    expect(html).toContain('width="190mm"');
-    expect(html.match(/class="page"/g)!.length).toBeGreaterThan(1);
+    expect(html).toContain('assembly map');
+    expect(html).toMatch(/width="(190|277)mm"/);
+    expect(html.match(/class="page"/g)!.length).toBeGreaterThan(2);
+    expect(html).toContain('sheet A1');
+    // Empty sheets are left out; never more sheets than the grid.
+    const plan = printPlan(pieces, { paper: 'a4' });
+    expect(plan.sheets.length).toBeLessThanOrEqual(plan.cols * plan.rows);
+    expect(plan.sheets.length + plan.blank).toBe(plan.cols * plan.rows);
+    expect(printPlan(pieces.slice(0, 1), { paper: 'a4' }).sheets.length).toBeLessThan(
+      plan.sheets.length,
+    );
   });
 });
