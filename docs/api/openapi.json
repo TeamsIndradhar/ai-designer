@@ -1132,6 +1132,12 @@
                     },
                     "time": {
                       "type": "string"
+                    },
+                    "startedAt": {
+                      "type": "string"
+                    },
+                    "model": {
+                      "type": "string"
                     }
                   },
                   "required": [

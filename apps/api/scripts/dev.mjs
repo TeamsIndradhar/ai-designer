@@ -6,6 +6,7 @@
 // fields and every change to them is refused as "would not change anything".
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, watch } from 'node:fs';
+import { connect } from 'node:net';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -50,7 +51,20 @@ function restart(why) {
     const go = () => {
       stopping = false;
       timer = null;
-      start();
+      // An API left running from an earlier `pnpm dev` keeps the port and keeps answering with old code
+      // (the new one cannot start): say so loudly instead of letting changes be refused quietly.
+      const port = Number(process.env.API_PORT ?? process.env.PORT ?? 4000);
+      const probe = connect({ port, host: '127.0.0.1' });
+      probe.once('connect', () => {
+        probe.destroy();
+        console.error(
+          `\n[api dev] Port ${port} is already in use — an older API is probably still running and will` +
+            ` keep answering with old code.\n  Windows: netstat -ano | findstr :${port}  then  taskkill /PID <pid> /T /F` +
+            `\n  macOS/Linux: lsof -i :${port}  then  kill <pid>\n`,
+        );
+        start();
+      });
+      probe.once('error', () => start());
     };
     if (child && child.exitCode === null) child.once('exit', go);
     else go();
@@ -76,4 +90,17 @@ for (const sig of ['SIGINT', 'SIGTERM'])
     process.exit(0);
   });
 
-start();
+// An API left running from an earlier `pnpm dev` keeps the port and keeps answering with old code
+// (the new one cannot start): say so loudly instead of letting changes be refused quietly.
+const port = Number(process.env.API_PORT ?? process.env.PORT ?? 4000);
+const probe = connect({ port, host: '127.0.0.1' });
+probe.once('connect', () => {
+  probe.destroy();
+  console.error(
+    `\n[api dev] Port ${port} is already in use — an older API is probably still running and will` +
+      ` keep answering with old code.\n  Windows: netstat -ano | findstr :${port}  then  taskkill /PID <pid> /T /F` +
+      `\n  macOS/Linux: lsof -i :${port}  then  kill <pid>\n`,
+  );
+  start();
+});
+probe.once('error', () => start());

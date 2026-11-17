@@ -39,6 +39,7 @@ import { editorApi } from './api';
 import { SceneProvider } from './canvas/scene-context';
 import { ConflictDialog } from './components/conflict-dialog';
 import { SaveStatusChip } from './components/save-status';
+import { ServerSkewBanner } from './components/server-skew';
 import { Placeholder, ToolButton, WorkspaceLayout } from './editor-workspace';
 import { useEditorShortcuts } from './hooks/use-editor-shortcuts';
 import { useUnsavedGuard } from './hooks/use-unsaved-guard';
@@ -154,6 +155,7 @@ function Editor() {
           statusBar={<PatternStatusBar />}
         />
         <ConflictDialog />
+        <ServerSkewBanner />
       </PatternUiProvider>
     );
   return (
@@ -174,6 +176,7 @@ function Editor() {
         statusBar={<StatusBar />}
       />
       <ConflictDialog />
+      <ServerSkewBanner />
     </>
   );
 }

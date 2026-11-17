@@ -64,6 +64,8 @@ test('wizard → coloured design → colours in the editor (ADR-079)', async ({ 
   await wiz.getByTestId('wizard-finish').click();
   await expect(page.getByTestId('pattern-workspace')).toBeVisible({ timeout: 30_000 });
 
+  // The API runs the same design schema as the editor: no version warning (ADR-081).
+  await expect(page.getByTestId('server-skew')).toHaveCount(0);
   // The editor's flat wears the colours.
   const panel = page.getByTestId('flat-panel');
   const front = panel.getByTestId('flat-front');
@@ -82,6 +84,11 @@ test('wizard → coloured design → colours in the editor (ADR-079)', async ({ 
   await expect(sleeve.getByTestId('surface-editor')).toContainText('Same as the garment');
   await sleeve.getByTestId('surface-color').and(page.getByLabel('Navy')).click();
   await expect(sleeve.getByTestId('surface-summary')).toContainText('Navy');
+  await expect(front.locator('polygon[data-role="sleeve"][data-fill="#1e3a8a"]')).not.toHaveCount(
+    0,
+  );
+  // Still there once saved (a refused change would be rolled back after the save).
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible({ timeout: 15_000 });
   await expect(front.locator('polygon[data-role="sleeve"][data-fill="#1e3a8a"]')).not.toHaveCount(
     0,
   );

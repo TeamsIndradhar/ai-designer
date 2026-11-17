@@ -235,7 +235,11 @@ export const customSizeChartSchema = z.object({
 });
 export type CustomSizeChart = z.infer<typeof customSizeChartSchema>;
 
-export const patternSpecSchema = z.object({
+/**
+ * Loose (ADR-081): fields this build does not know yet are kept, not dropped — a server still
+ * running an older build must not silently erase what a newer editor sends (colours were lost so).
+ */
+export const patternSpecSchema = z.looseObject({
   version: z.literal(1).default(1),
   family: z.enum(PatternFamilies),
   audience: z.enum(PatternAudiences),

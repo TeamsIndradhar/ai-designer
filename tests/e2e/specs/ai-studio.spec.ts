@@ -527,7 +527,8 @@ test('look preview: the garment drawn from the patterns, kept with its revision 
   await expect(older.getByTestId('look-current')).toHaveCount(0);
 
   // Go back to the patterns of the first look.
-  await older.getByTestId('look-restore').click();
+  // (dispatchEvent: Next.js's dev indicator can sit over the bottom-right corner of the panel.)
+  await older.getByTestId('look-restore').dispatchEvent('click');
   await page.getByRole('button', { name: /^Restore/ }).click();
   await expect(older.getByTestId('look-restored')).toBeVisible({ timeout: 15_000 });
 });

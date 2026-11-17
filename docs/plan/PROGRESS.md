@@ -135,6 +135,14 @@ _(date — iteration — what changed — why — ADR link)_
 
 _Newest first. One entry per session. Keep entries short but sufficient for another machine to resume._
 
+### 2026-11-17 — Colours still reverted: stale API process, version-skew guard — DONE
+
+- Report: colour applies, then disappears after 3–4 s with "would not change anything".
+- Cause (reproduced): the owner's API process dates from 2026-11-16 14:28 UTC (no restart in its logs since), i.e. from before colours existed; its pattern-spec schema dropped `surface`. An old process holding port 4000 survives restarts of `pnpm dev`.
+- Built (ADR-081): loose `patternSpecSchema` (unknown fields kept); `modelFingerprint()` + `/v1/health` `model`/`startedAt`; editor banner when the API's schema differs; clearer refusal message; dev runner warns when port 4000 is taken.
+- Tests: garment-model `fingerprint.test.ts`; health integration checks the fingerprint; e2e `design-wizard.spec.ts` checks no warning and colours survive the save; verified the banner + message against a deliberately stale API. Integration 144 passed; verify green; e2e all passed.
+- **Owner actions:** stop every `pnpm dev`; on Windows `netstat -ano | findstr :4000` and `taskkill /PID <pid> /T /F` for anything left; `pnpm build`; `pnpm db:migrate`; `pnpm dev`.
+
 ### 2026-11-17 — Flow check: colour bug, dress forms + saved sizes, fabric starts, UI detailing — DONE
 
 - Request: fix colours being undone ("would not change anything"); check the whole flow (starts → editor → tech pack) and fix mismatches; custom sizes and dress forms saved for reuse; tech pack and looks must use part colours and attached fabrics; no horizontal scroll from side panels; remove Checks from the right panel; other detailing.
