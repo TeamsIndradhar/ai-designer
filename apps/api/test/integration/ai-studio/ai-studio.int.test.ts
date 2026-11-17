@@ -553,6 +553,34 @@ describe('AI studio: analyzer and tech packs (integration)', () => {
     ).toEqual({ analysisId: a.id });
     // While it runs, it cannot be chosen again.
     expect((await choose({ suggestion: 0 })).status).toBe(409);
+
+    // Simulate the worker's second step; the design is made of the fabric (ADR-079).
+    const reading = await readSketch(
+      {
+        images: [{ mediaType: 'image/png', data: new Uint8Array([1]) }],
+        audience: 'girls',
+        size: '8y',
+      },
+      { provider: new FakeProvider(fakeResponders) },
+    );
+    await prisma.designAnalysis.update({
+      where: { id: a.id },
+      data: {
+        status: 'succeeded',
+        stage: null,
+        result: JSON.parse(
+          JSON.stringify({ ...reading, fabric: suggestions.fabric, chosen: 1 }),
+        ) as object,
+        completedAt: new Date(),
+      },
+    });
+    const made = await designer.post(`${org()}/analyses/${a.id}/design`, { name: 'Daisy' });
+    expect(made.status, await made.clone().text()).toBe(201);
+    const { design } = await json<{ design: { id: string } }>(made);
+    const wc = await prisma.workingCopy.findFirst({ where: { designId: design.id } });
+    const surface = (wc?.state as { patternSpec?: { surface?: Record<string, { base: unknown }> } })
+      .patternSpec?.surface;
+    expect(surface?.['main']?.base).toMatchObject({ fabricAssetId: fabric, colorName: 'navy' });
   });
 
   it('rejects inputs that are not ready images and unconfigured providers', async () => {

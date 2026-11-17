@@ -96,7 +96,7 @@ function PatternLibraryPanel() {
   if (!spec) return null;
   return (
     <div
-      className="flex h-full flex-col gap-1 overflow-auto p-2 text-[12px]"
+      className="flex h-full min-w-0 flex-col gap-1 overflow-x-hidden overflow-y-auto p-2 text-[12px]"
       data-testid="pattern-library"
     >
       <p className="flex items-center gap-1.5 px-1 text-[11px] text-muted-foreground">
@@ -285,8 +285,8 @@ function GarmentColours({
       >
         <ChevronRightIcon className={cn('size-3.5 transition-transform', open && 'rotate-90')} />
         <PaletteIcon className="size-3.5 text-muted-foreground" aria-hidden />
-        <span className="font-medium">Colour &amp; print</span>
-        <span className="ml-auto truncate text-[11px] text-muted-foreground">
+        <span className="shrink-0 font-medium whitespace-nowrap">Colour &amp; print</span>
+        <span className="ml-auto min-w-0 truncate text-[11px] text-muted-foreground">
           {value ? surfaceLabel(value) || 'set' : 'whole garment'}
         </span>
       </button>

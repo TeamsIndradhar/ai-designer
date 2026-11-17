@@ -36,7 +36,7 @@ export class SizeChartsService implements OnModuleInit {
   async list(ctx: AuthzContext): Promise<{ items: SizeChart[] }> {
     const rows = await this.prisma.sizeChart.findMany({
       where: { organizationId: ctx.organizationId },
-      orderBy: [{ audience: 'asc' }, { name: 'asc' }],
+      orderBy: [{ kind: 'asc' }, { audience: 'asc' }, { name: 'asc' }],
       take: 200,
     });
     return { items: rows.map((r) => this.view(r)) };
@@ -58,6 +58,8 @@ export class SizeChartsService implements OnModuleInit {
           name: body.name,
           audience: body.audience,
           sizes: body.sizes as unknown as Prisma.InputJsonValue,
+          kind: body.kind,
+          notes: body.notes,
           createdBy: ctx.userId,
         },
       });
@@ -68,7 +70,12 @@ export class SizeChartsService implements OnModuleInit {
           outcome: 'success',
           resourceType: 'size_chart',
           resourceId: id,
-          metadata: { name: body.name, audience: body.audience, sizes: body.sizes.length },
+          metadata: {
+            name: body.name,
+            audience: body.audience,
+            kind: body.kind,
+            sizes: body.sizes.length,
+          },
         },
         tx,
       );
@@ -88,6 +95,8 @@ export class SizeChartsService implements OnModuleInit {
           name: body.name,
           audience: body.audience,
           sizes: body.sizes as unknown as Prisma.InputJsonValue,
+          kind: body.kind,
+          notes: body.notes,
         },
       });
       await this.audit.record(
@@ -135,7 +144,13 @@ export class SizeChartsService implements OnModuleInit {
           code: 'unknown_measurement',
         })),
     );
-    if (issues.length) throw new AppError('VALIDATION_FAILED', 'Unknown measurements', { issues });
+    if (body.kind === 'dress_form' && body.sizes.length !== 1)
+      issues.push({
+        path: 'sizes',
+        message: 'A dress form has exactly one size',
+        code: 'dress_form_size',
+      });
+    if (issues.length) throw new AppError('VALIDATION_FAILED', issues[0]!.message, { issues });
   }
 
   private async unique(
@@ -149,7 +164,7 @@ export class SizeChartsService implements OnModuleInit {
       select: { id: true },
     });
     if (clash)
-      throw new AppError('CONFLICT', 'A size chart with this name already exists', {
+      throw new AppError('CONFLICT', 'A size chart or dress form with this name already exists', {
         reason: 'duplicate_name',
       });
   }
@@ -168,6 +183,8 @@ export class SizeChartsService implements OnModuleInit {
       name: row.name,
       audience: row.audience as SizeChart['audience'],
       sizes: (row.sizes as SizeChart['sizes']) ?? [],
+      kind: row.kind === 'dress_form' ? 'dress_form' : 'chart',
+      notes: row.notes,
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
     };

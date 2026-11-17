@@ -29,7 +29,9 @@ flowchart LR
   say what their sizes are: **UK** (women 4–22, men chest 34–48", kids by age 2-3y…13-14y), **US**
   (women 0–18 = UK − 4, men by chest, kids 2T–4T and 5–16), **EU** (women 32–50 = UK + 28, men 44–58,
   kids by height 92–164), **International** (the chart's own letter sizes and ages) and **custom**
-  organization charts (Settings → Size charts; copied into the spec). A national size sets its
+  organization charts and **dress forms** (Settings → Sizes & dress forms, ADR-080; a dress form is
+  the organization's own dummy — one size, every body measurement, notes; both are copied into the
+  spec). A national size sets its
   defining measurements (bust/chest, waist, hip for adults; height for children) and takes the rest
   from the body chart, interpolated. `convertSize` keeps about the same body when the standard
   changes; `specForSize` grades a design to another size, keeping the designer's changes.

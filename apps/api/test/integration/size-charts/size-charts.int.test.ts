@@ -92,4 +92,33 @@ describe('size charts (integration)', () => {
     expect((await designer.delete(`${base}/${c.id}`)).status).toBe(204);
     expect((await designer.get(`${base}/${c.id}`)).status).toBe(404);
   });
+
+  it('dress forms are one-size charts with notes (ADR-080)', async () => {
+    const base = `/v1/orgs/${t.orgId}/size-charts`;
+    const designer = t.members.designer!.client;
+    const form = {
+      name: 'Studio form A',
+      audience: 'women',
+      kind: 'dress_form',
+      notes: 'Rack 2',
+      sizes: [{ label: '12', body: { bust: 920, waist: 740, hip: 1000 } }],
+    };
+    const two = await designer.post(base, {
+      ...form,
+      sizes: [...form.sizes, { label: '14', body: {} }],
+    });
+    expect(two.status).toBe(400);
+    const made = await designer.post(base, form);
+    expect(made.status, await made.clone().text()).toBe(201);
+    expect(await json<SizeChart>(made)).toMatchObject({ kind: 'dress_form', notes: 'Rack 2' });
+    // A plain chart without a kind stays a chart.
+    const chart = await designer.post(base, {
+      name: 'Plain',
+      audience: 'women',
+      sizes: [{ label: 'S', body: {} }],
+    });
+    expect(await json<SizeChart>(chart)).toMatchObject({ kind: 'chart', notes: null });
+    const list = await json<{ items: SizeChart[] }>(await designer.get(base));
+    expect(list.items.map((x) => x.kind)).toEqual(['chart', 'dress_form']);
+  });
 });

@@ -1016,6 +1016,9 @@ model SizeChart {
   audience       String
   /// [{ label, body: { bust: mm, … } }]
   sizes          Json         @default("[]")
+  /// chart (several sizes) | dress_form (one physical dummy: one size, ADR-080)
+  kind           String       @default("chart")
+  notes          String?
   createdBy      String?      @map("created_by") @db.Uuid
   createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -1023,6 +1026,7 @@ model SizeChart {
 
   @@unique([organizationId, name])
   @@index([organizationId, audience])
+  @@index([organizationId, kind])
   @@map("size_charts")
 }
 

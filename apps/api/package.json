@@ -5,7 +5,7 @@
   "type": "module",
   "description": "NestJS modular-monolith API",
   "scripts": {
-    "dev": "nest start --watch",
+    "dev": "node scripts/dev.mjs",
     "build": "nest build",
     "start": "node dist/main.js",
     "lint": "eslint . --max-warnings=0",

@@ -31,6 +31,7 @@ import { Label } from '@/components/ui/label';
 import { SimpleSelect } from '@/components/ui/select';
 import { useOrganization } from '@/features/organizations/organization-provider';
 import { sizeChartsApi } from '@/features/sizes/api';
+import { SaveSizeButton } from '@/features/sizes/save-size-dialog';
 import { queryKeys } from '@/lib/query/keys';
 import { cn } from '@/lib/utils';
 
@@ -50,6 +51,7 @@ export function useCustomCharts(audience: PatternAudience): CustomSizeChart[] {
       id: c.id,
       name: c.name,
       audience: c.audience,
+      ...(c.kind === 'dress_form' ? { kind: 'dress_form' as const } : {}),
       sizes: c.sizes.map((x) => ({ label: x.label, body: x.body })),
     }));
 }
@@ -75,7 +77,10 @@ export function GarmentBasics({
   const systemValue = system === 'custom' ? `custom:${spec.customChart?.id ?? ''}` : system;
   const systemOptions = [
     ...STANDARD_SYSTEMS.map((s) => ({ value: s, label: SIZE_SYSTEM_LABELS[s] })),
-    ...custom.map((c) => ({ value: `custom:${c.id}`, label: c.name })),
+    ...custom.map((c) => ({
+      value: `custom:${c.id}`,
+      label: c.kind === 'dress_form' ? `Dress form · ${c.name}` : c.name,
+    })),
     // A chart copied earlier that was since deleted or renamed stays selectable.
     ...(system === 'custom' &&
     spec.customChart &&
@@ -389,9 +394,15 @@ export function MeasurementsForm({
   return (
     <div className="flex flex-col gap-3" data-testid="measurements-form">
       <section className="flex flex-col gap-1.5">
-        <h3 className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
-          Body ({unit}) — size {sizeLabel(spec)}
-        </h3>
+        <div className="flex flex-wrap items-center justify-between gap-1">
+          <h3 className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
+            Body ({unit}) —{' '}
+            {spec.customChart?.kind === 'dress_form'
+              ? `dress form ${spec.customChart.name}`
+              : `size ${sizeLabel(spec)}`}
+          </h3>
+          <SaveSizeButton spec={spec} disabled={disabled} onUse={onChange} />
+        </div>
         {keys.map((key) => (
           <LengthInput
             key={key}

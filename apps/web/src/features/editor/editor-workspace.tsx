@@ -267,7 +267,9 @@ function Workspace({
           >
             <Region region="hierarchy" label="Hierarchy">
               {hierarchyHeader ?? <PanelTitle>Hierarchy</PanelTitle>}
-              <div className="min-h-0 flex-1 overflow-auto">{hierarchyContent}</div>
+              <div className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto">
+                {hierarchyContent}
+              </div>
             </Region>
           </ResizablePanel>
           <ResizableHandle aria-label="Resize hierarchy panel" />
@@ -332,7 +334,9 @@ function Workspace({
           >
             <Region region="properties" label="Properties">
               {propertiesHeader ?? <PanelTitle>Properties</PanelTitle>}
-              <div className="min-h-0 flex-1 overflow-auto">{propertiesContent}</div>
+              <div className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto">
+                {propertiesContent}
+              </div>
             </Region>
           </ResizablePanel>
         </ResizablePanelGroup>

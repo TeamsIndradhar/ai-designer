@@ -100,3 +100,36 @@ test('wizard → coloured design → colours in the editor (ADR-079)', async ({ 
   await page.getByRole('tab', { name: 'Library', exact: true }).click();
   await expect(library.getByTestId('library-garment-colour')).toContainText('Lavender');
 });
+
+test('a blank design gets its patterns from the wizard (ADR-079)', async ({ page }) => {
+  test.setTimeout(120_000);
+  const email = await createVerifiedAccount(undefined, 'Bea Blank');
+  await page.goto('/sign-in');
+  await submitSignIn(page, email);
+  await createOrganizationInOnboarding(page);
+  await page.getByRole('link', { name: 'Projects' }).click();
+  await page.getByRole('button', { name: 'New project' }).first().click();
+  await page.getByRole('dialog', { name: 'New project' }).getByLabel('Name').fill('Blank work');
+  await page.getByRole('button', { name: 'Create project' }).click();
+  await page.getByRole('tab', { name: 'Designs' }).click();
+  await page.getByRole('button', { name: 'New design' }).first().click();
+  const dialog = page.getByRole('dialog', { name: 'New design' });
+  await dialog.getByLabel('Name').fill('From scratch');
+  await dialog.getByRole('button', { name: 'Create design' }).click();
+  await page.getByRole('link', { name: 'Open editor' }).click();
+  await page.getByTestId('wizard-open').click();
+  const wiz = page.getByRole('dialog', { name: 'Design wizard' });
+  await wiz.getByTestId('wizard-who-men').click();
+  await wiz.getByTestId('wizard-next').click();
+  await wiz.getByTestId('wizard-category-bottom').click();
+  await wiz.getByTestId('wizard-garment-trousers').click();
+  await wiz.getByTestId('wizard-next').click();
+  await wiz.getByTestId('wizard-skip').click();
+  await wiz.getByTestId('wizard-next').click();
+  await wiz.getByTestId('wizard-finish').click();
+  await expect(page.getByTestId('pattern-workspace')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('piece-list')).toContainText('Waistband');
+  await page.waitForTimeout(2500);
+  await page.reload();
+  await expect(page.getByTestId('pattern-workspace')).toBeVisible({ timeout: 30_000 });
+});

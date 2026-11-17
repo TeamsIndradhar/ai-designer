@@ -135,6 +135,16 @@ _(date — iteration — what changed — why — ADR link)_
 
 _Newest first. One entry per session. Keep entries short but sufficient for another machine to resume._
 
+### 2026-11-17 — Flow check: colour bug, dress forms + saved sizes, fabric starts, UI detailing — DONE
+
+- Request: fix colours being undone ("would not change anything"); check the whole flow (starts → editor → tech pack) and fix mismatches; custom sizes and dress forms saved for reuse; tech pack and looks must use part colours and attached fabrics; no horizontal scroll from side panels; remove Checks from the right panel; other detailing.
+- Root cause of the colour bug: the API process predated the package rebuild and kept the old pattern-spec schema in memory. Fixed for good with `apps/api/scripts/dev.mjs` (restarts the API when `packages/*/dist` changes).
+- Built (ADR-080): dress forms (`size_charts.kind/notes`, migration `20261116180315_dress_forms`; Settings → Sizes & dress forms; pick _Dress form · name_ in Sizes); Sizes → **Save as…** (dress form / chart / size in a chart, use now); fabric starts make the design of the fabric (`withFabricSurface`); right panel without Changes/Checks; side panels no longer scroll sideways; editor crash on the Sketch tab for designs without sources fixed; blank design → editor wizard works; look job logs its references.
+- Checked end to end: sketch / photo / fabric / blocks / library / wizard / blank starts → editor → colours → look on a model → tech pack (coloured flats, contrast fabric in the BOM, fabric pictures as references).
+- Tests: integration 144 passed (dress forms, fabric start surface); e2e: sizes (dress forms), design-wizard (blank design), ai-starts (fabric surface), ai-studio updated; verify green; e2e all passed (two halves).
+- **Owner actions:** run `pnpm db:migrate` (new migration), then restart `pnpm dev` once (from then on the API restarts itself after package rebuilds).
+- **Next step:** Looks line sketch = exact flat without AI; dimension callouts on the tech pack flats; generators call `similar` before the AI.
+
 ### 2026-11-16 — Colours, prints and fabrics per part + design wizard — DONE
 
 - Request: beyond styles, give parts (sleeves, collar…) colours, prints (colour patterns on the cloth) and an attached fabric, used by the tech pack and the "on a model" images; a wizard to build a garment from scratch (who → top/bottom… → components → colours) from the blank start and inside the editor.

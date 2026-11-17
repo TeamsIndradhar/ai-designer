@@ -60,7 +60,7 @@ export function WizardButton() {
               onFinish={(next) => {
                 const state = store.getState().display;
                 const draft = draftPattern(next);
-                const drafted = draftToState(state.patternSpec ? state : null, draft, {
+                const drafted = draftToState(state, draft, {
                   ...(state.patternSpec ? { gradeFrom: state.patternSpec } : {}),
                 });
                 apply(

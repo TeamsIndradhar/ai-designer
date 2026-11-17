@@ -135,8 +135,8 @@ export function GarmentStyleForms({
         );
       })}
       {garments.length < 4 ? (
-        <div className="flex items-center gap-2 text-[12px] text-muted-foreground">
-          <span>Add a garment to make a set:</span>
+        <div className="flex flex-wrap items-center gap-1.5 text-[12px] text-muted-foreground">
+          <span className="w-full">Add a garment to make a set:</span>
           {(['trousers', 'skirt', 'top', 'jacket'] as PatternFamily[]).map((f) => (
             <Button
               key={f}

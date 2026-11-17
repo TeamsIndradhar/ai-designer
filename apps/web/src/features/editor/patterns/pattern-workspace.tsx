@@ -91,6 +91,9 @@ export { PatternUiProvider };
 
 // ── left: pieces ─────────────────────────────────────────────────────────────
 
+/** Stable empty list (a fresh `[]` in a store selector re-renders forever). */
+const NO_PIECES: never[] = [];
+
 export function PatternPieceList() {
   const state = useEditor((s) => s.display);
   const { selected, setSelected } = usePatternUi();
@@ -1200,7 +1203,7 @@ function SpreadSection({
 export function PatternStatusBar() {
   const online = useEditor((s) => s.save.online);
   const pending = useEditor((s) => s.queue.queued.length + (s.queue.inFlight?.ops.length ?? 0));
-  const pieces = useEditor((s) => s.display.patternPieces ?? []);
+  const pieces = useEditor((s) => s.display.patternPieces) ?? NO_PIECES;
   const { tool, selected, nodes } = usePatternUi();
   const piece = pieces.find((p) => p.pieceId === selected);
   return (

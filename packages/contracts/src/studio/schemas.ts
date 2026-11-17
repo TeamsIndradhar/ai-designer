@@ -388,9 +388,15 @@ const sizeChartBodySchema = z.record(
   z.number().finite().min(1).max(3000),
 );
 
+/** A size chart (several sizes) or a dress form — one physical dummy, one size (ADR-080). */
+export const SizeChartKinds = ['chart', 'dress_form'] as const;
+
 export const sizeChartInputSchema = z.object({
   name: z.string().trim().min(1, { message: 'Enter a name' }).max(120),
   audience: z.enum(SizeChartAudiences),
+  kind: z.enum(SizeChartKinds).default('chart'),
+  /** Where the form is, its make ("Alvanon women 10, studio rack 2"). */
+  notes: z.string().trim().max(500).nullable().default(null),
   /** Sizes in order (small to large), each with the body measurements that define it (mm). */
   sizes: z
     .array(

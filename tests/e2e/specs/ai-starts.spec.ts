@@ -110,4 +110,15 @@ test('from a fabric: suggestions, pick one, design + line sketch, then the sketc
   await expect(page.getByTestId('garment-tab-shorts')).toBeVisible();
   await page.getByTestId('garment-tab-__all').click();
   await expect(page.getByTestId('piece-list')).toContainText('Shorts');
+  // Made of the fabric (ADR-079): its colours and picture on every garment, the flat painted.
+  await expect(
+    page.getByTestId('flat-panel').getByTestId('flat-front').first().locator('pattern'),
+  ).not.toHaveCount(0);
+  await page.getByRole('tab', { name: 'Library', exact: true }).click();
+  await page.getByTestId('library-garment-colour-toggle').click();
+  await expect(page.getByTestId('surface-summary')).toContainText('navy');
+  await expect(page.getByTestId('surface-fabric')).toBeVisible();
+  await page.screenshot({
+    path: '/tmp/claude-0/-home-claude/ae5adc4f-72ea-52d9-942b-e904970a51f4/scratchpad/audit/fabric-start.png',
+  });
 });

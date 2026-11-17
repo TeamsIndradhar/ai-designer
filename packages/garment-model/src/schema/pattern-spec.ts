@@ -219,6 +219,8 @@ export const customSizeChartSchema = z.object({
   id: z.string().trim().min(1).max(80),
   name: z.string().trim().min(1).max(120),
   audience: z.enum(PatternAudiences),
+  /** A dress form (one dummy, one size, ADR-080); absent = a size chart. */
+  kind: z.enum(['chart', 'dress_form']).optional(),
   sizes: z
     .array(
       z.object({

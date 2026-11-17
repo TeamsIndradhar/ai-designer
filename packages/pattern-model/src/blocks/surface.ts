@@ -152,3 +152,86 @@ export function describeSurface(spec: PatternSpec): string[] {
   }
   return lines;
 }
+
+/** What a fabric reading says (the fabric start's AI reading, ADR-066). */
+export interface FabricLook {
+  colors?: readonly string[];
+  pattern?: string;
+  motif?: string;
+  texture?: string;
+  likelyMaterial?: string | null;
+  weight?: string;
+}
+
+const PRINT_OF: Record<string, PartSurfaceInput['print']> = {
+  stripe: { kind: 'stripes' },
+  stripes: { kind: 'stripes' },
+  striped: { kind: 'stripes' },
+  check: { kind: 'checks' },
+  checks: { kind: 'checks' },
+  plaid: { kind: 'checks' },
+  gingham: { kind: 'checks' },
+  floral: { kind: 'floral' },
+  geometric: { kind: 'geometric' },
+  dots: { kind: 'dots' },
+  polka: { kind: 'dots' },
+  animal: { kind: 'animal' },
+  camouflage: { kind: 'camouflage' },
+};
+
+/** A palette colour for a colour word ("navy", "light blue") — null when unknown. */
+export function colorFromName(name: string): string | null {
+  const n = name.trim().toLowerCase();
+  if (/^#[0-9a-f]{6}$/.test(n)) return n;
+  const exact = PALETTE.find((p) => p.name.toLowerCase() === n);
+  if (exact) return exact.hex;
+  const part = PALETTE.find((p) => n.includes(p.name.toLowerCase()));
+  if (part) return part.hex;
+  const word = PALETTE.find((p) =>
+    p.name
+      .toLowerCase()
+      .split(' ')
+      .some((w) => n.includes(w)),
+  );
+  return word?.hex ?? null;
+}
+
+/**
+ * The colours of a design started from a fabric: every garment is made of that fabric — its
+ * picture, its colours and print, its name ("Cotton lawn, small white daisies").
+ */
+export function withFabricSurface(
+  spec: PatternSpec,
+  fabric: FabricLook,
+  fabricAssetId: string | null,
+): PatternSpec {
+  let s = patternSpecSchema.parse(spec);
+  const colors = (fabric.colors ?? []).map(colorFromName);
+  const ground = colors[0] ?? null;
+  const pattern = (fabric.pattern ?? 'solid').toLowerCase();
+  const kind = Object.entries(PRINT_OF).find(([k]) => pattern.includes(k))?.[1];
+  const print =
+    kind ?? (pattern !== 'solid' && pattern !== 'plain' ? { kind: 'custom' as const } : null);
+  const name = [fabric.likelyMaterial, fabric.motif || fabric.texture]
+    .filter((x): x is string => !!x && !!x.trim())
+    .join(', ')
+    .slice(0, 120);
+  const surface: PartSurfaceInput = {
+    color: ground,
+    colorName: fabric.colors?.[0]?.slice(0, 60) ?? null,
+    print: print
+      ? {
+          ...print,
+          colors: colors
+            .slice(1)
+            .filter((c): c is string => !!c)
+            .slice(0, 3),
+        }
+      : null,
+    fabricAssetId,
+    fabricName: name || null,
+  };
+  for (const g of garmentsOf(s))
+    if (!s.surface?.[g.key]?.base) s = withSurface(s, g.key, null, surface);
+  return s;
+}

@@ -154,6 +154,10 @@ export function lookHandler(deps: AiStudioDeps): JobHandler {
             label: 'coloured flat (colours and prints)',
           };
       }
+      ctx.logger.info(
+        { lookId: row.id, style, colouredFlat: !!coloured, fabrics: fabricRefs.length },
+        'look references',
+      );
       const references = new Map<string, { view: LookView; image: AiImageInput }>();
       let lastError: ReturnType<typeof errorOf> | null = null;
       for (const [i, entry] of views.entries()) {

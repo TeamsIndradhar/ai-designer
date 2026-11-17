@@ -25,7 +25,13 @@ import {
   type PropertyValue,
   validateDesignState,
 } from '@ai-designer/garment-model';
-import { applyLibraryItem, draftPattern, patternDesignState } from '@ai-designer/pattern-model';
+import {
+  applyLibraryItem,
+  draftPattern,
+  type FabricLook,
+  patternDesignState,
+  withFabricSurface,
+} from '@ai-designer/pattern-model';
 import { Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import type { z } from 'zod';
 
@@ -498,7 +504,13 @@ export class AnalysisService implements OnModuleInit {
         })),
       });
     const inputs = row.inputs as unknown as { assetId: string; fileName: string | null }[];
-    const draft = draftPattern(parsed.data);
+    // ADR-079: a design started from a fabric is made of that fabric (picture, colours, print).
+    const fabricReading = (result as { fabric?: FabricLook }).fabric;
+    const spec =
+      row.mode === 'fabric' && fabricReading
+        ? withFabricSurface(parsed.data, fabricReading, inputs[0]?.assetId ?? null)
+        : parsed.data;
+    const draft = draftPattern(spec);
     // ADR-066: the line sketch made from a photo / fabric design comes first (it is what was read),
     // then the uploads (photo → reference, fabric → fabric) and the fabric design picture.
     const made = (result as { generated?: { sketchAssetId?: string; designAssetId?: string } })

@@ -256,16 +256,17 @@ sequenceDiagram
 
 ## Side panels
 
-| Tab       | Contents                                                                                                                                                                                                      |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Piece** | name, source, size, seam allowance, cut quantity, transforms, lengthen/widen, point editing, **seam table** (length, intake, SA per seam, fold)                                                               |
-| **Sizes** | garment / for / **size standard** (International, UK, US, EU or an organization size chart) / size; body measurements of every garment of the set (chart value or yours, reset); ease; seam and hem allowance |
-| **Style** | one section per garment with all its options; add/remove set garments                                                                                                                                         |
-| **Fit**   | the seam checks (fits / check / does not fit), per garment in a set                                                                                                                                           |
+| Tab       | Contents                                                                                                                                                                                                                                                                                                                                                                          |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Piece** | name, source, size, seam allowance, cut quantity, transforms, lengthen/widen, point editing, **seam table** (length, intake, SA per seam, fold)                                                                                                                                                                                                                                   |
+| **Sizes** | garment / for / **size standard** (International, UK, US, EU, an organization size chart or a _Dress form · name_) / size; body measurements of every garment of the set (chart value or yours, reset); **Save as…** keeps the body on screen as a new dress form, a new size chart or a size in a chart, and can switch the design to it (ADR-080); ease; seam and hem allowance |
+| **Style** | one section per garment with all its options; add/remove set garments                                                                                                                                                                                                                                                                                                             |
+| **Fit**   | the seam checks (fits / check / does not fit), per garment in a set                                                                                                                                                                                                                                                                                                               |
 
 The right panel's other tabs: **Looks** (look previews, below), **History** (revisions — compare,
-inspect, restore), **Changes** (this session's operations; undo/redo), **Checks** (validation
-findings) and **Sketch** (reference images). Left: **pieces grouped by garment, then by part**, with "×2" cut quantity and an _edited_
+inspect, restore) and **Sketch** (reference images). This session's operations (undo/redo) and the
+validation findings are in the bottom bar (**Operations**, **Validation**) only. Side panels never
+scroll sideways: their content wraps. Left: **pieces grouped by garment, then by part**, with "×2" cut quantity and an _edited_
 badge. Right of the canvas: the **sketch** as reference (toggle in View).
 
 ## Look preview (ADR-064)

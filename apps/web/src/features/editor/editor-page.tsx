@@ -144,7 +144,7 @@ function Editor() {
           hierarchy={<PatternLeftContent />}
           hierarchyHeader={<PatternLeftTabs />}
           viewport={<PatternViewport />}
-          properties={<PatternRightContent changes={<HistoryList />} />}
+          properties={<PatternRightContent />}
           propertiesHeader={<PatternRightTabs />}
           takeover={inspect ? <RevisionInspector inspect={inspect} /> : undefined}
           operations={<HistoryList />}
@@ -286,7 +286,7 @@ function WorkflowSteps() {
   return (
     <ol
       aria-label="Design steps"
-      className="hidden items-center gap-1 text-[11px] xl:flex"
+      className="hidden items-center gap-1 text-[11px] whitespace-nowrap min-[1400px]:flex"
       data-testid="workflow-steps"
     >
       {steps.map((st, i) => (

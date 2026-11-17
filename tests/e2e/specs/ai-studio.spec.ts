@@ -413,12 +413,15 @@ test('pattern editor tools: categories, scale, spread at lines, size by measurem
   await expect(page.getByTestId('pack-length')).toContainText('cm');
   await page.getByTestId('arrange-pack').click();
 
-  // Right panel: history, changes, validation, sketch are back.
-  await page.locator('#pattern-right-tab-changes').click();
-  await expect(page.getByTestId('changes-panel')).toContainText(/Pack pieces|changes/);
+  // Right panel: history and sketch; the changes and validation are in the bottom bar only.
+  await expect(page.locator('#pattern-right-tab-changes')).toHaveCount(0);
+  await expect(page.locator('#pattern-right-tab-checks')).toHaveCount(0);
+  await page.getByRole('tab', { name: 'Operations' }).click();
+  await expect(page.getByRole('region', { name: 'Operations and status' })).toContainText(
+    /Pack pieces|changes/,
+  );
   await page.locator('#pattern-right-tab-history').click();
   await expect(page.getByText('R001').first()).toBeVisible();
-  await page.locator('#pattern-right-tab-checks').click();
   await page.locator('#pattern-right-tab-references').click();
   await expect(page.getByTestId('references-panel').locator('img')).toBeVisible();
   await page.locator('#pattern-right-tab-pattern').click();

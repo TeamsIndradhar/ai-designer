@@ -31,7 +31,9 @@ test('size standards: a custom chart, the standard in the editor, a graded tech 
 
   // 1. Settings → Size charts: start from UK girls' sizes, keep three.
   await page.goto('/settings/sizes');
-  await expect(page.getByRole('heading', { level: 1, name: 'Size charts' })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Size charts & dress forms' }),
+  ).toBeVisible();
   await page.getByTestId('new-size-chart').click();
   const editor = page.getByTestId('size-chart-editor');
   await editor.getByLabel('Name').fill('House girls');
@@ -116,4 +118,67 @@ test('size standards: a custom chart, the standard in the editor, a graded tech 
   ]);
   await expect(grade.locator('th.base')).toHaveText('7-8y');
   await expect(frame.locator('.cover')).toContainText('UK 5-6y–9-10y');
+});
+
+test('dress forms: make one, draft on it, save a design body as one (ADR-080)', async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const email = await createVerifiedAccount(undefined, 'Dora Forms');
+  await page.goto('/sign-in');
+  await submitSignIn(page, email);
+  await createOrganizationInOnboarding(page);
+
+  // Settings: a women's dress form, started from a standard size, one measurement changed.
+  await page.goto('/settings/sizes');
+  await page.getByTestId('new-dress-form').click();
+  const editor = page.getByTestId('size-chart-editor');
+  await expect(editor.getByTestId('dress-form-editor')).toBeVisible();
+  await editor.getByLabel('Name').fill('Studio form A');
+  await editor.getByLabel('Size label').fill('12');
+  await editor.getByLabel('Notes').fill('Rack 2');
+  await editor.getByLabel('Waist (cm)', { exact: true }).fill('74');
+  await editor.getByLabel('Waist (cm)', { exact: true }).blur();
+  await editor.getByTestId('save-size-chart').click();
+  const list = page.getByTestId('size-chart-list');
+  await expect(list).toContainText('Dress forms');
+  await expect(list).toContainText('Studio form A');
+  await expect(list).toContainText('size 12 · Rack 2');
+
+  // A dress from blocks, drafted on the form.
+  await page.getByRole('link', { name: 'Projects' }).click();
+  await page.getByRole('button', { name: 'New project' }).first().click();
+  await page.getByRole('dialog', { name: 'New project' }).getByLabel('Name').fill('Forms');
+  await page.getByRole('button', { name: 'Create project' }).click();
+  await page.getByRole('tab', { name: 'Designs' }).click();
+  await page.getByRole('link', { name: 'New design with AI' }).first().click();
+  await page.getByTestId('start-blocks').click();
+  const start = page.getByTestId('block-start');
+  await start.getByTestId('block-shirt').click();
+  await start.getByTestId('block-dress').click();
+  await start.getByLabel('For').click();
+  await page.getByRole('option', { name: 'Women' }).click();
+  await start.getByTestId('block-create').click();
+  await expect(page.getByTestId('pattern-workspace')).toBeVisible({ timeout: 30_000 });
+  await page.getByRole('tab', { name: 'Sizes', exact: true }).click();
+  await page.getByLabel('Size standard').click();
+  await page.getByRole('option', { name: 'Dress form · Studio form A' }).click();
+  const form = page.getByTestId('measurements-form');
+  await expect(form).toContainText('dress form Studio form A');
+  await expect(page.getByTestId('body-waist')).toHaveValue('74.0');
+
+  // Change the body and keep it as another dress form, used by the design straight away.
+  await page.getByTestId('body-hip').fill('101');
+  await page.getByTestId('body-hip').press('Enter');
+  await form.getByTestId('save-size-open').click();
+  const dialog = page.getByTestId('save-size');
+  await dialog.getByTestId('save-size-mode-dress_form').click();
+  await dialog.getByLabel('Name').fill('Fit model Mia');
+  await dialog.getByLabel('Size label').fill('M');
+  await dialog.getByTestId('save-size-go').click();
+  await expect(page.getByText('Saved dress form “Fit model Mia”')).toBeVisible();
+  await expect(form).toContainText('dress form Fit model Mia');
+  await expect(page.getByTestId('body-hip')).toHaveValue('101.0');
+  await page.goto('/settings/sizes');
+  await expect(page.getByTestId('size-chart-list')).toContainText('Fit model Mia');
 });

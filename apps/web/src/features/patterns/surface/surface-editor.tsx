@@ -104,7 +104,7 @@ export function SurfaceEditor({
 
   return (
     <div
-      className={cn('flex flex-col gap-2', disabled && 'pointer-events-none opacity-60')}
+      className={cn('flex min-w-0 flex-col gap-2', disabled && 'pointer-events-none opacity-60')}
       data-testid="surface-editor"
     >
       <div className="flex items-center gap-2">
@@ -161,13 +161,13 @@ export function SurfaceEditor({
         <label
           htmlFor={colorInput}
           title="Any colour"
-          className="relative flex size-5 cursor-pointer items-center justify-center rounded-full border border-dashed border-slate-400 text-muted-foreground"
+          className="relative flex size-5 cursor-pointer items-center justify-center overflow-hidden rounded-full border border-dashed border-slate-400 text-muted-foreground"
         >
           <PaletteIcon className="size-3" aria-hidden />
           <input
             id={colorInput}
             type="color"
-            className="absolute inset-0 cursor-pointer opacity-0"
+            className="absolute inset-0 size-full cursor-pointer opacity-0"
             value={base.color ?? '#ffffff'}
             aria-label="Any colour"
             data-testid="surface-custom-color"
@@ -256,7 +256,7 @@ export function SurfaceEditor({
             </label>
             {DIRECTED.has(print.kind) ? (
               <div
-                className="flex items-center gap-1.5 text-[11px]"
+                className="flex flex-wrap items-center gap-1.5 text-[11px]"
                 role="group"
                 aria-label="Direction"
               >
