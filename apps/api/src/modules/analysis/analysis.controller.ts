@@ -1,4 +1,5 @@
 import {
+  aiActivitySchema,
   analysisParamsSchema,
   analysisSchema,
   chooseFabricSuggestionRequestSchema,
@@ -9,7 +10,7 @@ import {
   createBlockDesignResponseSchema,
   projectParamsSchema,
 } from '@ai-designer/contracts';
-import { Body, Controller, Get, Param, Post, Req } from '@nestjs/common';
+import { Body, Controller, HttpCode, Get, Param, Post, Req } from '@nestjs/common';
 import type { Request } from 'express';
 import type { z } from 'zod';
 
@@ -58,6 +59,34 @@ export class ProjectAnalysesController {
 @Controller('orgs/:orgId/analyses/:analysisId')
 export class AnalysesController {
   constructor(private readonly analyses: AnalysisService) {}
+
+  @Get('activity')
+  @RequirePermission('design.view', { resource: ANALYSIS })
+  @Endpoint({
+    summary:
+      'What the AI is doing for this design analysis: progress and every call (prompt, pictures, answer)',
+    tags: ['ai-studio'],
+    params: analysisParamsSchema,
+    response: aiActivitySchema,
+    errors: ['NOT_FOUND', 'PERMISSION_DENIED'],
+  })
+  activity(@Req() req: Request, @Param('analysisId') analysisId: string) {
+    return this.analyses.activity(authzContext(req), analysisId);
+  }
+
+  @Post('stop')
+  @HttpCode(200)
+  @RequirePermission('design.generate', { resource: ANALYSIS })
+  @Endpoint({
+    summary: 'Stop the AI working on this design analysis',
+    tags: ['ai-studio'],
+    params: analysisParamsSchema,
+    response: analysisSchema,
+    errors: ['NOT_FOUND', 'PERMISSION_DENIED', 'INVALID_STATE_TRANSITION'],
+  })
+  stop(@Req() req: Request, @Param('analysisId') analysisId: string) {
+    return this.analyses.stop(authzContext(req), analysisId);
+  }
 
   @Get()
   @RequirePermission('design.view', { resource: ANALYSIS })

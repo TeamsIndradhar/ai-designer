@@ -13,19 +13,29 @@ export interface JobHandlerContext {
   job: Job;
   payload: Record<string, unknown>;
   logger: Logger;
-  /** Call periodically in long handlers so the sweeper does not treat the job as abandoned. */
+  /**
+   * Marks the job alive. The processor also does this every few seconds while the handler runs
+   * (ADR-088), so a long AI call never looks abandoned.
+   */
   heartbeat(): Promise<void>;
+  /** Aborted when the designer presses Stop (ADR-088): pass it to AI calls and stop early. */
+  signal: AbortSignal;
+  /** How far the job is (shown as "step 2 of 4"). */
+  progress(step: number, steps: number, label: string): Promise<void>;
 }
 
 export type JobHandler = (ctx: JobHandlerContext) => Promise<Record<string, unknown> | void>;
 
-export type JobRunOutcome = 'succeeded' | 'failed' | 'retry' | 'skipped';
+export type JobRunOutcome = 'succeeded' | 'failed' | 'retry' | 'skipped' | 'cancelled';
 
 export interface DurableJobDeps {
   prisma: PrismaClient;
   handlers: ReadonlyMap<string, JobHandler>;
   workerId: string;
   logger: Logger;
+  /** How often the running job is marked alive (default 15 s) and Stop is checked (2 s). */
+  heartbeatMs?: number;
+  cancelPollMs?: number;
 }
 
 /** Thrown to make BullMQ retry the message after backoff (the DB job is back to `queued`). */
@@ -45,7 +55,9 @@ function failureOf(err: unknown): Record<string, unknown> {
  * Runs one durable job (ADR-023). The Postgres row is the source of truth: the job is claimed
  * atomically (`queued` → `running`), so duplicate queue messages never run it twice; the result or
  * failure is written with a `job.finished` outbox event. Failed attempts go back to `queued` until
- * `maxAttempts`, then the job is `failed` for good.
+ * `maxAttempts`, then the job is `failed` for good. While the handler runs the job is marked alive
+ * every few seconds and Stop (`cancel_requested_at`) aborts `ctx.signal`; a stopped job ends
+ * `cancelled` (ADR-088).
  */
 export async function runDurableJob(jobId: string, deps: DurableJobDeps): Promise<JobRunOutcome> {
   const { prisma, logger } = deps;
@@ -87,6 +99,60 @@ export async function runDurableJob(jobId: string, deps: DurableJobDeps): Promis
       data: { heartbeatAt: new Date() },
     });
   };
+  const abort = new AbortController();
+  const progress = async (step: number, steps: number, label: string): Promise<void> => {
+    await prisma.job.updateMany({
+      where: { id: jobId, status: 'running' },
+      data: { heartbeatAt: new Date(), progress: { step, steps, label } },
+    });
+  };
+  // Alive while the handler runs, however long one call takes; Stop is noticed within seconds.
+  const quiet = (p: Promise<unknown>) =>
+    p.catch((err: unknown) => log.warn({ err: failureOf(err) }, 'job heartbeat failed'));
+  const beat = setInterval(() => void quiet(heartbeat()), deps.heartbeatMs ?? 15_000);
+  const poll = setInterval(
+    () =>
+      void quiet(
+        prisma.job
+          .findUnique({ where: { id: jobId }, select: { cancelRequestedAt: true } })
+          .then((j) => {
+            if (j?.cancelRequestedAt && !abort.signal.aborted) {
+              log.info('stop requested, aborting the job');
+              abort.abort();
+            }
+          }),
+      ),
+    deps.cancelPollMs ?? 2_000,
+  );
+  const stopTimers = () => {
+    clearInterval(beat);
+    clearInterval(poll);
+  };
+  /** Stopped by the designer: final, never retried. */
+  const finishCancelled = async (): Promise<JobRunOutcome> => {
+    await prisma.$transaction(async (tx) => {
+      await tx.job.update({
+        where: { id: jobId },
+        data: { status: 'cancelled', completedAt: new Date() },
+      });
+      await tx.jobAttempt.updateMany({
+        where: { jobId, attemptNumber: claimed.attempts },
+        data: { status: 'cancelled', endedAt: new Date() },
+      });
+      await appendOutboxEvent(
+        tx,
+        JobFinishedEvent,
+        { jobId, kind: claimed.kind, status: 'cancelled' },
+        {
+          actor: SYSTEM_ACTOR,
+          organizationId: claimed.organizationId,
+          correlationId: claimed.correlationId,
+        },
+      );
+    });
+    log.info('job cancelled');
+    return 'cancelled';
+  };
 
   try {
     if (!handler)
@@ -98,7 +164,11 @@ export async function runDurableJob(jobId: string, deps: DurableJobDeps): Promis
       payload: (claimed.payload ?? {}) as Record<string, unknown>,
       logger: log,
       heartbeat,
+      signal: abort.signal,
+      progress,
     });
+    stopTimers();
+    if (abort.signal.aborted) return await finishCancelled();
     await prisma.$transaction(async (tx) => {
       await tx.job.update({
         where: { id: jobId },
@@ -127,6 +197,8 @@ export async function runDurableJob(jobId: string, deps: DurableJobDeps): Promis
     log.info('job succeeded');
     return 'succeeded';
   } catch (err) {
+    stopTimers();
+    if (abort.signal.aborted) return await finishCancelled();
     const failure = failureOf(err);
     const permanent =
       typeof err === 'object' &&

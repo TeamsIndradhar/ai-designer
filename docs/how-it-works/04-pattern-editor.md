@@ -262,6 +262,20 @@ sequenceDiagram
   job (`pattern_edits`, worker `pattern-edit.ts`) whose answer is previewed (green dashed outlines)
   and then accepted or discarded. Accepting changes the pieces and removes the marks it used in one
   undo step.
+- **Pairs, symmetry and relativity** (ADR-086, `pattern-model/src/cad/linked.ts`). A pencil area
+  on a piece says what the piece stands for: _Both sleeves — one pattern, cut as a mirrored pair_
+  (default), or _Only the left / right sleeve_, which splits the pair into a Left and a Right
+  sleeve (each cut once; the flat then draws two different sleeves). Pieces cut on the fold are
+  always symmetric. _Same change on_ applies the area to the matching piece (front ↔ back, the
+  other sleeve). After any edit the editor lists every joined piece whose seam relation changed —
+  the back after the front's side seam, the cuff or band after the sleeve hem — with the length it
+  would get, and updates the ticked ones in one step. A trim on a seam offers the same trim on the
+  matching seams (back hem after front hem, other hems, necklines, collar and cuff edges). The
+  garment flat draws the sleeve's real hem, so a V or curved hem shows there and in the tech pack.
+  ADR-087: shirt fronts and other paired body pieces split too (each side drawn from its own
+  piece); each mark offers _Same on: Back_ (copies it to the matching piece, so Apply as drawn and
+  Apply with AI change both); a cuff or band round a V or curved hem is offered as a **shaped
+  band** (follows the hem, outer + facing, no fold) and the flat draws it along the hem.
 - **Trims** (ADR-083, tool _Trim_ in Sketch & AI, list in the Sketch tab, `pattern-model/src/cad/trim.ts`).
   Pick a trim (lace edging, lace insert, scalloped edge, picot, piping, bias binding, tape, braid,
   ric-rac, satin / grosgrain / velvet ribbon, ruffle, fringe, tassels, pom-poms, sequin band), its

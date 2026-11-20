@@ -75,6 +75,13 @@ import type { Logger } from 'pino';
 import sharp from 'sharp';
 import { z } from 'zod';
 
+import {
+  type AiSubjectType,
+  callTracer,
+  type CallTracer,
+  tracedProvider,
+  withSignal,
+} from './ai-trace.js';
 import type { JobHandler, JobHandlerContext } from './durable-job-processor.js';
 
 /**
@@ -236,11 +243,68 @@ async function loadCatalog(
  * busy and capability-safe fallback to other compatible models. Every call is metered; the
  * returned `history` is stored with the result.
  */
+/**
+ * "Step n of m" for a job (ADR-088): `next` moves on and shows the label; `total` grows when a run
+ * turns out longer than first thought (one more picture to draw).
+ */
+export function stepper(
+  ctx: JobHandlerContext,
+  total: number,
+  stage: (t: string) => Promise<void>,
+) {
+  let n = 0;
+  return {
+    total,
+    async next(label: string) {
+      n++;
+      if (n > this.total) this.total = n;
+      await ctx.progress(n, this.total, label);
+      await stage(label);
+    },
+  };
+}
+
+/** The error stored on a run the designer stopped (ADR-088). */
+export const STOPPED = { message: 'Stopped by the designer', kind: 'cancelled' };
+
+/**
+ * Usage metering, the "AI call" record and the Stop signal of one job's AI run (ADR-088): spread
+ * into `studioProvider`'s options.
+ */
+export function aiRun(
+  deps: AiStudioDeps,
+  ctx: JobHandlerContext,
+  organizationId: string,
+  subject: { type: AiSubjectType; id: string },
+): { record: UsageSink; trace: CallTracer; signal: AbortSignal } {
+  const prisma = deps.assets.prisma;
+  const env = deps.aiEnv ?? readAiEnv(process.env);
+  return {
+    record: usageRecorder(prisma, organizationId, ctx.job.id, subject),
+    trace: callTracer({
+      prisma,
+      storage: deps.assets.storage,
+      bucket: deps.assets.buckets.derived,
+      organizationId,
+      jobId: ctx.job.id,
+      subject,
+      timeoutMs: env.AI_TIMEOUT_MS,
+      logger: ctx.logger,
+    }),
+    signal: ctx.signal,
+  };
+}
+
 export async function studioProvider(
   deps: AiStudioDeps,
   organizationId: string,
   requested: string,
-  opts: { record: UsageSink; stage: (text: string) => Promise<void> },
+  opts: {
+    record: UsageSink;
+    stage: (text: string) => Promise<void>;
+    trace?: CallTracer;
+    signal?: AbortSignal;
+  },
 ): Promise<AiProvider & { history: AttemptRecord[]; chains: Partial<Record<AiTask, ModelRef[]>> }> {
   const env = deps.aiEnv ?? readAiEnv(process.env);
   const prisma = deps.assets.prisma;
@@ -249,7 +313,14 @@ export async function studioProvider(
     prisma.aiSettings.findUnique({ where: { organizationId } }),
     prisma.aiUsageRecord.findMany({
       where: { organizationId, createdAt: { gte: new Date(Date.now() - 24 * 3600_000) } },
-      select: { provider: true, model: true, outcome: true, errorMessage: true },
+      select: {
+        provider: true,
+        model: true,
+        outcome: true,
+        errorMessage: true,
+        errorKind: true,
+        createdAt: true,
+      },
       take: 500,
     }),
   ]);
@@ -264,23 +335,27 @@ export async function studioProvider(
   const chains: Partial<Record<AiTask, ModelRef[]>> = {};
   const router = routedProvider({
     chainFor: (task) => (chains[task] ??= planChain(plan, TASK_OPERATION[task])),
-    create: (ref) =>
-      meteredProvider(
+    create: (ref) => {
+      const metered = meteredProvider(
         deps.providerFactory
           ? deps.providerFactory(ref.provider)
           : createAdapter(ref, keys[ref.provider] ?? '', env, fakeResponders),
         opts.record,
-      ),
+      );
+      return opts.trace ? tracedProvider(metered, ref, opts.trace) : metered;
+    },
     busyRetries: env.AI_BUSY_RETRIES,
     busyWaitMs: env.AI_BUSY_WAIT_MS,
     onBusy: async ({ provider, model, waitMs, next }) =>
       opts.stage(
         next
-          ? `${model} could not be used — continuing with ${PROVIDER_LABEL[next.provider] ?? next.provider} ${next.model}`
+          ? `${model} did not work — continuing with ${PROVIDER_LABEL[next.provider] ?? next.provider} ${next.model}`
           : `${PROVIDER_LABEL[provider] ?? provider} (${model}) is busy right now — trying again in ${Math.round(waitMs / 1000)} s`,
       ),
   });
-  return Object.assign(router, { chains });
+  return withSignal(Object.assign(router, { chains }), opts.signal) as typeof router & {
+    chains: typeof chains;
+  };
 }
 
 export function errorOf(err: unknown): {
@@ -442,7 +517,7 @@ export function designAnalysisHandler(deps: AiStudioDeps): JobHandler {
     const prisma = deps.assets.prisma;
     const row = await prisma.designAnalysis.findUnique({ where: { id: analysisId } });
     if (!row) return { skipped: 'not_found' };
-    if (row.status === 'succeeded' || row.status === 'failed') return { skipped: row.status };
+    if (['succeeded', 'failed', 'cancelled'].includes(row.status)) return { skipped: row.status };
     const stage = async (text: string) => {
       await prisma.designAnalysis.update({
         where: { id: row.id },
@@ -450,8 +525,10 @@ export function designAnalysisHandler(deps: AiStudioDeps): JobHandler {
       });
       await ctx.heartbeat();
     };
+    // prepare (+ photo/fabric → sketch) + read + finish
+    const steps = stepper(ctx, row.mode === 'sketch' ? 2 : row.mode === 'photo' ? 3 : 4, stage);
     try {
-      await stage('Preparing your images');
+      await steps.next('Preparing your images');
       const inputs = row.inputs as { assetId: string; role: string; fileName: string | null }[];
       const loaded: { buffer: Buffer; width: number; height: number }[] = [];
       const images: AnalyzerImage[] = [];
@@ -463,10 +540,7 @@ export function designAnalysisHandler(deps: AiStudioDeps): JobHandler {
       }
       const library = await loadLibrary(prisma, row.organizationId, row.createdBy);
       const provider = await studioProvider(deps, row.organizationId, row.provider, {
-        record: usageRecorder(prisma, row.organizationId, ctx.job.id, {
-          type: 'design_analysis',
-          id: row.id,
-        }),
+        ...aiRun(deps, ctx, row.organizationId, { type: 'design_analysis', id: row.id }),
         stage,
       });
       // ADR-066: a photo or a fabric first becomes a line sketch; the sketch is then read as usual.
@@ -507,7 +581,7 @@ export function designAnalysisHandler(deps: AiStudioDeps): JobHandler {
         });
       };
       if (row.mode === 'photo') {
-        await stage('Turning the photo into a line sketch');
+        await steps.next('Turning the photo into a line sketch');
         const drawn = await provider.generateImage({
           task: 'image_line_sketch',
           prompt: photoToSketchPrompt({
@@ -571,7 +645,7 @@ export function designAnalysisHandler(deps: AiStudioDeps): JobHandler {
         }
         // Step 2: the chosen garment drawn in the fabric, then its line sketch, then the reading.
         const s = prev.suggestions[chosen]!;
-        await stage(`Designing the ${s.title.toLowerCase()} in your fabric`);
+        await steps.next(`Designing the ${s.title.toLowerCase()} in your fabric`);
         const design = await provider.generateImage({
           task: 'image_fabric_design',
           prompt: fabricDesignPrompt(s, prev.fabric),
@@ -583,7 +657,7 @@ export function designAnalysisHandler(deps: AiStudioDeps): JobHandler {
         });
         const designPng = await toPng(design.image.data);
         const designAssetId = await keep(designPng, 'design');
-        await stage('Drawing the line sketch');
+        await steps.next('Drawing the line sketch');
         const drawn = await provider.generateImage({
           task: 'image_line_sketch',
           prompt: designToSketchPrompt(s),
@@ -592,6 +666,7 @@ export function designAnalysisHandler(deps: AiStudioDeps): JobHandler {
         });
         const png = await toPng(drawn.image.data);
         const sketchAssetId = await keep(png, 'line-sketch');
+        await steps.next('Reading the sketch');
         const sketch = await readSketch(
           {
             images: [asImage(png, 'line sketch'), asImage(designPng, 'design picture')],
@@ -617,6 +692,7 @@ export function designAnalysisHandler(deps: AiStudioDeps): JobHandler {
         const audience = ['women', 'men', 'girls', 'boys'].includes(row.audience ?? '')
           ? (row.audience as PatternAudience)
           : null;
+        await steps.next('Reading the sketch');
         const sketch = await readSketch(
           {
             images: images.map((i) => i.image),
@@ -644,11 +720,12 @@ export function designAnalysisHandler(deps: AiStudioDeps): JobHandler {
         });
         return { family: sketch.spec.family, size: sketch.spec.size };
       }
+      await steps.next('Reading the design');
       const result = await analyzeDesign(
         { images, notes: row.notes, garmentHint: row.garmentHint, audience: row.audience },
         { provider, library, progress: stage },
       );
-      await stage('Cutting out component images');
+      await steps.next('Cutting out component images');
       const crops = await cropComponents(deps, ctx.logger, row, result, loaded, ctx.job.id);
       await prisma.designAnalysis.update({
         where: { id: row.id },
@@ -675,9 +752,9 @@ export function designAnalysisHandler(deps: AiStudioDeps): JobHandler {
       await prisma.designAnalysis.update({
         where: { id: row.id },
         data: {
-          status: 'failed',
+          status: ctx.signal.aborted ? 'cancelled' : 'failed',
           stage: null,
-          error: errorOf(err) as object,
+          error: (ctx.signal.aborted ? STOPPED : errorOf(err)) as object,
           completedAt: new Date(),
         },
       });
@@ -823,7 +900,7 @@ export function techPackHandler(deps: AiStudioDeps): JobHandler {
       });
       return { pdf: !!pdf.assetId };
     }
-    if (row.status === 'succeeded' || row.status === 'failed') return { skipped: row.status };
+    if (['succeeded', 'failed', 'cancelled'].includes(row.status)) return { skipped: row.status };
     const stage = async (text: string) => {
       await prisma.techPack.update({
         where: { id: row.id },
@@ -831,8 +908,10 @@ export function techPackHandler(deps: AiStudioDeps): JobHandler {
       });
       await ctx.heartbeat();
     };
+    // read + notes + images + components + assemble + PDF (images counted once known)
+    const steps = stepper(ctx, 5, stage);
     try {
-      await stage('Reading the committed design');
+      await steps.next('Reading the committed design');
       const revision = await prisma.designRevision.findFirst({
         where: { id: row.revisionId, organizationId: row.organizationId, designId: row.designId },
       });
@@ -846,10 +925,7 @@ export function techPackHandler(deps: AiStudioDeps): JobHandler {
       const state = readAnyVersion(revision.snapshot).state;
       const artifacts = await artifactNames(prisma, row.organizationId, state);
       const provider = await studioProvider(deps, row.organizationId, row.provider, {
-        record: usageRecorder(prisma, row.organizationId, ctx.job.id, {
-          type: 'tech_pack',
-          id: row.id,
-        }),
+        ...aiRun(deps, ctx, row.organizationId, { type: 'tech_pack', id: row.id }),
         stage,
       });
       const projectId = design?.projectId ?? null;
@@ -926,7 +1002,7 @@ export function techPackHandler(deps: AiStudioDeps): JobHandler {
         (x): x is AiImageInput => !!x,
       );
 
-      await stage('Drafting construction notes');
+      await steps.next('Drafting construction notes');
       let text: TechPackText | null = null;
       try {
         text = (
@@ -956,6 +1032,7 @@ export function techPackHandler(deps: AiStudioDeps): JobHandler {
           })
         ).data;
       } catch (err) {
+        if (ctx.signal.aborted) throw err;
         ctx.logger.warn({ err, techPackId }, 'tech pack text failed; using generic steps');
       }
 
@@ -988,8 +1065,9 @@ export function techPackHandler(deps: AiStudioDeps): JobHandler {
       }
       const description = patternDescription(state) ?? designDescriptionForImages(state, artifacts);
       const aiViews: TechPackImage[] = [];
+      steps.total = 5 + kinds.length;
       for (const kind of kinds) {
-        await stage(`Generating the ${IMAGE_TITLES[kind].toLowerCase()} image`);
+        await steps.next(`Generating the ${IMAGE_TITLES[kind].toLowerCase()} image`);
         try {
           const out = await provider.generateImage({
             task: patternFirst ? 'image_look_view' : IMAGE_TASK[kind],
@@ -1011,6 +1089,7 @@ export function techPackHandler(deps: AiStudioDeps): JobHandler {
           dataUris.set(assetId, `data:image/png;base64,${png.toString('base64')}`);
           aiViews.push({ key: `ai_${kind}`, title: IMAGE_TITLES[kind], kind: 'ai', assetId });
         } catch (err) {
+          if (ctx.signal.aborted) throw err;
           aiViews.push({
             key: `ai_${kind}`,
             title: IMAGE_TITLES[kind],
@@ -1021,7 +1100,7 @@ export function techPackHandler(deps: AiStudioDeps): JobHandler {
         }
       }
 
-      await stage('Collecting component images');
+      await steps.next('Collecting component images');
       const componentImages: Record<string, TechPackImage> = {};
       for (const c of state.components) {
         const visual = c.assetRefs.find((a) => a.role === 'visual');
@@ -1040,7 +1119,7 @@ export function techPackHandler(deps: AiStudioDeps): JobHandler {
         };
       }
 
-      await stage('Assembling the tech pack');
+      await steps.next('Assembling the tech pack');
       const document = buildTechPack({
         state,
         header: {
@@ -1064,7 +1143,7 @@ export function techPackHandler(deps: AiStudioDeps): JobHandler {
         ...document,
         processing: { chains: provider.chains, history: provider.history },
       };
-      await stage('Printing the PDF');
+      await steps.next('Printing the PDF');
       const pdf = await printPdf(
         deps,
         row,
@@ -1093,9 +1172,9 @@ export function techPackHandler(deps: AiStudioDeps): JobHandler {
       await prisma.techPack.update({
         where: { id: row.id },
         data: {
-          status: 'failed',
+          status: ctx.signal.aborted ? 'cancelled' : 'failed',
           stage: null,
-          error: errorOf(err) as object,
+          error: (ctx.signal.aborted ? STOPPED : errorOf(err)) as object,
           completedAt: new Date(),
         },
       });

@@ -1,3 +1,4 @@
+import { abortableSleep, throwIfCancelled } from './abort.js';
 import {
   type AiProvider,
   AiProviderError,
@@ -26,6 +27,18 @@ const IMAGE_TITLES: Partial<Record<AiTask, string>> = {
 };
 
 /**
+ * Words that make the fake provider wait before answering (demos and tests of progress and the
+ * Stop button, ADR-088): put them in the designer's note.
+ */
+export const FAKE_SLOW_MARKER = '[fake:slow]';
+const FAKE_SLOW_MS = 30_000;
+
+async function fakeWait(text: string, signal: AbortSignal | undefined): Promise<void> {
+  throwIfCancelled(signal, 'fake');
+  if (text.includes(FAKE_SLOW_MARKER)) await abortableSleep(FAKE_SLOW_MS, signal, 'fake');
+}
+
+/**
  * Deterministic provider: answers come from registered responders (validated with the request's
  * schema like real answers) and images are labelled SVG placeholders. Never calls the network.
  */
@@ -47,6 +60,7 @@ export class FakeProvider implements AiProvider {
 
   async generateStructured<T>(req: StructuredRequest<T>) {
     this.calls.push({ task: req.task, prompt: req.prompt, images: req.images.length });
+    await fakeWait(req.prompt, req.signal);
     const responder = this.responders[req.task];
     if (!responder)
       throw new AiProviderError('unsupported', `No fake answer registered for ${req.task}`, 'fake');
@@ -67,6 +81,7 @@ export class FakeProvider implements AiProvider {
 
   async generateImage(req: ImageRequest) {
     this.calls.push({ task: req.task, prompt: req.prompt, images: req.referenceImages.length });
+    await fakeWait(req.prompt, req.signal);
     const [w, h] =
       req.aspect === 'portrait'
         ? [768, 1024]

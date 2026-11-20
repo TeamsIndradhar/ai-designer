@@ -137,11 +137,31 @@ test('sketch on the pattern and apply the changes with AI (ADR-082)', async ({ p
 
   // Words on the pencil line, then Apply changes with AI (offline demo AI).
   await panel.getByTestId('sketch-mark-text').first().fill('new hem line here');
+  // ADR-088: a slow run shows its progress and what was sent, and Stop ends it.
   await panel.getByTestId('sketch-note-all').click();
-  await panel.getByTestId('sketch-note-all').fill('keep the side seam length');
+  await panel.getByTestId('sketch-note-all').fill('slow please [fake:slow]');
   await panel.getByTestId('sketch-apply-ai').click();
   const proposal = panel.getByTestId('sketch-proposal');
+  const run = proposal.getByTestId('ai-run');
+  await expect(run.getByTestId('ai-run-step')).toHaveText('step 3 of 4', { timeout: 30_000 });
+  await expect(run.getByTestId('ai-run-call')).toContainText('fake');
+  await run.getByTestId('ai-calls').locator('summary').first().click();
+  await run.getByTestId('ai-call').first().locator('summary').click();
+  await expect(run.getByTestId('ai-call-prompt')).toContainText('slow please');
+  await expect(run.getByTestId('ai-call-images').locator('img')).toHaveCount(1);
+  await run.getByTestId('ai-run-stop').click();
+  await expect(proposal).toHaveAttribute('data-status', 'cancelled', { timeout: 15_000 });
+  await expect(proposal).toContainText('Stopped');
+  await proposal.getByTestId('sketch-dismiss').click();
+  await expect(panel.getByTestId('sketch-proposal')).toHaveCount(0);
+
+  await panel.getByTestId('sketch-note-all').fill('keep the side seam length');
+  await panel.getByTestId('sketch-apply-ai').click();
   await expect(proposal).toHaveAttribute('data-status', 'succeeded', { timeout: 60_000 });
+  // What was sent stays visible next to the proposal.
+  await proposal.getByTestId('ai-calls').locator('summary').first().click();
+  await proposal.getByTestId('ai-call').first().locator('summary').click();
+  await expect(proposal.getByTestId('ai-call-prompt')).toContainText('keep the side seam length');
   await expect(proposal.getByTestId('sketch-proposal-pieces')).toContainText('Front');
   await expect(canvas.getByTestId('sketch-preview')).toHaveCount(1);
   await proposal.getByTestId('sketch-preview-toggle').click();

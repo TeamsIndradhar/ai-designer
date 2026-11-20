@@ -10,7 +10,10 @@ import {
   mirrorPiece,
   symmetryAxis,
   unfoldPiece,
+  applyFollowUps,
   EDGE_LABELS,
+  type FollowUp,
+  followUps,
   ensurePath,
   insertNode,
   layoutCanvas,
@@ -26,7 +29,6 @@ import {
   pointInPolygon,
   rotatePiece,
   scalePieceFrom,
-  type SeamPair,
   seamLength,
   seamPairs,
   setEdgeLength,
@@ -189,7 +191,7 @@ export function PatternCad({
   onNodes: (n: number[]) => void;
   onCommit: (piece: PatternPiece, label: string, group?: string) => void;
   /** Changes that add or remove pieces (cut, join, new piece — ADR-068): one undo step. */
-  onChangePieces?: (change: PieceChange) => void;
+  onChangePieces?: (change: PieceChange, group?: string) => void;
   /** Linked editing (ADR-069): size changes and seam lengths reach the front and back together. */
   linked?: boolean;
   /** Garment family (button sizes and spacing). */
@@ -544,43 +546,43 @@ export function PatternCad({
     };
   };
 
-  // Seams that stopped fitting after an edit: offer to make them match.
-  const [nudge, setNudge] = useState<SeamPair | null>(null);
-  const prevSeams = useRef<{ pairs: SeamPair[]; pieces: readonly PatternPiece[] }>({
-    pairs,
-    pieces,
-  });
+  // Relativity (ADR-086): after an edit, every joined piece whose seam no longer fits — the back
+  // after the front's side seam, the cuff after the sleeve hem — offered to follow in one step.
+  const [nudge, setNudge] = useState<FollowUp[] | null>(null);
+  const prevSeams = useRef<readonly PatternPiece[]>(pieces);
+  // The pieces that followed a change must not start another round (no ping-pong).
+  const followed = useRef<Set<string> | null>(null);
   useEffect(() => {
     const before = prevSeams.current;
-    prevSeams.current = { pairs, pieces };
-    if (before.pieces === pieces) return;
-    const broken = pairs.find(
-      (q) =>
-        !q.multi && q.status !== 'ok' && before.pairs.find((x) => x.id === q.id)?.status === 'ok',
+    prevSeams.current = pieces;
+    if (before === pieces) return;
+    // By content: other operations (marks, trims) hand back fresh copies of unchanged pieces.
+    const shape = (p: PatternPiece) =>
+      JSON.stringify([p.path ?? p.outline, p.edges, p.cutQuantity]);
+    const old = new Map(before.map((p) => [p.pieceId, shape(p)]));
+    const changed = new Set(
+      pieces.filter((p) => old.get(p.pieceId) !== shape(p)).map((p) => p.pieceId),
     );
-    setNudge(
-      (cur) =>
-        broken ??
-        (cur && pairs.find((x) => x.id === cur.id)?.status !== 'ok'
-          ? pairs.find((x) => x.id === cur.id)!
-          : null),
+    if (!changed.size) return;
+    if (followed.current && [...changed].every((id) => followed.current!.has(id))) {
+      followed.current = null;
+      return;
+    }
+    followed.current = null;
+    const fixes = followUps(before, pieces, changed);
+    setNudge((cur) =>
+      fixes.length ? fixes : cur && cur.some((f) => changed.has(f.piece.pieceId)) ? null : cur,
     );
-  }, [pairs, pieces]);
+  }, [pieces]);
   // A new tool means the user moved on: drop the note.
   useEffect(() => setNudge(null), [tool]);
-  const fixNudge = (side: 'a' | 'b') => {
-    if (!nudge) return;
-    const ref = (side === 'a' ? nudge.a : nudge.b)[0]!;
-    const piece = pieces.find((p) => p.pieceId === ref.pieceId);
-    if (!piece) return;
-    const target =
-      side === 'b'
-        ? nudge.lengthA + (nudge.range[0] + nudge.range[1]) / 2
-        : nudge.lengthB - (nudge.range[0] + nudge.range[1]) / 2;
-    onCommit(
-      matchSeamLength(piece, ref.edge, target),
-      `Match the ${nudge.label.toLowerCase()}: change ${piece.name}`,
-    );
+  const fixNudge = (chosen: FollowUp[]) => {
+    if (!chosen.length) return;
+    const fixed = applyFollowUps(pieces, chosen);
+    followed.current = new Set(fixed.map((p) => p.pieceId));
+    const label = `Follow the change: ${fixed.map((p) => p.name).join(', ')}`;
+    if (onChangePieces) onChangePieces({ upsert: fixed, remove: [], label });
+    else for (const p of fixed) onCommit(p, label);
     setNudge(null);
   };
 
@@ -2023,11 +2025,10 @@ export function PatternCad({
       {match.panel}
       {build.panel}
       {marks.panel}
-      {nudge && editable ? (
-        <SeamNudge
-          pair={nudge}
-          names={(id) => pieces.find((p) => p.pieceId === id)?.name ?? ''}
-          unit={unit}
+      {nudge?.length && editable ? (
+        <RelatedNudge
+          key={nudge.map((f) => f.pair.id).join()}
+          fixes={nudge}
           onFix={fixNudge}
           onClose={() => setNudge(null)}
         />
@@ -2039,50 +2040,62 @@ export function PatternCad({
 
 // ── tool bars ─────────────────────────────────────────────────────────────────
 
-/** A seam pair stopped fitting after an edit (ADR-069): offer to make one side match the other. */
-function SeamNudge({
-  pair,
-  names,
-  unit,
+/**
+ * Joined pieces that no longer fit after an edit (ADR-069, ADR-086): every one listed, each with
+ * the seam length it would get to keep its relation to the changed piece; update them in one step.
+ */
+function RelatedNudge({
+  fixes,
   onFix,
   onClose,
 }: {
-  pair: SeamPair;
-  names: (pieceId: string) => string;
-  unit: Unit;
-  onFix: (side: 'a' | 'b') => void;
+  fixes: FollowUp[];
+  onFix: (chosen: FollowUp[]) => void;
   onClose: () => void;
 }) {
-  const single = pair.a.length === 1 && pair.b.length === 1;
-  const A = names(pair.a[0]!.pieceId);
-  const B = names(pair.b[0]!.pieceId);
-  const label = (
-    EDGE_LABELS[pair.a[0]!.edge] ?? pair.a[0]!.edge.replaceAll('_', ' ')
-  ).toLowerCase();
+  const [off, setOff] = useState<Set<number>>(() => new Set());
+  const chosen = fixes.filter((_, i) => !off.has(i));
   return (
     <div
-      className="absolute bottom-8 left-1/2 z-20 flex max-w-[calc(100%-32px)] -translate-x-1/2 flex-wrap items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[12px] text-amber-950 shadow-lg dark:bg-amber-950 dark:text-amber-50"
+      className="absolute bottom-8 left-1/2 z-20 flex max-w-[calc(100%-32px)] -translate-x-1/2 flex-col gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[12px] text-amber-950 shadow-lg dark:bg-amber-950 dark:text-amber-50"
       data-testid="seam-nudge"
       role="status"
     >
-      <span>
-        The {pair.label.toLowerCase()} no longer fit: {A} {label} {fmt(pair.lengthA, unit)} {unit},{' '}
-        {B} {fmt(pair.lengthB, unit)} {unit} — {B} is {fmt(Math.abs(pair.difference), unit)} {unit}{' '}
-        {pair.difference > 0 ? 'longer' : 'shorter'}.
-      </span>
-      {single ? (
-        <>
-          <BarButton primary onClick={() => onFix('b')} testId="nudge-fix-b">
-            Make {B} match
-          </BarButton>
-          <BarButton onClick={() => onFix('a')} testId="nudge-fix-a">
-            Make {A} match
-          </BarButton>
-        </>
-      ) : null}
-      <BarButton onClick={onClose} testId="nudge-dismiss">
-        Keep as is
-      </BarButton>
+      <span className="font-medium">These pieces are joined to what you changed:</span>
+      <ul className="flex flex-col gap-0.5">
+        {fixes.map((f, i) => (
+          <li key={`${f.pair.id}${f.piece.pieceId}`}>
+            <label className="flex items-start gap-1.5">
+              <input
+                type="checkbox"
+                className="mt-0.5"
+                checked={!off.has(i)}
+                onChange={(e) => {
+                  const next = new Set(off);
+                  if (e.target.checked) next.delete(i);
+                  else next.add(i);
+                  setOff(next);
+                }}
+                data-testid="related-check"
+              />
+              <span>
+                The {f.pair.label.toLowerCase()}{' '}
+                {f.pair.status === 'ok' ? 'changed together' : 'no longer fit'} — {f.label}
+              </span>
+            </label>
+          </li>
+        ))}
+      </ul>
+      <div className="flex flex-wrap gap-2">
+        <BarButton primary onClick={() => onFix(chosen)} testId="nudge-fix-b">
+          {chosen.length === 1
+            ? `Update ${chosen[0]!.piece.name}`
+            : `Update ${chosen.length} pieces`}
+        </BarButton>
+        <BarButton onClick={onClose} testId="nudge-dismiss">
+          Keep as is
+        </BarButton>
+      </div>
     </div>
   );
 }

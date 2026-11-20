@@ -1,5 +1,6 @@
 import { FakeProvider } from '@ai-designer/ai';
-import type { Design, PatternEdit, Project, WorkingCopy } from '@ai-designer/contracts';
+import type { AiActivity, Design, PatternEdit, Project, WorkingCopy } from '@ai-designer/contracts';
+import { newId } from '@ai-designer/db';
 import { fakeResponders, proposePatternEdit } from '@ai-designer/design-ai';
 import type { GarmentDesignState, Markup } from '@ai-designer/garment-model';
 import { pieceOutline } from '@ai-designer/pattern-model';
@@ -138,5 +139,98 @@ describe('pattern edits (integration)', () => {
       (await designer.post(`${org}/pattern-edits/${edit.id}/decision`, { decision: 'discarded' }))
         .status,
     ).toBe(409);
+
+    // ADR-088 — Stop: a waiting run ends at once (job and row cancelled).
+    const waiting = await json<PatternEdit>(await designer.post(base, body));
+    expect((await viewer.post(`${org}/pattern-edits/${waiting.id}/stop`, {})).status).toBe(403);
+    const stopped = await designer.post(`${org}/pattern-edits/${waiting.id}/stop`, {});
+    expect(stopped.status, await stopped.clone().text()).toBe(200);
+    expect(await json<PatternEdit>(stopped)).toMatchObject({
+      status: 'cancelled',
+      error: { kind: 'cancelled' },
+    });
+    const waitingRow = await prisma.patternEdit.findUniqueOrThrow({ where: { id: waiting.id } });
+    expect((await prisma.job.findUniqueOrThrow({ where: { id: waitingRow.jobId! } })).status).toBe(
+      'cancelled',
+    );
+    expect((await designer.post(`${org}/pattern-edits/${waiting.id}/stop`, {})).status).toBe(409);
+    // A stopped run can be dismissed (never applied).
+    expect(
+      (await designer.post(`${org}/pattern-edits/${waiting.id}/decision`, { decision: 'applied' }))
+        .status,
+    ).toBe(409);
+    expect(
+      (
+        await designer.post(`${org}/pattern-edits/${waiting.id}/decision`, {
+          decision: 'discarded',
+        })
+      ).status,
+    ).toBe(200);
+
+    // A running run is asked to stop; its progress and every AI call are visible meanwhile.
+    const running = await json<PatternEdit>(await designer.post(base, body));
+    const runningRow = await prisma.patternEdit.findUniqueOrThrow({ where: { id: running.id } });
+    await prisma.job.update({
+      where: { id: runningRow.jobId! },
+      data: {
+        status: 'running',
+        startedAt: new Date(),
+        progress: { step: 3, steps: 4, label: 'Asking the AI to change the pattern' },
+      },
+    });
+    await prisma.patternEdit.update({ where: { id: running.id }, data: { status: 'running' } });
+    await prisma.aiCall.create({
+      data: {
+        id: newId(),
+        organizationId: t.orgId,
+        jobId: runningRow.jobId,
+        subjectType: 'pattern_edit',
+        subjectId: running.id,
+        task: 'pattern_edit',
+        kind: 'structured',
+        provider: 'gemini',
+        model: 'gemini-3.8-flash',
+        attempt: 1,
+        status: 'running',
+        system: 'You are a pattern maker.',
+        prompt: 'Change the marked pieces. keep the waist',
+        images: [{ label: 'Front with marks', mediaType: 'image/png', bytes: 1200, key: null }],
+        timeoutMs: 180_000,
+      },
+    });
+    const act = await viewer.get(`${org}/pattern-edits/${running.id}/activity`);
+    expect(act.status, await act.clone().text()).toBe(200);
+    const activity = await json<AiActivity>(act);
+    expect(activity).toMatchObject({
+      status: 'running',
+      progress: { step: 3, steps: 4 },
+      cancelRequested: false,
+      calls: [
+        {
+          model: 'gemini-3.8-flash',
+          status: 'running',
+          prompt: expect.stringContaining('keep the waist') as unknown,
+          images: [{ label: 'Front with marks', url: null }],
+          timeoutMs: 180_000,
+        },
+      ],
+    });
+    expect(
+      (await other.owner.client.get(`/v1/orgs/${t.orgId}/pattern-edits/${running.id}/activity`))
+        .status,
+    ).toBe(404);
+    const stopping = await designer.post(`${org}/pattern-edits/${running.id}/stop`, {});
+    expect(stopping.status).toBe(200);
+    expect(await json<PatternEdit>(stopping)).toMatchObject({
+      status: 'running',
+      stage: 'Stopping…',
+    });
+    expect(
+      (await json<AiActivity>(await viewer.get(`${org}/pattern-edits/${running.id}/activity`)))
+        .cancelRequested,
+    ).toBe(true);
+    expect(
+      (await prisma.job.findUniqueOrThrow({ where: { id: runningRow.jobId! } })).cancelRequestedAt,
+    ).not.toBeNull();
   });
 });

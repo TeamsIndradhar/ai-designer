@@ -1,4 +1,5 @@
 import {
+  type AiActivity,
   type CreateTechPackRequest,
   DisplayIdPrefixes,
   JobKinds,
@@ -18,6 +19,7 @@ import { ResourceResolverRegistry } from '../../platform/authz/resource-resolver
 import { AppError } from '../../platform/errors/app-error.js';
 import { JobService } from '../../platform/jobs/job.service.js';
 import { PrismaService } from '../../platform/prisma/prisma.service.js';
+import { AiActivityService } from '../ai/ai-activity.service.js';
 import { AiUsageService } from '../ai/ai-usage.service.js';
 import { AssetReferenceRegistry } from '../assets/reference-registry.js';
 import { DesignsService } from '../designs/designs.service.js';
@@ -55,6 +57,7 @@ export class TechPacksService implements OnModuleInit {
     private readonly revisions: RevisionService,
     private readonly projects: ProjectsService,
     private readonly ai: AiUsageService,
+    private readonly activityOf: AiActivityService,
     private readonly sizeCharts: SizeChartsService,
   ) {}
 
@@ -209,6 +212,53 @@ export class TechPacksService implements OnModuleInit {
       take: 50,
     });
     return { items: rows.map((r) => this.summary(r)) };
+  }
+
+  /** Progress, Stop state and every AI call of the run (ADR-088). */
+  async activity(ctx: AuthzContext, techPackId: string): Promise<AiActivity> {
+    const row = await this.aiRunRow(ctx, techPackId);
+    return this.activityOf.activity(ctx.organizationId, { type: 'tech_pack', id: row.id }, row);
+  }
+
+  /** Stop (ADR-088): a waiting run ends at once, a running one within seconds. */
+  async stop(ctx: AuthzContext, techPackId: string): Promise<TechPack> {
+    const row = await this.aiRunRow(ctx, techPackId);
+    if (row.status !== 'queued' && row.status !== 'running')
+      throw new AppError('INVALID_STATE_TRANSITION', 'The AI is not working on this');
+    const result = await this.activityOf.stop(ctx.organizationId, row.jobId);
+    await this.prisma.$transaction(async (tx) => {
+      if (result === 'stopped')
+        await tx.techPack.updateMany({
+          where: { id: row.id, status: { in: ['queued', 'running'] } },
+          data: {
+            status: 'cancelled',
+            stage: null,
+            error: { message: 'Stopped by the designer', kind: 'cancelled' },
+            completedAt: new Date(),
+          },
+        });
+      else await tx.techPack.update({ where: { id: row.id }, data: { stage: 'Stopping…' } });
+      await this.audit.record(
+        {
+          eventType: 'tech_pack.stopped',
+          action: 'design.generate',
+          outcome: 'success',
+          resourceType: 'tech_pack',
+          resourceId: row.id,
+          metadata: { designId: row.designId, was: row.status },
+        },
+        tx,
+      );
+    });
+    return this.get(ctx, techPackId);
+  }
+
+  private async aiRunRow(ctx: AuthzContext, id: string) {
+    const row = await this.prisma.techPack.findFirst({
+      where: { id, organizationId: ctx.organizationId },
+    });
+    if (!row) throw AppError.notFound('Tech pack');
+    return row;
   }
 
   async get(ctx: AuthzContext, techPackId: string): Promise<TechPack> {

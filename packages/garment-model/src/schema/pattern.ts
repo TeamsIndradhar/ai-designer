@@ -126,6 +126,11 @@ export const patternPieceSchema = z.object({
    * `back`, so its side seam still counts in the back's seams (checks, linked editing).
    */
   partOf: z.string().max(80).optional(),
+  /**
+   * The wearer's side of a piece split out of a pair (ADR-086): a left and a right sleeve that are
+   * no longer the same. Absent for pieces cut as a pair or on the fold (both sides alike).
+   */
+  side: z.enum(['left', 'right']).optional(),
   /** Where the piece sits on the editor canvas (mm); layout only, not geometry. */
   canvas: z.object({ x: z.number().finite(), y: z.number().finite() }).optional(),
 });

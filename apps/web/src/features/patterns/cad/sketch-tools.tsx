@@ -14,14 +14,19 @@ import {
 } from '@ai-designer/garment-model';
 import {
   areaEdit,
+  areaEditOn,
   ensurePath,
   flattenPath,
+  pairInfo,
+  partnersOf,
   pieceTrimDecor,
   pointInPolygon,
   seamPoints,
+  splitPair,
   trimLine,
 } from '@ai-designer/pattern-model';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { toast } from 'sonner';
 
 import { fmt, type Unit } from '../options';
 
@@ -139,8 +144,19 @@ interface SketchArgs {
   onMarkups?: (next: Markup[], label: string, group?: string) => void;
   trims: readonly Trim[];
   onTrims?: (next: Trim[], label: string, group?: string) => void;
-  onChangePieces?: (change: PieceChange) => void;
+  onChangePieces?: (change: PieceChange, group?: string) => void;
 }
+
+/** A new pattern piece id (`pat_…`). */
+const newPieceId = () => {
+  let s = '';
+  for (let i = 0; i < 12; i++)
+    s += '0123456789abcdefghijklmnopqrstuvwxyz'[Math.floor(Math.random() * 36)];
+  return `pat_${s}`;
+};
+
+/** Seams that usually get the same trim as one (ADR-086): same name, collar and cuff edges. */
+const TRIM_EDGES = new Set(['hem', 'neck', 'outer', 'bottom', 'front_edge', 'cf', 'long']);
 
 export function useSketchTools(a: SketchArgs) {
   const { tool, pieces, offset, zoom, unit, markups, trims } = a;
@@ -154,6 +170,11 @@ export function useSketchTools(a: SketchArgs) {
   const [cardNote, setCardNote] = useState<string | null>(null);
   const [text, setText] = useState<{ at: Pt; value: string } | null>(null);
   const [hoverEdge, setHoverEdge] = useState<{ pieceId: string; edge: string } | null>(null);
+  // ADR-086: who an area change is for, and the same change on matching pieces.
+  const [scope, setScope] = useState<'pair' | 'left' | 'right'>('pair');
+  const [alsoOn, setAlsoOn] = useState<Set<string>>(() => new Set());
+  // After a trim on a seam: the same trim on more seams.
+  const [more, setMore] = useState<{ trimId: string; pick: Set<string> } | null>(null);
   const shift = useRef(false);
   const noteRef = useRef<HTMLTextAreaElement>(null);
   const noteOpen = !!text;
@@ -186,6 +207,7 @@ export function useSketchTools(a: SketchArgs) {
     reset();
     setCard(null);
     setCardNote(null);
+    setMore(null);
   }, [tool]);
 
   const outlines = useMemo(
@@ -333,12 +355,15 @@ export function useSketchTools(a: SketchArgs) {
   const openCard = (mark: Markup) => {
     setCard({ markId: mark.id });
     setCardNote(null);
+    setScope('pair');
+    setAlsoOn(new Set());
   };
 
-  const remove = (id: string, label: string) => {
+  const remove = (id: string, label: string, group?: string) => {
     a.onMarkups?.(
       markups.filter((m) => m.id !== id),
       label,
+      group,
     );
     if (sk.selected === id) sk.set({ selected: null });
   };
@@ -415,6 +440,46 @@ export function useSketchTools(a: SketchArgs) {
     });
     a.onTrims([...trims, t], `${label} on ${s.piece.name} ${s.edge.replace(/_/g, ' ')}`);
     sk.set({ selectedTrim: t.id });
+    // Offer the same trim on the matching seams (the back hem after the front hem…).
+    const partners = new Set(partnersOf(pieces, s.piece).map((p) => p.pieceId));
+    setMore({
+      trimId: t.id,
+      pick: new Set(
+        seams
+          .filter((x) => partners.has(x.piece.pieceId) && x.edge === s.edge)
+          .map((x) => `${x.piece.pieceId}|${x.edge}`),
+      ),
+    });
+  };
+
+  /** Seams the "same trim" card offers for a trim. */
+  const moreSeams = (t: Trim) =>
+    seams.filter(
+      (x) =>
+        !(x.piece.pieceId === t.pieceId && x.edge === t.edge) &&
+        (x.edge === t.edge || TRIM_EDGES.has(x.edge)) &&
+        !trims.some((y) => y.pieceId === x.piece.pieceId && y.edge === x.edge && y.kind === t.kind),
+    );
+  const addMore = () => {
+    const t = more ? trims.find((x) => x.id === more.trimId) : null;
+    if (!t || !more || !a.onTrims) return setMore(null);
+    const add = moreSeams(t)
+      .filter((x) => more.pick.has(`${x.piece.pieceId}|${x.edge}`))
+      .map((x) =>
+        trimSchema.parse({
+          ...t,
+          id: newTrimId(),
+          pieceId: x.piece.pieceId,
+          edge: x.edge,
+          points: x.local.slice(0, 1500).map((q) => ({ x: r1(q.x), y: r1(q.y) })),
+        }),
+      );
+    if (add.length)
+      a.onTrims(
+        [...trims, ...add],
+        `${TRIM_CATALOG[t.kind].label} on ${add.length} more seam${add.length > 1 ? 's' : ''}`,
+      );
+    setMore(null);
   };
 
   const canvasOf = (m: Markup): Pt[] => {
@@ -808,9 +873,22 @@ export function useSketchTools(a: SketchArgs) {
 
   const cardMark = card ? markups.find((m) => m.id === card.markId) : null;
   const cardPiece = cardMark?.pieceId ? pieces.find((p) => p.pieceId === cardMark.pieceId) : null;
+  const cardInfo = cardPiece ? pairInfo(cardPiece) : null;
+  const cardPartners = cardPiece ? partnersOf(pieces, cardPiece) : [];
   const doArea = (mode: 'remove' | 'add') => {
     if (!cardMark || !cardPiece || !a.onChangePieces) return;
-    const r = areaEdit(cardPiece, cardMark.points, mode);
+    const group = globalThis.crypto.randomUUID();
+    let target = cardPiece;
+    const extra: PatternPiece[] = [];
+    // Only one side of a pair: split it into a left and a right piece first (ADR-086).
+    if (scope !== 'pair' && cardInfo?.canSplit) {
+      const split = splitPair(cardPiece, newPieceId(), trims, newTrimId);
+      target = scope === 'left' ? split.left : split.right;
+      extra.push(scope === 'left' ? split.right : split.left);
+      if (split.trims.length !== trims.length)
+        a.onTrims?.(split.trims, `Split the ${cardPiece.name.toLowerCase()} pair`, group);
+    }
+    const r = areaEdit(target, cardMark.points, mode);
     if (!r.ok) {
       setCardNote(
         r.reason === 'inside'
@@ -821,12 +899,27 @@ export function useSketchTools(a: SketchArgs) {
       );
       return;
     }
-    a.onChangePieces({
-      upsert: [r.piece],
-      remove: [],
-      label: `${mode === 'remove' ? 'Remove an area from' : 'Add an area to'} ${cardPiece.name}`,
-    });
-    remove(cardMark.id, 'Area applied');
+    // The same change on the matching pieces the designer ticked.
+    const others = areaEditOn(
+      target,
+      cardPartners.filter((p) => alsoOn.has(p.pieceId)),
+      cardMark.points,
+      mode,
+    );
+    if (others.skipped.length)
+      toast.info(
+        `Not changed (the area does not cross their outline the same way): ${others.skipped.map((p) => p.name).join(', ')}`,
+      );
+    const names = [target, ...others.done].map((p) => p.name).join(', ');
+    a.onChangePieces(
+      {
+        upsert: [r.piece, ...extra, ...others.done],
+        remove: [],
+        label: `${mode === 'remove' ? 'Remove an area from' : 'Add an area to'} ${names}`,
+      },
+      group,
+    );
+    remove(cardMark.id, 'Area applied', group);
     setCard(null);
   };
   const cardItems = [
@@ -843,6 +936,9 @@ export function useSketchTools(a: SketchArgs) {
     },
   ];
 
+  const moreTrim = more ? (trims.find((t) => t.id === more.trimId) ?? null) : null;
+  const moreTrimPiece = moreTrim ? pieces.find((p) => p.pieceId === moreTrim.pieceId) : undefined;
+  const moreOptions = moreTrim ? moreSeams(moreTrim) : [];
   const panel: ReactNode = !active ? null : cardMark ? (
     <SuggestionCard
       title={`Area ${markups.indexOf(cardMark) + 1}${cardPiece ? ` on ${cardPiece.name}` : ''}`}
@@ -859,6 +955,58 @@ export function useSketchTools(a: SketchArgs) {
       side="right"
       testId="sketch-area-card"
     >
+      {cardInfo ? (
+        <div className="flex flex-col gap-1 px-1 pt-1 text-[11px]" data-testid="sketch-scope">
+          <span className="font-medium">This change is for</span>
+          {cardInfo.canSplit ? (
+            (
+              [
+                ['pair', cardInfo.label],
+                ['left', `Only the left ${cardPiece!.name.toLowerCase()} (splits the pair)`],
+                ['right', `Only the right ${cardPiece!.name.toLowerCase()} (splits the pair)`],
+              ] as const
+            ).map(([v, label]) => (
+              <label key={v} className="flex items-start gap-1.5">
+                <input
+                  type="radio"
+                  name="sketch-scope"
+                  className="mt-0.5"
+                  checked={scope === v}
+                  onChange={() => setScope(v)}
+                  data-testid={`sketch-scope-${v}`}
+                />
+                <span>{label}</span>
+              </label>
+            ))
+          ) : (
+            <span className="text-muted-foreground" data-testid="sketch-scope-info">
+              {cardInfo.label}
+            </span>
+          )}
+          {cardPartners.length ? (
+            <>
+              <span className="mt-1 font-medium">Same change on</span>
+              {cardPartners.map((p) => (
+                <label key={p.pieceId} className="flex items-center gap-1.5">
+                  <input
+                    type="checkbox"
+                    checked={alsoOn.has(p.pieceId)}
+                    onChange={(e) => {
+                      const next = new Set(alsoOn);
+                      if (e.target.checked) next.add(p.pieceId);
+                      else next.delete(p.pieceId);
+                      setAlsoOn(next);
+                    }}
+                    data-testid="sketch-also"
+                    data-piece={p.name}
+                  />
+                  <span>{p.name}</span>
+                </label>
+              ))}
+            </>
+          ) : null}
+        </div>
+      ) : null}
       {cardNote ? (
         <p
           className="px-1 pt-1 text-[11px] text-amber-700 dark:text-amber-400"
@@ -868,6 +1016,67 @@ export function useSketchTools(a: SketchArgs) {
         </p>
       ) : null}
     </SuggestionCard>
+  ) : more && moreTrim ? (
+    <div
+      className="absolute top-2 right-2 z-20 flex max-h-[70%] w-[min(320px,calc(100%-32px))] flex-col gap-1.5 overflow-y-auto rounded-lg border bg-background p-2 text-[12px] shadow-lg"
+      role="dialog"
+      aria-label="Same trim on other seams"
+      data-testid="trim-more-card"
+    >
+      <span className="font-medium">
+        {TRIM_CATALOG[moreTrim.kind].label} on {moreTrimPiece?.name ?? 'the piece'}{' '}
+        {moreTrim.edge?.replace(/_/g, ' ')}
+        {moreTrimPiece && pairInfo(moreTrimPiece).kind === 'pair' ? ' — both of the pair' : ''}
+      </span>
+      {moreOptions.length ? (
+        <>
+          <span className="text-muted-foreground">The same trim on:</span>
+          {moreOptions.map((x) => {
+            const k = `${x.piece.pieceId}|${x.edge}`;
+            return (
+              <label key={k} className="flex items-center gap-1.5">
+                <input
+                  type="checkbox"
+                  checked={more.pick.has(k)}
+                  onChange={(e) => {
+                    const pick = new Set(more.pick);
+                    if (e.target.checked) pick.add(k);
+                    else pick.delete(k);
+                    setMore({ ...more, pick });
+                  }}
+                  data-testid="trim-more-option"
+                  data-seam={`${x.piece.name} ${x.edge}`}
+                />
+                <span>
+                  {x.piece.name} {x.edge.replace(/_/g, ' ')}
+                </span>
+              </label>
+            );
+          })}
+        </>
+      ) : null}
+      <div className="flex justify-end gap-1.5">
+        <button
+          type="button"
+          className="rounded px-2 py-0.5 hover:bg-accent"
+          onClick={() => setMore(null)}
+          data-testid="trim-more-close"
+        >
+          Done
+        </button>
+        {moreOptions.length ? (
+          <button
+            type="button"
+            className="rounded bg-primary px-2 py-0.5 text-primary-foreground disabled:opacity-50"
+            disabled={!more.pick.size}
+            onClick={addMore}
+            data-testid="trim-more-add"
+          >
+            Add to {more.pick.size} seam{more.pick.size === 1 ? '' : 's'}
+          </button>
+        ) : null}
+      </div>
+    </div>
   ) : text ? (
     <div
       className="absolute top-2 right-2 z-20 flex w-[min(360px,calc(100%-32px))] flex-col gap-1.5 rounded-lg border bg-background p-2 text-[12px] shadow-lg"

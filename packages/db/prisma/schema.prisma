@@ -117,24 +117,29 @@ model IdempotencyKey {
 
 /// Generic durable job record (ADR-023). BullMQ messages carry only the job id.
 model Job {
-  id             String       @id @db.Uuid
-  displayId      String       @map("display_id")
-  kind           String
-  status         String
-  organizationId String?      @map("organization_id") @db.Uuid
-  payload        Json         @default("{}")
-  result         Json?
-  failure        Json?
-  attempts       Int          @default(0)
-  maxAttempts    Int          @default(3) @map("max_attempts")
-  correlationId  String?      @map("correlation_id")
-  createdBy      String?      @map("created_by")
-  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt      DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
-  startedAt      DateTime?    @map("started_at") @db.Timestamptz(6)
-  completedAt    DateTime?    @map("completed_at") @db.Timestamptz(6)
-  heartbeatAt    DateTime?    @map("heartbeat_at") @db.Timestamptz(6)
-  attemptsLog    JobAttempt[]
+  id                String       @id @db.Uuid
+  displayId         String       @map("display_id")
+  kind              String
+  status            String
+  organizationId    String?      @map("organization_id") @db.Uuid
+  payload           Json         @default("{}")
+  result            Json?
+  failure           Json?
+  attempts          Int          @default(0)
+  maxAttempts       Int          @default(3) @map("max_attempts")
+  correlationId     String?      @map("correlation_id")
+  createdBy         String?      @map("created_by")
+  createdAt         DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  startedAt         DateTime?    @map("started_at") @db.Timestamptz(6)
+  completedAt       DateTime?    @map("completed_at") @db.Timestamptz(6)
+  heartbeatAt       DateTime?    @map("heartbeat_at") @db.Timestamptz(6)
+  /// Set by Stop (ADR-088): the worker aborts the running attempt and ends the job `cancelled`.
+  cancelRequestedAt DateTime?    @map("cancel_requested_at") @db.Timestamptz(6)
+  /// { step, steps, label } — how far the job is (ADR-088)
+  progress          Json?
+  attemptsLog       JobAttempt[]
+  aiCalls           AiCall[]
 
   @@unique([organizationId, displayId])
   @@index([status, createdAt])
@@ -286,44 +291,45 @@ model VerificationToken {
 
 /// Tenant boundary (FR-SEC-060/061). display_id ORG-000123 is platform-unique.
 model Organization {
-  id                String             @id @db.Uuid
-  displayId         String             @unique @map("display_id")
-  name              String
-  slug              String             @unique
+  id                    String                 @id @db.Uuid
+  displayId             String                 @unique @map("display_id")
+  name                  String
+  slug                  String                 @unique
   /// active | suspended | deleted
-  status            String             @default("active")
+  status                String                 @default("active")
   /// Continuity rule (FR-SEC-079): at least one active owner at all times.
-  ownerPolicy       String             @default("at_least_one_owner") @map("owner_policy")
-  settings          Json               @default("{}")
-  createdBy         String             @map("created_by") @db.Uuid
-  createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt         DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
-  workspaces        Workspace[]
-  memberships       Membership[]
+  ownerPolicy           String                 @default("at_least_one_owner") @map("owner_policy")
+  settings              Json                   @default("{}")
+  createdBy             String                 @map("created_by") @db.Uuid
+  createdAt             DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime               @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  workspaces            Workspace[]
+  memberships           Membership[]
   /// Relations declared so Prisma keeps the FKs (rows owned by the authorization module).
-  customRoles       Role[]
-  projects          Project[]
-  designs           Design[]
-  workingCopies     WorkingCopy[]
-  designRevisions   DesignRevision[]
-  assets            Asset[]
-  resourceGrants    ResourceGrant[]
-  securityPolicies  SecurityPolicy[]
-  invitations       Invitation[]
-  artifacts         Artifact[]
-  artifactRevisions ArtifactRevision[]
-  designOperations  DesignOperation[]
-  validationRuns    ValidationRun[]
-  designAnalyses    DesignAnalysis[]
-  techPacks         TechPack[]
-  looks             DesignLook[]
-  patternEdits      PatternEdit[]
-  sizeCharts        SizeChart[]
-  patternLibraryItems PatternLibraryItem[]
-  aiUsageRecords    AiUsageRecord[]
+  customRoles           Role[]
+  projects              Project[]
+  designs               Design[]
+  workingCopies         WorkingCopy[]
+  designRevisions       DesignRevision[]
+  assets                Asset[]
+  resourceGrants        ResourceGrant[]
+  securityPolicies      SecurityPolicy[]
+  invitations           Invitation[]
+  artifacts             Artifact[]
+  artifactRevisions     ArtifactRevision[]
+  designOperations      DesignOperation[]
+  validationRuns        ValidationRun[]
+  designAnalyses        DesignAnalysis[]
+  techPacks             TechPack[]
+  looks                 DesignLook[]
+  patternEdits          PatternEdit[]
+  sizeCharts            SizeChart[]
+  patternLibraryItems   PatternLibraryItem[]
+  aiUsageRecords        AiUsageRecord[]
+  aiCalls               AiCall[]
   aiProviderConnections AiProviderConnection[]
-  aiSettings        AiSettings?
-  validationFindings ValidationFinding[]
+  aiSettings            AiSettings?
+  validationFindings    ValidationFinding[]
 
   @@map("organizations")
 }
@@ -495,35 +501,35 @@ model Invitation {
 
 /// Garment project (SS-02, I10). Lifecycle per SPEC-006 §7.5; status is independent of design status.
 model Project {
-  id               String       @id @db.Uuid
-  organizationId   String       @map("organization_id") @db.Uuid
-  displayId        String       @map("display_id")
+  id               String           @id @db.Uuid
+  organizationId   String           @map("organization_id") @db.Uuid
+  displayId        String           @map("display_id")
   name             String
   description      String?
   /// ACTIVE | ON_HOLD | COMPLETED | ARCHIVED | DELETED (logical; erasure is I47)
-  status           String       @default("ACTIVE")
+  status           String           @default("ACTIVE")
   /// organization | restricted (restricted: members need a grant or project.manage_access)
-  visibility       String       @default("organization")
-  productCategory  String?      @map("product_category")
+  visibility       String           @default("organization")
+  productCategory  String?          @map("product_category")
   season           String?
   brand            String?
-  targetMarket     String?      @map("target_market")
-  styleNumber      String?      @map("style_number")
-  tags             String[]     @default([])
+  targetMarket     String?          @map("target_market")
+  styleNumber      String?          @map("style_number")
+  tags             String[]         @default([])
   /// Set by the designs module (I12); no FK until then.
-  defaultDesignId  String?      @map("default_design_id") @db.Uuid
+  defaultDesignId  String?          @map("default_design_id") @db.Uuid
   /// Reason of the last hold / reopen / archive / delete.
-  statusReason     String?      @map("status_reason")
+  statusReason     String?          @map("status_reason")
   /// Source project of a duplicate (metadata only; approvals are never copied).
-  duplicatedFromId String?      @map("duplicated_from_id") @db.Uuid
-  version          Int          @default(1)
-  createdBy        String?      @map("created_by") @db.Uuid
-  createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt        DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
-  completedAt      DateTime?    @map("completed_at") @db.Timestamptz(6)
-  archivedAt       DateTime?    @map("archived_at") @db.Timestamptz(6)
-  deletedAt        DateTime?    @map("deleted_at") @db.Timestamptz(6)
-  organization     Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  duplicatedFromId String?          @map("duplicated_from_id") @db.Uuid
+  version          Int              @default(1)
+  createdBy        String?          @map("created_by") @db.Uuid
+  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  completedAt      DateTime?        @map("completed_at") @db.Timestamptz(6)
+  archivedAt       DateTime?        @map("archived_at") @db.Timestamptz(6)
+  deletedAt        DateTime?        @map("deleted_at") @db.Timestamptz(6)
+  organization     Organization     @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   designs          Design[]
   analyses         DesignAnalysis[]
 
@@ -837,29 +843,29 @@ model ConstraintSet {
 /// One evaluation of a working copy (at a version) or a revision against a constraint set (I20).
 /// Immutable once written; a working-copy run is stale when the working copy moved on (FR-EDT-121).
 model ValidationRun {
-  id                  String              @id @db.Uuid
-  organizationId      String              @map("organization_id") @db.Uuid
-  designId            String              @map("design_id") @db.Uuid
+  id               String              @id @db.Uuid
+  organizationId   String              @map("organization_id") @db.Uuid
+  designId         String              @map("design_id") @db.Uuid
   /// working_copy | revision
-  targetType          String              @map("target_type")
+  targetType       String              @map("target_type")
   /// Revision id for revision runs; null for the working copy.
-  revisionId          String?             @map("revision_id") @db.Uuid
+  revisionId       String?             @map("revision_id") @db.Uuid
   /// Working-copy version, or the revision number.
-  targetVersion       Int                 @map("target_version")
+  targetVersion    Int                 @map("target_version")
   /// Semantic hash of the evaluated state (equal hash + equal set ⇒ equal findings).
-  stateHash           String              @map("state_hash")
-  constraintSetId     String              @map("constraint_set_id") @db.Uuid
+  stateHash        String              @map("state_hash")
+  constraintSetId  String              @map("constraint_set_id") @db.Uuid
   /// `design-structure@1.0.0`
-  constraintSetRef    String              @map("constraint_set_ref")
+  constraintSetRef String              @map("constraint_set_ref")
   /// completed (async runs arrive with jobs)
-  status              String
-  counts              Json
-  requestedBy         String?             @map("requested_by") @db.Uuid
-  createdAt           DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
-  organization        Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  design              Design              @relation(fields: [designId], references: [id], onDelete: Restrict)
-  constraintSet       ConstraintSet       @relation(fields: [constraintSetId], references: [id], onDelete: Restrict)
-  findings            ValidationFinding[]
+  status           String
+  counts           Json
+  requestedBy      String?             @map("requested_by") @db.Uuid
+  createdAt        DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  organization     Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  design           Design              @relation(fields: [designId], references: [id], onDelete: Restrict)
+  constraintSet    ConstraintSet       @relation(fields: [constraintSetId], references: [id], onDelete: Restrict)
+  findings         ValidationFinding[]
 
   @@index([organizationId, designId, targetType, createdAt])
   @@index([constraintSetId])
@@ -1099,6 +1105,45 @@ model AiUsageRecord {
   @@map("ai_usage_records")
 }
 
+/// One AI provider call (ADR-088): what was sent (system text, prompt, pictures) and what came
+/// back, for the "AI call" view next to every AI feature. Never holds keys or request headers.
+model AiCall {
+  id             String       @id @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  jobId          String?      @map("job_id") @db.Uuid
+  /// pattern_edit | design_analysis | tech_pack | design_look + its id
+  subjectType    String       @map("subject_type")
+  subjectId      String       @map("subject_id") @db.Uuid
+  task           String
+  /// structured | image
+  kind           String
+  provider       String
+  model          String
+  /// 1-based attempt within the run (retries and other models increase it)
+  attempt        Int
+  /// running | succeeded | failed | cancelled
+  status         String
+  system         String       @default("")
+  prompt         String
+  /// [{ label, mediaType, bytes, key }] — the pictures sent (copies in storage, `key`)
+  images         Json         @default("[]")
+  /// The answer (JSON, shortened), or { mediaType, bytes } for a generated image
+  response       Json?
+  errorKind      String?      @map("error_kind")
+  errorMessage   String?      @map("error_message")
+  timeoutMs      Int?         @map("timeout_ms")
+  inputTokens    Int?         @map("input_tokens")
+  outputTokens   Int?         @map("output_tokens")
+  startedAt      DateTime     @default(now()) @map("started_at") @db.Timestamptz(6)
+  endedAt        DateTime?    @map("ended_at") @db.Timestamptz(6)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  job            Job?         @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, subjectType, subjectId, startedAt])
+  @@index([jobId])
+  @@map("ai_calls")
+}
+
 /// An organization's AI provider key (ADR-057): encrypted with SecretsService, never returned.
 model AiProviderConnection {
   id             String       @id @db.Uuid
@@ -1126,14 +1171,14 @@ model AiProviderConnection {
 
 /// Per-organization AI model preferences (ADR-057): operation → model or auto, fallback switch.
 model AiSettings {
-  organizationId String       @id @map("organization_id") @db.Uuid
+  organizationId        String       @id @map("organization_id") @db.Uuid
   /// { [operation]: { provider, model } | "auto" }
-  preferences    Json         @default("{}")
+  preferences           Json         @default("{}")
   /// Allow falling back to compatible models of other connected providers
-  crossProviderFallback Boolean @default(true) @map("cross_provider_fallback")
-  updatedBy      String?      @map("updated_by") @db.Uuid
-  updatedAt      DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
-  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  crossProviderFallback Boolean      @default(true) @map("cross_provider_fallback")
+  updatedBy             String?      @map("updated_by") @db.Uuid
+  updatedAt             DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organization          Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
   @@map("ai_settings")
 }

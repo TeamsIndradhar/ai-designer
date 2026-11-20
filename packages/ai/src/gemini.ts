@@ -1,3 +1,4 @@
+import { abortableSleep, callSignal, throwIfCancelled } from './abort.js';
 import { httpError, toBase64, withValidation } from './json.js';
 import {
   type AiProvider,
@@ -46,10 +47,6 @@ const ASPECT_TEXT = {
 
 const DEFAULT_RETRIES = 3;
 const DEFAULT_TIMEOUT = 120_000;
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
 
 function getRetryDelay(response: Response | null, attempt: number): number {
   const retryAfter = response?.headers.get('retry-after');
@@ -148,7 +145,7 @@ export class GeminiProvider implements AiProvider {
     return [...new Set(chain)];
   }
 
-  private async call(model: string, body: unknown): Promise<GeminiResponse> {
+  private async call(model: string, body: unknown, outer?: AbortSignal): Promise<GeminiResponse> {
     const base = (this.cfg.baseUrl ?? 'https://generativelanguage.googleapis.com/v1beta').replace(
       /\/+$/,
       '',
@@ -164,6 +161,8 @@ export class GeminiProvider implements AiProvider {
 
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
       let response: Response;
+      throwIfCancelled(outer, 'gemini');
+      const limit = callSignal('gemini', this.cfg.timeoutMs ?? DEFAULT_TIMEOUT, outer);
 
       try {
         response = await f(url, {
@@ -173,26 +172,23 @@ export class GeminiProvider implements AiProvider {
             'x-goog-api-key': this.cfg.apiKey,
           },
           body: JSON.stringify(body),
-          signal: AbortSignal.timeout(this.cfg.timeoutMs ?? DEFAULT_TIMEOUT),
+          signal: limit.signal,
         });
       } catch (error) {
         lastError = error;
-
-        if (attempt >= maxRetries) {
-          throw new AiProviderError(
-            'unavailable',
-            `Gemini network request failed: ${
-              error instanceof Error ? error.message : String(error)
-            }`,
-            'gemini',
-          );
-        }
-
-        await sleep(getRetryDelay(null, attempt));
+        const e = limit.failure(error, `Gemini (${modelId})`);
+        // A model that did not answer in time is not asked again (ADR-088); the router moves on.
+        if (e.kind !== 'unavailable' || attempt >= maxRetries) throw e;
+        await abortableSleep(getRetryDelay(null, attempt), outer, 'gemini');
         continue;
       }
 
-      const responseText = await response.text();
+      let responseText: string;
+      try {
+        responseText = await response.text();
+      } catch (error) {
+        throw limit.failure(error, `Gemini (${modelId})`);
+      }
 
       if (!response.ok) {
         let details: unknown = responseText;
@@ -213,7 +209,7 @@ export class GeminiProvider implements AiProvider {
         });
 
         if (isRetryable(response.status) && attempt < maxRetries) {
-          await sleep(getRetryDelay(response, attempt));
+          await abortableSleep(getRetryDelay(response, attempt), outer, 'gemini');
           continue;
         }
 
@@ -264,21 +260,25 @@ export class GeminiProvider implements AiProvider {
     const textModels = this.modelChain(this.models.text, this.cfg.fallbackTextModels);
     const { result, model } = await withModelFallback(textModels, (m) =>
       withValidation('gemini', req, async (prompt) => {
-        const json = await this.call(m, {
-          systemInstruction: {
-            parts: [{ text: req.system }],
-          },
-          contents: [
-            {
-              role: 'user',
-              parts: [...images, { text: prompt }],
+        const json = await this.call(
+          m,
+          {
+            systemInstruction: {
+              parts: [{ text: req.system }],
             },
-          ],
-          generationConfig: {
-            responseMimeType: 'application/json',
-            temperature: req.temperature ?? 0.2,
+            contents: [
+              {
+                role: 'user',
+                parts: [...images, { text: prompt }],
+              },
+            ],
+            generationConfig: {
+              responseMimeType: 'application/json',
+              temperature: req.temperature ?? 0.2,
+            },
           },
-        });
+          req.signal,
+        );
 
         const text = (json.candidates?.[0]?.content?.parts ?? [])
           .map((part) => part.text ?? '')
@@ -329,22 +329,26 @@ export class GeminiProvider implements AiProvider {
 
     const imageModels = this.modelChain(this.models.image, this.cfg.fallbackImageModels);
     const { result: json, model } = await withModelFallback(imageModels, (m) =>
-      this.call(m, {
-        contents: [
-          {
-            role: 'user',
-            parts: [
-              ...refs,
-              {
-                text: `${req.prompt}\n${ASPECT_TEXT[req.aspect]}`,
-              },
-            ],
+      this.call(
+        m,
+        {
+          contents: [
+            {
+              role: 'user',
+              parts: [
+                ...refs,
+                {
+                  text: `${req.prompt}\n${ASPECT_TEXT[req.aspect]}`,
+                },
+              ],
+            },
+          ],
+          generationConfig: {
+            responseModalities: ['TEXT', 'IMAGE'],
           },
-        ],
-        generationConfig: {
-          responseModalities: ['TEXT', 'IMAGE'],
         },
-      }),
+        req.signal,
+      ),
     );
 
     const parts = json.candidates?.[0]?.content?.parts ?? [];

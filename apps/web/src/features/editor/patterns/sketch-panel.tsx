@@ -1,8 +1,8 @@
 'use client';
 
 import type { PatternEdit } from '@ai-designer/contracts';
-import type { Markup, MarkupIntent } from '@ai-designer/garment-model';
-import { followMarks, withEditedOutline } from '@ai-designer/pattern-model';
+import { type Markup, type MarkupIntent, newMarkupId } from '@ai-designer/garment-model';
+import { followMarks, markAcross, partnersOf, withEditedOutline } from '@ai-designer/pattern-model';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   CheckIcon,
@@ -22,6 +22,7 @@ import { Button } from '@/components/ui/button';
 import { SimpleSelect } from '@/components/ui/select';
 import { useOrganization } from '@/features/organizations/organization-provider';
 import { INKS, useSketch } from '@/features/patterns/cad/sketch-store';
+import { AiRunCalls, AiRunProgress } from '@/features/studio/ai-run';
 import { studioApi } from '@/features/studio/api';
 import { toApiError } from '@/lib/api/errors';
 import { queryKeys } from '@/lib/query/keys';
@@ -226,9 +227,10 @@ export function SketchPanel() {
         ? 1500
         : false,
   });
+  const ended = (e: PatternEdit) => e.status === 'failed' || e.status === 'cancelled';
   const current: PatternEdit | null =
-    edits.data?.items.find((e) => !e.decision && e.status !== 'failed') ??
-    edits.data?.items.find((e) => e.status === 'failed' && !e.decision) ??
+    edits.data?.items.find((e) => !e.decision && !ended(e)) ??
+    edits.data?.items.find((e) => ended(e) && !e.decision) ??
     null;
   const ready = current?.status === 'succeeded' && current.proposal ? current : null;
   const [showPreview, setShowPreview] = useState(true);
@@ -447,6 +449,38 @@ export function SketchPanel() {
                   testId="sketch-mark-text"
                 />
               </div>
+              {(() => {
+                // ADR-086: the same mark on the matching piece (front ↔ back, the other side).
+                const own = m.pieceId ? pieces?.find((p) => p.pieceId === m.pieceId) : undefined;
+                const partners = own && pieces ? partnersOf(pieces, own) : [];
+                if (!own || !partners.length || m.kind === 'text') return null;
+                return (
+                  <div
+                    className="flex flex-wrap items-center gap-1 text-[11px]"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <span className="text-muted-foreground">Same on</span>
+                    {partners.map((p) => (
+                      <button
+                        key={p.pieceId}
+                        type="button"
+                        disabled={!canEdit}
+                        className="rounded border px-1.5 py-0.5 hover:bg-accent disabled:opacity-40"
+                        onClick={() =>
+                          setMarkups(
+                            [...markups, markAcross(own, p, m, newMarkupId())],
+                            `Mark ${i + 1}: same on ${p.name}`,
+                          )
+                        }
+                        data-testid="sketch-mark-same"
+                        data-piece={p.name}
+                      >
+                        {p.name}
+                      </button>
+                    ))}
+                  </div>
+                );
+              })()}
             </li>
           ))}
         </ol>
@@ -533,18 +567,24 @@ export function SketchPanel() {
                 ? 'ready'
                 : current.status === 'failed'
                   ? 'failed'
-                  : (current.stage ?? 'working…')}
+                  : current.status === 'cancelled'
+                    ? 'stopped'
+                    : 'working'}
             </span>
           </div>
-          {current.status === 'failed' ? (
+          {ended(current) ? (
             <>
-              <p className="text-destructive">
-                {current.error?.message ?? 'The AI could not do it.'}
+              <p className={current.status === 'failed' ? 'text-destructive' : ''}>
+                {current.status === 'cancelled'
+                  ? 'Stopped. Your marks are kept — change them or try again.'
+                  : (current.error?.message ?? 'The AI could not do it.')}
               </p>
+              <AiRunCalls orgId={active.id} kind="pattern-edits" id={current.id} />
               <Button
                 size="sm"
                 variant="ghost"
                 onClick={() => decide.mutate({ id: current.id, decision: 'discarded' })}
+                data-testid="sketch-dismiss"
               >
                 Dismiss
               </Button>
@@ -606,11 +646,16 @@ export function SketchPanel() {
                   Preview
                 </button>
               </div>
+              <AiRunCalls orgId={active.id} kind="pattern-edits" id={ready.id} />
             </>
           ) : (
-            <p className="flex items-center gap-1.5 text-muted-foreground">
-              <Loader2Icon className="size-3.5 animate-spin" /> The AI is reading your marks…
-            </p>
+            <AiRunProgress
+              orgId={active.id}
+              kind="pattern-edits"
+              id={current.id}
+              canStop={canEdit}
+              onStopped={() => queryClient.invalidateQueries({ queryKey: editsKey })}
+            />
           )}
         </section>
       ) : null}

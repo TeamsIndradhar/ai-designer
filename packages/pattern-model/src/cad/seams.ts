@@ -172,6 +172,14 @@ const DEFS: PairDef[] = [
     hint: 'The sleeve cap is a little longer than the armhole (ease).',
   },
   {
+    id: 'cuff',
+    label: 'Sleeve hem ↔ cuff',
+    a: [{ t: ['sleeve'], edge: 'hem' }],
+    b: [{ t: ['cuff', 'sleeve_band'], edge: 'top' }],
+    range: [-3, 25],
+    hint: 'The cuff or band goes round the sleeve hem (a shirt cuff overlaps up to 2.5 cm).',
+  },
+  {
     id: 'collar',
     label: 'Neckline ↔ collar',
     a: [
@@ -210,7 +218,9 @@ export function seamPairs(pieces: readonly Piece[]): SeamPair[] {
           .map((x) => pre + x)
           .find((x) => pieces.some((p) => p.draft?.template === x));
         if (!tpl) return null;
-        const own = pieces.filter((p) => templateOf(p) === tpl && hasEdge(p, term.edge));
+        let own = pieces.filter((p) => templateOf(p) === tpl && hasEdge(p, term.edge));
+        // A split pair (ADR-086): each side sews to its own half; check the left one.
+        if (own.some((p) => p.side)) own = own.filter((p) => p.side !== 'right');
         if (!own.length) return null;
         refs.push(...own.map((p) => ({ pieceId: p.pieceId, edge: term.edge })));
       }

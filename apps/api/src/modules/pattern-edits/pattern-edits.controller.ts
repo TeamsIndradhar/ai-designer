@@ -1,4 +1,5 @@
 import {
+  aiActivitySchema,
   createPatternEditRequestSchema,
   decidePatternEditRequestSchema,
   designParamsSchema,
@@ -80,6 +81,34 @@ export class PatternEditsController {
   })
   get(@Req() req: Request, @Param('editId') editId: string) {
     return this.edits.get(authzContext(req), editId);
+  }
+
+  @Get('activity')
+  @RequirePermission('design.view', { resource: EDIT })
+  @Endpoint({
+    summary:
+      'What the AI is doing for this change: progress and every call (prompt, pictures, answer)',
+    tags: ['ai-studio'],
+    params: patternEditParamsSchema,
+    response: aiActivitySchema,
+    errors: ['NOT_FOUND', 'PERMISSION_DENIED'],
+  })
+  activity(@Req() req: Request, @Param('editId') editId: string) {
+    return this.edits.activity(authzContext(req), editId);
+  }
+
+  @Post('stop')
+  @HttpCode(200)
+  @RequirePermission('design.generate', { resource: EDIT })
+  @Endpoint({
+    summary: 'Stop the AI working on this change',
+    tags: ['ai-studio'],
+    params: patternEditParamsSchema,
+    response: patternEditSchema,
+    errors: ['NOT_FOUND', 'PERMISSION_DENIED', 'INVALID_STATE_TRANSITION'],
+  })
+  stop(@Req() req: Request, @Param('editId') editId: string) {
+    return this.edits.stop(authzContext(req), editId);
   }
 
   @Post('decision')

@@ -18,6 +18,7 @@ import { Button } from '@/components/ui/button';
 import { assetContentUrl } from '@/features/assets/api';
 import { designsApi } from '@/features/designs/api';
 import { useOrganization } from '@/features/organizations/organization-provider';
+import { AiRunCalls, AiRunProgress } from '@/features/studio/ai-run';
 import { queryKeys } from '@/lib/query/keys';
 
 import { studioApi } from './api';
@@ -144,13 +145,23 @@ export function TechPackPage({ techPackId }: { techPackId: string }) {
             The tech pack documents revision {tp.revisionLabel} exactly as committed — the design is
             not changed. Missing information is listed, never invented.
           </p>
+          <AiRunProgress
+            orgId={active.id}
+            kind="techpacks"
+            id={tp.id}
+            showStage={false}
+            className="w-full text-left text-[12px]"
+          />
         </div>
-      ) : tp.status === 'failed' ? (
+      ) : tp.status === 'failed' || tp.status === 'cancelled' ? (
         <div className="mx-auto flex max-w-xl flex-col items-center gap-3 p-10 text-center">
           <AlertTriangleIcon className="size-8 text-destructive" aria-hidden />
           <p role="alert" className="text-sm">
-            {tp.error?.message ?? 'Generation failed.'}
+            {tp.status === 'cancelled' ? 'Stopped.' : (tp.error?.message ?? 'Generation failed.')}
           </p>
+          <div className="w-full text-left text-[12px]">
+            <AiRunCalls orgId={active.id} kind="techpacks" id={tp.id} />
+          </div>
         </div>
       ) : html ? (
         <div className="flex-1 bg-muted/40 p-4">

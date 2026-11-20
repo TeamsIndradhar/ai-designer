@@ -496,9 +496,14 @@ function draw(pieces: readonly PatternPiece[], view: FlatView, opts: FlatOptions
   }
 
   const right = opts.overlap === 'right';
+  const sideUp = (side: 'left' | 'right') => (view === 'front') === (side === 'left');
   const emit = (g: Group, part: Prepared, poly: Pt[], role: FlatRole) => {
     const base = { pieceId: part.piece.pieceId, name: part.piece.name, template: g.key, role };
     const r = { ...base, points: poly };
+    // One side of a split pair (ADR-086): drawn on its own side only. The drawing's right half
+    // is the wearer's left from the front, the wearer's right from the back.
+    if (part.piece.side)
+      return [{ ...base, points: sideUp(part.piece.side) ? poly : poly.map(mirrorX) }];
     if (!part.half) return [r];
     // Cut on the fold (or a band): one piece across the centre, no seam down the middle.
     if (part.fold || role === 'band') {
@@ -654,8 +659,17 @@ function draw(pieces: readonly PatternPiece[], view: FlatView, opts: FlatOptions
         }
       } else shapes.push(...copies);
       drawn.add(part.piece.pieceId);
-      lines.push(...markingLines(part, w).map((l) => ({ ...l, over: shapes.length })));
-      marks.push(...markingMarks(part, w));
+      const side = part.piece.side;
+      const own = (q: Pt) => (side && !sideUp(side) ? mirrorX(q) : q);
+      lines.push(
+        ...markingLines(part, w).map((l) => ({
+          ...l,
+          over: shapes.length,
+          // A side piece's lines are its own: not mirrored onto the other side.
+          ...(side ? { solo: true, points: l.points.map(own) } : {}),
+        })),
+      );
+      marks.push(...markingMarks(part, w).map((m) => (side ? { ...m, at: own(m.at) } : m)));
     }
 
   // 2. Bands along a seam of a placed piece.
@@ -819,23 +833,56 @@ function draw(pieces: readonly PatternPiece[], view: FlatView, opts: FlatOptions
   // 3. Sleeves hung from the armhole, cuffs at their hem.
   let sleeveAngle: number | null = null;
   let sleeveHem: { hem: [Pt, Pt]; dir: Pt } | null = null;
-  const sleeve = groups.get('sleeve')?.parts[0];
+  const sleeveParts = groups.get('sleeve')?.parts ?? [];
+  const sleeve = sleeveParts[0];
   const chain = sleeve ? armholeChain(order) : null;
   const cuff = ['cuff', 'sleeve_band', 'rib_cuff'].map((k) => groups.get(k)).find(Boolean);
   if (sleeve && chain) {
-    const s = buildSleeve(sleeve.piece, chain, view, opts.sleeveAngle, cuff?.parts[0]?.piece);
+    const g = groups.get('sleeve')!;
+    // ADR-086: a pair split into a left and a right sleeve is drawn one on each side; the drawing's
+    // right half is the wearer's left from the front, the wearer's right from the back.
+    const left = sleeveParts.find((p) => p.piece.side === 'left');
+    const right = sleeveParts.find((p) => p.piece.side === 'right');
+    const split = left && right;
+    const onRight = split ? (view === 'front' ? left : right) : sleeve;
+    const s = buildSleeve(onRight.piece, chain, view, opts.sleeveAngle, cuff?.parts[0]?.piece);
     if (s) {
       sleeveAngle = s.angle;
       sleeveHem = { hem: s.hem, dir: s.dir };
-      const g = groups.get('sleeve')!;
-      shapes.push(...emit(g, { ...sleeve, half: true }, s.poly, 'sleeve'));
-      const sm = sleeveMap(sleeve.piece, s);
-      if (sm) for (const p of g.parts) maps.set(p.piece.pieceId, [sm, (q) => mirrorX(sm(q))]);
+      let drawnHem: Pt[] = [s.hem[0], s.hem[1]];
+      const draw = (part: Prepared, mirror: boolean) => {
+        const b =
+          part === onRight
+            ? s
+            : buildSleeve(part.piece, chain, view, s.angle, cuff?.parts[0]?.piece);
+        if (!b) return;
+        // The hem as drawn on the pattern (a V, a curve, a scallop), not just its length.
+        const poly = withSleeveHem(part.piece, b);
+        if (part === onRight) drawnHem = poly.slice(1, poly.length - (b.poly.length - 3));
+        const sm = sleeveMap(part.piece, b);
+        const base = {
+          pieceId: part.piece.pieceId,
+          name: part.piece.name,
+          template: 'sleeve',
+          role: 'sleeve' as const,
+        };
+        if (split) {
+          shapes.push({ ...base, points: mirror ? poly.map(mirrorX) : poly });
+          if (sm) maps.set(part.piece.pieceId, [mirror ? (q) => mirrorX(sm(q)) : sm]);
+        } else {
+          shapes.push(...emit(g, { ...part, half: true }, poly, 'sleeve'));
+          if (sm) for (const p of g.parts) maps.set(p.piece.pieceId, [sm, (q) => mirrorX(sm(q))]);
+        }
+      };
+      if (split) {
+        draw(onRight, false);
+        draw(onRight === left ? right : left, true);
+      } else draw(sleeve, false);
       for (const p of g.parts) drawn.add(p.piece.pieceId);
       if (cuff) {
         const h = bandHeight(cuff.parts[0]!.piece);
-        const [p1, p2] = s.hem;
-        const poly = [p1, add(p1, mul(s.dir, h)), add(p2, mul(s.dir, h)), p2];
+        // Along the hem as drawn: straight, or following a V / curved hem (a shaped cuff).
+        const poly = [...drawnHem.map((q) => add(q, mul(s.dir, h))), ...[...drawnHem].reverse()];
         shapes.push(...emit(cuff, { ...cuff.parts[0]!, half: true }, poly, 'cuff'));
         lines.push({ kind: 'stitch', points: closeRing(inset(poly, 5)), over: shapes.length });
         for (const p of cuff.parts) drawn.add(p.piece.pieceId);
@@ -1061,7 +1108,15 @@ function draw(pieces: readonly PatternPiece[], view: FlatView, opts: FlatOptions
     for (const part of g.parts) {
       if (!drawn.has(part.piece.pieceId) || maps.has(part.piece.pieceId)) continue;
       const w: Warp = g === legG ? g.place : compose(part.darts, g.place);
-      maps.set(part.piece.pieceId, part.half || g === legG ? [w, (q) => mirrorX(w(q))] : [w]);
+      const side = part.piece.side;
+      maps.set(
+        part.piece.pieceId,
+        side
+          ? [sideUp(side) ? w : (q) => mirrorX(w(q))]
+          : part.half || g === legG
+            ? [w, (q) => mirrorX(w(q))]
+            : [w],
+      );
     }
   }
 
@@ -1082,6 +1137,46 @@ function draw(pieces: readonly PatternPiece[], view: FlatView, opts: FlatOptions
  * The sleeve piece onto the drawn sleeve: along its length (crown → hem) and across it (back edge
  * → front edge), bilinear between the drawn outer line and the underarm.
  */
+/**
+ * The drawn sleeve with its real hem (ADR-086): the hem edge of the piece carried onto the drawing
+ * — across from hem end to hem end, down the sleeve by its distance from the crown — so a V, a
+ * curve or a scalloped hem shows. Falls back to the straight hem.
+ */
+function withSleeveHem(sleeve: PatternPiece, s: SleeveBuild): Pt[] {
+  const cap = edgeOf(sleeve, 'cap');
+  const hem = edgeOf(sleeve, 'hem');
+  if (!cap || !hem) return s.poly;
+  const capPts = edgePoints(sleeve, cap);
+  const crown = capPts.reduce((m, q) => (q.y < m.y ? q : m));
+  const hemPts = edgePoints(sleeve, hem);
+  if (hemPts.length < 2) return s.poly;
+  const a0 = hemPts[0]!;
+  const a1 = hemPts[hemPts.length - 1]!;
+  const hemMid = mul(add(a0, a1), 0.5);
+  const axis = sub(hemMid, crown);
+  const L = Math.hypot(axis.x, axis.y) || 1;
+  const u = { x: axis.x / L, y: axis.y / L };
+  const v = { x: -u.y, y: u.x };
+  const ws = hemPts.map((q) => dot(sub(q, crown), v));
+  const lo = Math.min(ws[0]!, ws[ws.length - 1]!);
+  const hi = Math.max(ws[0]!, ws[ws.length - 1]!);
+  const [p0, p1, p2, ...rest] = s.poly as [Pt, Pt, Pt, ...Pt[]];
+  const mapped = hemPts.map((q) => {
+    const d = sub(q, crown);
+    const t = Math.max(0.5, Math.min(1.8, dot(d, u) / L));
+    const w = (dot(d, v) - lo) / (hi - lo || 1);
+    const a = add(p0, mul(sub(p1, p0), t));
+    const b = add(rest[0] ?? p2, mul(sub(p2, rest[0] ?? p2), t));
+    return { w, p: add(a, mul(sub(b, a), w)) };
+  });
+  // From the outer end (p1) to the inner end (p2).
+  if (mapped[0]!.w > mapped[mapped.length - 1]!.w) mapped.reverse();
+  const pts = mapped.map((m) => m.p);
+  // A straight hem stays exactly as before.
+  const straight = pts.every((q) => distToPoly(q, [p1, p2]) < 1.5);
+  return straight ? s.poly : [p0, ...pts, ...rest];
+}
+
 function sleeveMap(sleeve: PatternPiece, s: SleeveBuild): Warp | null {
   const cap = edgeOf(sleeve, 'cap');
   const hem = edgeOf(sleeve, 'hem');
@@ -1101,7 +1196,7 @@ function sleeveMap(sleeve: PatternPiece, s: SleeveBuild): Warp | null {
   const [p0, p1, p2, p3] = s.poly as [Pt, Pt, Pt, Pt];
   return (q) => {
     const d = sub(q, crown);
-    const t = Math.min(1.05, Math.max(-0.05, dot(d, u) / L));
+    const t = Math.min(1.8, Math.max(-0.05, dot(d, u) / L));
     const w = (dot(d, v) - lo) / (hi - lo || 1);
     const a = add(p0, mul(sub(p1, p0), t));
     const b = add(p3, mul(sub(p2, p3), t));

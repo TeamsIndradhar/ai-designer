@@ -1,4 +1,5 @@
 import {
+  type AiActivity,
   type createLookRequestSchema,
   DisplayIdPrefixes,
   JobKinds,
@@ -17,6 +18,7 @@ import { ResourceResolverRegistry } from '../../platform/authz/resource-resolver
 import { AppError } from '../../platform/errors/app-error.js';
 import { JobService } from '../../platform/jobs/job.service.js';
 import { PrismaService } from '../../platform/prisma/prisma.service.js';
+import { AiActivityService } from '../ai/ai-activity.service.js';
 import { AiUsageService } from '../ai/ai-usage.service.js';
 import { AssetReferenceRegistry } from '../assets/reference-registry.js';
 import { DesignsService } from '../designs/designs.service.js';
@@ -46,6 +48,7 @@ export class LooksService implements OnModuleInit {
     private readonly designs: DesignsService,
     private readonly revisions: RevisionService,
     private readonly ai: AiUsageService,
+    private readonly activityOf: AiActivityService,
   ) {}
 
   onModuleInit(): void {
@@ -171,6 +174,53 @@ export class LooksService implements OnModuleInit {
       take: 100,
     });
     return { items: rows.map((r) => this.view(r)) };
+  }
+
+  /** Progress, Stop state and every AI call of the run (ADR-088). */
+  async activity(ctx: AuthzContext, lookId: string): Promise<AiActivity> {
+    const row = await this.aiRunRow(ctx, lookId);
+    return this.activityOf.activity(ctx.organizationId, { type: 'design_look', id: row.id }, row);
+  }
+
+  /** Stop (ADR-088): a waiting run ends at once, a running one within seconds. */
+  async stop(ctx: AuthzContext, lookId: string): Promise<Look> {
+    const row = await this.aiRunRow(ctx, lookId);
+    if (row.status !== 'queued' && row.status !== 'running')
+      throw new AppError('INVALID_STATE_TRANSITION', 'The AI is not working on this');
+    const result = await this.activityOf.stop(ctx.organizationId, row.jobId);
+    await this.prisma.$transaction(async (tx) => {
+      if (result === 'stopped')
+        await tx.designLook.updateMany({
+          where: { id: row.id, status: { in: ['queued', 'running'] } },
+          data: {
+            status: 'cancelled',
+            stage: null,
+            error: { message: 'Stopped by the designer', kind: 'cancelled' },
+            completedAt: new Date(),
+          },
+        });
+      else await tx.designLook.update({ where: { id: row.id }, data: { stage: 'Stopping…' } });
+      await this.audit.record(
+        {
+          eventType: 'look.stopped',
+          action: 'design.generate',
+          outcome: 'success',
+          resourceType: 'look',
+          resourceId: row.id,
+          metadata: { designId: row.designId, was: row.status },
+        },
+        tx,
+      );
+    });
+    return this.get(ctx, lookId);
+  }
+
+  private async aiRunRow(ctx: AuthzContext, id: string) {
+    const row = await this.prisma.designLook.findFirst({
+      where: { id, organizationId: ctx.organizationId },
+    });
+    if (!row) throw AppError.notFound('Look preview');
+    return row;
   }
 
   async get(ctx: AuthzContext, lookId: string): Promise<Look> {

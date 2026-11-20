@@ -247,6 +247,21 @@ in 20 s" as the job stage; (4) then switches once to `AI_FALLBACK_PROVIDER` if i
 Every attempt is metered. A failed analysis offers **Try again with the same images** (optionally
 with another provider) — no re-upload.
 
+## Time limits, Stop, progress and the AI call record (ADR-088)
+
+- A call that exceeds `AI_TIMEOUT_MS` is `timeout`: never retried on the same model (it used to be
+  retried 3 × 3 times — the 27-minute hang of 2026-11-20); the router moves to the next model.
+- Every request carries the run's `AbortSignal` (`ctx.signal` of the durable job); Stop sets
+  `jobs.cancel_requested_at`, the processor aborts within 2 s and the job ends `cancelled`.
+- `jobs.progress` = { step, steps, label }; handlers call `ctx.progress` (pattern edit: 4 steps;
+  look: 1 + views; tech pack: 5 + images; analysis: by start mode).
+- `ai_calls`: one row per provider call, written when it starts (system, prompt as sent, picture
+  copies under `org/{org}/ai-calls/…` in the derived bucket) and completed when it ends. Read through
+  `GET …/{pattern-edits|analyses|looks|techpacks}/:id/activity`; stop with `POST …/stop`.
+- Retired models: `replacementModel()` reads the vendor's successor from the error; `healthFrom`
+  marks models with a recent `model_unavailable` (and no success since) `unavailable`, and
+  `modelChain` leaves them out.
+
 ## Configuration
 
 `.env` (see `.env.example`): `AI_PROVIDER` (`gemini` | `openai` | `fake`), `GEMINI_API_KEY`,

@@ -26,6 +26,7 @@ import { SimpleSelect } from '@/components/ui/select';
 import { assetContentUrl } from '@/features/assets/api';
 import { newIdempotencyKey } from '@/features/designs/api';
 import { useOrganization } from '@/features/organizations/organization-provider';
+import { AiRunCalls, AiRunProgress } from '@/features/studio/ai-run';
 import { queryKeys } from '@/lib/query/keys';
 import { cn } from '@/lib/utils';
 
@@ -143,6 +144,14 @@ export function AnalysisReviewPage({
                   ? 'AI reads the sketch: who it is for, each garment, then a checklist of its details.'
                   : 'The analyzer looks at all images together, compares each component with your library and only asks AI for details of components it does not know yet.'}
           </p>
+          <AiRunProgress
+            orgId={active.id}
+            kind="analyses"
+            id={a.id}
+            showStage={false}
+            className="w-full text-left text-[12px]"
+            onStopped={() => void analysis.refetch()}
+          />
           <InputStrip orgId={active.id} analysis={a} />
         </div>
       </div>
@@ -152,10 +161,13 @@ export function AnalysisReviewPage({
   // From a fabric: a failed design attempt keeps the suggestions — pick again.
   if (a.status === 'failed' && a.mode === 'fabric' && kind === 'fabric_suggestions')
     return <FabricSuggestionsReview analysis={a} back={back} failed={a.error?.message ?? null} />;
-  if (a.status === 'failed')
+  if (a.status === 'failed' || a.status === 'cancelled')
     return (
       <div className="flex flex-col">
-        <PageHeader title={`Analysis failed · ${a.displayId}`} actions={back} />
+        <PageHeader
+          title={`Analysis ${a.status === 'cancelled' ? 'stopped' : 'failed'} · ${a.displayId}`}
+          actions={back}
+        />
         <div className="mx-auto flex max-w-xl flex-col items-center gap-4 p-10 text-center">
           <AlertTriangleIcon className="size-8 text-destructive" aria-hidden />
           <p className="text-sm" role="alert">
@@ -166,6 +178,9 @@ export function AnalysisReviewPage({
               Check the provider’s API key in the server configuration.
             </p>
           ) : null}
+          <div className="w-full text-left text-[12px]">
+            <AiRunCalls orgId={active.id} kind="analyses" id={a.id} />
+          </div>
           <RetryAnalysis projectId={projectId} analysis={a} />
         </div>
       </div>

@@ -135,6 +135,28 @@ _(date — iteration — what changed — why — ADR link)_
 
 _Newest first. One entry per session. Keep entries short but sufficient for another machine to resume._
 
+### 2026-11-20 — AI runs: diagnosis, Stop, progress, AI call view (ADR-088) — DONE
+
+- Owner report: "Apply changes with AI" loading ~30 min. Diagnosis from `logs/worker` (JOB-000041): gemini-2.5-flash / -pro / -flash-lite now `model_unavailable` ("no longer available to new users"); `gemini-flash-latest` timed out 3 × 3 times at 180 s (adapter retries × router busy rounds) = 27 min; no heartbeat during the call → sweeper recovered and re-queued it every minute.
+- Built (ADR-088): `timeout` / `cancelled` error kinds, no retry on timeout, abort signal through Gemini/OpenAI/fake; successor model from the vendor message; retired models skipped (health `unavailable`); newer Gemini ranking and defaults; processor heartbeat every 15 s, Stop via `jobs.cancel_requested_at`, `jobs.progress`; `ai_calls` table with picture copies; activity + stop routes for pattern edits, analyses, looks, tech packs; `ai-run.tsx` (progress bar, step n of m, time so far, call in flight with its limit, Stop, calls with system/prompt/pictures/answer) in the sketch panel, analysis page, tech pack page and looks panel; failed/stopped sketch changes can be dismissed (was a 409).
+- Tests: ai `abort.test.ts`; worker `durable-job.int.test.ts`; pattern-edits integration (stop queued/running, activity, dismiss); e2e sketch spec (slow run → progress, prompt, picture, Stop, dismiss; calls shown next to the proposal). verify green, integration 146 + worker 14, e2e 53 passed.
+- Migration `20261120160000_ai_calls`. **Owner actions:** `pnpm db:migrate`, `pnpm build`, restart `pnpm dev` (only one worker — two were running on 2026-11-20). In `.env` replace the retired `gemini-2.5-flash` (`GEMINI_TEXT_MODEL`, `GEMINI_FALLBACK_TEXT_MODELS`) with a current model, e.g. `gemini-3.8-flash` (the successor Google named); the router also skips retired models by itself.
+
+### 2026-11-20 — Linked editing completed (ADR-087) — DONE
+
+- Owner chose "finish linked editing".
+- Built (ADR-087): split for body pairs (shirt fronts…) with per-side flat drawing and markings; `markAcross` + "Same on" buttons on marks (Apply as drawn and AI both see them); `shapeBandToSeam` and shaped-cuff follow-ups for bent seams; flat cuffs along the drawn hem.
+- Tests: pattern-model `linked.test.ts` (split front on the flat, shaped cuff + flat, mark copy); e2e `pairs.spec.ts` (shaped cuff offer, same-on mark); verify green, e2e 53 passed.
+- No migration. **Owner actions:** `pnpm build`, restart `pnpm dev`.
+
+### 2026-11-20 — Pairs, symmetry and relativity (ADR-086) — DONE
+
+- Owner asked: pencil changes on one sleeve for both or one; matching pieces take the same change; joined pieces follow (V sleeve hem → cuff); trims on several matching seams; flat and tech pack follow.
+- Built (ADR-086): `pairInfo`, `splitPair` (optional `side` on pieces), `partnersOf`, `areaAcross` / `areaEditOn`, `followUps` / `applyFollowUps` (relation kept, ≥ 2 mm moves too), sleeve hem ↔ cuff seam check; area card scope (both / left / right) and "same change on"; relativity card listing every joined piece (no ping-pong, content-based change detection); "same trim on" card after a seam trim; flat sleeves with their real hem and as two sides when split; seam checks count one side of a split pair.
+- Tests: pattern-model `linked.test.ts` (pair info, split + flat, V hem on flat + band follows, same change on partner); e2e `pairs.spec.ts`; linked-editing and sketch specs still green; verify green, integration 146, e2e 53 passed.
+- No migration. **Owner actions:** `pnpm build`, restart `pnpm dev`.
+- Next candidates: split for shirt fronts and other paired pieces (flat bodies per side); "same change" for Apply as drawn and the AI proposal; cuff shape following a shaped hem (not only its length).
+
 ### 2026-11-20 — End-to-end flow + compact tech pack (ADR-085) — DONE
 
 - Owner asked: pencil edits and trims must reach the flat, looks and tech pack; tech pack with few pages (overview, one look page on model / mannequin / both, size chart + body, bill of materials per size); production pages compacted (owner choice).

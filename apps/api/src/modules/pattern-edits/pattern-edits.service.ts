@@ -1,4 +1,5 @@
 import {
+  type AiActivity,
   type createPatternEditRequestSchema,
   DisplayIdPrefixes,
   JobKinds,
@@ -15,6 +16,7 @@ import { ResourceResolverRegistry } from '../../platform/authz/resource-resolver
 import { AppError } from '../../platform/errors/app-error.js';
 import { JobService } from '../../platform/jobs/job.service.js';
 import { PrismaService } from '../../platform/prisma/prisma.service.js';
+import { AiActivityService } from '../ai/ai-activity.service.js';
 import { AiUsageService } from '../ai/ai-usage.service.js';
 import { DesignsService } from '../designs/designs.service.js';
 import { WorkingCopyService } from '../designs/working-copy.service.js';
@@ -37,6 +39,7 @@ export class PatternEditsService implements OnModuleInit {
     private readonly designs: DesignsService,
     private readonly workingCopies: WorkingCopyService,
     private readonly ai: AiUsageService,
+    private readonly activityOf: AiActivityService,
   ) {}
 
   onModuleInit(): void {
@@ -133,6 +136,45 @@ export class PatternEditsService implements OnModuleInit {
     return this.view(await this.find(ctx, editId));
   }
 
+  /** Progress, Stop state and every AI call of the run (ADR-088). */
+  async activity(ctx: AuthzContext, editId: string): Promise<AiActivity> {
+    const row = await this.find(ctx, editId);
+    return this.activityOf.activity(ctx.organizationId, { type: 'pattern_edit', id: row.id }, row);
+  }
+
+  /** Stop (ADR-088): a waiting run ends at once, a running one within seconds. */
+  async stop(ctx: AuthzContext, editId: string): Promise<PatternEdit> {
+    const row = await this.find(ctx, editId);
+    if (row.status !== 'queued' && row.status !== 'running')
+      throw new AppError('INVALID_STATE_TRANSITION', 'The AI is not working on this change');
+    const result = await this.activityOf.stop(ctx.organizationId, row.jobId);
+    await this.prisma.$transaction(async (tx) => {
+      if (result === 'stopped')
+        await tx.patternEdit.updateMany({
+          where: { id: row.id, status: { in: ['queued', 'running'] } },
+          data: {
+            status: 'cancelled',
+            stage: null,
+            error: { message: 'Stopped by the designer', kind: 'cancelled' },
+            completedAt: new Date(),
+          },
+        });
+      else await tx.patternEdit.update({ where: { id: row.id }, data: { stage: 'Stopping…' } });
+      await this.audit.record(
+        {
+          eventType: 'pattern_edit.stopped',
+          action: 'design.generate',
+          outcome: 'success',
+          resourceType: 'pattern_edit',
+          resourceId: row.id,
+          metadata: { designId: row.designId, was: row.status },
+        },
+        tx,
+      );
+    });
+    return this.get(ctx, editId);
+  }
+
   /** The designer accepted (the editor applied the changes) or discarded the proposal. */
   async decide(
     ctx: AuthzContext,
@@ -140,7 +182,9 @@ export class PatternEditsService implements OnModuleInit {
     decision: 'applied' | 'discarded',
   ): Promise<PatternEdit> {
     const row = await this.find(ctx, editId);
-    if (row.status !== 'succeeded')
+    // A failed or stopped run can be dismissed; only a finished proposal can be applied.
+    const ended = row.status === 'failed' || row.status === 'cancelled';
+    if (row.status !== 'succeeded' && !(ended && decision === 'discarded'))
       throw new AppError('INVALID_STATE_TRANSITION', 'The proposal is not ready');
     if (row.decision)
       throw new AppError('INVALID_STATE_TRANSITION', `The proposal was already ${row.decision}`);

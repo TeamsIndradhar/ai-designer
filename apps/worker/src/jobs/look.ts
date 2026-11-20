@@ -23,7 +23,9 @@ import {
   loadFabrics,
   storeImage,
   studioProvider,
-  usageRecorder,
+  aiRun,
+  STOPPED,
+  stepper,
 } from './ai-studio.js';
 import type { JobHandler, JobHandlerContext } from './durable-job-processor.js';
 
@@ -55,7 +57,7 @@ export function lookHandler(deps: AiStudioDeps): JobHandler {
     const prisma = deps.assets.prisma;
     const row = await prisma.designLook.findUnique({ where: { id: lookId } });
     if (!row) return { skipped: 'not_found' };
-    if (row.status === 'succeeded' || row.status === 'failed') return { skipped: row.status };
+    if (['succeeded', 'failed', 'cancelled'].includes(row.status)) return { skipped: row.status };
     // The drawings to make (placeholders written by the API); rows without them draw all four.
     const stored = ((row.views as Partial<StoredView>[] | null) ?? []).filter(
       (v): v is Partial<StoredView> & { view: LookView } => ALL_VIEWS.includes(v.view as LookView),
@@ -79,8 +81,9 @@ export function lookHandler(deps: AiStudioDeps): JobHandler {
       await ctx.heartbeat();
     };
     const stage = (text: string) => save({ stage: text });
+    const steps = stepper(ctx, 1 + views.length, stage);
     try {
-      await stage('Reading the patterns');
+      await steps.next('Reading the patterns');
       const revision = await prisma.designRevision.findFirst({
         where: { id: row.revisionId, organizationId: row.organizationId, designId: row.designId },
       });
@@ -95,10 +98,7 @@ export function lookHandler(deps: AiStudioDeps): JobHandler {
         select: { projectId: true },
       });
       const provider = await studioProvider(deps, row.organizationId, row.provider, {
-        record: usageRecorder(prisma, row.organizationId, ctx.job.id, {
-          type: 'design_look',
-          id: row.id,
-        }),
+        ...aiRun(deps, ctx, row.organizationId, { type: 'design_look', id: row.id }),
         stage,
       });
 
@@ -167,7 +167,7 @@ export function lookHandler(deps: AiStudioDeps): JobHandler {
         const reference = references.get(key ?? '*') ?? null;
         const sheet = await sheetFor(key);
         const what = entry.garmentName ? `${entry.garmentName.toLowerCase()} — ` : '';
-        await stage(`Drawing the ${what}${LOOK_VIEW_TITLES[view].toLowerCase()}`);
+        await steps.next(`Drawing the ${what}${LOOK_VIEW_TITLES[view].toLowerCase()}`);
         try {
           const out = await provider.generateImage({
             task: 'image_look_view',
@@ -210,6 +210,7 @@ export function lookHandler(deps: AiStudioDeps): JobHandler {
             });
           views[i] = { ...entry, assetId, note: null };
         } catch (err) {
+          if (ctx.signal.aborted) throw err;
           lastError = errorOf(err);
           ctx.logger.warn({ err, lookId, view, garment: key }, 'look view failed');
           views[i] = { ...entry, assetId: null, note: `Not drawn: ${lastError.message}` };
@@ -234,10 +235,10 @@ export function lookHandler(deps: AiStudioDeps): JobHandler {
       await prisma.designLook.update({
         where: { id: row.id },
         data: {
-          status: 'failed',
+          status: ctx.signal.aborted ? 'cancelled' : 'failed',
           stage: null,
           views: JSON.parse(JSON.stringify(views)) as object,
-          error: errorOf(err) as object,
+          error: (ctx.signal.aborted ? STOPPED : errorOf(err)) as object,
           completedAt: new Date(),
         },
       });

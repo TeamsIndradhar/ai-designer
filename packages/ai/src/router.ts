@@ -1,3 +1,4 @@
+import { abortableSleep, replacementModel, throwIfCancelled } from './abort.js';
 import { type ModelRef, TASK_OPERATION, type AiOperation } from './models.js';
 import {
   type AiErrorKind,
@@ -48,7 +49,7 @@ export interface RouterOptions {
     next?: ModelRef;
   }): Promise<void>;
   onAttempt?(record: AttemptRecord): void;
-  sleep?(ms: number): Promise<void>;
+  sleep?(ms: number, signal?: AbortSignal): Promise<void>;
 }
 
 /** Errors no other model of the same provider can fix (key, permission, quota/billing). */
@@ -61,6 +62,8 @@ const NEXT_MODEL: AiErrorKind[] = [
   'bad_request',
   'unavailable',
   'rate_limited',
+  // A model that did not answer in time is never asked again in this run (ADR-088).
+  'timeout',
 ];
 const BUSY: AiErrorKind[] = ['unavailable', 'rate_limited'];
 
@@ -71,7 +74,8 @@ const BUSY: AiErrorKind[] = ['unavailable', 'rate_limited'];
  * attempt is reported (`onAttempt`) so the job can keep a fallback history.
  */
 export function routedProvider(opts: RouterOptions): AiProvider & { history: AttemptRecord[] } {
-  const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const sleep =
+    opts.sleep ?? ((ms: number, signal?: AbortSignal) => abortableSleep(ms, signal, 'fake'));
   const history: AttemptRecord[] = [];
   const deadProviders = new Set<AiProviderName>();
   const adapters = new Map<string, AiProvider>();
@@ -90,9 +94,13 @@ export function routedProvider(opts: RouterOptions): AiProvider & { history: Att
     opts.onAttempt?.(full);
   };
 
-  async function run<T>(task: AiTask, call: (p: AiProvider) => Promise<T>): Promise<T> {
+  async function run<T>(
+    task: AiTask,
+    call: (p: AiProvider) => Promise<T>,
+    signal?: AbortSignal,
+  ): Promise<T> {
     const operation = TASK_OPERATION[task];
-    const chain = opts.chainFor(task);
+    const chain = [...opts.chainFor(task)];
     if (chain.length === 0)
       throw new AiRoutingError(
         'unsupported',
@@ -102,11 +110,13 @@ export function routedProvider(opts: RouterOptions): AiProvider & { history: Att
       );
     let attempt = 0;
     let last: AiProviderError | null = null;
-    for (const [i, ref] of chain.entries()) {
+    for (let i = 0; i < chain.length; i++) {
+      const ref = chain[i]!;
       if (deadProviders.has(ref.provider)) continue;
       for (let round = 0; ; round++) {
         attempt++;
         try {
+          throwIfCancelled(signal, ref.provider);
           const out = await call(adapter(ref));
           record({
             task,
@@ -139,8 +149,12 @@ export function routedProvider(opts: RouterOptions): AiProvider & { history: Att
             message: e.message.slice(0, 300),
             attempt,
           });
-          if (e.kind === 'refused')
+          if (e.kind === 'refused' || e.kind === 'cancelled')
             throw new AiRoutingError(e.kind, e.message, ref.provider, [...history]);
+          // A retired model names its successor: try it next (ADR-088).
+          const successor = e.kind === 'model_unavailable' ? replacementModel(e.message) : null;
+          if (successor && !chain.some((c) => c.provider === ref.provider && c.model === successor))
+            chain.splice(i + 1, 0, { provider: ref.provider, model: successor });
           if (PROVIDER_FATAL.includes(e.kind)) {
             deadProviders.add(ref.provider);
             break;
@@ -148,7 +162,7 @@ export function routedProvider(opts: RouterOptions): AiProvider & { history: Att
           if (BUSY.includes(e.kind) && round < opts.busyRetries) {
             const waitMs = opts.busyWaitMs * (round + 1);
             await opts.onBusy?.({ provider: ref.provider, model: ref.model, waitMs });
-            await sleep(waitMs);
+            await sleep(waitMs, signal);
             continue;
           }
           if (NEXT_MODEL.includes(e.kind)) {
@@ -185,7 +199,7 @@ export function routedProvider(opts: RouterOptions): AiProvider & { history: Att
       accurateMeasurements: false,
     },
     history,
-    generateStructured: (req) => run(req.task, (p) => p.generateStructured(req)),
-    generateImage: (req) => run(req.task, (p) => p.generateImage(req)),
+    generateStructured: (req) => run(req.task, (p) => p.generateStructured(req), req.signal),
+    generateImage: (req) => run(req.task, (p) => p.generateImage(req), req.signal),
   };
 }

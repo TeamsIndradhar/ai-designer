@@ -61,6 +61,8 @@ export const queryKeys = {
       techPack: (techPackId: string) => [...all, 'techpack', techPackId] as const,
       looks: (designId: string) => [...all, 'design', designId, 'looks'] as const,
       patternEdits: (designId: string) => [...all, 'design', designId, 'pattern-edits'] as const,
+      /** Progress and calls of one AI run (ADR-088). */
+      aiActivity: (kind: string, id: string) => [...all, 'ai-activity', kind, id] as const,
       compare: (designId: string, from: string, to: string) =>
         [...all, 'design', designId, 'compare', from, to] as const,
     };

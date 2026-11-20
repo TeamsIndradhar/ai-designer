@@ -4,7 +4,7 @@ import { type Markup, markupSchema, readAnyVersion } from '@ai-designer/garment-
 import sharp from 'sharp';
 import { z } from 'zod';
 
-import { type AiStudioDeps, errorOf, studioProvider, usageRecorder } from './ai-studio.js';
+import { type AiStudioDeps, aiRun, errorOf, STOPPED, studioProvider } from './ai-studio.js';
 import type { JobHandler, JobHandlerContext } from './durable-job-processor.js';
 
 const payloadSchema = z.object({ editId: z.uuid() });
@@ -24,7 +24,7 @@ export function patternEditHandler(deps: AiStudioDeps): JobHandler {
     const prisma = deps.assets.prisma;
     const row = await prisma.patternEdit.findUnique({ where: { id: editId } });
     if (!row) return { skipped: 'not_found' };
-    if (row.status === 'succeeded' || row.status === 'failed') return { skipped: row.status };
+    if (['succeeded', 'failed', 'cancelled'].includes(row.status)) return { skipped: row.status };
     const stage = async (text: string) => {
       await prisma.patternEdit.update({
         where: { id: row.id },
@@ -32,8 +32,13 @@ export function patternEditHandler(deps: AiStudioDeps): JobHandler {
       });
       await ctx.heartbeat();
     };
+    /** The four steps shown as "step n of 4" (ADR-088). */
+    const step = async (n: number, text: string) => {
+      await ctx.progress(n, 4, text);
+      await stage(text);
+    };
     try {
-      await stage('Reading the marks');
+      await step(1, 'Reading the marks');
       const wc = await prisma.workingCopy.findFirst({
         where: { organizationId: row.organizationId, designId: row.designId },
       });
@@ -47,6 +52,7 @@ export function patternEditHandler(deps: AiStudioDeps): JobHandler {
       const marked = pieces
         .filter((p) => markups.some((m) => m.pieceId === p.pieceId))
         .slice(0, MAX_PICTURES);
+      await step(2, `Drawing ${marked.length} marked piece${marked.length === 1 ? '' : 's'}`);
       const images: AiImageInput[] = [];
       for (const p of marked) {
         const png = await sharp(Buffer.from(markedPieceSvg(p, markups, numbers)))
@@ -60,18 +66,16 @@ export function patternEditHandler(deps: AiStudioDeps): JobHandler {
         });
       }
       const provider = await studioProvider(deps, row.organizationId, row.provider, {
-        record: usageRecorder(prisma, row.organizationId, ctx.job.id, {
-          type: 'pattern_edit',
-          id: row.id,
-        }),
+        ...aiRun(deps, ctx, row.organizationId, { type: 'pattern_edit', id: row.id }),
         stage,
       });
-      await stage('Changing the pattern');
+      await step(3, 'Asking the AI to change the pattern');
       const proposal = await proposePatternEdit(
         { description: patternDescription(state), pieces, markups, note: row.note },
         images,
         { provider },
       );
+      await step(4, 'Saving the proposal');
       await prisma.patternEdit.update({
         where: { id: row.id },
         data: {
@@ -91,9 +95,9 @@ export function patternEditHandler(deps: AiStudioDeps): JobHandler {
       await prisma.patternEdit.update({
         where: { id: row.id },
         data: {
-          status: 'failed',
+          status: ctx.signal.aborted ? 'cancelled' : 'failed',
           stage: null,
-          error: errorOf(err) as object,
+          error: (ctx.signal.aborted ? STOPPED : errorOf(err)) as object,
           completedAt: new Date(),
         },
       });

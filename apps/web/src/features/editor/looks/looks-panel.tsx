@@ -16,6 +16,7 @@ import {
 } from '@/components/ui/dialog';
 import { assetContentUrl } from '@/features/assets/api';
 import { useOrganization } from '@/features/organizations/organization-provider';
+import { AiRunCalls, AiRunProgress } from '@/features/studio/ai-run';
 import { studioApi } from '@/features/studio/api';
 import { queryKeys } from '@/lib/query/keys';
 import { cn } from '@/lib/utils';
@@ -56,6 +57,7 @@ export function LooksPanel() {
   const { active } = useOrganization();
   const designId = useEditor((s) => s.meta.design.id);
   const canRestore = useEditor((s) => s.meta.capabilities.canRestore);
+  const canGenerate = useEditor((s) => s.meta.capabilities.canEdit);
   const base = useEditor((s) => s.server.baseRevisionId);
   const clean = useEditor((s) => !s.server.hasUncommittedChanges && !selectHasUnsavedWork(s));
   const restoredFrom = useEditor((s) => s.server.restoredFromRevisionId);
@@ -127,10 +129,22 @@ export function LooksPanel() {
                 {look.stage ?? 'Waiting…'}
               </p>
             ) : null}
-            {look.status === 'failed' && look.error ? (
+            {busy ? (
+              <AiRunProgress
+                orgId={active.id}
+                kind="looks"
+                id={look.id}
+                showStage={false}
+                canStop={canGenerate}
+              />
+            ) : null}
+            {(look.status === 'failed' || look.status === 'cancelled') && look.error ? (
               <p role="alert" className="text-destructive">
-                {look.error.message}
+                {look.status === 'cancelled' ? 'Stopped.' : look.error.message}
               </p>
+            ) : null}
+            {!busy && (i === 0 || look.status !== 'succeeded') ? (
+              <AiRunCalls orgId={active.id} kind="looks" id={look.id} />
             ) : null}
             <div className="grid grid-cols-2 gap-1.5">
               {look.views.map((v, index) => (

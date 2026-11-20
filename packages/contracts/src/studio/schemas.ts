@@ -54,7 +54,7 @@ export const createAnalysisRequestSchema = z.object({
 });
 export type CreateAnalysisRequest = z.input<typeof createAnalysisRequestSchema>;
 
-export const StudioJobStatuses = ['queued', 'running', 'succeeded', 'failed'] as const;
+export const StudioJobStatuses = ['queued', 'running', 'succeeded', 'failed', 'cancelled'] as const;
 export const studioJobStatusSchema = z.enum(StudioJobStatuses);
 
 export const analysisSchema = z.object({

@@ -74,17 +74,27 @@ export function healthFrom(
     model: string;
     outcome: string;
     errorMessage?: string | null;
+    errorKind?: string | null;
+    createdAt?: Date | null;
   }[],
 ): ModelHealth {
   const out: ModelHealth = {};
+  const lastOk = new Map<string, number>();
+  const lastGone = new Map<string, number>();
   for (const r of rows) {
     const k = `${r.provider}:${r.model}`;
     const h = (out[k] ??= { ok: 0, failed: 0, lastError: null });
-    if (r.outcome === 'succeeded') h.ok++;
-    else {
+    const at = r.createdAt?.getTime() ?? 0;
+    if (r.outcome === 'succeeded') {
+      h.ok++;
+      lastOk.set(k, Math.max(lastOk.get(k) ?? -1, at));
+    } else {
       h.failed++;
       h.lastError ??= r.errorMessage ?? null;
+      if (r.errorKind === 'model_unavailable') lastGone.set(k, Math.max(lastGone.get(k) ?? -1, at));
     }
   }
+  // Retired / not enabled for the key, and not working since (ADR-088).
+  for (const [k, at] of lastGone) if ((lastOk.get(k) ?? -Infinity) < at) out[k]!.unavailable = true;
   return out;
 }

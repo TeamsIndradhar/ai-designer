@@ -285,6 +285,7 @@ export function TrimsSection() {
                       {' '}
                       · {piece?.name ?? 'missing piece'}{' '}
                       {t.edge ? t.edge.replace(/_/g, ' ') : 'as drawn'}
+                      {piece && piece.cutQuantity > 1 ? ` · ×${piece.cutQuantity}` : ''}
                     </span>
                   </span>
                   <span

@@ -41,5 +41,6 @@ export * from './flat/paint.js';
 export * from './blocks/surface.js';
 export * from './cad/markup.js';
 export * from './cad/trim.js';
+export * from './cad/linked.js';
 export * from './cad/trim-strips.js';
 export * from './flat/trims.js';

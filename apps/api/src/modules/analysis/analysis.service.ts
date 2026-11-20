@@ -1,4 +1,5 @@
 import {
+  type AiActivity,
   type Analysis,
   type chooseFabricSuggestionRequestSchema,
   type createAnalysisRequestSchema,
@@ -41,6 +42,7 @@ import { ResourceResolverRegistry } from '../../platform/authz/resource-resolver
 import { AppError } from '../../platform/errors/app-error.js';
 import { JobService } from '../../platform/jobs/job.service.js';
 import { PrismaService } from '../../platform/prisma/prisma.service.js';
+import { AiActivityService } from '../ai/ai-activity.service.js';
 import { AiUsageService } from '../ai/ai-usage.service.js';
 import { ArtifactsService } from '../artifacts/artifacts.service.js';
 import { AssetsService } from '../assets/assets.service.js';
@@ -105,6 +107,7 @@ export class AnalysisService implements OnModuleInit {
     private readonly designs: DesignsService,
     private readonly artifacts: ArtifactsService,
     private readonly ai: AiUsageService,
+    private readonly activityOf: AiActivityService,
     private readonly library: PatternLibraryService,
   ) {}
 
@@ -213,6 +216,57 @@ export class AnalysisService implements OnModuleInit {
       return tx.designAnalysis.update({ where: { id: created.id }, data: { jobId: job.id } });
     });
     return this.view(row);
+  }
+
+  /** Progress, Stop state and every AI call of the run (ADR-088). */
+  async activity(ctx: AuthzContext, analysisId: string): Promise<AiActivity> {
+    const row = await this.aiRunRow(ctx, analysisId);
+    return this.activityOf.activity(
+      ctx.organizationId,
+      { type: 'design_analysis', id: row.id },
+      row,
+    );
+  }
+
+  /** Stop (ADR-088): a waiting run ends at once, a running one within seconds. */
+  async stop(ctx: AuthzContext, analysisId: string): Promise<Analysis> {
+    const row = await this.aiRunRow(ctx, analysisId);
+    if (row.status !== 'queued' && row.status !== 'running')
+      throw new AppError('INVALID_STATE_TRANSITION', 'The AI is not working on this');
+    const result = await this.activityOf.stop(ctx.organizationId, row.jobId);
+    await this.prisma.$transaction(async (tx) => {
+      if (result === 'stopped')
+        await tx.designAnalysis.updateMany({
+          where: { id: row.id, status: { in: ['queued', 'running'] } },
+          data: {
+            status: 'cancelled',
+            stage: null,
+            error: { message: 'Stopped by the designer', kind: 'cancelled' },
+            completedAt: new Date(),
+          },
+        });
+      else await tx.designAnalysis.update({ where: { id: row.id }, data: { stage: 'Stopping…' } });
+      await this.audit.record(
+        {
+          eventType: 'analysis.stopped',
+          action: 'design.generate',
+          outcome: 'success',
+          resourceType: 'analysis',
+          resourceId: row.id,
+          metadata: { projectId: row.projectId, was: row.status },
+        },
+        tx,
+      );
+    });
+    return this.get(ctx, analysisId);
+  }
+
+  private async aiRunRow(ctx: AuthzContext, id: string) {
+    const row = await this.prisma.designAnalysis.findFirst({
+      where: { id, organizationId: ctx.organizationId },
+    });
+    if (!row) throw AppError.notFound('Analysis');
+    return row;
   }
 
   async get(ctx: AuthzContext, analysisId: string): Promise<Analysis> {

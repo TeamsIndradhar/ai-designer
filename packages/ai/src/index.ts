@@ -3,6 +3,7 @@
  * image generation through Gemini, OpenAI or a deterministic fake. Server-side only.
  */
 export * from './types.js';
+export * from './abort.js';
 export * from './json.js';
 export * from './gemini.js';
 export * from './openai.js';
