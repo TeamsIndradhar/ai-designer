@@ -30,7 +30,11 @@ type TechPackRow = Prisma.TechPackGetPayload<object>;
 export type { CreateTechPackRequest };
 
 /** Expected provider calls: text + front/back (+ side) + mannequin + model. */
-const expectedCalls = (modelImages: boolean) => (modelImages ? 6 : 4);
+/** The text call plus one image per look (ADR-085: model, mannequin, both or none). */
+const lookImages = (b: { images?: string | undefined; modelImages: boolean }) =>
+  b.images ?? (b.modelImages ? 'both' : 'none');
+const expectedCalls = (b: { images?: string | undefined; modelImages: boolean }) =>
+  1 + ({ model: 1, mannequin: 1, both: 2, none: 0 } as Record<string, number>)[lookImages(b)]!;
 
 export const revisionLabel = (n: number) => `R${String(n).padStart(3, '0')}`;
 
@@ -97,7 +101,7 @@ export class TechPacksService implements OnModuleInit {
     );
     const sizing = body.sizing ? await this.sizing(ctx, state.patternSpec, body.sizing) : null;
     const project = await this.projects.get(ctx, design.projectId);
-    const provider = await this.ai.preflight(ctx, body.provider, expectedCalls(body.modelImages), [
+    const provider = await this.ai.preflight(ctx, body.provider, expectedCalls(body), [
       'techpack_documentation',
     ]);
     const row = await this.prisma.$transaction(async (tx) => {
@@ -114,6 +118,7 @@ export class TechPacksService implements OnModuleInit {
           provider,
           options: {
             modelImages: body.modelImages,
+            images: lookImages(body),
             presentation: body.presentation,
             revisionLabel: revisionLabel(revision.revisionNumber),
             designName: design.name,

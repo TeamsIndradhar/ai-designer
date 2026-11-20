@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { type AiStudioDeps, designAnalysisHandler, techPackHandler } from './ai-studio.js';
 import type { JobHandler } from './durable-job-processor.js';
 import { lookHandler } from './look.js';
+import { patternEditHandler } from './pattern-edit.js';
 
 const noopPayload = z.object({
   message: z.string().optional(),
@@ -48,6 +49,7 @@ export function createJobHandlers(deps: JobHandlerDeps = {}): Map<string, JobHan
     handlers.set(JobKinds.designAnalysis, designAnalysisHandler(ai));
     handlers.set(JobKinds.techPackGenerate, techPackHandler(ai));
     handlers.set(JobKinds.lookGenerate, lookHandler(ai));
+    handlers.set(JobKinds.patternEdit, patternEditHandler(ai));
   }
   return handlers;
 }

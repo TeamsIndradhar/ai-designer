@@ -109,6 +109,8 @@ export function semanticView(state: GarmentDesignState): Record<string, unknown>
           ),
         }
       : {}),
+    // Trims (ADR-083) are materials of the garment; only present when there are some.
+    ...(state.trims?.length ? { trims: sortBy(state.trims, (t) => t.id) } : {}),
   };
 }
 

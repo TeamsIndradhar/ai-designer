@@ -20,13 +20,13 @@ flowchart TB
   B --> C[Read the revision<br/>check content hash]
   C --> D[Load the sketch as reference]
   D --> E[AI text: construction notes<br/>context = pattern description,<br/>pattern section, proposed sewing order]
-  E --> F[AI images: front, back, side*,<br/>mannequin + model*]
+  E --> F[AI look images*: model and / or mannequin<br/>from the pattern sheet + coloured flat]
   F --> G[buildTechPack<br/>document from the patterns]
   G --> H[HTML → PDF<br/>headless Chromium]
   H --> I[Stored: document JSON, images, PDF]
 ```
 
-(\*side for jackets, dresses, hoodies, trousers; mannequin and model when the user ticks the option.)
+(\*on a model, on a mannequin, both or none — chosen in the dialog, ADR-085.)
 
 | Stage shown                  | What happens                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -58,25 +58,26 @@ Notes under the tables say what is graded and flag hand-edited pieces (drawn in 
 
 ## What the document contains (pattern-first designs)
 
-Layout (ADR-067): A4, a **cover** (accent band, style no., revision, size range, base size, project,
-issue date, a hero drawing), then **numbered sections**; running header (design name — technical
-package · style no.) and footer (style no. · revision · project · page x / y) on every page. Tables
-have no technical ids or source columns; statuses appear only where they matter (_estimate_,
-_missing_).
+Layout (ADR-085 — rich but few pages, about 8 for a dress): A4; running header (design name —
+technical package · style no.) and footer (style no. · revision · project · page x / y) on every
+page. Tables have no technical ids or source columns; statuses appear only where they matter
+(_estimate_, _missing_). Everything follows the **committed revision** the tech pack is made from
+(the dialog commits the latest patterns first), so pencil edits, colours and trims are all in it.
 
-| Section                                     | Source                                                                                                                                                            |
-| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Cover                                       | design name, garment, wearer, style no., revision, size range, base size, project, date, hero picture, one-line disclaimer                                        |
-| 01 Overview                                 | description; garment, wearer, size standard, base size, size range, allowances; the original sketch as a small reference                                          |
-| 02 Specification                            | style options (per garment in a set) as a compact grid; **seam fit checks**                                                                                       |
-| Garment views / presentation                | drawings and AI pictures, when there are any (AI pictures are labelled)                                                                                           |
-| **03 Size chart — UK** (…)                  | finished garment and body measurements per size (above)                                                                                                           |
-| **Bill of materials**                       | main fabric (and lining / interfacing / rib) **length from the cutting layout** + 5 %; zips; buttons; interfacing; thread; labels — _estimate_ / _missing_ marked |
-| Flat patterns                               | pattern sheet + table (cut, size in cm, seam allowance with per-seam notes, fabric)                                                                               |
-| One page per piece                          | dimensioned vector drawing (seam line, cutting line, fold, grain, notches, markings, seam lengths, 100 mm scale bar)                                              |
-| **Cutting layout — main** (+ other fabrics) | marker drawing, length and % used (planning estimate)                                                                                                             |
-| **Construction**                            | AI-drafted steps (marked) or the deterministic sewing order; stitching; finishing; quality checkpoints; care                                                      |
-| Open items                                  | what is not specified yet, **grouped** — one line per item with every piece or part it applies to                                                                 |
+| Page                             | Source                                                                                                                                                                                                                                              |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Overview** (page 1)            | name, garment, wearer, style no., revision, size standard and range, base size, allowances, project, date; description; key style options as chips; **trims** (one line per kind: where, how long); **front and back flats** with colours and trims |
+| **Look**                         | the garment **on a model, on a mannequin or both** (chosen in the dialog), drawn by AI like a look preview: from the pattern sheet, the coloured flat with trims and the fabric pictures — no original sketch                                       |
+| **Size chart — UK** (…)          | finished garment and body measurements per size, on one page                                                                                                                                                                                        |
+| **Bill of materials — per size** | one column per size: fabric metres from each size's own cutting layout (graded pieces + self-fabric trim strips), trim metres per size (graded seams) with supplier and cost, buttons, zips per size, main / size / care labels                     |
+| **Patterns & cutting list**      | pattern sheet (with trims) + table (cut, size, seam allowance and notes, fabric; trim strips included)                                                                                                                                              |
+| **Cutting layout**               | marker drawing(s), length and % used (base size, planning estimate)                                                                                                                                                                                 |
+| **Construction & quality**       | AI-drafted steps (marked) or the deterministic sewing order (incl. attaching the trims); stitching; finishing; quality checkpoints; care                                                                                                            |
+| Open items                       | what is not specified yet, **grouped**                                                                                                                                                                                                              |
+
+Removed in ADR-085: the separate overview, garment views, presentation and specification pages
+(style and seam checks stay in the editor), and the one-page-per-piece drawings (the pattern sheet,
+DXF and 1:1 print in the editor cover them). Front/back/side AI views are no longer generated.
 
 Removed in ADR-067: the AI processing record, technical ids (piece ids), source and status columns
 on every row, and long attribute lists per component (component designs get a short table:

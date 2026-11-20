@@ -12,6 +12,7 @@ import { IdentityModule } from './modules/identity/identity.module.js';
 import { LooksModule } from './modules/looks/looks.module.js';
 import { OperationsModule } from './modules/operations/operations.module.js';
 import { OrganizationsModule } from './modules/organizations/organizations.module.js';
+import { PatternEditsModule } from './modules/pattern-edits/pattern-edits.module.js';
 import { PatternLibraryModule } from './modules/pattern-library/pattern-library.module.js';
 import { ProjectsModule } from './modules/projects/projects.module.js';
 import { SizeChartsModule } from './modules/size-charts/size-charts.module.js';
@@ -46,6 +47,7 @@ const FEATURE_MODULES: DynamicModule['imports'] = [
   AnalysisModule,
   TechPacksModule,
   LooksModule,
+  PatternEditsModule,
   SizeChartsModule,
   PatternLibraryModule,
   OrganizationsModule,

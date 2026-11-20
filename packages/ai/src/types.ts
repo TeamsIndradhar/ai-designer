@@ -29,7 +29,9 @@ export type AiTask =
   /** A suggested garment drawn in the uploaded fabric (ADR-066). */
   | 'image_fabric_design'
   /** Fabric reading and garment suggestions (ADR-066). */
-  | 'fabric_suggest';
+  | 'fabric_suggest'
+  /** Sketch markups on pattern pieces → changed pieces (ADR-082). */
+  | 'pattern_edit';
 
 export interface AiImageInput {
   /** image/png · image/jpeg · image/webp */

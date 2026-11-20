@@ -397,6 +397,45 @@ function bandHeight(p: PatternPiece): number {
 
 const cache = new WeakMap<readonly PatternPiece[], Map<string, FlatDrawing>>();
 
+/**
+ * How each drawn piece's own coordinates land on a drawing (ADR-083: trims follow the pieces onto
+ * the flat). Half pieces have two maps (the right half and its mirror).
+ */
+const pieceMaps = new WeakMap<FlatDrawing, Map<string, Warp[]>>();
+
+/** Maps from piece mm to the flat for a piece drawn in `d` (empty when it is not drawn). */
+export function flatMapsOf(
+  d: FlatDrawing,
+  pieces: readonly PatternPiece[],
+  pieceId: string,
+): Warp[] {
+  const exact = pieceMaps.get(d)?.get(pieceId);
+  if (exact?.length) return exact;
+  // Bands, cuffs, collars, pockets: map the piece's box onto each shape drawn for it.
+  const piece = pieces.find((p) => p.pieceId === pieceId);
+  if (!piece || !piece.outline.length) return [];
+  const bx = boundsOf([piece.outline]);
+  const out: Warp[] = [];
+  for (const sh of d.shapes.filter((x) => x.pieceId === pieceId)) {
+    const sb = boundsOf([sh.points]);
+    const box =
+      (b: typeof sb, sx: number, w: number): Warp =>
+      (q) => ({
+        x: sx + ((q.x - bx.x) / (bx.width || 1)) * w,
+        y: b.y + ((q.y - bx.y) / (bx.height || 1)) * b.height,
+      });
+    // A piece cut on the fold is drawn opened out: twice as wide as the piece.
+    if (piece.foldLine && sb.width > bx.width * 1.6 && sb.width > 1) {
+      const mid = sb.x + sb.width / 2;
+      const half = box(sb, mid, sb.width / 2);
+      out.push(half, (q) => mirrorX(half(q)));
+      // Which half the pattern is: keep the side where it is drawn (x ≥ 0 → right).
+      if (bx.x + bx.width / 2 < 0) out.reverse();
+    } else out.push(box(sb, sb.x, sb.width));
+  }
+  return out;
+}
+
 /** Front or back flat of one garment's pieces (pass the pieces of a single garment). */
 export function garmentFlat(
   pieces: readonly PatternPiece[],
@@ -428,6 +467,7 @@ function draw(pieces: readonly PatternPiece[], view: FlatView, opts: FlatOptions
   const lines: (FlatLine & { solo?: boolean })[] = [];
   const marks: Omit<FlatMark, 'over'>[] = [];
   const drawn = new Set<string>();
+  const maps = new Map<string, Warp[]>();
 
   // 1. Bodies: root, then attach seam to seam until nothing more fits.
   const bodies = all.filter((g) => recipeOf(g.key).role === 'body');
@@ -789,6 +829,8 @@ function draw(pieces: readonly PatternPiece[], view: FlatView, opts: FlatOptions
       sleeveHem = { hem: s.hem, dir: s.dir };
       const g = groups.get('sleeve')!;
       shapes.push(...emit(g, { ...sleeve, half: true }, s.poly, 'sleeve'));
+      const sm = sleeveMap(sleeve.piece, s);
+      if (sm) for (const p of g.parts) maps.set(p.piece.pieceId, [sm, (q) => mirrorX(sm(q))]);
       for (const p of g.parts) drawn.add(p.piece.pieceId);
       if (cuff) {
         const h = bandHeight(cuff.parts[0]!.piece);
@@ -1013,7 +1055,17 @@ function draw(pieces: readonly PatternPiece[], view: FlatView, opts: FlatOptions
     (m) => `${m.kind}${Math.round(m.at.x)},${Math.round(m.at.y)}`,
   ).map((m) => ({ ...m, over: shapes.length }));
 
-  return {
+  // Piece → flat maps of the placed bodies and legs (trims, ADR-083).
+  for (const g of all) {
+    if (!g.place) continue;
+    for (const part of g.parts) {
+      if (!drawn.has(part.piece.pieceId) || maps.has(part.piece.pieceId)) continue;
+      const w: Warp = g === legG ? g.place : compose(part.darts, g.place);
+      maps.set(part.piece.pieceId, part.half || g === legG ? [w, (q) => mirrorX(w(q))] : [w]);
+    }
+  }
+
+  const result: FlatDrawing = {
     view,
     shapes,
     lines: allLines,
@@ -1021,6 +1073,39 @@ function draw(pieces: readonly PatternPiece[], view: FlatView, opts: FlatOptions
     bounds: boundsOf(shapes.map((s) => s.points)),
     drawn: [...drawn],
     sleeveAngle,
+  };
+  pieceMaps.set(result, maps);
+  return result;
+}
+
+/**
+ * The sleeve piece onto the drawn sleeve: along its length (crown → hem) and across it (back edge
+ * → front edge), bilinear between the drawn outer line and the underarm.
+ */
+function sleeveMap(sleeve: PatternPiece, s: SleeveBuild): Warp | null {
+  const cap = edgeOf(sleeve, 'cap');
+  const hem = edgeOf(sleeve, 'hem');
+  if (!cap || !hem) return null;
+  const capPts = edgePoints(sleeve, cap);
+  const crown = capPts.reduce((m, q) => (q.y < m.y ? q : m));
+  const hemPts = edgePoints(sleeve, hem);
+  const hemMid = mul(add(hemPts[0]!, hemPts[hemPts.length - 1]!), 0.5);
+  const axis = sub(hemMid, crown);
+  const L = Math.hypot(axis.x, axis.y) || 1;
+  const u = { x: axis.x / L, y: axis.y / L };
+  const v = { x: -u.y, y: u.x };
+  const xs = sleeve.outline.map((q) => dot(sub(q, crown), v));
+  const lo = Math.min(...xs);
+  const hi = Math.max(...xs);
+  // poly = shoulder end of the armhole, outer hem, inner hem, then the armhole back from the underarm.
+  const [p0, p1, p2, p3] = s.poly as [Pt, Pt, Pt, Pt];
+  return (q) => {
+    const d = sub(q, crown);
+    const t = Math.min(1.05, Math.max(-0.05, dot(d, u) / L));
+    const w = (dot(d, v) - lo) / (hi - lo || 1);
+    const a = add(p0, mul(sub(p1, p0), t));
+    const b = add(p3, mul(sub(p2, p3), t));
+    return add(a, mul(sub(b, a), w));
   };
 }
 

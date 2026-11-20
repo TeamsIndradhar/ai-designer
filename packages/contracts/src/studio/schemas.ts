@@ -134,8 +134,13 @@ export const createTechPackRequestSchema = z.object({
   /** Revision to document; defaults to the latest committed revision. */
   revisionId: z.uuid().optional(),
   provider: aiProviderNameSchema.optional(),
-  /** Generate the mannequin and model images (more AI calls). */
+  /** Generate the mannequin and model images (more AI calls). Superseded by `images`. */
   modelImages: z.boolean().default(true),
+  /**
+   * The look page (ADR-085): the garment on a model, on a mannequin, both, or none — drawn from the
+   * pattern pieces of the revision. Absent: both when `modelImages`, else none.
+   */
+  images: z.enum(['model', 'mannequin', 'both', 'none']).optional(),
   /** Presentation presets for the mannequin / model images (ADR-057). */
   presentation: z
     .object({

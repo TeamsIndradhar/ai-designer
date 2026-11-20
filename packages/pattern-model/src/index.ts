@@ -39,3 +39,7 @@ export { flatSvg } from './flat/svg.js';
 export * from './blocks/library-items.js';
 export * from './flat/paint.js';
 export * from './blocks/surface.js';
+export * from './cad/markup.js';
+export * from './cad/trim.js';
+export * from './cad/trim-strips.js';
+export * from './flat/trims.js';

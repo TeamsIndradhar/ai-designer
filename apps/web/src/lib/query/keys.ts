@@ -60,6 +60,7 @@ export const queryKeys = {
       techPacks: (designId: string) => [...all, 'design', designId, 'techpacks'] as const,
       techPack: (techPackId: string) => [...all, 'techpack', techPackId] as const,
       looks: (designId: string) => [...all, 'design', designId, 'looks'] as const,
+      patternEdits: (designId: string) => [...all, 'design', designId, 'pattern-edits'] as const,
       compare: (designId: string, from: string, to: string) =>
         [...all, 'design', designId, 'compare', from, to] as const,
     };

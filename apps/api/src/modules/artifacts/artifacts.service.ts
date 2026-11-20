@@ -39,6 +39,7 @@ import {
   type GeometryCapability,
   SCHEMA_VERSION,
   sha256Hex,
+  trimSpecSchema,
   validateArtifactRevision,
   type ArtifactDefinition,
   type ArtifactProperties,
@@ -876,6 +877,7 @@ export class ArtifactsService implements OnModuleInit {
       validationStatus:
         (rev?.validationStatus as ArtifactView['validationStatus'] | undefined) ?? null,
       compatibleTargetTypes: def?.compatibleTargetTypes ?? [],
+      trim: trimOf(rev?.definition),
       previewUrl: this.previewUrl(ctx, rev),
       derivedFromArtifactRevisionId: a.derivedFromArtifactRevisionId,
       version: a.version,
@@ -885,4 +887,12 @@ export class ArtifactsService implements OnModuleInit {
       publishedAt: a.publishedAt?.toISOString() ?? null,
     };
   }
+}
+
+/** The trim of a trim library entry (ADR-084), or null. */
+function trimOf(definition: unknown): ArtifactView['trim'] {
+  const raw = (definition as { trim?: unknown } | null | undefined)?.trim;
+  if (!raw) return null;
+  const parsed = trimSpecSchema.safeParse(raw);
+  return parsed.success ? parsed.data : null;
 }

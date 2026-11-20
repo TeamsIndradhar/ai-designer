@@ -19,6 +19,8 @@ export const JobKinds = {
   techPackGenerate: 'techpack.generate',
   /** Look preview: front/back/left/right views drawn from the pattern pieces (ADR-064). */
   lookGenerate: 'look.generate',
+  /** Sketch markups on the pattern → proposed piece changes (ADR-082). */
+  patternEdit: 'pattern.edit',
 } as const;
 export type JobKind = (typeof JobKinds)[keyof typeof JobKinds] | (string & {});
 

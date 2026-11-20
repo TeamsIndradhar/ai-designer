@@ -17,7 +17,7 @@ import {
   seamChecks,
 } from '@ai-designer/pattern-model';
 
-import { surfaceLines } from './techpack-surface.js';
+import { surfaceLines, trimLines } from './techpack-surface.js';
 
 /**
  * Component 3 (ADR-058): the tech pack of a pattern-first design is built from its patterns — the
@@ -252,6 +252,9 @@ export function patternDescription(state: GarmentDesignState): string | null {
       ? ` A co-ord set of ${s.garments.length} garments: ${s.garments.map((g) => g.name).join(' and ')}.`
       : '';
   const colours = surfaceLines(state);
-  const look = colours.length ? ` Colours, prints and fabrics: ${colours.join('; ')}.` : '';
+  const trims = trimLines(state);
+  const look =
+    (colours.length ? ` Colours, prints and fabrics: ${colours.join('; ')}.` : '') +
+    (trims.length ? ` Trims: ${trims.join('; ')}.` : '');
   return `${label} for ${s.audience}, size ${s.size}.${set} ${s.style.map((x) => `${x.label}: ${x.value}`).join('; ')}.${look} Finished measurements: ${sizes}. Pieces: ${(state.patternPieces ?? []).map((p) => `${p.name} ×${p.cutQuantity}`).join(', ')}.`;
 }

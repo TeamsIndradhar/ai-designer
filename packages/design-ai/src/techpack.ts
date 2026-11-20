@@ -1,5 +1,6 @@
 import {
   defaultCatalog,
+  TRIM_CATALOG,
   type DesignComponent,
   type GarmentDesignState,
   outlineBounds,
@@ -14,11 +15,15 @@ import {
   type Marker,
   markerSvg,
   patternSheetSvg,
+  metresToBuy,
   sewingOrder,
+  trimStripPieces,
+  trimUses,
 } from '@ai-designer/pattern-model';
 
 import type { TechPackText } from './analysis-schema.js';
 import { ATTRIBUTE_PROPERTY } from './library-match.js';
+import { type BomBySize, bomBySize } from './techpack-bom.js';
 import { type PatternSection, patternSection } from './techpack-pattern.js';
 import { type SizeChartSection, sizeChartSection, type TechPackSizing } from './techpack-sizes.js';
 import { surfaceLines } from './techpack-surface.js';
@@ -142,6 +147,10 @@ export interface TechPackDocument {
   pattern?: PatternSection | null;
   /** Size chart across the chosen sizes (ADR-067). */
   sizing?: SizeChartSection | null;
+  /** Bill of materials per size of the size chart (ADR-085). */
+  bomBySize?: BomBySize | null;
+  /** One line per trim, where it goes (ADR-085 overview page). */
+  trims?: string[];
 }
 
 export interface ArtifactName {
@@ -314,7 +323,10 @@ export function buildTechPack(input: TechPackInput): TechPackDocument {
 
   // Pattern-first designs: measurements come from the patterns, not component properties.
   const pattern = patternSection(state);
-  const markers: Marker[] = pattern && pieces.length ? buildMarkers(pieces) : [];
+  // Trims cut from the fabric (ADR-084) are cut like pieces: in the layout, the list and the sheet.
+  const strips = trimStripPieces(pieces, state.trims);
+  const cutPieces = [...pieces, ...strips.map((x) => x.piece)];
+  const markers: Marker[] = pattern && pieces.length ? buildMarkers(cutPieces) : [];
   if (pattern) {
     measurements.length = 0;
     for (const b of pattern.body)
@@ -475,6 +487,51 @@ export function buildTechPack(input: TechPackInput): TechPackDocument {
     });
     missing.push({ area: 'Materials', item: 'No fabric assigned' });
   }
+  // Trims on the pieces (ADR-083): finished length of every piece cut, + 5 % for joins and ends.
+  // Bought ones with their supplier and an estimated cost (ADR-084); self-fabric ones are cut.
+  const costs = new Map<string, number>();
+  const money = (n: number, c: string) => `${c} ${n.toFixed(2)}`;
+  for (const u of trimUses(pieces, state.trims ?? [])) {
+    const item = u.name ? `${u.label} — ${u.name}` : u.label;
+    const size = `${Math.round(u.widthMm)} mm wide, colour ${u.color}`;
+    if (u.source === 'self') {
+      bom.push({
+        item: `${item} (self fabric)`,
+        type: 'trim',
+        placement: u.placements.join('; '),
+        quantity: 'cut from the main fabric',
+        status: 'estimate',
+        notes: `${size}. ${TRIM_CATALOG[u.kind].note}. Strips in the cutting list and layout.`,
+      });
+      continue;
+    }
+    const metres = metresToBuy(u.lengthMm);
+    const who = [u.supplier, u.article].filter(Boolean).join(', ');
+    let cost = '';
+    if (u.pricePerMetre !== null) {
+      const total = metres * u.pricePerMetre;
+      costs.set(u.currency, (costs.get(u.currency) ?? 0) + total);
+      cost = ` ${money(u.pricePerMetre, u.currency)}/m → ≈ ${money(total, u.currency)}.`;
+    }
+    bom.push({
+      item,
+      type: 'trim',
+      placement: u.placements.join('; '),
+      quantity: `${metres.toFixed(1)} m`,
+      status: 'estimate',
+      notes: `${size}.${who ? ` ${who}.` : ''} ${TRIM_CATALOG[u.kind].note}. Finished length ${(u.lengthMm / 10).toFixed(1)} cm + 5 %.${cost}`,
+    });
+  }
+  if (costs.size)
+    bom.push({
+      item: 'Trims — estimated cost',
+      type: 'trim',
+      placement: 'All trims with a price',
+      quantity: [...costs].map(([c, n]) => money(n, c)).join(' + '),
+      status: 'estimate',
+      notes:
+        'From the prices per metre in the trim library; trims without a price are not included.',
+    });
   let buttons = 0;
   for (const c of state.components) {
     const n = c.properties['construction.button_count']?.value;
@@ -533,9 +590,9 @@ export function buildTechPack(input: TechPackInput): TechPackDocument {
   });
 
   // Patterns.
-  const patternRows = pieces.map((p) => {
+  const patternRows = cutPieces.map((p) => {
     const b = outlineBounds(p.outline);
-    if (p.status !== 'confirmed')
+    if (p.status !== 'confirmed' && !p.pieceId.startsWith('pat_strip'))
       missing.push({
         area: `Pattern: ${p.name}`,
         item: 'Provisional pattern — needs a pattern maker to verify',
@@ -570,6 +627,22 @@ export function buildTechPack(input: TechPackInput): TechPackDocument {
           patternPieces: pieces,
         }).map((x) => ({ title: x.title, details: x.detail, components: [] }))
       : defaultSteps(state);
+  const trimRows = trimUses(pieces, state.trims ?? []);
+  if (trimRows.length && !text?.constructionSteps.length) {
+    const at = steps.findIndex((x) => /press|inspect|finish/i.test(x.title));
+    const step = {
+      title: 'Attach the trims',
+      details: trimRows
+        .map(
+          (u) =>
+            `${u.label}: ${u.placements.join(', ')} — ${TRIM_CATALOG[u.kind].note.toLowerCase()}`,
+        )
+        .join('. '),
+      components: [],
+    };
+    if (at >= 0) steps.splice(at, 0, step);
+    else steps.push(step);
+  }
   const missingInfo = Array.isArray(meta['missingInformation'])
     ? (meta['missingInformation'] as unknown[]).filter((x): x is string => typeof x === 'string')
     : [];
@@ -582,21 +655,23 @@ export function buildTechPack(input: TechPackInput): TechPackDocument {
         customChart?: TechPackSizing['customChart'];
       }
     | undefined;
-  const sizing = state.patternSpec
-    ? sizeChartSection(
-        state,
-        input.sizing ?? {
-          system: spec?.sizeSystem ?? 'intl',
-          customChart: spec?.customChart ?? null,
-          baseSize: spec?.size ?? '',
-          sizes: [spec?.size ?? ''],
-        },
-      )
-    : null;
+  const sizingInput: TechPackSizing = input.sizing ?? {
+    system: spec?.sizeSystem ?? 'intl',
+    customChart: spec?.customChart ?? null,
+    baseSize: spec?.size ?? '',
+    sizes: [spec?.size ?? ''],
+  };
+  const sizing = state.patternSpec ? sizeChartSection(state, sizingInput) : null;
   return {
     version: 1,
     pattern,
     sizing,
+    bomBySize: bomBySize(state, sizingInput),
+    // One line per trim kind and colour (not per piece), where it goes and how much.
+    trims: trimUses(pieces, state.trims ?? []).map(
+      (u) =>
+        `${u.label}${u.name ? ` (${u.name})` : ''}, ${Math.round(u.widthMm)} mm, ${u.color}${u.source === 'self' ? ', cut from fabric' : u.supplier ? `, ${u.supplier}` : ''} — ${u.placements.join('; ')} · ${(u.lengthMm / 10).toFixed(0)} cm`,
+    ),
     header: {
       ...input.header,
       garmentLabel,
@@ -622,7 +697,8 @@ export function buildTechPack(input: TechPackInput): TechPackDocument {
             key: 'pattern_sheet',
             title: 'Pattern sheet',
             kind: 'pattern',
-            svg: patternSheetSvg(pieces, {
+            svg: patternSheetSvg(cutPieces, {
+              ...(state.trims?.length ? { trims: state.trims } : {}),
               title: `${input.header.designName} — pattern pieces (provisional)`,
             }),
           }

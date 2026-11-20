@@ -131,11 +131,12 @@ export function lookHandler(deps: AiStudioDeps): JobHandler {
       };
       // Legacy 'realistic' looks were a dress form; they are drawn on a model now.
       const style: LookStyle = row.style === 'sketch' ? 'sketch' : 'model';
-      // Model looks wear the design's colours (ADR-079): the flat drawn from the patterns in its
+      // Model looks wear the design's colours (ADR-079) and trims: the flat drawn from the patterns in its
       // colours (the shape is still the pattern sheet's) and the fabric pictures.
       let coloured: AiImageInput | null = null;
       let fabricRefs: AiImageInput[] = [];
-      if (style === 'model' && surfaceLines(state).length) {
+      // Trims (ADR-083) show on the coloured flat too.
+      if (style === 'model' && (surfaceLines(state).length || state.trims?.length)) {
         const fabrics = await loadFabrics(deps, row.organizationId, state);
         fabricRefs = fabrics.refs;
         const flat = patternFlatViews(state, fabrics.url)[0]?.svg;

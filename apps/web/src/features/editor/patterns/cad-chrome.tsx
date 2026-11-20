@@ -333,19 +333,24 @@ export function OptionsStrip({ children }: { children?: ReactNode }) {
         : TOOLS[tool].hint;
   return (
     <div
-      className="flex min-h-8 flex-wrap items-center gap-2 border-b bg-muted/40 px-3 py-1 text-[12px]"
+      className="flex min-h-8 items-center gap-2 border-b bg-muted/40 px-3 py-1 text-[12px]"
       data-testid="tool-options"
     >
-      <span className="font-medium">
+      <span className="shrink-0 font-medium">
         {category === 'arrange'
           ? 'Arrange'
           : category === 'view'
             ? 'View & output'
             : TOOLS[tool].label}
       </span>
-      <span className="text-muted-foreground">{hint}</span>
+      {/* One line (full hint on hover): switching tools must not move the canvas. */}
+      <span className="min-w-0 flex-1 truncate text-muted-foreground" title={hint}>
+        {hint}
+      </span>
       {children ? (
-        <div className="ml-auto flex flex-wrap items-center gap-2">{children}</div>
+        <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-2">
+          {children}
+        </div>
       ) : null}
     </div>
   );

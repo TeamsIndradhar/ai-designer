@@ -1,6 +1,12 @@
 'use client';
 
-import type { GarmentDesignState, PatternPiece, PatternSpec } from '@ai-designer/garment-model';
+import type {
+  GarmentDesignState,
+  Markup,
+  Trim,
+  PatternPiece,
+  PatternSpec,
+} from '@ai-designer/garment-model';
 import { draftPattern, draftToState } from '@ai-designer/pattern-model';
 import {
   createContext,
@@ -18,6 +24,8 @@ import { type CadTool, CATEGORIES, type ToolCategory, TOOLS } from '@/features/p
 import type { Unit } from '@/features/patterns/options';
 
 import { useEditor, useEditorStore } from '../store-context';
+
+import { usePatternLeftTab } from './library-store';
 
 /**
  * Pattern editor UI state shared by the canvas, the tool rail and the side panels (ADR-059/062):
@@ -134,14 +142,20 @@ export function PatternUiProvider({ children }: { children: ReactNode }) {
   const [nested, setNested] = useState<string[] | null>(null);
   const [garmentTab, setGarmentTab] = useState<string | null>(null);
   const cad = useRef<CadApi | null>(null);
+  // Sketching shows its marks in the left panel (ADR-082).
+  const sketchTab = (c: ToolCategory) => {
+    if (c === 'sketch') usePatternLeftTab.getState().setTab('sketch');
+  };
   const setTool = (t: CadTool) => {
     setToolRaw(t);
     setCategoryRaw((c) =>
       CATEGORIES.find((x) => x.id === c)?.tools.includes(t) ? c : TOOLS[t].category,
     );
+    sketchTab(TOOLS[t].category);
   };
   const setCategory = (c: ToolCategory) => {
     setCategoryRaw(c);
+    sketchTab(c);
     const def = CATEGORIES.find((x) => x.id === c)!;
     if (!def.tools.includes(tool)) setToolRaw(def.tools[0]!);
   };
@@ -295,10 +309,24 @@ export function useEditPieces() {
  * Adds, changes and removes pieces as ONE undo step (cut, join, new piece — ADR-068): one
  * `replace_pattern_pieces` per part touched, sharing a group id.
  */
+/** Sketch markups (ADR-082): the whole list, one undo step (or part of a group). */
+export function useSetMarkups() {
+  const apply = useEditor((s) => s.apply);
+  return (markups: Markup[], label: string, groupId?: string) =>
+    apply({ type: 'set_markups', markups }, { label, ...(groupId ? { groupId } : {}) });
+}
+
+/** Trims on the pieces (ADR-083): the whole list, one undo step. */
+export function useSetTrims() {
+  const apply = useEditor((s) => s.apply);
+  return (trims: Trim[], label: string, groupId?: string) =>
+    apply({ type: 'set_trims', trims }, { label, ...(groupId ? { groupId } : {}) });
+}
+
 export function useChangePieces() {
   const store = useEditorStore();
   const apply = useEditor((s) => s.apply);
-  return (change: PieceChange) => {
+  return (change: PieceChange, group?: string) => {
     const current = store.getState().display.patternPieces ?? [];
     const byId = new Map(current.map((p) => [p.pieceId, p]));
     const removed = new Set(change.remove);
@@ -309,7 +337,7 @@ export function useChangePieces() {
       if (p) parts.add(p.componentId);
     }
     if (!parts.size) return;
-    const groupId = globalThis.crypto.randomUUID();
+    const groupId = group ?? globalThis.crypto.randomUUID();
     const upserts = new Map(change.upsert.map((p) => [p.pieceId, p]));
     for (const componentId of parts) {
       const latest = store.getState().display.patternPieces ?? [];

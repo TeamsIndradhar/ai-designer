@@ -73,11 +73,14 @@ import {
   PatternUiProvider,
   ALL_GARMENTS,
   useChangePieces,
+  useSetMarkups,
+  useSetTrims,
   useEditPiece,
   useGarmentPieces,
   usePatternUi,
   useRedraft,
 } from './pattern-ui';
+import { SketchOptions } from './sketch-panel';
 
 export { PatternUiProvider };
 
@@ -93,6 +96,8 @@ export { PatternUiProvider };
 
 /** Stable empty list (a fresh `[]` in a store selector re-renders forever). */
 const NO_PIECES: never[] = [];
+
+const NO_MARKUPS: never[] = [];
 
 export function PatternPieceList() {
   const state = useEditor((s) => s.display);
@@ -187,6 +192,8 @@ export function PatternViewport() {
   } = ui;
   const edit = useEditPiece();
   const changePieces = useChangePieces();
+  const setMarkups = useSetMarkups();
+  const setTrims = useSetTrims();
   const redraftStyle = useRedraft();
   const { active } = useOrganization();
   const fabricUrl = useMemo(() => fabricUrlFor(active.id), [active.id]);
@@ -322,6 +329,8 @@ export function PatternViewport() {
         flatOpen={flatOpen}
         onFlat={() => setFlatOpen((v) => !v)}
       />
+    ) : category === 'sketch' ? (
+      <SketchOptions />
     ) : tool === 'fit' ? (
       <FitOptions spec={state.patternSpec!} piece={piece} unit={unit} canEdit={canEdit} />
     ) : null;
@@ -411,6 +420,10 @@ export function PatternViewport() {
             onNodes={setNodes}
             onCommit={(p, label, group) => edit(p, label, group)}
             onChangePieces={changePieces}
+            markups={state.markups ?? NO_MARKUPS}
+            onMarkups={setMarkups}
+            trims={state.trims ?? NO_MARKUPS}
+            onTrims={setTrims}
             linked={ui.linked}
             family={state.patternSpec?.family}
             nested={nested}
@@ -457,6 +470,7 @@ export function PatternViewport() {
             onPick={pickFromFlat}
             surfaces={state.patternSpec?.surface}
             fabricUrl={fabricUrl}
+            trims={state.trims}
           >
             {/* One panel beside the canvas: the sketch reference sits under the flat. */}
             {refOpen && sources.length ? (

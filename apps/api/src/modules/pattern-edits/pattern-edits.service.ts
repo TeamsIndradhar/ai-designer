@@ -1,0 +1,198 @@
+import {
+  type createPatternEditRequestSchema,
+  DisplayIdPrefixes,
+  JobKinds,
+  type PatternEdit,
+  patternEditProposalSchema,
+} from '@ai-designer/contracts';
+import { newId, nextDisplayId, type Prisma } from '@ai-designer/db';
+import { Injectable, type OnModuleInit } from '@nestjs/common';
+import type { z } from 'zod';
+
+import { AuditService } from '../../platform/audit/audit.service.js';
+import type { AuthzContext } from '../../platform/authz/authorizer.js';
+import { ResourceResolverRegistry } from '../../platform/authz/resource-resolvers.js';
+import { AppError } from '../../platform/errors/app-error.js';
+import { JobService } from '../../platform/jobs/job.service.js';
+import { PrismaService } from '../../platform/prisma/prisma.service.js';
+import { AiUsageService } from '../ai/ai-usage.service.js';
+import { DesignsService } from '../designs/designs.service.js';
+import { WorkingCopyService } from '../designs/working-copy.service.js';
+
+type Row = Prisma.PatternEditGetPayload<object>;
+
+/**
+ * "Apply changes" (ADR-082): the designer's sketch markups (in the working copy) go to the AI with
+ * the pieces they are on; the worker (`pattern.edit`) stores a proposal of changed pieces. The
+ * design is never changed here — the editor applies an accepted proposal as ordinary design
+ * operations (undoable), and records the decision.
+ */
+@Injectable()
+export class PatternEditsService implements OnModuleInit {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AuditService,
+    private readonly jobs: JobService,
+    private readonly resolvers: ResourceResolverRegistry,
+    private readonly designs: DesignsService,
+    private readonly workingCopies: WorkingCopyService,
+    private readonly ai: AiUsageService,
+  ) {}
+
+  onModuleInit(): void {
+    this.resolvers.register('pattern_edit', {
+      label: 'Pattern change',
+      organizationOf: async (id) =>
+        (
+          await this.prisma.patternEdit.findFirst({
+            where: { id },
+            select: { organizationId: true },
+          })
+        )?.organizationId ?? null,
+      governedBy: async (id) => {
+        const row = await this.prisma.patternEdit.findFirst({
+          where: { id },
+          select: { designId: true },
+        });
+        return row ? { type: 'design', id: row.designId } : null;
+      },
+    });
+  }
+
+  async create(
+    ctx: AuthzContext,
+    designId: string,
+    body: z.output<typeof createPatternEditRequestSchema>,
+  ): Promise<PatternEdit> {
+    await this.designs.get(ctx, designId);
+    const { state, version } = await this.workingCopies.currentSnapshot(
+      ctx.organizationId,
+      designId,
+    );
+    if (!state.patternPieces?.length)
+      throw new AppError('INVALID_STATE_TRANSITION', 'This design has no pattern pieces to change');
+    const marks = (state.markups ?? []).filter((m) => body.markupIds.includes(m.id));
+    if (marks.length !== new Set(body.markupIds).size)
+      throw new AppError('VALIDATION_FAILED', 'Some marks are not in the design (save first)', {
+        issues: [{ path: 'markupIds', message: 'Unknown mark', code: 'unknown_markup' }],
+      });
+    if (!marks.some((m) => m.pieceId))
+      throw new AppError('VALIDATION_FAILED', 'Draw the marks on a piece', {
+        issues: [{ path: 'markupIds', message: 'No mark is on a piece', code: 'no_piece' }],
+      });
+    const provider = await this.ai.preflight(ctx, body.provider, 1, ['pattern_interpretation']);
+    const id = await this.prisma.$transaction(async (tx) => {
+      const id = newId();
+      await tx.patternEdit.create({
+        data: {
+          id,
+          organizationId: ctx.organizationId,
+          designId,
+          displayId: await nextDisplayId(tx, ctx.organizationId, DisplayIdPrefixes.patternEdit),
+          baseVersion: version,
+          status: 'queued',
+          stage: 'Waiting for the AI',
+          provider,
+          note: body.note,
+          markups: JSON.parse(JSON.stringify(marks)) as Prisma.InputJsonValue,
+          createdBy: ctx.userId,
+        },
+      });
+      const job = await this.jobs.create(
+        { kind: JobKinds.patternEdit, payload: { editId: id }, maxAttempts: 2 },
+        tx,
+      );
+      await this.audit.record(
+        {
+          eventType: 'pattern_edit.requested',
+          action: 'design.generate',
+          outcome: 'success',
+          resourceType: 'pattern_edit',
+          resourceId: id,
+          metadata: { designId, provider, marks: marks.length, baseVersion: version },
+        },
+        tx,
+      );
+      await tx.patternEdit.update({ where: { id }, data: { jobId: job.id } });
+      return id;
+    });
+    return this.get(ctx, id);
+  }
+
+  async list(ctx: AuthzContext, designId: string): Promise<{ items: PatternEdit[] }> {
+    await this.designs.get(ctx, designId);
+    const rows = await this.prisma.patternEdit.findMany({
+      where: { organizationId: ctx.organizationId, designId },
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+    });
+    return { items: rows.map((r) => this.view(r)) };
+  }
+
+  async get(ctx: AuthzContext, editId: string): Promise<PatternEdit> {
+    return this.view(await this.find(ctx, editId));
+  }
+
+  /** The designer accepted (the editor applied the changes) or discarded the proposal. */
+  async decide(
+    ctx: AuthzContext,
+    editId: string,
+    decision: 'applied' | 'discarded',
+  ): Promise<PatternEdit> {
+    const row = await this.find(ctx, editId);
+    if (row.status !== 'succeeded')
+      throw new AppError('INVALID_STATE_TRANSITION', 'The proposal is not ready');
+    if (row.decision)
+      throw new AppError('INVALID_STATE_TRANSITION', `The proposal was already ${row.decision}`);
+    await this.prisma.$transaction(async (tx) => {
+      await tx.patternEdit.update({ where: { id: row.id }, data: { decision } });
+      await this.audit.record(
+        {
+          eventType: `pattern_edit.${decision}`,
+          action: 'design.edit',
+          outcome: 'success',
+          resourceType: 'pattern_edit',
+          resourceId: row.id,
+          metadata: { designId: row.designId },
+        },
+        tx,
+      );
+    });
+    return this.get(ctx, editId);
+  }
+
+  private async find(ctx: AuthzContext, id: string): Promise<Row> {
+    const row = await this.prisma.patternEdit.findFirst({
+      where: { id, organizationId: ctx.organizationId },
+    });
+    if (!row) throw AppError.notFound('Pattern change');
+    return row;
+  }
+
+  private view(row: Row): PatternEdit {
+    const error = row.error as { message?: string; kind?: string } | null;
+    const proposal = row.proposal ? patternEditProposalSchema.safeParse(row.proposal) : null;
+    return {
+      id: row.id,
+      displayId: row.displayId,
+      designId: row.designId,
+      baseVersion: row.baseVersion,
+      status: row.status as PatternEdit['status'],
+      stage: row.stage,
+      provider: row.provider as PatternEdit['provider'],
+      note: row.note,
+      markupIds: ((row.markups as { id: string }[] | null) ?? []).map((m) => m.id),
+      proposal: proposal?.success ? proposal.data : null,
+      decision: (row.decision as PatternEdit['decision']) ?? null,
+      error: error
+        ? {
+            message: error.message ?? 'The AI could not change the pattern',
+            kind: error.kind ?? null,
+          }
+        : null,
+      createdBy: row.createdBy,
+      createdAt: row.createdAt.toISOString(),
+      completedAt: row.completedAt?.toISOString() ?? null,
+    };
+  }
+}

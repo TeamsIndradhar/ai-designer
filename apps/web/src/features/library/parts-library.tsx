@@ -23,6 +23,7 @@ import { BLOCKS, blockSpec } from '@/features/studio/block-start';
 import { cn } from '@/lib/utils';
 
 import { SavedPatternsBrowser } from './saved-patterns';
+import { TrimLibraryBrowser } from './trim-library';
 
 /**
  * Library (ADR-077): the garment part library — every part of a garment (collar, front, back,
@@ -41,12 +42,16 @@ export function PartsLibraryPage() {
         <TabsList>
           <TabsTrigger value="saved">Saved patterns</TabsTrigger>
           <TabsTrigger value="parts">Parts &amp; styles</TabsTrigger>
+          <TabsTrigger value="trims">Trims</TabsTrigger>
         </TabsList>
         <TabsContent value="saved" className="pt-4">
           <SavedPatternsBrowser />
         </TabsContent>
         <TabsContent value="parts">
           <PartsCatalogue />
+        </TabsContent>
+        <TabsContent value="trims" className="pt-4">
+          <TrimLibraryBrowser />
         </TabsContent>
       </Tabs>
     </div>

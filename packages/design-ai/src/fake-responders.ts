@@ -1,4 +1,8 @@
 import type { AiTask, FakeResponder } from '@ai-designer/ai';
+import type { Markup, PatternPiece } from '@ai-designer/garment-model';
+import { followMarks } from '@ai-designer/pattern-model';
+
+import { patternEditData } from './pattern-edit.js';
 
 /**
  * Deterministic answers for the fake AI provider (tests and demos without keys). They follow the
@@ -395,6 +399,7 @@ export const fakeResponders: Partial<Record<AiTask, FakeResponder>> = {
   },
   sketch_classify: (req) => fakeClassify(req.prompt),
   fabric_suggest: (req) => fakeFabricSuggestions(req.prompt),
+  pattern_edit: (req) => fakePatternEdit(req.prompt),
   sketch_details: (req) => fakeDetails(req.prompt),
   component_detail: (req) => ({
     details: [...req.prompt.matchAll(/^- ([a-z0-9_]+): /gm)].map((m) => ({
@@ -660,5 +665,60 @@ function fakeFabricSuggestions(prompt: string) {
         why: 'A light cotton is ideal for a summer shirt.',
       },
     ],
+  };
+}
+
+/**
+ * Fake "Apply changes" (ADR-082): does what the marks draw, without understanding the words — a
+ * line redraws the outline between its ends, an area marked remove / add cuts away / adds
+ * (`followMarks`). Enough to test the whole flow offline.
+ */
+function fakePatternEdit(prompt: string) {
+  const data = patternEditData(prompt);
+  if (!data) return { summary: 'Nothing to change.', pieces: [], warnings: [] };
+  const pieces = data.pieces.map(
+    (p) =>
+      ({
+        pieceId: p.pieceId,
+        componentId: 'cmp_fake',
+        name: p.name,
+        path: p.points.map((q) => ({
+          x: q.x,
+          y: q.y,
+          in: null,
+          out: null,
+          smooth: false,
+          seg: q.edge,
+        })),
+        outline: p.points.map((q) => ({ x: q.x, y: q.y })),
+        edges: [],
+        notches: [],
+        seamAllowanceMm: 10,
+        cutQuantity: 1,
+        grainline: null,
+        foldLine: null,
+        source: 'generated',
+      }) as unknown as PatternPiece,
+  );
+  const marks = data.marks.map((m) => ({
+    ...m,
+    id: `mk_fake${String(m.mark).padStart(6, '0')}`,
+    widthMm: 1.5,
+    color: '#e11d48',
+  })) as unknown as Markup[];
+  const out = followMarks(pieces, marks);
+  return {
+    summary: out.pieces.length
+      ? `Changed ${out.pieces.map((p) => p.name).join(', ')} as drawn.`
+      : 'The marks did not change a piece outline.',
+    pieces: out.pieces.map((p) => ({
+      pieceId: p.pieceId,
+      points: (p.path ?? []).map((n) => ({ x: n.x, y: n.y, edge: n.seg })),
+      why: 'as drawn',
+    })),
+    warnings: out.skipped.map((s) => {
+      const n = marks.findIndex((m) => m.id === s.id) + 1;
+      return `Mark ${n}: ${s.reason}.`;
+    }),
   };
 }

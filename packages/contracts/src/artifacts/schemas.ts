@@ -88,6 +88,18 @@ export const artifactRevisionSchema = z.object({
 });
 export type ArtifactRevision = z.infer<typeof artifactRevisionSchema>;
 
+/** A trim library entry's trim (ADR-084), from the current revision's `definition.trim`. */
+export const artifactTrimSchema = z.object({
+  kind: z.string(),
+  widthMm: z.number(),
+  color: z.string(),
+  supplier: z.string(),
+  article: z.string(),
+  pricePerMetre: z.number().nullable(),
+  currency: z.string(),
+});
+export type ArtifactTrim = z.infer<typeof artifactTrimSchema>;
+
 export const artifactSchema = z.object({
   id: z.uuid(),
   displayId: z.string(),
@@ -104,6 +116,8 @@ export const artifactSchema = z.object({
   geometryCapability: geometryCapabilitySchema.nullable(),
   validationStatus: artifactValidationStatusSchema.nullable(),
   compatibleTargetTypes: z.array(z.string()),
+  /** Trim library entries (ADR-084): the trim; null for other artifacts. */
+  trim: artifactTrimSchema.nullable(),
   previewUrl: z.string().nullable(),
   derivedFromArtifactRevisionId: z.uuid().nullable(),
   version: z.number().int(),

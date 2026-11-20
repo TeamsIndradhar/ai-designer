@@ -113,6 +113,21 @@ For textile users who do not edit curves: the editor knows the garment.
 Next candidates: live line sketch (pattern flats), organisation part library, graded exports, more
 garments.
 
+## Phase 7 — Sketch & AI (shipped ADR-082)
+
+Designers mark what they want on the pattern; the software turns the marks and words into the AI request.
+
+| Tool                             | What it does                                                                                                | Status         |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------- | -------------- |
+| Pencil (freehand)                | Free line with a tip size (mm) and an ink colour                                                            | done (ADR-082) |
+| Point to point / curve           | Straight segments or a smooth curve through clicks; snaps to corners and notches, Shift = 45°, lengths      | done (ADR-082) |
+| Area                             | Lasso an area: change, remove, add or fill (colour); remove/add across an outline can apply at once         | done (ADR-082) |
+| Note + words on every mark       | Plain-language notes; the software builds the prompt                                                        | done (ADR-082) |
+| Apply changes with AI            | Explicit, metered job; proposal previewed, accepted or discarded; one undo step                             | done (ADR-082) |
+| Apply as drawn (no AI)           | Follows the drawn lines and areas geometrically                                                             | done (ADR-082) |
+| Trims on seams and marks         | Lace, piping, binding, braid, ribbon, ruffle, fringe, tassels, pom-poms, sequins along a seam or mark       | done (ADR-083) |
+| Trim library & self-fabric trims | Save trims with supplier and price, pick them again; ruffles, binding, piping cut from the fabric as strips | done (ADR-084) |
+
 ## Why this order
 
 Pencil tools are the most visible gap. Linked editing comes next because every later tool depends

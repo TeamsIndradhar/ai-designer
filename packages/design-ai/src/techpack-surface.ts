@@ -3,7 +3,9 @@ import {
   describeSurface,
   designGarments,
   flatPainter,
+  describeTrims,
   flatSvg,
+  flatTrims,
   garmentFlats,
   overlapFor,
   piecesOfGarment,
@@ -27,6 +29,12 @@ export function surfaceLines(state: Pick<GarmentDesignState, 'patternSpec'>): st
   }
 }
 
+/** The trims of a design (ADR-083), one line each ([] when there are none). */
+export function trimLines(state: Pick<GarmentDesignState, 'patternPieces' | 'trims'>): string[] {
+  if (!state.trims?.length) return [];
+  return describeTrims(state.patternPieces ?? [], state.trims);
+}
+
 /** Fabric / print pictures the colours use (load them for the flats and as AI references). */
 export const surfaceFabricIds = (state: Pick<GarmentDesignState, 'patternSpec'>): string[] =>
   surfaceAssetIds(state.patternSpec?.surface);
@@ -36,7 +44,7 @@ export const surfaceFabricIds = (state: Pick<GarmentDesignState, 'patternSpec'>)
  * `fabricUrl` gives a fabric picture as a URL or data URI (left out: colour and print only).
  */
 export function patternFlatViews(
-  state: Pick<GarmentDesignState, 'patternSpec' | 'patternPieces'>,
+  state: Pick<GarmentDesignState, 'patternSpec' | 'patternPieces' | 'trims'>,
   fabricUrl?: (assetId: string) => string | null,
 ): TechPackImage[] {
   const spec = state.patternSpec;
@@ -57,11 +65,13 @@ export function patternFlatViews(
     for (const d of [flats.front, flats.back]) {
       if (!d.shapes.length) continue;
       const name = garments.length > 1 ? `${g.name} — ` : '';
+      const trims = flatTrims(d, own, state.trims);
+      const extra = [paint ? 'colours' : null, trims.length ? 'trims' : null].filter(Boolean);
       out.push({
         key: `flat_${g.key}_${d.view}`,
-        title: `Flat — ${name}${d.view}${paint ? ' (colours)' : ''}`,
+        title: `Flat — ${name}${d.view}${extra.length ? ` (${extra.join(', ')})` : ''}`,
         kind: 'flat',
-        svg: flatSvg(d, { paint, padding: 30 }),
+        svg: flatSvg(d, { paint, padding: 30, trims }),
       });
     }
   }

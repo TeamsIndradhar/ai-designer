@@ -11,6 +11,8 @@ import {
   unitSchema,
   componentShapeSchema,
   patternPieceSchema,
+  markupsSchema,
+  trimsSchema,
   patternSpecSchema,
 } from '@ai-designer/garment-model';
 import { z } from 'zod';
@@ -109,6 +111,18 @@ export const setPatternDraftSchema = z.object({
     .string()
     .regex(/^[a-z][a-z0-9_]{0,63}$/)
     .optional(),
+});
+
+/** Sketch markups on the pattern (ADR-082): the whole list, replaced (they never change pieces). */
+export const setMarkupsSchema = z.object({
+  type: z.literal('set_markups'),
+  markups: markupsSchema,
+});
+
+/** Trims on the pieces (ADR-083): the whole list, replaced. */
+export const setTrimsSchema = z.object({
+  type: z.literal('set_trims'),
+  trims: trimsSchema,
 });
 
 /** Replaces the editable reconstruction shapes of a component (ADR-057). */
@@ -226,6 +240,8 @@ const singleClientOperations = [
   renameComponentSchema,
   replacePatternPiecesSchema,
   setPatternDraftSchema,
+  setMarkupsSchema,
+  setTrimsSchema,
   setComponentShapesSchema,
   attachArtifactSchema,
   replaceArtifactSchema,

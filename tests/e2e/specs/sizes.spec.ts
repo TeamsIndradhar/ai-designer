@@ -118,6 +118,13 @@ test('size standards: a custom chart, the standard in the editor, a graded tech 
   ]);
   await expect(grade.locator('th.base')).toHaveText('7-8y');
   await expect(frame.locator('.cover')).toContainText('UK 5-6y–9-10y');
+  // ADR-085: the bill of materials per size — fabric metres for every size.
+  await expect(frame.getByRole('heading', { name: 'Bill of materials — per size' })).toBeVisible();
+  const bom = frame.locator('table.bom');
+  await expect(bom.locator('thead th.r')).toHaveText(['5-6y', '6-7y', '7-8y', '8-9y', '9-10y']);
+  await expect(
+    bom.locator('tbody tr').filter({ hasText: 'Main fabric' }).locator('td.r'),
+  ).toHaveText(Array(5).fill(/\d\.\d\d m/));
 });
 
 test('dress forms: make one, draft on it, save a design body as one (ADR-080)', async ({

@@ -33,6 +33,7 @@ import {
   designSummary,
   fakeResponders,
   imagePrompt,
+  lookPrompt,
   type LibraryEntry,
   libraryEntryFromArtifact,
   TECHPACK_TEXT_SHAPE,
@@ -68,7 +69,7 @@ import {
   sha256Hex,
 } from '@ai-designer/garment-model';
 import { type AssetProcessingDeps, processAsset, storeGeneratedAsset } from '@ai-designer/media';
-import { sewingOrder } from '@ai-designer/pattern-model';
+import { patternSheetSvg, sewingOrder } from '@ai-designer/pattern-model';
 import { createSecretCipher } from '@ai-designer/secrets';
 import type { Logger } from 'pino';
 import sharp from 'sharp';
@@ -156,7 +157,7 @@ export function usageRecorder(
   prisma: PrismaClient,
   organizationId: string,
   jobId: string,
-  subject: { type: 'design_analysis' | 'tech_pack' | 'design_look'; id: string },
+  subject: { type: 'design_analysis' | 'tech_pack' | 'design_look' | 'pattern_edit'; id: string },
 ): UsageSink {
   const attempts = new Map<string, number>();
   return async (usage, outcome, error) => {
@@ -734,6 +735,8 @@ const techPackPayload = z.object({ techPackId: z.uuid(), pdfOnly: z.boolean().op
 
 interface TechPackOptions {
   modelImages?: boolean;
+  /** The look page (ADR-085). */
+  images?: 'model' | 'mannequin' | 'both' | 'none';
   presentation?: Presentation;
   revisionLabel?: string;
   designName?: string;
@@ -956,25 +959,50 @@ export function techPackHandler(deps: AiStudioDeps): JobHandler {
         ctx.logger.warn({ err, techPackId }, 'tech pack text failed; using generic steps');
       }
 
-      // Pattern-first designs: the garment sewn from the patterns (the sketch only shows the look).
+      // The look page (ADR-085): the garment on a model, a mannequin or both. Pattern-first designs
+      // are drawn like a look preview — from the pattern sheet of this revision (pencil edits
+      // included), the coloured flat with its trims and the fabric pictures; no original sketch.
+      const which = options.images ?? (options.modelImages === false ? 'none' : 'both');
+      const kinds: ('model' | 'mannequin')[] =
+        which === 'both' ? ['model', 'mannequin'] : which === 'none' ? [] : [which];
+      const presentation = options.presentation ?? DEFAULT_PRESENTATION;
+      let lookRefs: AiImageInput[] = imageRefs;
+      if (patternFirst && kinds.length) {
+        const sheetPng = await sharp(
+          Buffer.from(patternSheetSvg(state.patternPieces ?? [], { trims: state.trims ?? [] })),
+          { density: 72 },
+        )
+          .resize({ width: 1600, height: 1600, fit: 'inside' })
+          .flatten({ background: '#ffffff' })
+          .png()
+          .toBuffer();
+        lookRefs = [
+          {
+            mediaType: 'image/png',
+            data: new Uint8Array(sheetPng),
+            label: 'pattern sheet (source of the shape)',
+          },
+          ...(reference ? [{ ...reference, label: 'coloured flat (colours, prints, trims)' }] : []),
+          ...fabrics.refs,
+        ];
+      }
       const description = patternDescription(state) ?? designDescriptionForImages(state, artifacts);
-      const category = state.garmentCategory ?? '';
-      const kinds: ImageKind[] = ['front', 'back'];
-      if (['jacket', 'dress', 'hoodie', 'trousers'].includes(category)) kinds.push('side');
-      if (options.modelImages !== false) kinds.push('mannequin', 'model');
       const aiViews: TechPackImage[] = [];
       for (const kind of kinds) {
         await stage(`Generating the ${IMAGE_TITLES[kind].toLowerCase()} image`);
         try {
           const out = await provider.generateImage({
-            task: IMAGE_TASK[kind],
-            prompt: imagePrompt(
-              kind,
-              description,
-              options.presentation ?? DEFAULT_PRESENTATION,
-              fabrics.refs.length,
-            ),
-            referenceImages: imageRefs,
+            task: patternFirst ? 'image_look_view' : IMAGE_TASK[kind],
+            prompt: patternFirst
+              ? lookPrompt(presentation.view === 'back' ? 'back' : 'front', {
+                  state,
+                  style: kind,
+                  reference: null,
+                  colours: { flat: !!reference, fabrics: fabrics.refs.length },
+                  presentation,
+                })
+              : imagePrompt(kind, description, presentation, fabrics.refs.length),
+            referenceImages: lookRefs,
             aspect: 'portrait',
           });
           // Normalize (the fake returns SVG placeholders) to PNG for storage and the PDF.

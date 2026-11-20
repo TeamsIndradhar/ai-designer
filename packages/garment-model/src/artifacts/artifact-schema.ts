@@ -7,6 +7,7 @@ import {
   propertyValueSchema,
   type PropertyValue,
 } from '../schema/property-value.js';
+import { trimSpecSchema } from '../schema/trim.js';
 
 /**
  * Reusable artifacts (SPEC-003 §11, I13): a stable artifact with immutable revisions. A revision's
@@ -123,6 +124,8 @@ export const artifactDefinitionSchema = z.object({
     .optional(),
   /** Flat pattern pieces of the component (componentId is replaced when used). */
   patternPieces: z.array(patternPieceSchema).max(20).optional(),
+  /** A trim library entry (ADR-084): kind, width, colour, supplier, article, price per metre. */
+  trim: trimSpecSchema.optional(),
   /** Construction notes and description gathered when the entry was created. */
   details: z
     .object({

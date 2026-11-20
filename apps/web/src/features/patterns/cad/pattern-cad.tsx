@@ -1,6 +1,6 @@
 'use client';
 
-import type { PatternPiece, PatternSpec } from '@ai-designer/garment-model';
+import type { Markup, PatternPiece, PatternSpec, Trim } from '@ai-designer/garment-model';
 import {
   centreLine,
   type CutLine,
@@ -89,6 +89,7 @@ import { useMarkTools } from './mark-tools';
 import { useMatchTools } from './match-tools';
 import { usePartLibrary } from './part-library';
 import { PieceVector } from './piece-vector';
+import { useSketchTools } from './sketch-tools';
 import { type CadTool, POINT_TOOLS, TOOL_BY_KEY, TOOLS } from './tools';
 
 export type { CadTool } from './tools';
@@ -147,6 +148,9 @@ interface Spread {
   amount: number;
 }
 
+const NO_MARKUPS: readonly Markup[] = [];
+const NO_TRIMS: readonly Trim[] = [];
+
 export function PatternCad({
   pieces,
   unit,
@@ -168,6 +172,10 @@ export function PatternCad({
   apiRef,
   overlay,
   fabric,
+  markups,
+  onMarkups,
+  trims,
+  onTrims,
 }: {
   pieces: readonly PatternPiece[];
   unit: Unit;
@@ -195,6 +203,12 @@ export function PatternCad({
   overlay?: ReactNode;
   /** Arrange: the fabric band pieces are packed into (canvas mm). */
   fabric?: { x: number; y: number; width: number; length: number } | null;
+  /** Sketch markups on the pattern (ADR-082) and how to change them (one undo step each). */
+  markups?: readonly Markup[];
+  onMarkups?: (next: Markup[], label: string, group?: string) => void;
+  /** Trims on the pieces (ADR-083). */
+  trims?: readonly Trim[];
+  onTrims?: (next: Trim[], label: string, group?: string) => void;
 }) {
   const wrap = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
@@ -399,6 +413,20 @@ export function PatternCad({
     onSelect,
     onChange: (c) => onChangePieces?.(c),
     visible: { x0: v.x, x1: v.x + size.w / v.z },
+  });
+
+  const sketch = useSketchTools({
+    tool,
+    editable: editable && !!onMarkups,
+    pieces,
+    offset,
+    zoom: v.z,
+    unit,
+    markups: markups ?? NO_MARKUPS,
+    ...(onMarkups ? { onMarkups } : {}),
+    trims: trims ?? NO_TRIMS,
+    ...(onTrims ? { onTrims } : {}),
+    ...(onChangePieces ? { onChangePieces } : {}),
   });
 
   // ── linked editing and seam matching (ADR-069) ──
@@ -626,6 +654,7 @@ export function PatternCad({
     }
     if (e.button !== 0) return;
     const piece = pieceAt(e.target as Element);
+    if (sketch.down(p, piece)) return;
     if (draw.down(p, piece)) return;
     if (match.down(p)) return;
     if (build.down(p)) return;
@@ -859,6 +888,7 @@ export function PatternCad({
   const onPointerMove = (e: ReactPointerEvent) => {
     const p = toMm(e);
     setCursor(p);
+    if (gesture.current?.kind !== 'pan' && sketch.move(p, e.buttons)) return;
     if (gesture.current?.kind !== 'pan' && draw.move(p, e.buttons)) return;
     if (!gesture.current) {
       match.move(p);
@@ -984,6 +1014,7 @@ export function PatternCad({
   };
 
   const onPointerUp = (e: ReactPointerEvent) => {
+    if (!gesture.current && sketch.up()) return;
     if (!gesture.current && draw.up()) return;
     const g = gesture.current;
     gesture.current = null;
@@ -1048,6 +1079,7 @@ export function PatternCad({
   };
 
   const onDoubleClick = (e: React.MouseEvent) => {
+    if (sketch.doubleClick()) return;
     if (draw.doubleClick()) return;
     // Point tool shortcut: double-click a seam to add a point.
     if (!editable || tool !== 'point' || !selected) return;
@@ -1073,6 +1105,7 @@ export function PatternCad({
       setSeam(job.seam);
       return;
     }
+    if (sketch.down(job.p, job.piece)) return;
     if (draw.down(job.p, job.piece)) return;
     if (match.down(job.p)) return;
     if (build.down(job.p)) return;
@@ -1081,7 +1114,8 @@ export function PatternCad({
   }, [tool]);
   const startTool = (t: CadTool, p: Pt, piece: PatternPiece | null = null) => {
     if (t === tool) {
-      if (!draw.down(p, piece) && !match.down(p) && !build.down(p)) marks.down(p);
+      if (!sketch.down(p, piece) && !draw.down(p, piece) && !match.down(p) && !build.down(p))
+        marks.down(p);
       return;
     }
     pending.current = { p, piece };
@@ -1382,6 +1416,7 @@ export function PatternCad({
       return;
     }
     if (
+      (sketch.busy && sketch.key(k)) ||
       (draw.busy && draw.key(k)) ||
       (match.busy && match.key(k)) ||
       (build.busy && build.key(k)) ||
@@ -1877,6 +1912,7 @@ export function PatternCad({
         ) : null}
         {library.svg}
         {draw.svg}
+        {sketch.svg}
         {match.svg}
         {build.svg}
         {marks.svg}
@@ -1983,6 +2019,7 @@ export function PatternCad({
         <ContextMenu at={menu.at} sections={menu.sections} onClose={() => setMenu(null)} />
       ) : null}
       {draw.panel}
+      {sketch.panel}
       {match.panel}
       {build.panel}
       {marks.panel}

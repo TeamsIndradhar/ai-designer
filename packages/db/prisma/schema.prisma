@@ -317,6 +317,7 @@ model Organization {
   designAnalyses    DesignAnalysis[]
   techPacks         TechPack[]
   looks             DesignLook[]
+  patternEdits      PatternEdit[]
   sizeCharts        SizeChart[]
   patternLibraryItems PatternLibraryItem[]
   aiUsageRecords    AiUsageRecord[]
@@ -613,6 +614,7 @@ model Design {
   validationRuns         ValidationRun[]
   techPacks              TechPack[]
   looks                  DesignLook[]
+  patternEdits           PatternEdit[]
 
   @@unique([organizationId, displayId])
   @@index([organizationId, projectId, updatedAt])
@@ -1004,6 +1006,41 @@ model DesignLook {
   @@index([designId])
   @@index([revisionId])
   @@map("design_looks")
+}
+
+/// Sketch markups → AI-proposed piece changes (ADR-082). The proposal is applied by the editor as
+/// ordinary design operations when the designer accepts it; this row records the request.
+model PatternEdit {
+  id             String       @id @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  designId       String       @map("design_id") @db.Uuid
+  displayId      String       @map("display_id")
+  /// Working-copy version the marks and pieces were read from.
+  baseVersion    Int          @map("base_version")
+  /// queued | running | succeeded | failed
+  status         String
+  stage          String?
+  provider       String
+  note           String       @default("")
+  /// The marks as sent (snapshot).
+  markups        Json         @default("[]")
+  /// { summary, pieces: [{ pieceId, name, path, why, areaChangeMm2 }], warnings, markupIds }
+  proposal       Json?
+  /// applied | discarded (null while undecided)
+  decision       String?
+  jobId          String?      @map("job_id") @db.Uuid
+  error          Json?
+  createdBy      String?      @map("created_by") @db.Uuid
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  completedAt    DateTime?    @map("completed_at") @db.Timestamptz(6)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  design         Design       @relation(fields: [designId], references: [id], onDelete: Restrict)
+
+  @@unique([organizationId, displayId])
+  @@index([organizationId, designId, createdAt])
+  @@index([designId])
+  @@map("pattern_edits")
 }
 
 /// Organization size charts (ADR-067): named custom charts (sizes with body measurements) that

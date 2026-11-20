@@ -179,11 +179,12 @@ manufacturing pattern.
 
 ## API (apps/api)
 
-| Module      | Owns               | Routes                                                                                                                                                           |
-| ----------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ai`        | `ai_usage_records` | `GET orgs/:orgId/ai/status` (providers, models, today's usage — no secrets). `AiUsageService.preflight` = configured provider + daily cap.                       |
-| `analysis`  | `design_analyses`  | `POST projects/:projectId/analyses` (`design.generate`), `GET analyses/:analysisId`, `POST analyses/:analysisId/design` (`design.create`).                       |
-| `techpacks` | `tech_packs`       | `POST designs/:designId/techpacks` (`design.generate`; revision defaults to the head, verified), `GET designs/:designId/techpacks`, `GET techpacks/:techPackId`. |
+| Module          | Owns               | Routes                                                                                                                                                                                 |
+| --------------- | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ai`            | `ai_usage_records` | `GET orgs/:orgId/ai/status` (providers, models, today's usage — no secrets). `AiUsageService.preflight` = configured provider + daily cap.                                             |
+| `analysis`      | `design_analyses`  | `POST projects/:projectId/analyses` (`design.generate`), `GET analyses/:analysisId`, `POST analyses/:analysisId/design` (`design.create`).                                             |
+| `pattern-edits` | `pattern_edits`    | `POST designs/:designId/pattern-edits` (`design.generate`), `GET designs/:designId/pattern-edits`, `GET pattern-edits/:editId`, `POST pattern-edits/:editId/decision` (`design.edit`). |
+| `techpacks`     | `tech_packs`       | `POST designs/:designId/techpacks` (`design.generate`; revision defaults to the head, verified), `GET designs/:designId/techpacks`, `GET techpacks/:techPackId`.                       |
 
 Creating the design from an analysis happens in the API (user-reviewed): fabric artifacts (preview =
 the uploaded swatch), the design via `DesignsService.createFromState` (R001 committed), then one
@@ -199,6 +200,19 @@ pieces, details; preview = crop). Scope is organization with `artifact.publish`,
   reference image (flat PNG for shirts/T-shirts, else the uploaded sketch/reference), AI text and
   images, collects crops, `buildTechPack`, prints the PDF (`renderPdf`, playwright-core Chromium,
   scripts disabled, offline) → `export` asset.
+- Trims (ADR-083): `patternFlatViews` draws them on the tech pack flats (`flatTrims`), the bill of
+  materials lists them with metres (`trimUses`), looks and `patternDescription` get `trimLines`.
+  ADR-084: self-fabric trims become strips (`trimStripPieces`) in the cutting list, markers and
+  pattern sheet (which also draws the trims); bought trims with a price get their cost and a total.
+  The trim library is the artifact registry (`definition.trim`, list field `trim`, tag `trim`).
+- Tech pack layout and images (ADR-085): `techpack-html.ts` — overview, look, size chart, BOM per
+  size (`techpack-bom.ts`, `gradeDesign` per size), patterns & cutting list, cutting layout,
+  construction. The worker draws the look images with `lookPrompt` (style `model` / `mannequin`)
+  from the pattern sheet + coloured flat + fabrics; request field `images`.
+- `pattern.edit` (`pattern-edit.ts`, ADR-082): reads the working copy's marks, renders each marked
+  piece with its marks as a PNG (max 6), calls `proposePatternEdit` (task `pattern_edit`, routed as
+  `pattern_interpretation`), validates the outlines (known piece, inside bounds, area 0.2–4×) and
+  stores the proposal in `pattern_edits`. The editor previews it; nothing is applied without the user.
 - Failures set the row `failed` with `{ message, kind }`; the job itself completes (no retry loop).
 - The worker writes these three tables directly (documented exception, ADR-056 h).
 

@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 
 import { applyOperation, type ApplyContext, type ArtifactRevisionInfo } from './apply.js';
 import { invert } from './invert.js';
-import { applyEntityPatch } from './patch.js';
+import { applyEntityPatch, diffEntities } from './patch.js';
 import { clientOperationSchema, type Operation } from './schema.js';
 import { OPERATION_TYPES, selectStrategy } from './strategy.js';
 
@@ -908,5 +908,72 @@ describe('pattern drafts (ADR-058)', () => {
         patternPieces: [pieceIn],
       }),
     ).toContain('operation.invalid');
+  });
+
+  it('keeps sketch markups as a layer that never changes the pieces (ADR-082)', () => {
+    const s = shirt();
+    const mark = {
+      id: 'mk_abc123def456',
+      kind: 'freehand',
+      pieceId: null,
+      points: [
+        { x: 0, y: 0 },
+        { x: 10, y: 5 },
+      ],
+      text: 'rounder collar points',
+    };
+    const r = ok(s, { type: 'set_markups', markups: [mark] });
+    expect(r.state.markups?.[0]).toMatchObject({ id: mark.id, intent: 'change', widthMm: 1.5 });
+    expect(r.changed.length).toBeGreaterThan(0);
+    expect(r.state.components).toEqual(s.components);
+    const back = applyOperation(r.state, invert(s, r.state) as Operation, ctx());
+    expect(back.ok && back.state.markups).toBeUndefined();
+    const cleared = ok(r.state, { type: 'set_markups', markups: [] });
+    expect(cleared.state.markups).toBeUndefined();
+  });
+
+  it('sets trims on the pieces, undoable (ADR-083)', () => {
+    const s = shirt();
+    const trim = {
+      id: 'tr_abc123def456',
+      kind: 'lace_edging',
+      pieceId: 'pat_any',
+      edge: 'hem',
+      points: [
+        { x: 0, y: 0 },
+        { x: 10, y: 0 },
+      ],
+      widthMm: 30,
+      color: '#f5f0e6',
+    };
+    const r = ok(s, { type: 'set_trims', trims: [trim] });
+    expect(r.state.trims?.[0]).toMatchObject({ id: trim.id, kind: 'lace_edging', name: '' });
+    expect(r.changed.length).toBeGreaterThan(0);
+    const back = applyOperation(r.state, invert(s, r.state) as Operation, ctx());
+    expect(back.ok && back.state.trims).toBeUndefined();
+    expect(ok(r.state, { type: 'set_trims', trims: [] }).state.trims).toBeUndefined();
+  });
+
+  it('a patch that clears the last trim or mark clears it on the client too', () => {
+    const s = shirt();
+    const withTrim = ok(s, {
+      type: 'set_trims',
+      trims: [
+        {
+          id: 'tr_abc123def456',
+          kind: 'piping',
+          pieceId: 'pat_any',
+          points: [
+            { x: 0, y: 0 },
+            { x: 10, y: 0 },
+          ],
+          widthMm: 3,
+          color: '#111111',
+        },
+      ],
+    }).state;
+    const cleared = ok(withTrim, { type: 'set_trims', trims: [] }).state;
+    const { after } = diffEntities(withTrim, cleared);
+    expect(applyEntityPatch(withTrim, after).trims).toBeUndefined();
   });
 });

@@ -47,6 +47,8 @@ const BODIES: Record<string, unknown> = {
   'POST /v1/orgs/:orgId/analyses/:analysisId/fabric-choice': { suggestion: 0 },
   'POST /v1/orgs/:orgId/designs/:designId/techpacks': {},
   'POST /v1/orgs/:orgId/designs/:designId/looks': {},
+  'POST /v1/orgs/:orgId/designs/:designId/pattern-edits': { markupIds: ['mk_probe000001'] },
+  'POST /v1/orgs/:orgId/pattern-edits/:editId/decision': { decision: 'applied' },
   'POST /v1/orgs/:orgId/pattern-library': {
     kind: 'garment',
     name: 'Probe',
@@ -131,6 +133,7 @@ describe('cross-tenant isolation', () => {
   const analysisIds = new Map<string, string>();
   const techPackIds = new Map<string, string>();
   const lookIds = new Map<string, string>();
+  const editIds = new Map<string, string>();
   const chartIds = new Map<string, string>();
   const itemIds = new Map<string, string>();
 
@@ -149,6 +152,7 @@ describe('cross-tenant isolation', () => {
     analysisId: analysisIds.get(t.orgId) ?? '',
     techPackId: techPackIds.get(t.orgId) ?? '',
     lookId: lookIds.get(t.orgId) ?? '',
+    editId: editIds.get(t.orgId) ?? '',
     chartId: chartIds.get(t.orgId) ?? '',
     itemId: itemIds.get(t.orgId) ?? '',
   });
@@ -197,6 +201,20 @@ describe('cross-tenant isolation', () => {
       },
     });
     lookIds.set(t.orgId, lookId);
+    // A sketch-to-pattern change (ADR-082).
+    const editId = newId();
+    await prisma.patternEdit.create({
+      data: {
+        id: editId,
+        organizationId: t.orgId,
+        designId: design.id,
+        displayId: `PED-${editId.slice(-6)}`,
+        baseVersion: 1,
+        status: 'succeeded',
+        provider: 'fake',
+      },
+    });
+    editIds.set(t.orgId, editId);
     const chartId = newId();
     await prisma.sizeChart.create({
       data: {
@@ -329,7 +347,7 @@ describe('cross-tenant isolation', () => {
   it("mixing ids (own org, other tenant's member/invitation/asset/project/design/revision) is also 404", async () => {
     const failures = await checkTenantIsolation({
       routes: routes.filter((r) =>
-        /:membershipId|:invitationId|:assetId|:projectId|:designId|:revisionId|:artifactId|:artifactRevisionId|:operationId|:runId|:analysisId|:techPackId|:lookId|:chartId/.test(
+        /:membershipId|:invitationId|:assetId|:projectId|:designId|:revisionId|:artifactId|:artifactRevisionId|:operationId|:runId|:analysisId|:techPackId|:lookId|:editId|:chartId/.test(
           r.path,
         ),
       ),

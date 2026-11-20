@@ -1,4 +1,10 @@
 import {
+  BrushIcon,
+  EraserIcon,
+  LassoIcon,
+  RibbonIcon,
+  RouteIcon,
+  TypeIcon,
   CircleMinusIcon,
   CirclePlusIcon,
   AlignJustifyIcon,
@@ -82,10 +88,18 @@ export type CadTool =
   | 'drill'
   | 'placement'
   | 'note'
-  | 'stitch';
+  | 'stitch'
+  | 'sketch'
+  | 'sketch-lines'
+  | 'sketch-curve'
+  | 'sketch-area'
+  | 'sketch-text'
+  | 'sketch-trim'
+  | 'sketch-erase';
 
 export type ToolCategory =
   | 'select'
+  | 'sketch'
   | 'draw'
   | 'match'
   | 'details'
@@ -111,6 +125,70 @@ export interface ToolDef {
 }
 
 export const TOOLS: Record<CadTool, ToolDef> = {
+  // ── Sketch & AI (ADR-082): marks on the pattern that ask for a change ──
+  sketch: {
+    id: 'sketch',
+    label: 'Sketch pencil',
+    key: '',
+    icon: BrushIcon,
+    category: 'sketch',
+    edits: true,
+    hint: 'Draw freely on the pattern — the new collar, a deeper neckline. Marks change nothing until you apply them (Sketch tab: with AI, or as drawn).',
+  },
+  'sketch-lines': {
+    id: 'sketch-lines',
+    label: 'Point to point',
+    key: '',
+    icon: RouteIcon,
+    category: 'sketch',
+    edits: true,
+    hint: 'Click points joined by straight lines (Shift: 45° steps; snaps to corners). Enter or double-click finishes; click the first point to close; Backspace removes the last.',
+  },
+  'sketch-curve': {
+    id: 'sketch-curve',
+    label: 'Curve through points',
+    key: '',
+    icon: SplineIcon,
+    category: 'sketch',
+    edits: true,
+    hint: 'Click points; a smooth curve runs through them. Enter or double-click finishes; click the first point to close.',
+  },
+  'sketch-area': {
+    id: 'sketch-area',
+    label: 'Select an area',
+    key: '',
+    icon: LassoIcon,
+    category: 'sketch',
+    edits: true,
+    hint: 'Draw round an area. Then remove it, add it, fill it with a colour, or describe the change for the AI.',
+  },
+  'sketch-text': {
+    id: 'sketch-text',
+    label: 'Note',
+    key: '',
+    icon: TypeIcon,
+    category: 'sketch',
+    edits: true,
+    hint: 'Click where it applies and write what you want in your own words ("rounder collar points, 1 cm shorter").',
+  },
+  'sketch-trim': {
+    id: 'sketch-trim',
+    label: 'Trim',
+    key: '',
+    icon: RibbonIcon,
+    category: 'sketch',
+    edits: true,
+    hint: 'Click a seam to run the trim along it, or click a mark to turn it into the trim. Choose lace, piping, ribbon, ruffle… above.',
+  },
+  'sketch-erase': {
+    id: 'sketch-erase',
+    label: 'Erase marks',
+    key: '',
+    icon: EraserIcon,
+    category: 'sketch',
+    edits: true,
+    hint: 'Click a mark to remove it.',
+  },
   select: {
     id: 'select',
     label: 'Select and move pieces',
@@ -419,6 +497,20 @@ export interface CategoryDef {
 
 export const CATEGORIES: CategoryDef[] = [
   { id: 'select', label: 'Select', icon: SquareMousePointerIcon, tools: ['select', 'pan'] },
+  {
+    id: 'sketch',
+    label: 'Sketch & AI',
+    icon: BrushIcon,
+    tools: [
+      'sketch',
+      'sketch-lines',
+      'sketch-curve',
+      'sketch-area',
+      'sketch-text',
+      'sketch-trim',
+      'sketch-erase',
+    ],
+  },
   {
     id: 'draw',
     label: 'Draw & cut',

@@ -135,6 +135,38 @@ _(date — iteration — what changed — why — ADR link)_
 
 _Newest first. One entry per session. Keep entries short but sufficient for another machine to resume._
 
+### 2026-11-20 — End-to-end flow + compact tech pack (ADR-085) — DONE
+
+- Owner asked: pencil edits and trims must reach the flat, looks and tech pack; tech pack with few pages (overview, one look page on model / mannequin / both, size chart + body, bill of materials per size); production pages compacted (owner choice).
+- Checked: looks and tech packs commit the working copy first and read that revision; the flat draws trims live; the tech pack images now come from the pattern sheet + coloured flat with trims (no original sketch), like the look preview.
+- Built (ADR-085): new page layout; `images` option + dialog choice; `lookPrompt` mannequin style and presets; `gradeDesign` + `bomBySize` (fabric per size from each size's layout, trims per size with cost, buttons, zips, labels); grouped trims on the overview page; size chart on one page.
+- Tests: design-ai per-size BOM + layout, sketch tech pack test updated; e2e `trims.spec.ts` (pencil edit + trim → flat → tech pack with look on model and mannequin, BOM per size), `ai-studio.spec.ts` and `sizes.spec.ts` updated; verify green, integration 146, e2e 52 passed.
+- No migration. **Owner actions:** `pnpm build`, restart `pnpm dev`.
+
+### 2026-11-20 — Trims cut from fabric, trim library, prices (ADR-084) — DONE
+
+- Owner chose "trim follow-ups".
+- Built (ADR-084): `source` (bought / cut from fabric) with strips for ruffles, binding, piping (`trimStripPieces`) in the cutting list, layout and pattern sheet; trims drawn on the tech pack pattern sheet; supplier, article and price per metre on trims; trim library on the artifact registry (`definition.trim`, list field `trim`, tag `trim`), Save to library and a library pick in the Trim tool; bill of materials with costs and a total; Library page Trims tab.
+- Tests: pattern-model `trim.test.ts` (sources, strips, sheet, uses), design-ai `techpack-trims.test.ts` (strips, prices), API integration (trim library entries); e2e `trims.spec.ts` (ADR-084 test); verify green, integration 146, e2e 51 passed.
+- No migration (artifact definitions are JSON). **Owner actions:** `pnpm build`, restart `pnpm dev`.
+- Next candidates: trim cost in a costing section of the tech pack; revise a library trim from the editor; trims in the size grading (lengths per size).
+
+### 2026-11-19 — Trims on the pattern (ADR-083) — DONE
+
+- Owner chose: full flow (pattern, flat, looks, tech pack) and all four trim families.
+- Built (ADR-083): `trims` on the design state + `set_trims` op; trim catalog (17 kinds) in garment-model; `trimDecor` / `trimLine` / `trimUses` / `describeTrims` and `flatTrims` (piece → flat maps) in pattern-model; Trim tool (click a seam or a mark), Trims list in the Sketch tab, trims on the editor flat; tech pack flats, bill of materials (metres + 5 %) and a sewing step; look prompts and pattern description.
+- Fixed: an acknowledged change that removed the last mark or trim left it on screen (`applyEntityPatch` now replaces the design-level fields).
+- Tests: pattern-model `trim.test.ts`, design-ai `techpack-trims.test.ts`, design-operations (set_trims, root patch); e2e `trims.spec.ts`; verify green, integration 145, e2e 50 passed.
+- No migration. **Owner actions:** `pnpm build`, restart `pnpm dev`.
+- Next candidates: trims on the pattern sheet and cutting list, trim library entries with supplier and price, gathered-ruffle strip pieces generated from the trim.
+
+### 2026-11-19 — Sketch & AI pencil (ADR-082) — DONE
+
+- Built (ADR-082): `markups` on the design state + `set_markups` op; Sketch & AI tools (pencil with tip size, point to point, curve, area remove/add/fill, note, eraser); Sketch tab; Apply as drawn (`followMarks`); Apply changes with AI (`pattern_edits`, job `pattern.edit`, preview → accept/discard, one undo step).
+- Tests: garment-model/design-operations/pattern-model/design-ai unit tests; integration `pattern-edits.int.test.ts` + tenant isolation (145 passed); e2e `sketch.spec.ts` (fake AI) and the full suite.
+- **Owner actions:** `pnpm db:migrate` (migration `20261119152807_pattern_edits`), then restart `pnpm dev`.
+- Next: trims/lace on selected areas (choose a trim, attach along a mark).
+
 ### 2026-11-17 — Colours still reverted: stale API process, version-skew guard — DONE
 
 - Report: colour applies, then disappears after 3–4 s with "would not change anything".

@@ -46,6 +46,7 @@ import { useEditor } from '../store-context';
 import { usePartFocus, usePatternLeftTab } from './library-store';
 import { ALL_GARMENTS, useGarmentPieces, usePatternUi, useRedraft, useSetSpec } from './pattern-ui';
 import { PatternPieceList } from './pattern-workspace';
+import { SketchPanel } from './sketch-panel';
 
 /**
  * Library tab of the pattern editor (ADR-077): every part the garment offers — collar, front, back,
@@ -57,6 +58,7 @@ import { PatternPieceList } from './pattern-workspace';
 const TABS = [
   { id: 'pieces', label: 'Pieces' },
   { id: 'library', label: 'Library' },
+  { id: 'sketch', label: 'Sketch' },
 ] as const;
 
 export function PatternLeftTabs() {
@@ -70,7 +72,15 @@ export function PatternLeftContent() {
     <PanelTabContent
       name="pattern-left"
       store={usePatternLeftTab}
-      render={(tab) => (tab === 'pieces' ? <PatternPieceList /> : <PatternLibraryPanel />)}
+      render={(tab) =>
+        tab === 'pieces' ? (
+          <PatternPieceList />
+        ) : tab === 'sketch' ? (
+          <SketchPanel />
+        ) : (
+          <PatternLibraryPanel />
+        )
+      }
     />
   );
 }

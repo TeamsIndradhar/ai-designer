@@ -1,5 +1,8 @@
+import { trimPrimsSvg } from '../cad/trim.js';
+
 import type { FlatDrawing, FlatLineKind, FlatShape } from './flat.js';
 import { type Paint, paintDefs, paintFill } from './paint.js';
+import { boundsWithTrims, type FlatTrim } from './trims.js';
 
 /**
  * A garment flat as SVG (ADR-065): black lines on white, technical-flat line weights. The outline
@@ -34,12 +37,14 @@ export interface FlatSvgOptions {
   height?: number;
   /** Colours / prints per shape (ADR-079, `flatPainter`); default white. */
   paint?: ((shape: FlatShape) => Paint) | null;
+  /** Trims on top of the garment (ADR-083, `flatTrims`). */
+  trims?: readonly FlatTrim[];
 }
 
 export function flatSvg(d: FlatDrawing, opts: FlatSvgOptions = {}): string {
   const pad = opts.padding ?? 20;
   const ink = opts.ink ?? '#111';
-  const b = d.bounds;
+  const b = boundsWithTrims(d.bounds, opts.trims);
   const vb = `${f(b.x - pad)} ${f(b.y - pad)} ${f(b.width + 2 * pad)} ${f(b.height + 2 * pad)}`;
   const size =
     (opts.width ? ` width="${opts.width}"` : '') + (opts.height ? ` height="${opts.height}"` : '');
@@ -76,6 +81,10 @@ export function flatSvg(d: FlatDrawing, opts: FlatSvgOptions = {}): string {
     `<style>g *{vector-effect:non-scaling-stroke}</style>` +
     (defs ? `<defs>${defs}</defs>` : '') +
     `<rect x="${f(b.x - pad)}" y="${f(b.y - pad)}" width="${f(b.width + 2 * pad)}" height="${f(b.height + 2 * pad)}" fill="#fff" stroke="none"/>` +
-    `<g ${ns}>${halo}</g><g>${body}</g></svg>`
+    `<g ${ns}>${halo}</g><g>${body}</g>` +
+    (opts.trims?.length
+      ? `<g data-trims="${opts.trims.length}">${opts.trims.map((t) => `<g data-trim="${t.kind}">${trimPrimsSvg(t.prims)}</g>`).join('')}</g>`
+      : '') +
+    `</svg>`
   );
 }

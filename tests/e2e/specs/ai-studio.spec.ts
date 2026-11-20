@@ -183,15 +183,17 @@ test('AI studio: sketch → patterns → pattern editor → tech pack (ADR-058)'
   await expect(page.getByRole('heading', { level: 1, name: /^Tech pack/ })).toBeVisible();
   await expect(page.getByTestId('techpack-document')).toBeVisible({ timeout: 120_000 });
   const frame = page.frameLocator('[data-testid="techpack-document"]');
-  await expect(frame.getByRole('heading', { name: 'Specification', exact: true })).toBeVisible();
+  // ADR-085: overview page, look, size chart, bill of materials, compact production pages.
+  await expect(frame.getByRole('heading', { name: 'Specification', exact: true })).toHaveCount(0);
+  await expect(frame.locator('.cover')).toContainText('Style');
+  await expect(frame.getByRole('heading', { name: 'Look', exact: true })).toBeVisible();
   await expect(frame.getByRole('heading', { name: /^Size chart — / })).toBeVisible();
   await expect(frame.getByText('AI processing record')).toHaveCount(0);
-  await expect(frame.getByRole('heading', { name: 'Seam fit checks' })).toBeVisible();
-  await expect(frame.getByRole('heading', { name: 'Flat patterns' })).toBeVisible();
-  await expect(frame.getByRole('heading', { name: 'Bodice front', exact: true })).toBeVisible();
-  await expect(frame.getByRole('heading', { name: 'Reference', exact: true })).toBeVisible();
+  await expect(frame.getByRole('heading', { name: 'Bill of materials' })).toBeVisible();
+  await expect(frame.getByRole('heading', { name: 'Patterns & cutting list' })).toBeVisible();
+  await expect(frame.getByText('Bodice front', { exact: true }).first()).toBeVisible();
   await expect(frame.getByText('Sleeve band', { exact: false }).first()).toBeVisible();
-  await expect(frame.getByRole('heading', { name: 'Cutting layout — main' })).toBeVisible();
+  await expect(frame.getByRole('heading', { name: 'Cutting layout', exact: true })).toBeVisible();
   await expect(frame.getByText('hem 40 mm').first()).toBeVisible();
   if (process.env.PDF_CHROMIUM_PATH || process.env.E2E_EXPECT_PDF) {
     const [file] = await Promise.all([

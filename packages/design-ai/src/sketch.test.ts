@@ -59,8 +59,12 @@ describe('sketch → pattern (ADR-058)', () => {
     expect(doc.measurements.some((m) => m.source.startsWith('Size chart'))).toBe(true);
     expect(doc.patterns.pieces.length).toBe(state.patternPieces!.length);
     const html = techPackHtml(doc, () => null);
-    expect(html).toContain('Specification');
-    expect(html).toContain('Seam fit checks');
+    // ADR-085: few pages — the style is on the overview page, no specification or views pages.
+    expect(html).not.toContain('<h2>Specification</h2>');
+    expect(html).not.toContain('Garment views');
+    expect(html).toContain('<h3>Style</h3>');
+    expect(html).toContain('Bill of materials');
+    expect(html).toContain('Patterns &amp; cutting list');
     // ADR-067: a size chart (one size by default); no ids, sources or AI processing record.
     expect(doc.sizing).toMatchObject({ standard: 'International', baseSize: '8y', sizes: ['8y'] });
     expect(html).toContain('Size chart — International');
@@ -99,7 +103,9 @@ describe('sketch → pattern (ADR-058)', () => {
     expect(doc.patterns.pieces.some((p) => p.allowanceNotes.some((n) => /hem 30 mm/.test(n)))).toBe(
       true,
     );
-    expect(html).toContain('Cutting layout — main');
+    expect(html).toContain('<h2>Cutting layout</h2>');
+    expect(html).toMatch(/main: \d+ pieces on 150 cm fabric/i);
+    expect(html).not.toContain('class="piece"');
   });
 
   it('reads a shirt and shorts as a set with every bottom detail (sample 01)', async () => {

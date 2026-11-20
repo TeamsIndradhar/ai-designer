@@ -1,0 +1,619 @@
+'use client';
+
+import type { PatternEdit } from '@ai-designer/contracts';
+import type { Markup, MarkupIntent } from '@ai-designer/garment-model';
+import { followMarks, withEditedOutline } from '@ai-designer/pattern-model';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  CheckIcon,
+  EyeIcon,
+  EyeOffIcon,
+  Loader2Icon,
+  MagnetIcon,
+  PencilRulerIcon,
+  SparklesIcon,
+  Trash2Icon,
+  XIcon,
+} from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { toast } from 'sonner';
+
+import { Button } from '@/components/ui/button';
+import { SimpleSelect } from '@/components/ui/select';
+import { useOrganization } from '@/features/organizations/organization-provider';
+import { INKS, useSketch } from '@/features/patterns/cad/sketch-store';
+import { studioApi } from '@/features/studio/api';
+import { toApiError } from '@/lib/api/errors';
+import { queryKeys } from '@/lib/query/keys';
+import { cn } from '@/lib/utils';
+
+import { useEditor, useEditorStore } from '../store-context';
+
+import { patternEditsApi } from './pattern-edits-api';
+import { useChangePieces, usePatternUi, useSetMarkups } from './pattern-ui';
+import { TrimOptions, TrimsSection } from './trims-panel';
+
+/**
+ * Sketch & AI (ADR-082). The options strip (pencil tip, ink, what an area is for) and the Sketch
+ * tab: every mark, numbered as on the canvas, with what it is for and the designer's own words;
+ * "Apply changes" sends them to the AI (no prompt to write — the words on the marks are enough),
+ * the proposal is previewed on the pieces and accepted or discarded. "Apply as drawn" does the
+ * same without AI where the drawing alone says what to do.
+ */
+
+const KIND_LABEL: Record<Markup['kind'], string> = {
+  freehand: 'Pencil line',
+  lines: 'Point to point',
+  curve: 'Curve',
+  area: 'Area',
+  text: 'Note',
+};
+
+const INTENTS: { value: MarkupIntent; label: string }[] = [
+  { value: 'change', label: 'Change the shape' },
+  { value: 'remove', label: 'Remove this area' },
+  { value: 'add', label: 'Add this area' },
+  { value: 'fill', label: 'Fill with a colour' },
+  { value: 'note', label: 'Just a note' },
+];
+
+const AREA_INTENTS: { value: 'change' | 'remove' | 'add' | 'fill'; label: string }[] = [
+  { value: 'change', label: 'Change' },
+  { value: 'remove', label: 'Remove' },
+  { value: 'add', label: 'Add' },
+  { value: 'fill', label: 'Fill' },
+];
+
+const NO_MARKS: Markup[] = [];
+
+/** Options strip of the Sketch & AI tools. */
+export function SketchOptions() {
+  const sk = useSketch();
+  const { tool } = usePatternUi();
+  const areas = tool === 'sketch-area' || tool === 'sketch-lines' || tool === 'sketch-curve';
+  if (tool === 'sketch-trim') return <TrimOptions />;
+  return (
+    <div className="flex flex-wrap items-center gap-3" data-testid="sketch-options">
+      {tool !== 'sketch-text' && tool !== 'sketch-erase' ? (
+        <label className="flex items-center gap-1.5">
+          <span className="text-muted-foreground">Tip</span>
+          <input
+            type="range"
+            min={0.5}
+            max={10}
+            step={0.5}
+            value={sk.widthMm}
+            onChange={(e) => sk.set({ widthMm: Number(e.target.value) })}
+            aria-label="Pencil tip (mm)"
+            className="w-24"
+            data-testid="sketch-tip"
+          />
+          <span className="w-12 tabular-nums">{sk.widthMm} mm</span>
+        </label>
+      ) : null}
+      {tool !== 'sketch-erase' ? (
+        <div className="flex items-center gap-1" role="group" aria-label="Ink">
+          {INKS.map((c) => (
+            <button
+              key={c}
+              type="button"
+              aria-label={`Ink ${c}`}
+              aria-pressed={sk.color === c}
+              onClick={() => sk.set({ color: c })}
+              className={cn(
+                'size-4 rounded-full border border-white/40',
+                sk.color === c && 'ring-2 ring-primary ring-offset-1',
+              )}
+              style={{ background: c }}
+              data-testid="sketch-ink"
+            />
+          ))}
+        </div>
+      ) : null}
+      {areas ? (
+        <div className="flex items-center gap-1" role="group" aria-label="A closed shape is for">
+          <span className="text-muted-foreground">
+            {tool === 'sketch-area' ? 'Area' : 'Closed shape'}:
+          </span>
+          {AREA_INTENTS.map((x) => (
+            <button
+              key={x.value}
+              type="button"
+              aria-pressed={sk.areaIntent === x.value}
+              onClick={() => sk.set({ areaIntent: x.value })}
+              className={cn(
+                'rounded border px-1.5 py-0.5',
+                sk.areaIntent === x.value
+                  ? 'bg-primary text-primary-foreground'
+                  : 'hover:bg-accent',
+              )}
+              data-testid={`sketch-intent-${x.value}`}
+            >
+              {x.label}
+            </button>
+          ))}
+          {sk.areaIntent === 'fill' ? (
+            <input
+              type="color"
+              value={sk.fill}
+              onChange={(e) => sk.set({ fill: e.target.value })}
+              aria-label="Fill colour"
+              className="h-5 w-7 cursor-pointer rounded border bg-transparent"
+              data-testid="sketch-fill"
+            />
+          ) : null}
+        </div>
+      ) : null}
+      {tool === 'sketch-lines' || tool === 'sketch-curve' ? (
+        <button
+          type="button"
+          aria-pressed={sk.snap}
+          onClick={() => sk.set({ snap: !sk.snap })}
+          className={cn(
+            'flex items-center gap-1 rounded border px-1.5 py-0.5',
+            sk.snap ? 'bg-primary/10 text-primary' : 'hover:bg-accent',
+          )}
+          title="Snap points to corners and notches"
+        >
+          <MagnetIcon className="size-3" aria-hidden /> Snap
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+/** A text area that saves on blur (one change, one undo step). */
+function Words({
+  value,
+  onSave,
+  disabled,
+  testId,
+}: {
+  value: string;
+  onSave: (v: string) => void;
+  disabled: boolean;
+  testId: string;
+}) {
+  const [draft, setDraft] = useState(value);
+  useEffect(() => setDraft(value), [value]);
+  return (
+    <textarea
+      rows={2}
+      maxLength={1000}
+      disabled={disabled}
+      value={draft}
+      placeholder="What should change? In your own words…"
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={() => draft.trim() !== value && onSave(draft.trim())}
+      onKeyDown={(e) => e.stopPropagation()}
+      className="w-full resize-y rounded-md border bg-background px-1.5 py-1 text-[12px]"
+      aria-label="In your own words"
+      data-testid={testId}
+    />
+  );
+}
+
+export function SketchPanel() {
+  const { active } = useOrganization();
+  const queryClient = useQueryClient();
+  const store = useEditorStore();
+  const designId = useEditor((s) => s.meta.design.id);
+  const canEdit = useEditor((s) => s.meta.capabilities.canEdit);
+  const markups = useEditor((s) => s.display.markups) ?? NO_MARKS;
+  const pieces = useEditor((s) => s.display.patternPieces);
+  const setMarkups = useSetMarkups();
+  const changePieces = useChangePieces();
+  const ui = usePatternUi();
+  const sk = useSketch();
+  const [note, setNote] = useState('');
+  const [provider, setProvider] = useState('');
+  const key = useRef(globalThis.crypto.randomUUID());
+  const names = useMemo(() => new Map((pieces ?? []).map((p) => [p.pieceId, p.name])), [pieces]);
+
+  const status = useQuery({
+    queryKey: queryKeys.org(active.id).aiStatus(),
+    queryFn: ({ signal }) => studioApi.aiStatus(active.id, signal),
+  });
+  const chosen = provider || status.data?.defaultProvider || '';
+  const configured = (status.data?.providers ?? []).filter((p) => p.configured);
+
+  const editsKey = queryKeys.org(active.id).patternEdits(designId);
+  const edits = useQuery({
+    queryKey: editsKey,
+    queryFn: ({ signal }) => patternEditsApi.list(active.id, designId, signal),
+    refetchInterval: (q) =>
+      q.state.data?.items.some((e) => e.status === 'queued' || e.status === 'running')
+        ? 1500
+        : false,
+  });
+  const current: PatternEdit | null =
+    edits.data?.items.find((e) => !e.decision && e.status !== 'failed') ??
+    edits.data?.items.find((e) => e.status === 'failed' && !e.decision) ??
+    null;
+  const ready = current?.status === 'succeeded' && current.proposal ? current : null;
+  const [showPreview, setShowPreview] = useState(true);
+
+  // Show the AI's outlines on the canvas while a proposal waits for a decision.
+  useEffect(() => {
+    sk.set({
+      preview:
+        ready && showPreview
+          ? ready.proposal!.pieces.map((p) => ({ pieceId: p.pieceId, path: p.path }))
+          : null,
+    });
+  }, [ready?.id, showPreview]);
+  useEffect(() => () => sk.set({ preview: null }), []);
+
+  const onPieces = markups.filter((m) => m.pieceId);
+  const request = useMutation({
+    mutationFn: async () => {
+      // The server reads the marks from the saved working copy.
+      await store.getState().flush();
+      return patternEditsApi.create(
+        active.id,
+        designId,
+        {
+          markupIds: markups.map((m) => m.id),
+          note,
+          ...(chosen ? { provider: chosen as 'gemini' | 'openai' | 'fake' } : {}),
+        },
+        key.current,
+      );
+    },
+    onSuccess: async () => {
+      key.current = globalThis.crypto.randomUUID();
+      setShowPreview(true);
+      await queryClient.invalidateQueries({ queryKey: editsKey });
+    },
+    onError: (e) => toast.error(`Could not apply the changes: ${toApiError(e).message}`),
+  });
+  const decide = useMutation({
+    mutationFn: ({ id, decision }: { id: string; decision: 'applied' | 'discarded' }) =>
+      patternEditsApi.decide(active.id, id, decision),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: editsKey }),
+  });
+
+  const accept = () => {
+    if (!ready?.proposal) return;
+    const latest = store.getState().display;
+    const byId = new Map((latest.patternPieces ?? []).map((p) => [p.pieceId, p]));
+    const upsert = ready.proposal.pieces
+      .map((p) => {
+        const base = byId.get(p.pieceId);
+        return base ? withEditedOutline(base, p.path) : null;
+      })
+      .filter((p): p is NonNullable<typeof p> => !!p);
+    const group = globalThis.crypto.randomUUID();
+    if (upsert.length)
+      changePieces({ upsert, remove: [], label: 'Apply sketch changes (AI)' }, group);
+    const used = new Set(ready.proposal.markupIds);
+    setMarkups(
+      (latest.markups ?? []).filter((m) => !used.has(m.id)),
+      'Apply sketch changes (AI)',
+      group,
+    );
+    decide.mutate({ id: ready.id, decision: 'applied' });
+    toast.success(
+      upsert.length
+        ? `Changed ${upsert.map((p) => p.name).join(', ')} — undo restores the pieces and the marks`
+        : 'Nothing to change',
+    );
+  };
+
+  const asDrawn = () => {
+    const out = followMarks(pieces ?? [], markups);
+    if (!out.pieces.length) {
+      toast.info('The drawing alone does not change a piece — describe it and apply with AI.');
+      return;
+    }
+    const group = globalThis.crypto.randomUUID();
+    changePieces({ upsert: out.pieces, remove: [], label: 'Apply sketch as drawn' }, group);
+    const used = new Set(out.used);
+    setMarkups(
+      markups.filter((m) => !used.has(m.id)),
+      'Apply sketch as drawn',
+      group,
+    );
+    toast.success(
+      `Changed ${out.pieces.map((p) => p.name).join(', ')}${
+        out.skipped.length ? ` · ${out.skipped.length} mark(s) need AI` : ''
+      }`,
+    );
+  };
+
+  const update = (id: string, patch: Partial<Markup>, label: string) =>
+    setMarkups(
+      markups.map((m) => (m.id === id ? { ...m, ...patch } : m)),
+      label,
+    );
+  const busy = current?.status === 'queued' || current?.status === 'running';
+
+  return (
+    <div
+      className="flex h-full min-w-0 flex-col gap-2 overflow-x-hidden overflow-y-auto p-2 text-[12px]"
+      data-testid="sketch-panel"
+    >
+      <p className="flex items-start gap-1.5 px-1 text-[11px] text-muted-foreground">
+        <PencilRulerIcon className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+        Draw on the pattern with the Sketch &amp; AI tools, say what you want on each mark, then
+        apply. Marks never change a piece by themselves.
+      </p>
+      {!markups.length ? (
+        <div className="flex flex-col items-start gap-2 rounded-md border border-dashed p-3">
+          <span className="text-muted-foreground">No marks yet.</span>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={!canEdit}
+            onClick={() => {
+              ui.setCategory('sketch');
+              ui.setTool('sketch');
+            }}
+            data-testid="sketch-start"
+          >
+            Start sketching
+          </Button>
+        </div>
+      ) : (
+        <ol className="flex flex-col gap-1.5" aria-label="Marks" data-testid="sketch-marks">
+          {markups.map((m, i) => (
+            <li
+              key={m.id}
+              className={cn(
+                'flex flex-col gap-1 rounded-md border bg-background p-1.5',
+                sk.selected === m.id && 'border-violet-500',
+              )}
+              data-testid="sketch-mark-row"
+              onClick={() => {
+                sk.set({ selected: m.id });
+                if (m.pieceId) ui.cad.current?.reveal?.(m.pieceId);
+              }}
+            >
+              <div className="flex items-center gap-1.5">
+                <span
+                  className="flex size-4 shrink-0 items-center justify-center rounded-full text-[10px] font-bold text-white"
+                  style={{ background: m.color }}
+                >
+                  {i + 1}
+                </span>
+                <span className="min-w-0 flex-1 truncate font-medium">
+                  {KIND_LABEL[m.kind]}
+                  <span className="font-normal text-muted-foreground">
+                    {' '}
+                    · {m.pieceId ? (names.get(m.pieceId) ?? 'a piece') : 'off the pieces'}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  className="rounded p-0.5 text-muted-foreground hover:bg-accent disabled:opacity-40"
+                  aria-label={`Remove mark ${i + 1}`}
+                  disabled={!canEdit}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setMarkups(
+                      markups.filter((x) => x.id !== m.id),
+                      'Erase a mark',
+                    );
+                  }}
+                  data-testid="sketch-mark-remove"
+                >
+                  <Trash2Icon className="size-3.5" />
+                </button>
+              </div>
+              {m.kind !== 'text' ? (
+                <div className="flex items-center gap-1">
+                  <div className="min-w-0 flex-1" onClick={(e) => e.stopPropagation()}>
+                    <SimpleSelect
+                      aria-label={`What mark ${i + 1} is for`}
+                      value={m.intent}
+                      disabled={!canEdit}
+                      onValueChange={(v) =>
+                        update(
+                          m.id,
+                          {
+                            intent: v as MarkupIntent,
+                            ...(v === 'fill' && !m.fill ? { fill: sk.fill } : {}),
+                          },
+                          `Mark ${i + 1}: ${INTENTS.find((x) => x.value === v)?.label.toLowerCase()}`,
+                        )
+                      }
+                      options={INTENTS.filter(
+                        (x) =>
+                          m.closed ||
+                          (x.value !== 'remove' && x.value !== 'add' && x.value !== 'fill'),
+                      )}
+                    />
+                  </div>
+                  {m.intent === 'fill' ? (
+                    <input
+                      type="color"
+                      value={m.fill ?? sk.fill}
+                      disabled={!canEdit}
+                      onClick={(e) => e.stopPropagation()}
+                      onChange={(e) =>
+                        update(m.id, { fill: e.target.value }, `Mark ${i + 1}: colour`)
+                      }
+                      aria-label={`Fill colour of mark ${i + 1}`}
+                      className="h-6 w-8 cursor-pointer rounded border bg-transparent"
+                    />
+                  ) : null}
+                </div>
+              ) : null}
+              <div onClick={(e) => e.stopPropagation()}>
+                <Words
+                  value={m.text}
+                  disabled={!canEdit}
+                  onSave={(v) => update(m.id, { text: v }, `Mark ${i + 1}: words`)}
+                  testId="sketch-mark-text"
+                />
+              </div>
+            </li>
+          ))}
+        </ol>
+      )}
+
+      <TrimsSection />
+
+      {markups.length ? (
+        <section
+          className="flex flex-col gap-1.5 rounded-md border bg-background p-2"
+          aria-label="Apply"
+        >
+          <label className="flex flex-col gap-1">
+            <span className="font-medium">For all marks (optional)</span>
+            <textarea
+              rows={2}
+              maxLength={2000}
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              onKeyDown={(e) => e.stopPropagation()}
+              placeholder="e.g. keep it symmetric, the collar should still fit the neckline"
+              className="rounded-md border bg-background px-1.5 py-1"
+              data-testid="sketch-note-all"
+            />
+          </label>
+          {configured.length > 1 ? (
+            <SimpleSelect
+              aria-label="AI provider"
+              value={chosen}
+              onValueChange={setProvider}
+              options={configured.map((p) => ({
+                value: p.name,
+                label: p.name === 'fake' ? 'Demo (offline, no real AI)' : p.name,
+              }))}
+            />
+          ) : null}
+          <Button
+            size="sm"
+            disabled={!canEdit || !onPieces.length || request.isPending || busy}
+            onClick={() => request.mutate()}
+            data-testid="sketch-apply-ai"
+          >
+            {request.isPending || busy ? (
+              <Loader2Icon className="size-4 animate-spin" />
+            ) : (
+              <SparklesIcon className="size-4" />
+            )}
+            Apply changes with AI
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={!canEdit || !onPieces.length}
+            onClick={asDrawn}
+            title="Lines across or along an outline redraw it; areas marked remove / add cut away / add. No AI."
+            data-testid="sketch-apply-drawn"
+          >
+            Apply as drawn (no AI)
+          </Button>
+          <button
+            type="button"
+            disabled={!canEdit}
+            className="self-start text-[11px] text-muted-foreground underline-offset-2 hover:underline disabled:opacity-40"
+            onClick={() => setMarkups([], 'Clear all marks')}
+            data-testid="sketch-clear"
+          >
+            Clear all marks
+          </button>
+        </section>
+      ) : null}
+
+      {current ? (
+        <section
+          className="flex flex-col gap-1.5 rounded-md border border-violet-300 bg-violet-50/60 p-2 dark:border-violet-800 dark:bg-violet-950/30"
+          aria-label="AI proposal"
+          data-testid="sketch-proposal"
+          data-status={current.status}
+        >
+          <div className="flex items-center gap-1.5 font-medium">
+            <SparklesIcon className="size-3.5 text-violet-600" aria-hidden />
+            {current.displayId}
+            <span className="ml-auto text-[11px] font-normal text-muted-foreground">
+              {current.status === 'succeeded'
+                ? 'ready'
+                : current.status === 'failed'
+                  ? 'failed'
+                  : (current.stage ?? 'working…')}
+            </span>
+          </div>
+          {current.status === 'failed' ? (
+            <>
+              <p className="text-destructive">
+                {current.error?.message ?? 'The AI could not do it.'}
+              </p>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => decide.mutate({ id: current.id, decision: 'discarded' })}
+              >
+                Dismiss
+              </Button>
+            </>
+          ) : ready?.proposal ? (
+            <>
+              {ready.proposal.summary ? (
+                <p data-testid="sketch-summary">{ready.proposal.summary}</p>
+              ) : null}
+              {ready.proposal.pieces.length ? (
+                <ul className="flex flex-col gap-0.5" data-testid="sketch-proposal-pieces">
+                  {ready.proposal.pieces.map((p) => (
+                    <li key={p.pieceId} className="flex justify-between gap-2">
+                      <span className="truncate">{p.name}</span>
+                      <span className="shrink-0 tabular-nums text-muted-foreground">
+                        {p.areaChangeMm2 >= 0 ? '+' : '−'}
+                        {Math.round(Math.abs(p.areaChangeMm2) / 100)} cm²
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              {ready.proposal.warnings.length ? (
+                <ul className="list-disc pl-4 text-[11px] text-amber-700 dark:text-amber-400">
+                  {ready.proposal.warnings.map((w, i) => (
+                    <li key={i}>{w}</li>
+                  ))}
+                </ul>
+              ) : null}
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Button
+                  size="sm"
+                  disabled={!canEdit || !ready.proposal.pieces.length}
+                  onClick={accept}
+                  data-testid="sketch-accept"
+                >
+                  <CheckIcon className="size-4" /> Accept
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => decide.mutate({ id: ready.id, decision: 'discarded' })}
+                  data-testid="sketch-discard"
+                >
+                  <XIcon className="size-4" /> Discard
+                </Button>
+                <button
+                  type="button"
+                  className="ml-auto flex items-center gap-1 rounded px-1 py-0.5 text-muted-foreground hover:bg-accent"
+                  aria-pressed={showPreview}
+                  onClick={() => setShowPreview((v) => !v)}
+                  data-testid="sketch-preview-toggle"
+                >
+                  {showPreview ? (
+                    <EyeIcon className="size-3.5" />
+                  ) : (
+                    <EyeOffIcon className="size-3.5" />
+                  )}
+                  Preview
+                </button>
+              </div>
+            </>
+          ) : (
+            <p className="flex items-center gap-1.5 text-muted-foreground">
+              <Loader2Icon className="size-3.5 animate-spin" /> The AI is reading your marks…
+            </p>
+          )}
+        </section>
+      ) : null}
+    </div>
+  );
+}

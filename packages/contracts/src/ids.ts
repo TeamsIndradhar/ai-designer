@@ -41,6 +41,8 @@ export const DisplayIdPrefixes = {
   look: 'LOK',
   // Pattern library (ADR-078)
   patternLibrary: 'PLB',
+  // Sketch → AI pattern changes (ADR-082)
+  patternEdit: 'PED',
 } as const;
 
 export type DisplayIdPrefix = (typeof DisplayIdPrefixes)[keyof typeof DisplayIdPrefixes];

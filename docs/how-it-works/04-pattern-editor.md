@@ -251,6 +251,31 @@ sequenceDiagram
   on _All garments_, SVG download; pieces it cannot draw yet (trousers, shorts, dungarees, ties…) are listed
   under it, never guessed (today every drafted garment is fully drawn). Hide/show: View & output → _Garment flat_.
 
+- **Sketch & AI** (ADR-082, `cad/sketch-tools.tsx`, `editor/patterns/sketch-panel.tsx`). Six tools to
+  mark changes on the pattern: _Pencil_ (freehand), _Point to point_ (straight segments; snaps to seam
+  corners and notches, Shift = 45°, live lengths), _Curve_, _Area_ (lasso; intent change / remove /
+  add / fill colour), _Note_ and _Eraser_. Tip size, ink and fill colour are in the options strip. Marks
+  are kept in the design (`markups`, op `set_markups`, undoable) and never change a piece by
+  themselves. An area across a piece outline offers _Remove it now_ / _Add it now_ (no AI). The
+  **Sketch** tab (left) lists the marks with their intent and words, a note for all marks, and two
+  buttons: _Apply as drawn_ (geometry only, no AI) and _Apply changes with AI_ — an explicit, metered
+  job (`pattern_edits`, worker `pattern-edit.ts`) whose answer is previewed (green dashed outlines)
+  and then accepted or discarded. Accepting changes the pieces and removes the marks it used in one
+  undo step.
+- **Trims** (ADR-083, tool _Trim_ in Sketch & AI, list in the Sketch tab, `pattern-model/src/cad/trim.ts`).
+  Pick a trim (lace edging, lace insert, scalloped edge, picot, piping, bias binding, tape, braid,
+  ric-rac, satin / grosgrain / velvet ribbon, ruffle, fringe, tassels, pom-poms, sequin band), its
+  width and colour, then click a seam — the trim runs along the whole seam and follows it when the
+  piece changes — or click a mark you drew to turn it into the trim. Trims are drawn at their real
+  width on the pieces and on the garment flat, listed with their length in the Sketch tab (kind,
+  width, colour and a description can be changed there) and go into the look prompts and the tech
+  pack (bill of materials in metres, flats, a sewing step). The eraser removes a trim.
+  ADR-084: a ruffle, bias binding or piping can be **cut from the fabric** (ruffles are by
+  default) — the row says which strips to cut, and they appear in the tech pack cutting list,
+  cutting layout and pattern sheet. A bought trim can carry its **supplier, article and price per
+  metre**; _Save to library_ keeps it (Library → Trims), and the Trim tool's library list attaches
+  it again with all of that. The tech pack prices the trims (metres × price, plus a total).
+
 - **Outputs**: _Print 1:1_ (tiled A4/Letter with a test square) and _DXF_ (for pattern CAD software
   and plotters).
 

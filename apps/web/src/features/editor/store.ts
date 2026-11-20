@@ -697,6 +697,11 @@ export function createEditorStore(initial: EditorState, deps: EditorDeps): Edito
     });
     // The editor only sends changes that change its copy of the design: a server that sees none
     // is running other code (ADR-081) — say so instead of a puzzling "no change".
+    // Several changes that cancel out (a mark drawn and erased before saving): nothing to save.
+    if (err.code === 'NO_CHANGES' && batch.ops.length > 1) {
+      if (hasPending(queue)) scheduleFlush(0);
+      return;
+    }
     if (err.code === 'NO_CHANGES')
       notify.error(`“${batch.label}” was not saved: the server did not see a change.`, [
         'The API is probably running older code than the editor. Stop every pnpm dev window (and any leftover Node process on port 4000), then start pnpm dev again.',

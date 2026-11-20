@@ -1,12 +1,15 @@
 'use client';
 
-import type { GarmentSurface, PatternPiece } from '@ai-designer/garment-model';
+import type { GarmentSurface, PatternPiece, Trim } from '@ai-designer/garment-model';
 import {
+  boundsWithTrims,
   type FlatDrawing,
   type FlatShape,
   type FlatView,
   flatPainter,
   flatSvg,
+  type FlatTrim,
+  flatTrims,
   garmentFlats,
   overlapFor,
   type Paint,
@@ -43,7 +46,10 @@ export function FlatPanel({
   onPick,
   surfaces,
   fabricUrl,
+  trims,
 }: {
+  /** Trims on the pieces (ADR-083), drawn on the flat. */
+  trims?: readonly Trim[] | undefined;
   hot?: (pieceId: string) => boolean;
   onPick?: (pieceId: string) => void;
   /** Colours, prints and fabrics per garment (ADR-079). */
@@ -59,16 +65,30 @@ export function FlatPanel({
   const overlap = overlapFor(audience);
   const flats = useMemo(
     () =>
-      groups.map((g) => ({
-        ...g,
-        flats: garmentFlats(g.pieces, { overlap }),
-        paint: flatPainter(surfaces?.[g.key], fabricUrl),
-      })),
-    [groups, overlap, surfaces, fabricUrl],
+      groups.map((g) => {
+        const f = garmentFlats(g.pieces, { overlap });
+        return {
+          ...g,
+          flats: f,
+          trims: {
+            front: flatTrims(f.front, g.pieces, trims),
+            back: flatTrims(f.back, g.pieces, trims),
+          },
+          paint: flatPainter(surfaces?.[g.key], fabricUrl),
+        };
+      }),
+    [groups, overlap, surfaces, fabricUrl, trims],
   );
   const notDrawn = flats.flatMap((g) => g.flats.notDrawn);
-  const download = (d: FlatDrawing, name: string | null, paint: Painter) => {
-    const blob = new Blob([flatSvg(d, { paint })], { type: 'image/svg+xml' });
+  const download = (
+    d: FlatDrawing,
+    name: string | null,
+    paint: Painter,
+    ft: readonly FlatTrim[],
+  ) => {
+    const blob = new Blob([flatSvg(d, { paint, trims: ft })], {
+      type: 'image/svg+xml',
+    });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -132,6 +152,7 @@ export function FlatPanel({
                     <FlatSvg
                       drawing={d}
                       paint={g.paint}
+                      trims={g.trims[v]}
                       {...(hot ? { hot } : {})}
                       {...(onPick ? { onPick } : {})}
                     />
@@ -144,7 +165,7 @@ export function FlatPanel({
                     <button
                       type="button"
                       className="absolute right-1 bottom-1 rounded p-1 text-slate-500 hover:bg-slate-100"
-                      onClick={() => download(d, g.name, g.paint)}
+                      onClick={() => download(d, g.name, g.paint, g.trims[v])}
                       aria-label={`Download ${v} flat (SVG)`}
                       title="Download SVG"
                     >
@@ -193,8 +214,11 @@ export function FlatSvg({
   hot,
   onPick,
   paint,
+  trims,
 }: {
   drawing: FlatDrawing;
+  /** Trims on top (ADR-083, `flatTrims`). */
+  trims?: readonly FlatTrim[];
   /** Colours and prints per shape (ADR-079); default white. */
   paint?: Painter;
   /** Shapes of the part selected in the editor (ADR-077): highlighted. */
@@ -204,7 +228,7 @@ export function FlatSvg({
 }) {
   const [over, setOver] = useState<string | null>(null);
   const pad = 20;
-  const b = d.bounds;
+  const b = boundsWithTrims(d.bounds, trims);
   const items: React.ReactNode[] = [];
   const paints = d.shapes.map((s) => paint?.(s) ?? ({ kind: 'none' } as Paint));
   const defs = [...new Map(paints.map((p) => [paintFill(p), p])).values()];
@@ -305,6 +329,25 @@ export function FlatSvg({
         ))}
       </g>
       <g>{items}</g>
+      {trims?.length ? (
+        <g pointerEvents="none" data-testid="flat-trims">
+          {trims.map((t) => (
+            <g key={t.trimId} data-trim={t.kind}>
+              {t.prims.map((p, i) => (
+                <path
+                  key={i}
+                  d={p.d}
+                  fill={p.fill ?? 'none'}
+                  stroke={p.stroke ?? 'none'}
+                  strokeWidth={p.w}
+                  strokeDasharray={p.dash}
+                  opacity={p.opacity}
+                />
+              ))}
+            </g>
+          ))}
+        </g>
+      ) : null}
       <g pointerEvents="none" data-testid="flat-hot">
         {d.shapes.map((s, i) =>
           hot?.(s.pieceId) || over === s.pieceId ? (
