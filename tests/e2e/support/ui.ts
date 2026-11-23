@@ -52,3 +52,24 @@ export async function enableFlags(page: Page, ...names: string[]): Promise<void>
     for (const n of list) localStorage.setItem(`aid:flag:${n}`, '1');
   }, names);
 }
+
+/**
+ * Generate menu → Tech pack (owner request R7): open the dialog, skip every missing material and
+ * use the coloured flat on the cover when there is no look. Returns the dialog.
+ */
+export async function openTechPackDialog(page: Page) {
+  await page.getByTestId('generate-menu').click();
+  await page.getByTestId('techpack-button').click();
+  const dialog = page.getByRole('dialog', { name: 'Generate tech pack' });
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
+export async function skipMissingAndUseFlat(page: Page) {
+  const dialog = page.getByRole('dialog', { name: 'Generate tech pack' });
+  const skips = dialog.locator('[data-testid^="tp-skip-"]');
+  const n = await skips.count();
+  for (let i = 0; i < n; i++) await skips.nth(i).check();
+  const flat = dialog.getByTestId('tp-cover-flat');
+  if (await flat.count()) await flat.check();
+}

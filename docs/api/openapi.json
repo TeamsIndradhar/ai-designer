@@ -24945,6 +24945,15 @@
                               "fake"
                             ]
                           },
+                          "kind": {
+                            "default": "techpack",
+                            "type": "string",
+                            "enum": [
+                              "techpack",
+                              "body",
+                              "details"
+                            ]
+                          },
                           "pdfAssetId": {
                             "anyOf": [
                               {
@@ -25025,6 +25034,7 @@
                           "status",
                           "stage",
                           "provider",
+                          "kind",
                           "pdfAssetId",
                           "pdfStatus",
                           "pdfError",
@@ -25153,6 +25163,45 @@
                     "type": "string",
                     "format": "uuid",
                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "techpack",
+                      "body",
+                      "details"
+                    ]
+                  },
+                  "extraSizes": {
+                    "maxItems": 24,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 20
+                    }
+                  },
+                  "cuttingLayout": {
+                    "default": true,
+                    "type": "boolean"
+                  },
+                  "toBeSpecified": {
+                    "default": [],
+                    "maxItems": 20,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                    }
+                  },
+                  "cover": {
+                    "default": "look",
+                    "type": "string",
+                    "enum": [
+                      "look",
+                      "flat"
+                    ]
                   },
                   "provider": {
                     "type": "string",
@@ -25320,6 +25369,15 @@
                         "fake"
                       ]
                     },
+                    "kind": {
+                      "default": "techpack",
+                      "type": "string",
+                      "enum": [
+                        "techpack",
+                        "body",
+                        "details"
+                      ]
+                    },
                     "pdfAssetId": {
                       "anyOf": [
                         {
@@ -25400,6 +25458,7 @@
                     "status",
                     "stage",
                     "provider",
+                    "kind",
                     "pdfAssetId",
                     "pdfStatus",
                     "pdfError",
@@ -43740,6 +43799,15 @@
                         "fake"
                       ]
                     },
+                    "kind": {
+                      "default": "techpack",
+                      "type": "string",
+                      "enum": [
+                        "techpack",
+                        "body",
+                        "details"
+                      ]
+                    },
                     "pdfAssetId": {
                       "anyOf": [
                         {
@@ -43834,6 +43902,7 @@
                     "status",
                     "stage",
                     "provider",
+                    "kind",
                     "pdfAssetId",
                     "pdfStatus",
                     "pdfError",
@@ -44388,6 +44457,15 @@
                         "fake"
                       ]
                     },
+                    "kind": {
+                      "default": "techpack",
+                      "type": "string",
+                      "enum": [
+                        "techpack",
+                        "body",
+                        "details"
+                      ]
+                    },
                     "pdfAssetId": {
                       "anyOf": [
                         {
@@ -44468,6 +44546,7 @@
                     "status",
                     "stage",
                     "provider",
+                    "kind",
                     "pdfAssetId",
                     "pdfStatus",
                     "pdfError",
@@ -44632,6 +44711,15 @@
                         "fake"
                       ]
                     },
+                    "kind": {
+                      "default": "techpack",
+                      "type": "string",
+                      "enum": [
+                        "techpack",
+                        "body",
+                        "details"
+                      ]
+                    },
                     "pdfAssetId": {
                       "anyOf": [
                         {
@@ -44726,6 +44814,7 @@
                     "status",
                     "stage",
                     "provider",
+                    "kind",
                     "pdfAssetId",
                     "pdfStatus",
                     "pdfError",

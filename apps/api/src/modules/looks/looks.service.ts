@@ -227,6 +227,27 @@ export class LooksService implements OnModuleInit {
     return this.get(ctx, lookId);
   }
 
+  /**
+   * The look the tech pack uses (R5/R7): the one chosen for it, else the newest finished one — its
+   * first drawn view (front first). Null when the design has no finished look.
+   */
+  async techPackLook(
+    ctx: AuthzContext,
+    designId: string,
+  ): Promise<{ id: string; displayId: string; assetId: string } | null> {
+    const rows = await this.prisma.designLook.findMany({
+      where: { organizationId: ctx.organizationId, designId, status: 'succeeded' },
+      orderBy: [{ usedInTechPack: 'desc' }, { createdAt: 'desc' }],
+      take: 20,
+    });
+    for (const r of rows) {
+      const views = (r.views as LookViewImage[] | null) ?? [];
+      const front = views.find((v) => v.view === 'front' && v.assetId) ?? views.find((v) => v.assetId);
+      if (front?.assetId) return { id: r.id, displayId: r.displayId, assetId: front.assetId };
+    }
+    return null;
+  }
+
   /** Use a finished look in the tech pack (R5, ADR-097); the design's other looks stop being used. */
   async useInTechPack(ctx: AuthzContext, lookId: string): Promise<Look> {
     const row = await this.aiRunRow(ctx, lookId);

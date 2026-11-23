@@ -111,6 +111,9 @@ export function semanticView(state: GarmentDesignState): Record<string, unknown>
       : {}),
     // Trims (ADR-083) are materials of the garment; only present when there are some.
     ...(state.trims?.length ? { trims: sortBy(state.trims, (t) => t.id) } : {}),
+    // Materials and the look choices (R5) are what the garment is made of; only when present.
+    ...(state.materials?.length ? { materials: sortBy(state.materials, (m) => m.id) } : {}),
+    ...(state.materialChoice ? { materialChoice: state.materialChoice } : {}),
   };
 }
 

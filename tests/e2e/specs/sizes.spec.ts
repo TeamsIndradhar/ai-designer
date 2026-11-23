@@ -1,7 +1,12 @@
 import { expect, test } from '@playwright/test';
 
 import { createVerifiedAccount, resetRateLimits } from '../support/accounts.js';
-import { createOrganizationInOnboarding, submitSignIn } from '../support/ui.js';
+import {
+  createOrganizationInOnboarding,
+  openTechPackDialog,
+  skipMissingAndUseFlat,
+  submitSignIn,
+} from '../support/ui.js';
 
 /**
  * Size standards (ADR-067): an organization size chart in Settings, the standard picker in the
@@ -91,25 +96,27 @@ test('size standards: a custom chart, the standard in the editor, a graded tech 
   await basics.getByLabel('Size', { exact: true }).click();
   await page.getByRole('option', { name: '7-8y' }).click();
 
-  // 4. Tech pack: UK, base 7-8y, graded 5-6y … 9-10y.
-  await page.getByTestId('techpack-button').click();
-  const sizing = page.getByTestId('techpack-sizing');
-  await expect(sizing.getByLabel('Size standard')).toContainText('UK');
-  await expect(sizing.getByLabel('Base size (patterns)')).toContainText('7-8y');
+  // 4. Tech pack (owner request R7): the design's UK standard and base 7-8y, read-only; more sizes.
+  const tpDialog = await openTechPackDialog(page);
+  const sizing = tpDialog.getByTestId('techpack-sizing');
+  await expect(tpDialog.getByTestId('techpack-standard')).toContainText('UK');
+  await expect(tpDialog.getByTestId('techpack-standard')).toContainText('base 7-8y');
   await sizing.getByTestId('tp-size-5-6y').click();
   await sizing.getByTestId('tp-size-6-7y').click();
   await sizing.getByTestId('tp-size-8-9y').click();
   await sizing.getByTestId('tp-size-9-10y').click();
   await expect(page.getByTestId('tp-size-summary')).toContainText(
-    'Size chart for 5 sizes (5-6y–9-10y), graded from the base size 7-8y.',
+    'Base 7-8y plus 4 more sizes, graded from it.',
   );
-  await page.getByTestId('generate-techpack').click();
+  await skipMissingAndUseFlat(page);
+  await tpDialog.getByTestId('generate-techpack').click();
   await expect(page.getByTestId('techpack-document')).toBeVisible({ timeout: 120_000 });
   const frame = page.frameLocator('[data-testid="techpack-document"]');
   await expect(frame.getByRole('heading', { name: 'Size chart — UK' })).toBeVisible();
   const grade = frame.locator('table.grade').first();
   await expect(grade.locator('thead th')).toHaveText([
     'Point of measure (cm)',
+    '± mm',
     '5-6y',
     '6-7y',
     '7-8y',
@@ -117,9 +124,9 @@ test('size standards: a custom chart, the standard in the editor, a graded tech 
     '9-10y',
   ]);
   await expect(grade.locator('th.base')).toHaveText('7-8y');
-  await expect(frame.locator('.cover')).toContainText('UK 5-6y–9-10y');
-  // ADR-085: the bill of materials per size — fabric metres for every size.
-  await expect(frame.getByRole('heading', { name: 'Bill of materials — per size' })).toBeVisible();
+  await expect(frame.locator('.cover2')).toContainText('5-6y, 6-7y, 7-8y, 8-9y, 9-10y');
+  // The bill of materials per size — fabric metres for every size, from each size's layout.
+  await expect(frame.getByRole('heading', { name: 'Bill of materials' })).toBeVisible();
   const bom = frame.locator('table.bom');
   await expect(bom.locator('thead th.r')).toHaveText(['5-6y', '6-7y', '7-8y', '8-9y', '9-10y']);
   await expect(

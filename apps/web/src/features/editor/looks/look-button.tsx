@@ -78,7 +78,7 @@ export function LookButton() {
   );
 }
 
-function LookDialog({ onClose }: { onClose: () => void }) {
+export function LookDialog({ onClose }: { onClose: () => void }) {
   const { active } = useOrganization();
   const store = useEditorStore();
   const queryClient = useQueryClient();

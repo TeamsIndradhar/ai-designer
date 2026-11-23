@@ -31,6 +31,8 @@ import { useRevisionsApi } from '../revisions/use-revisions';
 import { selectHasUnsavedWork } from '../store';
 import { useEditor, useEditorStore } from '../store-context';
 
+import { GenerateMenu } from './generate-menu';
+
 const rev = (n: number | undefined) => (n ? `R${String(n).padStart(3, '0')}` : '—');
 
 /**
@@ -44,6 +46,8 @@ export function TechPackButton() {
   const [open, setOpen] = useState(false);
   const patternFirst = useEditor((s) => !!s.display.patternSpec);
   if (!can('design.generate')) return null;
+  // R7: pattern-first designs get the Generate menu (build-only tech pack and its documents).
+  if (patternFirst) return <GenerateMenu />;
   return (
     <>
       <Button

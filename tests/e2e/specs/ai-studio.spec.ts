@@ -1,7 +1,13 @@
 import { expect, type Locator, test } from '@playwright/test';
 
 import { createVerifiedAccount, resetRateLimits } from '../support/accounts.js';
-import { createOrganizationInOnboarding, enableFlags, submitSignIn } from '../support/ui.js';
+import {
+  createOrganizationInOnboarding,
+  enableFlags,
+  openTechPackDialog,
+  skipMissingAndUseFlat,
+  submitSignIn,
+} from '../support/ui.js';
 
 /**
  * The AI studio flow (ADR-058) with the offline fake provider (no real AI calls in tests):
@@ -179,29 +185,36 @@ test('AI studio: sketch → patterns → pattern editor → tech pack (ADR-058)'
   await page.getByRole('tab', { name: 'Fit' }).click();
   await expect(page.getByTestId('seam-checks')).toBeVisible();
 
-  // 4. Tech pack: the edits are committed as R002 in the same step.
-  await page.getByTestId('techpack-button').click();
-  await expect(page.getByTestId('techpack-uncommitted')).toBeVisible();
-  await expect(page.getByTestId('techpack-commit-first')).toBeChecked();
-  await expect(page.getByTestId('generate-techpack')).toHaveText('Commit R002 and generate');
-  await page.getByTestId('generate-techpack').click();
+  // 4. Tech pack (owner request R7): Generate menu; the edits are committed as R002 in the same
+  // step; the design's own standard and base size; missing materials skipped; no look yet → flat.
+  const tpDialog = await openTechPackDialog(page);
+  await expect(tpDialog.getByTestId('techpack-uncommitted')).toBeVisible();
+  await expect(tpDialog.getByTestId('techpack-commit-first')).toBeChecked();
+  await expect(tpDialog.getByTestId('techpack-standard')).toContainText('base');
+  await expect(tpDialog.getByRole('combobox')).toHaveCount(0);
+  await expect(tpDialog.getByTestId('techpack-missing')).toContainText('Care label');
+  await expect(tpDialog.getByTestId('generate-techpack')).toBeDisabled();
+  await skipMissingAndUseFlat(page);
+  await expect(tpDialog.getByTestId('generate-techpack')).toHaveText('Commit R002 and generate');
+  await tpDialog.getByTestId('generate-techpack').click();
   await expect(page.getByRole('heading', { level: 1, name: /^Tech pack/ })).toBeVisible();
   await expect(page.getByTestId('techpack-document')).toBeVisible({ timeout: 120_000 });
   const frame = page.frameLocator('[data-testid="techpack-document"]');
-  // ADR-085: overview page, look, size chart, bill of materials, compact production pages.
-  await expect(frame.getByRole('heading', { name: 'Specification', exact: true })).toHaveCount(0);
-  await expect(frame.locator('.cover')).toContainText('Style');
-  await expect(frame.getByRole('heading', { name: 'Look', exact: true })).toBeVisible();
+  // Build-only: cover, garment size chart, bill of materials, patterns, cutting list and layout.
+  await expect(frame.locator('.cover2 [data-cover="flat"]')).toBeAttached();
+  await expect(frame.getByRole('heading', { name: 'Look', exact: true })).toHaveCount(0);
   await expect(frame.getByRole('heading', { name: /^Size chart — / })).toBeVisible();
-  await expect(frame.getByText('AI processing record')).toHaveCount(0);
+  await expect(frame.getByText('Body (cm)')).toHaveCount(0);
   await expect(frame.getByRole('heading', { name: 'Bill of materials' })).toBeVisible();
-  // Pattern overview with sizes (owner request R1), then the cutting list.
+  await expect(
+    frame.locator('tr[data-status="to_be_specified"]').filter({ hasText: 'Care label' }),
+  ).toHaveCount(1);
   await expect(frame.getByRole('heading', { name: /^Patterns/ }).first()).toBeVisible();
   await expect(frame.getByRole('heading', { name: 'Cutting list' })).toBeVisible();
   await expect(frame.getByText('Bodice front', { exact: true }).first()).toBeVisible();
   await expect(frame.getByText('Sleeve band', { exact: false }).first()).toBeVisible();
-  await expect(frame.getByRole('heading', { name: 'Cutting layout', exact: true })).toBeVisible();
-  await expect(frame.getByText('hem 40 mm').first()).toBeVisible();
+  await expect(frame.getByRole('heading', { name: /^Cutting layout — / }).first()).toBeVisible();
+  await expect(frame.getByRole('heading', { name: /Construction/ })).toHaveCount(0);
   if (process.env.PDF_CHROMIUM_PATH || process.env.E2E_EXPECT_PDF) {
     const [file] = await Promise.all([
       page.waitForEvent('download'),

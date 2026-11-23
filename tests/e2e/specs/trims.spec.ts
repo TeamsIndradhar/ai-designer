@@ -1,7 +1,13 @@
 import { expect, type Page, test } from '@playwright/test';
 
 import { createVerifiedAccount, resetRateLimits } from '../support/accounts.js';
-import { createOrganizationInOnboarding, enableFlags, submitSignIn } from '../support/ui.js';
+import {
+  createOrganizationInOnboarding,
+  enableFlags,
+  openTechPackDialog,
+  skipMissingAndUseFlat,
+  submitSignIn,
+} from '../support/ui.js';
 
 /**
  * Trims (ADR-083): lace edging clicked onto a seam (it shows on the pattern, in the Trims list with
@@ -238,13 +244,10 @@ test('pencil edits and trims reach the flat, the look and the tech pack (ADR-085
   // The flat shows it.
   await expect(page.getByTestId('flat-front').locator('[data-trim="lace_edging"]')).toHaveCount(1);
 
-  // Tech pack on a model and a mannequin, three sizes: committed in the same step.
-  await page.getByTestId('techpack-button').click();
-  await page.getByTestId('techpack-images-both').click();
-  const sizing = page.getByTestId('techpack-sizing');
-  const options = sizing.locator(
-    'button[data-testid^="tp-size-"]:not([data-testid="tp-size-all"]):not([disabled])',
-  );
+  // Tech pack (owner request R7), three sizes: committed in the same step.
+  const tpDialog = await openTechPackDialog(page);
+  const sizing = tpDialog.getByTestId('techpack-sizing');
+  const options = sizing.locator('button[data-testid^="tp-size-"]:not([disabled])');
   const n = await options.count();
   // Two more sizes next to the base size, whichever they are.
   let added = 0;
@@ -254,23 +257,19 @@ test('pencil edits and trims reach the flat, the look and the tech pack (ADR-085
     await o.click();
     added++;
   }
-  await page.getByTestId('generate-techpack').click();
+  await skipMissingAndUseFlat(page);
+  await tpDialog.getByTestId('generate-techpack').click();
   await expect(page.getByTestId('techpack-document')).toBeVisible({ timeout: 120_000 });
   const frame = page.frameLocator('[data-testid="techpack-document"]');
-  const cover = frame.locator('.cover');
-  await expect(cover).toContainText('Lace edging');
-  await expect(cover.locator('[data-trim="lace_edging"]').first()).toBeAttached();
-  // The look page: on a model and on a mannequin.
-  await expect(frame.getByRole('heading', { name: 'Look', exact: true })).toBeVisible();
-  await expect(frame.locator('.look figure')).toHaveCount(2);
-  await expect(frame.locator('.look figcaption')).toContainText(['On a model', 'On a mannequin']);
+  // The cover is the coloured flat (no look yet), with the lace.
+  await expect(frame.locator('.cover2 [data-trim="lace_edging"]').first()).toBeAttached();
   // Bill of materials per size, with the lace and its cost.
-  await expect(frame.getByRole('heading', { name: 'Bill of materials — per size' })).toBeVisible();
+  await expect(frame.getByRole('heading', { name: 'Bill of materials' })).toBeVisible();
   const bom = frame.locator('table.bom');
   await expect(bom.locator('thead th.r')).toHaveCount(3);
   const lace = bom.locator('tbody tr').filter({ hasText: 'Lace edging' });
-  await expect(lace.locator('td.r')).toHaveText(Array(3).fill(/\d+\.\d m/));
-  await expect(lace).toContainText('Lace & Co');
+  await expect(lace.first().locator('td.r')).toHaveText(Array(3).fill(/\d+\.\d m/));
+  await expect(lace.first()).toContainText('Lace & Co');
   await expect(bom.locator('tbody tr').filter({ hasText: 'Trims — estimated cost' })).toBeVisible();
   // The pattern overview carries the trim and the edited front.
   await expect(frame.locator('figure.overview [data-trim="lace_edging"]')).toBeAttached();

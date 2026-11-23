@@ -31,7 +31,7 @@ async function pick(page: Page, trigger: Locator, option: string | RegExp) {
 test('materials and the preview look: model, fabrics per part, buttons (ADR-097)', async ({
   page,
 }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(300_000);
   const email = await createVerifiedAccount(undefined, 'Mat Erials');
   await page.goto('/sign-in');
   await submitSignIn(page, email);
@@ -136,4 +136,75 @@ test('materials and the preview look: model, fabrics per part, buttons (ADR-097)
   await expect(dialog.getByTestId('look-fabric-main-collar')).toContainText('Plain white');
   await expect(dialog.getByTestId('look-buttons')).toContainText('Shell buttons');
   await dialog.getByRole('button', { name: 'Cancel' }).click();
+
+  // Owner request R7: Generate → Tech pack. The standard is not a choice; the missing labels are
+  // asked for — the main label added here, size and care labels skipped ("to be specified").
+  await page.getByTestId('generate-menu').click();
+  await page.getByTestId('techpack-button').click();
+  const tp = page.getByRole('dialog', { name: 'Generate tech pack' });
+  await expect(tp.getByTestId('techpack-standard')).toContainText('base');
+  await expect(tp.getByRole('combobox')).toHaveCount(0);
+  await expect(tp.getByTestId('techpack-cover')).toContainText(/The look LOK-\d+/);
+  const missing = tp.getByTestId('techpack-missing');
+  for (const k of ['main_label', 'size_label', 'care_label'])
+    await expect(missing.getByTestId(`tp-missing-${k}`)).toBeVisible();
+  await expect(missing).not.toContainText('Buttons');
+  await expect(tp.getByTestId('generate-techpack')).toHaveText('3 missing — add or skip');
+  await tp.getByTestId('tp-add-main_label').click();
+  await expect(tp.getByTestId('tp-missing-main_label')).toHaveCount(0);
+  await expect(tp.getByTestId('techpack-uncommitted')).toBeVisible();
+  await tp.getByTestId('tp-skip-size_label').check();
+  await tp.getByTestId('tp-skip-care_label').check();
+  await expect(tp.getByTestId('generate-techpack')).toContainText('Commit R003');
+  await tp.getByTestId('generate-techpack').click();
+  await expect(page.getByTestId('techpack-document')).toBeVisible({ timeout: 120_000 });
+  const doc = page.frameLocator('[data-testid="techpack-document"]');
+  // Cover with the same look image; the garment size chart only; BOM with pictures.
+  await expect(doc.locator('.cover2 [data-cover="look"] img')).toBeAttached();
+  await expect(doc.getByText('Body (cm)')).toHaveCount(0);
+  const bomRows = doc.locator('table.bom tbody tr');
+  await expect(bomRows.filter({ hasText: 'Striped poplin' }).locator('td.pic img')).toBeAttached();
+  await expect(bomRows.filter({ hasText: 'Main label' })).toHaveAttribute(
+    'data-status',
+    'specified',
+  );
+  await expect(bomRows.filter({ hasText: 'Care label' })).toHaveAttribute(
+    'data-status',
+    'to_be_specified',
+  );
+  await expect(bomRows.filter({ hasText: 'Care label' })).toContainText('To be specified');
+  // A cutting layout per fabric: the striped body and the plain collar.
+  await expect(doc.getByRole('heading', { name: 'Cutting layout — Striped poplin' })).toBeVisible();
+  await expect(doc.getByRole('heading', { name: 'Cutting layout — Plain white' })).toBeVisible();
+  const pages = await doc.locator('body > section').count();
+  expect(pages).toBeGreaterThanOrEqual(5);
+  expect(pages).toBeLessThanOrEqual(7);
+
+  // Body measurements and garment details are their own documents.
+  await page.goBack();
+  await expect(page.getByTestId('pattern-workspace')).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId('generate-menu').click();
+  await page.getByTestId('generate-body').click();
+  await page
+    .getByRole('dialog', { name: 'Body measurements' })
+    .getByTestId('generate-techpack')
+    .click();
+  await expect(page.getByRole('heading', { level: 1, name: /^Body measurements/ })).toBeVisible();
+  await expect(
+    page.frameLocator('[data-testid="techpack-document"]').getByText('Body (cm)'),
+  ).toBeVisible({ timeout: 120_000 });
+  await page.goBack();
+  await expect(page.getByTestId('pattern-workspace')).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId('generate-menu').click();
+  await page.getByTestId('generate-details').click();
+  await page
+    .getByRole('dialog', { name: 'Garment details & sewing instructions' })
+    .getByTestId('generate-techpack')
+    .click();
+  await expect(page.getByRole('heading', { level: 1, name: /^Garment details/ })).toBeVisible();
+  await expect(
+    page
+      .frameLocator('[data-testid="techpack-document"]')
+      .getByRole('heading', { name: 'Construction order' }),
+  ).toBeVisible({ timeout: 120_000 });
 });

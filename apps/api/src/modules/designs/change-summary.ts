@@ -85,6 +85,8 @@ export function summarizeDiff(
   if (pat.added.length) lines.push(`Added pattern pieces: ${pat.added.join(', ')}`);
   if (pat.removed.length) lines.push(`Removed pattern pieces: ${pat.removed.join(', ')}`);
   if (pat.changed.length) lines.push(`Pattern pieces changed: ${pat.changed.join(', ')}`);
+  if (diff.materials?.materialsChanged) lines.push('Materials changed');
+  if (diff.materials?.trimsChanged) lines.push('Trims changed');
   const rel = diff.relationships;
   if (rel.added.length) lines.push(`Added ${plural(rel.added.length, 'relationship')}`);
   if (rel.removed.length) lines.push(`Removed ${plural(rel.removed.length, 'relationship')}`);

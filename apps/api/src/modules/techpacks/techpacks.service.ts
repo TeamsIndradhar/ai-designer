@@ -25,6 +25,8 @@ import { AiUsageService } from '../ai/ai-usage.service.js';
 import { AssetReferenceRegistry } from '../assets/reference-registry.js';
 import { DesignsService } from '../designs/designs.service.js';
 import { RevisionService } from '../designs/revision.service.js';
+import { AccountService } from '../identity/account.service.js';
+import { LooksService } from '../looks/looks.service.js';
 import { ProjectsService } from '../projects/projects.service.js';
 import { SizeChartsService } from '../size-charts/size-charts.service.js';
 
@@ -61,6 +63,8 @@ export class TechPacksService implements OnModuleInit {
     private readonly activityOf: AiActivityService,
     private readonly jobSubjects: JobSubjectRegistry,
     private readonly sizeCharts: SizeChartsService,
+    private readonly looks: LooksService,
+    private readonly accounts: AccountService,
   ) {}
 
   onModuleInit(): void {
@@ -108,11 +112,30 @@ export class TechPacksService implements OnModuleInit {
       revisionId,
       designId,
     );
-    const sizing = body.sizing ? await this.sizing(ctx, state.patternSpec, body.sizing) : null;
+    const kind = body.kind ?? null;
+    // R7: the design's own standard and base size, plus extra sizes — never another standard.
+    const sizing =
+      kind === 'techpack' || kind === 'body'
+        ? state.patternSpec
+          ? this.designSizing(state.patternSpec, body.extraSizes ?? [])
+          : null
+        : body.sizing
+          ? await this.sizing(ctx, state.patternSpec, body.sizing)
+          : null;
     const project = await this.projects.get(ctx, design.projectId);
-    const provider = await this.ai.preflight(ctx, body.provider, expectedCalls(body), [
-      'techpack_documentation',
-    ]);
+    // The build-only tech pack and the body measurements use no AI; the details draft the text.
+    const provider = !kind
+      ? await this.ai.preflight(ctx, body.provider, expectedCalls(body), ['techpack_documentation'])
+      : kind === 'details'
+        ? await this.ai.preflight(ctx, body.provider, 1, ['techpack_documentation'])
+        : await this.ai.preflight(ctx, body.provider, 0, []);
+    const look =
+      kind === 'techpack' && body.cover === 'look'
+        ? await this.looks.techPackLook(ctx, designId)
+        : null;
+    const designer = kind
+      ? ((await this.accounts.getProfiles([ctx.userId])).get(ctx.userId)?.displayName ?? null)
+      : null;
     const row = await this.prisma.$transaction(async (tx) => {
       const id = newId();
       await tx.techPack.create({
@@ -134,6 +157,17 @@ export class TechPacksService implements OnModuleInit {
             designDisplayId: design.displayId,
             projectName: project.name,
             ...(sizing ? { sizing } : {}),
+            ...(kind
+              ? {
+                  kind,
+                  cuttingLayout: body.cuttingLayout,
+                  toBeSpecified: body.toBeSpecified,
+                  cover: look
+                    ? { lookId: look.id, lookDisplayId: look.displayId, assetId: look.assetId }
+                    : null,
+                  designerName: designer,
+                }
+              : {}),
           },
           createdBy: ctx.userId,
         },
@@ -162,6 +196,29 @@ export class TechPacksService implements OnModuleInit {
       return tx.techPack.update({ where: { id }, data: { jobId: job.id } });
     });
     return this.summary(row);
+  }
+
+  /** R7: the design's standard and base size with extra sizes of that standard. */
+  private designSizing(rawSpec: unknown, extra: readonly string[]) {
+    const spec = patternSpecSchema.parse(rawSpec);
+    const customChart = spec.sizeSystem === 'custom' ? (spec.customChart ?? null) : null;
+    const all = sizesFor(spec.audience, spec.sizeSystem, customChart);
+    const unknown = extra.filter((s) => !all.includes(s));
+    if (unknown.length)
+      throw new AppError(
+        'VALIDATION_FAILED',
+        `Not a size of this standard: ${unknown.join(', ')}`,
+        {
+          issues: unknown.map((s) => ({ path: 'extraSizes', message: s, code: 'unknown_size' })),
+        },
+      );
+    const chosen = new Set([spec.size, ...extra]);
+    return {
+      system: spec.sizeSystem,
+      ...(customChart ? { customChart } : {}),
+      baseSize: spec.size,
+      sizes: all.filter((s) => chosen.has(s)),
+    };
   }
 
   /**
@@ -314,7 +371,7 @@ export class TechPacksService implements OnModuleInit {
 
   private summary(row: TechPackRow): TechPackSummary {
     const error = row.error as { message?: string; kind?: string } | null;
-    const options = row.options as { revisionLabel?: string };
+    const options = row.options as { revisionLabel?: string; kind?: TechPackSummary['kind'] };
     return {
       id: row.id,
       displayId: row.displayId,
@@ -324,6 +381,7 @@ export class TechPacksService implements OnModuleInit {
       status: row.status as TechPackSummary['status'],
       stage: row.stage,
       provider: row.provider as TechPackSummary['provider'],
+      kind: options.kind ?? 'techpack',
       pdfAssetId: row.pdfAssetId,
       pdfStatus: row.pdfStatus as TechPackSummary['pdfStatus'],
       pdfError: row.pdfError,

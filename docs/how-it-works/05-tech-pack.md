@@ -6,6 +6,33 @@
 helpers from `packages/pattern-model` (cut lines, markers, sewing order). Decisions: ADR-056,
 ADR-057, ADR-058, ADR-060, ADR-067.
 
+## The Generate menu and the build-only tech pack (R7, ADR-098)
+
+Pattern designs have a **Generate** menu in the editor header: **Preview look…**, **Tech pack…**,
+**Body measurements…** and **Garment details & sewing instructions…**. Each makes a document of
+the committed revision (listed and downloaded like tech packs).
+
+- **Tech pack** — only what is needed to _make_ the garment, no AI: a **cover** (name, style
+  number, garment, revision, base size and sizes, fabrics, designer, date) with the tech pack's
+  look large (or the coloured flat when there is no look); the **size chart** of the garment (points
+  of measure with ± tolerances, never body measurements); the **bill of materials** from the
+  Materials tab, one row per material with its picture, placement, quantity per size, supplier and
+  price, plus the trims; the **patterns** (the A4 overview, ≤ 2 pages) and the **cutting list**
+  (piece, fabric, cut, mirrored, grain); and a **cutting layout per fabric** — pieces grouped by the
+  fabric their part is made of (R5), each with its picture, width and metres per size.
+- The dialog shows the design's own standard and base size as text ("UK girls · base 7-8y"); it
+  only offers **more sizes** of that standard, the cutting layout on/off and the cover. Before
+  generating it lists **missing materials** — main fabric, buttons and zip when marked, main, size
+  and care labels: add each now (a name and a picture) or skip it; skipped ones show as **"to be
+  specified"** in the bill of materials.
+- **Body measurements** — the body measurements of the chosen sizes, as their own PDF.
+- **Garment details & sewing instructions** — construction order, stitching, finishing, quality and
+  care, drafted with AI (generic steps when AI fails).
+- Code: `design-ai/src/techpack-v2.ts` (`buildDocumentV2`, `neededMaterials`, `fabricMarkers`,
+  `materialsBom`), `techpack-html-v2.ts` (`documentHtml` picks the renderer; older tech packs keep
+  their layout), worker `buildOnly`, web `editor/studio/generate-menu.tsx`. Designs without
+  patterns keep the older tech pack.
+
 ## The rule
 
 A tech pack **documents one committed revision** — never the draft — and never changes the design.

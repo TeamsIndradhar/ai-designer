@@ -7,7 +7,7 @@
 | Field                 | Value                                                                                                |
 | --------------------- | ---------------------------------------------------------------------------------------------------- |
 | **Current iteration** | **Owner requests R1–R10** ([`12-owner-requests-r1.md`](12-owner-requests-r1.md)); I22 paused         |
-| Status                | `in_progress` — R9, R8, R10, R1, R3, R2, R6, R4 part 1, R5 done (ADR-091–097); next R7               |
+| Status                | `in_progress` — R1–R10 done (ADR-091–098) except R4 part 2 (needs the owner's message); then I22     |
 | Branch                | `main`                                                                                               |
 | Last updated          | 2026-11-02 (AI studio demo track, ADR-056)                                                           |
 | Blockers              | None. Owner input welcome on ADR-008, ADR-009, ADR-010, ADR-011; please confirm ADR-021 (SeaweedFS). |
@@ -134,6 +134,14 @@ _(date — iteration — what changed — why — ADR link)_
 ## Session log
 
 _Newest first. One entry per session. Keep entries short but sufficient for another machine to resume._
+
+### 2026-11-23 — Owner request R7: Generate menu and the build-only tech pack (ADR-098) — DONE
+
+- Owner: "next" → R7.
+- Built (ADR-098): request `kind` / `extraSizes` / `cuttingLayout` / `toBeSpecified` / `cover`; API sizing from the design's own standard; cover = the tech pack's look; worker `buildOnly` (no AI for the tech pack and body measurements); design-ai `techpack-v2.ts` + `techpack-html-v2.ts`; web Generate menu and dialog (read-only standard, extra sizes, cover, missing materials add / skip); materials, look choices and trims count as garment changes (semantic hash + diff).
+- Tests: design-ai `techpack-v2.test.ts`; garment-model diff test; API integration (kind, design sizing, 400 on another size, options, look PATCH 409/403); e2e: materials-look extended (tech pack with the look cover, BOM pictures, care label to be specified, layouts per fabric, 5–7 pages, body measurements and garment details documents); ai-studio, sizes and trims specs moved to the Generate menu.
+- No migration. **Owner actions:** `pnpm build`, restart `pnpm dev`.
+- **Next step:** R4 part 2 when the owner sends the rest of the message; otherwise back to I22.
 
 ### 2026-11-23 — Owner request R5: materials and the preview look (ADR-097) — DONE
 

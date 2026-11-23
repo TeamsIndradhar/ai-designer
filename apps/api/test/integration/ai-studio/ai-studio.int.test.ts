@@ -466,6 +466,40 @@ describe('AI studio: analyzer and tech packs (integration)', () => {
       sizes: ['G1', 'G2'],
     });
 
+    // R7: the build-only tech pack uses the design's own standard and base size (extra sizes of it
+    // only), no AI, the tech pack's look (none finished yet) and the skipped materials.
+    const spec = (await prisma.designRevision.findFirst({
+      where: { designId: out.design.id },
+      orderBy: { revisionNumber: 'desc' },
+    }))!.snapshot as { patternSpec: { size: string; sizeSystem?: string } };
+    expect(
+      (await designer.post(tpBase, { kind: 'techpack', extraSizes: ['XXL-not-a-size'] })).status,
+    ).toBe(400);
+    const build = await designer.post(tpBase, {
+      kind: 'techpack',
+      extraSizes: [],
+      toBeSpecified: ['care_label'],
+      cuttingLayout: false,
+    });
+    expect(build.status, await build.clone().text()).toBe(201);
+    const buildSummary = await json<TechPackSummary>(build);
+    expect(buildSummary.kind).toBe('techpack');
+    const buildRow = await prisma.techPack.findUnique({ where: { id: buildSummary.id } });
+    expect(buildRow!.options).toMatchObject({
+      kind: 'techpack',
+      toBeSpecified: ['care_label'],
+      cuttingLayout: false,
+      cover: null,
+      sizing: { baseSize: spec.patternSpec.size, sizes: [spec.patternSpec.size] },
+    });
+    expect((buildRow!.options as { designerName?: string }).designerName).toBeTruthy();
+    expect(
+      (await designer.patch(`${org()}/looks/${look.id}`, { usedInTechPack: true })).status,
+    ).toBe(409);
+    expect((await viewer.patch(`${org()}/looks/${look.id}`, { usedInTechPack: true })).status).toBe(
+      403,
+    );
+
     // A stored view is protected from deletion while the look references it.
     const view = await uploadImage('front.png', '#dddddd');
     await prisma.designLook.update({

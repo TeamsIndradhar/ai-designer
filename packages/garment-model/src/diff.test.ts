@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
+import { semanticHash } from './canonical/hash.js';
 import { diffDesignStates } from './diff/diff-design-states.js';
 import { createBindingId } from './ids.js';
+import { materialSchema } from './schema/material.js';
 import { userValue } from './schema/property-value.js';
 import { byType, shirt, WHEN } from './test-helpers.js';
 
@@ -216,5 +218,29 @@ describe('diffDesignStates (AC5, DSN-011)', () => {
     const d = diffDesignStates(a, longer);
     expect(d.hasSemanticChanges).toBe(true);
     expect(d.patterns).toEqual({ specChanged: false, added: [], removed: [], changed: ['Back'] });
+  });
+});
+
+describe('materials and trims are part of the garment (R5, R7)', () => {
+  it('a material, a look choice or a trim is a change that can be committed', () => {
+    const a = shirt();
+    const material = materialSchema.parse({
+      id: 'mtl_abc123def456',
+      type: 'label',
+      name: 'Care label',
+    });
+    const withMaterial = { ...a, materials: [material] };
+    const d = diffDesignStates(a, withMaterial);
+    expect(d.materials.materialsChanged).toBe(true);
+    expect(d.hasSemanticChanges).toBe(true);
+    expect(semanticHash(a)).not.toBe(semanticHash(withMaterial));
+    const choice = {
+      ...withMaterial,
+      materialChoice: { model: 'male' as const, buttons: null, zip: null },
+    };
+    expect(diffDesignStates(withMaterial, choice).hasSemanticChanges).toBe(true);
+    expect(diffDesignStates(withMaterial, structuredClone(withMaterial)).hasSemanticChanges).toBe(
+      false,
+    );
   });
 });

@@ -15,7 +15,7 @@ Status values: `todo` · `in_progress` · `done` · `needs owner` (an open quest
 | R4  | Rich piece measurements in one place                                | L    | part 1 done (ADR-096); part 2 needs owner |
 | R5  | Preview look rebuilt: model, fabrics per part, closures, materials  | L    | done (ADR-097)                            |
 | R6  | Point pencil: numbered points, fitted shape, editable points        | M    | done (ADR-095)                            |
-| R7  | Generate menu; simpler, build-only tech pack                        | L    | todo                                      |
+| R7  | Generate menu; simpler, build-only tech pack                        | L    | done (ADR-098)                            |
 | R8  | Hide "Garment flat" for now                                         | XS   | done (ADR-091)                            |
 | R9  | Rename "Print on A4…" to "Actual Size Print"                        | XS   | done (ADR-091)                            |
 | R10 | Hide the component view after generating; readable piece layout     | S–M  | done (ADR-091)                            |

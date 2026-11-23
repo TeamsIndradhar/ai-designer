@@ -273,7 +273,11 @@ export function techPackHtml(
       ),
     );
 
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"/><title>${esc(h.designName)} — tech pack</title><style>
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"/><title>${esc(h.designName)} — tech pack</title><style>${TECHPACK_CSS}  </style></head><body>${sections.join('\n')}</body></html>`;
+}
+
+/** The tech pack's print styles (A4), shared by every document (R7). */
+export const TECHPACK_CSS = `
   @page { size: A4; margin: 18mm 14mm 16mm; }
   :root { --ink: #0f172a; --muted: #64748b; --rule: #e2e8f0; --soft: #f8fafc; --accent: #1e3a5f; --accent-soft: #e8eef5; }
   * { box-sizing: border-box; }
@@ -365,5 +369,4 @@ export function techPackHtml(
   ul.notes { color: var(--muted); font-size: 8pt; margin-top: 4mm; }
   .lists h3 { margin-top: 3mm; }
   table, tr, figure, dl.spec div { page-break-inside: avoid; } h2, h3, header.sec { page-break-after: avoid; }
-  </style></head><body>${sections.join('\n')}</body></html>`;
-}
+`;

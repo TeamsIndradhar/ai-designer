@@ -39,7 +39,8 @@ import {
   TECHPACK_TEXT_SHAPE,
   type TechPackImage,
   type TechPackText,
-  techPackHtml,
+  buildDocumentV2,
+  documentHtml,
   techPackTextPrompt,
   techPackTextSchema,
   technicalFlats,
@@ -822,6 +823,12 @@ interface TechPackOptions {
   projectName?: string;
   /** Size chart request, checked by the API (ADR-067). */
   sizing?: TechPackSizing;
+  /** R7 (ADR-098): the build-only documents. Absent: the older full tech pack. */
+  kind?: 'techpack' | 'body' | 'details';
+  cuttingLayout?: boolean;
+  toBeSpecified?: string[];
+  cover?: { lookId: string; lookDisplayId: string; assetId: string } | null;
+  designerName?: string | null;
 }
 
 async function artifactNames(
@@ -930,6 +937,8 @@ export function techPackHandler(deps: AiStudioDeps): JobHandler {
         stage,
       });
       const projectId = design?.projectId ?? null;
+      if (options.kind)
+        return await buildOnly(deps, ctx, { row, state, artifacts, provider, options, steps });
       const dataUris = new Map<string, string>();
       const store = async (
         buffer: Buffer,
@@ -1197,6 +1206,10 @@ async function dataUrisFor(
   doc.views.forEach(add);
   (doc.references ?? []).forEach(add);
   doc.components.forEach((c) => add(c.image));
+  // R7: the cover look, material pictures and fabric pictures of the layouts.
+  if (doc.cover?.lookAssetId) ids.add(doc.cover.lookAssetId);
+  for (const r of doc.materialsBom?.rows ?? []) if (r.pictureAssetId) ids.add(r.pictureAssetId);
+  for (const m of doc.fabricMarkers?.markers ?? []) if (m.pictureAssetId) ids.add(m.pictureAssetId);
   const out = new Map<string, string>();
   for (const id of ids) {
     const img = await loadImage(deps, organizationId, id).catch(() => null);
@@ -1216,17 +1229,31 @@ async function printPdf(
   logger: Logger,
 ): Promise<{ assetId: string | null; error: string | null }> {
   try {
-    const html = techPackHtml(doc, (img) =>
-      img.assetId ? (dataUris.get(img.assetId) ?? null) : null,
+    const html = documentHtml(
+      doc,
+      (img) => (img.assetId ? (dataUris.get(img.assetId) ?? null) : null),
+      (id) => dataUris.get(id) ?? null,
     );
     const footer = `${options.designDisplayId ?? ''} · ${options.revisionLabel ?? ''} · ${options.projectName ?? ''}`;
-    const header = `${options.designName ?? 'Design'} — technical package`;
+    const header = `${options.designName ?? 'Design'} — ${
+      doc.kind === 'body'
+        ? 'body measurements'
+        : doc.kind === 'details'
+          ? 'garment details & sewing instructions'
+          : 'technical package'
+    }`;
     const pdf = await renderPdf(html, deps.pdfChromiumPath, footer, header);
     const design = await deps.assets.prisma.design.findFirst({
       where: { id: row.designId },
       select: { projectId: true },
     });
-    const name = `${options.designDisplayId ?? 'design'}-${options.revisionLabel ?? ''}-tech-pack.pdf`;
+    const what =
+      doc.kind === 'body'
+        ? 'body-measurements'
+        : doc.kind === 'details'
+          ? 'garment-details'
+          : 'tech-pack';
+    const name = `${options.designDisplayId ?? 'design'}-${options.revisionLabel ?? ''}-${what}.pdf`;
     const assetId = await storeImage(deps, {
       organizationId: row.organizationId,
       projectId: design?.projectId ?? null,
@@ -1328,4 +1355,130 @@ export async function renderPdf(
   } finally {
     await browser.close();
   }
+}
+
+/**
+ * The build-only documents (owner request R7, ADR-098). The tech pack and the body measurements
+ * use no AI: cover with the tech pack's look (or the coloured flat), garment size chart, bill of
+ * materials with pictures, patterns, one cutting layout per fabric. The garment details draft their
+ * construction notes with AI (generic steps when that fails).
+ */
+async function buildOnly(
+  deps: AiStudioDeps,
+  ctx: JobHandlerContext,
+  input: {
+    row: {
+      id: string;
+      organizationId: string;
+      designId: string;
+      revisionId: string;
+      createdBy: string | null;
+    };
+    state: GarmentDesignState;
+    artifacts: Map<string, ArtifactName>;
+    provider: Awaited<ReturnType<typeof studioProvider>>;
+    options: TechPackOptions;
+    steps: ReturnType<typeof stepper>;
+  },
+) {
+  const { row, state, artifacts, provider, options, steps } = input;
+  const prisma = deps.assets.prisma;
+  const kind = options.kind!;
+  const dataUris = new Map<string, string>();
+  const keep = async (id: string | null | undefined) => {
+    if (!id || dataUris.has(id)) return false;
+    const img = await loadImage(deps, row.organizationId, id).catch(() => null);
+    if (img)
+      dataUris.set(id, `data:${img.image.mediaType};base64,${img.buffer.toString('base64')}`);
+    return !!img;
+  };
+  const patternFirst = !!state.patternSpec;
+  let text: TechPackText | null = null;
+  if (kind === 'details') {
+    await steps.next('Drafting the sewing instructions');
+    try {
+      text = (
+        await provider.generateStructured({
+          task: 'techpack_text',
+          system: ANALYST_SYSTEM,
+          prompt: techPackTextPrompt({
+            state,
+            summary: patternFirst
+              ? {
+                  garment: patternDescription(state),
+                  pattern: patternSection(state),
+                  proposedSewingOrder: state.patternSpec
+                    ? sewingOrder({
+                        patternSpec: state.patternSpec,
+                        components: state.components,
+                        patternPieces: state.patternPieces ?? [],
+                      }).map((x) => `${x.step}. ${x.title}: ${x.detail}`)
+                    : [],
+                }
+              : designSummary(state, artifacts),
+          }),
+          images: [],
+          schema: techPackTextSchema,
+          shapeHint: TECHPACK_TEXT_SHAPE,
+        })
+      ).data;
+    } catch (err) {
+      if (ctx.signal.aborted) throw err;
+      ctx.logger.warn({ err, techPackId: row.id }, 'garment details text failed; generic steps');
+    }
+  } else await steps.next('Collecting the materials');
+  const fabrics = patternFirst
+    ? await loadFabrics(deps, row.organizationId, state)
+    : { refs: [], url: () => null };
+  const flats = patternFirst ? patternFlatViews(state, fabrics.url) : technicalFlats(state);
+  const look = options.cover && (await keep(options.cover.assetId)) ? options.cover : null;
+  for (const m of (state.materials ?? []).slice(0, 30)) await keep(m.assetIds[0]);
+
+  await steps.next('Assembling the document');
+  const document = buildDocumentV2(
+    {
+      state,
+      header: {
+        designName: options.designName ?? 'Design',
+        designDisplayId: options.designDisplayId ?? '',
+        revisionLabel: options.revisionLabel ?? '',
+        revisionId: row.revisionId,
+        projectName: options.projectName ?? '',
+        generatedAt: new Date().toISOString(),
+        provider: kind === 'details' ? `${provider.name} (${provider.models.text})` : 'none',
+      },
+      artifacts,
+      text,
+      views: flats,
+      componentImages: {},
+      sizing: options.sizing ?? null,
+    },
+    {
+      kind,
+      toBeSpecified: options.toBeSpecified ?? [],
+      cuttingLayout: options.cuttingLayout !== false,
+      look: look ? { assetId: look.assetId, title: look.lookDisplayId } : null,
+      flatSvg: flats[0]?.svg ?? null,
+      designerName: options.designerName ?? null,
+    },
+  );
+  const finalDocument =
+    kind === 'details'
+      ? { ...document, processing: { chains: provider.chains, history: provider.history } }
+      : document;
+  await steps.next('Printing the PDF');
+  const pdf = await printPdf(deps, row, finalDocument, options, dataUris, ctx.job.id, ctx.logger);
+  await prisma.techPack.update({
+    where: { id: row.id },
+    data: {
+      status: 'succeeded',
+      stage: null,
+      document: JSON.parse(JSON.stringify(finalDocument)) as object,
+      pdfAssetId: pdf.assetId,
+      pdfStatus: pdf.assetId ? 'ready' : 'failed',
+      pdfError: pdf.error,
+      completedAt: new Date(),
+    },
+  });
+  return { pdf: pdf.assetId !== null, kind };
 }

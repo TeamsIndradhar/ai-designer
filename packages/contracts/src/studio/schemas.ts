@@ -130,9 +130,28 @@ export const createBlockDesignResponseSchema = z.object({ design: designSchema }
 
 // ── tech packs ───────────────────────────────────────────────────────────────
 
+/** Generate menu (owner request R7): the build-only tech pack and its two companion documents. */
+export const TechPackKinds = ['techpack', 'body', 'details'] as const;
+export const techPackKindSchema = z.enum(TechPackKinds);
+export type TechPackKind = z.infer<typeof techPackKindSchema>;
+
 export const createTechPackRequestSchema = z.object({
   /** Revision to document; defaults to the latest committed revision. */
   revisionId: z.uuid().optional(),
+  /**
+   * R7: `techpack` (build-only: cover with the look, garment size chart, BOM with pictures,
+   * patterns, a cutting layout per fabric), `body` (body measurements), `details` (garment
+   * details & sewing instructions). Absent: the older full tech pack.
+   */
+  kind: techPackKindSchema.optional(),
+  /** R7: more sizes of the design's own standard (the standard and base size never change). */
+  extraSizes: z.array(z.string().trim().min(1).max(20)).max(24).optional(),
+  /** R7: include the cutting layouts (default yes). */
+  cuttingLayout: z.boolean().default(true),
+  /** R7: needed materials skipped when generating — shown as "to be specified" in the BOM. */
+  toBeSpecified: z.array(z.string().trim().min(1).max(80)).max(20).default([]),
+  /** R7: the cover image — the tech pack's look, or the coloured flat when there is none. */
+  cover: z.enum(['look', 'flat']).default('look'),
   provider: aiProviderNameSchema.optional(),
   /** Generate the mannequin and model images (more AI calls). Superseded by `images`. */
   modelImages: z.boolean().default(true),
@@ -180,6 +199,8 @@ export const techPackSummarySchema = z.object({
   status: studioJobStatusSchema,
   stage: z.string().nullable(),
   provider: aiProviderNameSchema,
+  /** R7: which document (older tech packs: `techpack`). */
+  kind: techPackKindSchema.default('techpack'),
   pdfAssetId: z.uuid().nullable(),
   /** none = not printed yet · printing · ready · failed (the document is still complete). */
   pdfStatus: z.enum(['none', 'printing', 'ready', 'failed']),

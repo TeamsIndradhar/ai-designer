@@ -29,6 +29,7 @@ import { type BomBySize, bomBySize } from './techpack-bom.js';
 import { type PatternSection, patternSection } from './techpack-pattern.js';
 import { type SizeChartSection, sizeChartSection, type TechPackSizing } from './techpack-sizes.js';
 import { surfaceLines } from './techpack-surface.js';
+import type { FabricMarker, MaterialBomRow } from './techpack-v2.js';
 import { componentShapeSvg, pieceDetailSvg } from './techpack-vector.js';
 
 /**
@@ -124,6 +125,8 @@ export interface TechPackDocument {
       /** Edges with their own allowance (hems) and fold edges (0 mm). */
       allowanceNotes: string[];
       fabricRole: string | null;
+      /** The material it is cut from (build-only tech pack, R7). */
+      fabric?: string | undefined;
       source: string;
       status: string;
       notes: string[];
@@ -158,6 +161,22 @@ export interface TechPackDocument {
   bomBySize?: BomBySize | null;
   /** One line per trim, where it goes (ADR-085 overview page). */
   trims?: string[];
+  /**
+   * Owner request R7 (ADR-098): `2` is the build-only layout — cover with the look, garment size
+   * chart, bill of materials with pictures, patterns, a cutting layout per fabric. `kind` is the
+   * document: the tech pack, the body measurements, or the garment details & sewing instructions.
+   */
+  layout?: 2;
+  kind?: 'techpack' | 'body' | 'details';
+  cover?: {
+    lookAssetId: string | null;
+    lookTitle: string | null;
+    /** The coloured flat when there is no look (inline SVG). */
+    flatSvg: string | null;
+    facts: { label: string; value: string }[];
+  };
+  materialsBom?: { sizes: string[]; rows: MaterialBomRow[] };
+  fabricMarkers?: { sizes: string[]; markers: FabricMarker[] };
 }
 
 export interface ArtifactName {

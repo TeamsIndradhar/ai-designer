@@ -74,6 +74,8 @@ export interface DesignDiff {
    * and not counted. Semantic — editing a pattern changes the garment.
    */
   patterns: { specChanged: boolean; added: string[]; removed: string[]; changed: string[] };
+  /** Materials and the look choices (R5) and trims (ADR-083): what the garment is made of. */
+  materials: { materialsChanged: boolean; trimsChanged: boolean };
   /** Non-semantic: metadata keys, annotations, provenance, schema version. */
   metadata: { changedKeys: string[]; fields: FieldChange[] };
   hasChanges: boolean;
@@ -297,8 +299,16 @@ export function diffDesignStates(a: GarmentDesignState, b: GarmentDesignState): 
     patterns.removed.length > 0 ||
     patterns.changed.length > 0;
 
+  const materials = {
+    materialsChanged:
+      !same(a.materials ?? [], b.materials ?? []) ||
+      !same(a.materialChoice ?? null, b.materialChoice ?? null),
+    trimsChanged: !same(a.trims ?? [], b.trims ?? []),
+  };
   const hasSemanticChanges =
     patternsChanged ||
+    materials.materialsChanged ||
+    materials.trimsChanged ||
     stateFields.length > 0 ||
     comps.added.length > 0 ||
     comps.removed.length > 0 ||
@@ -319,6 +329,7 @@ export function diffDesignStates(a: GarmentDesignState, b: GarmentDesignState): 
     constraints: { added: csts.added, removed: csts.removed, changed: cstChanged },
     artifactRefs: { added: artifactAdded, removed: artifactRemoved, repinned },
     patterns,
+    materials,
     metadata: { changedKeys: metaKeys, fields: metaFields },
     hasChanges: hasSemanticChanges || hasNonSemantic,
     hasSemanticChanges,

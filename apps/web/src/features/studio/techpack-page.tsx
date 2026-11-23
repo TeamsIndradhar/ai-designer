@@ -1,7 +1,7 @@
 'use client';
 
 import { aiErrorPolicy } from '@ai-designer/contracts';
-import { type TechPackDocument, techPackHtml } from '@ai-designer/design-ai';
+import { documentHtml, type TechPackDocument } from '@ai-designer/design-ai';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import {
   AlertTriangleIcon,
@@ -85,8 +85,10 @@ export function TechPackPage({ techPackId }: { techPackId: string }) {
   const html = useMemo(() => {
     const doc = techPack.data?.document as TechPackDocument | null | undefined;
     if (!doc) return null;
-    return techPackHtml(doc, (img) =>
-      img.assetId ? assetContentUrl(active.id, img.assetId, 'preview_1024') : null,
+    return documentHtml(
+      doc,
+      (img) => (img.assetId ? assetContentUrl(active.id, img.assetId, 'preview_1024') : null),
+      (id) => assetContentUrl(active.id, id, 'preview_1024'),
     );
   }, [techPack.data?.document, active.id]);
 
@@ -101,7 +103,7 @@ export function TechPackPage({ techPackId }: { techPackId: string }) {
   return (
     <div className="flex h-full flex-col">
       <PageHeader
-        title={`Tech pack · ${design.data?.name ?? tp.displayId}`}
+        title={`${KIND_TITLES[tp.kind]} · ${design.data?.name ?? tp.displayId}`}
         description={`${tp.displayId} · revision ${tp.revisionLabel} · ${tp.provider}`}
         actions={
           <>
@@ -215,3 +217,10 @@ export function TechPackPage({ techPackId }: { techPackId: string }) {
     </div>
   );
 }
+
+/** R7: the three documents of the Generate menu. */
+const KIND_TITLES: Record<'techpack' | 'body' | 'details', string> = {
+  techpack: 'Tech pack',
+  body: 'Body measurements',
+  details: 'Garment details',
+};
