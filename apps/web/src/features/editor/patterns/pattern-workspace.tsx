@@ -57,7 +57,6 @@ import { cn } from '@/lib/utils';
 import { useFollowUpQuestions } from '../messages/follow-ups';
 import { useEditor } from '../store-context';
 
-
 import {
   ArrangeOptions,
   CategoryBar,

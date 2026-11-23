@@ -9,6 +9,7 @@ import { MessagesPanel, useOpenMessageCount } from '../messages/messages-panel';
 import { HistoryPanel } from '../revisions/history-panel';
 import { useEditor } from '../store-context';
 
+import { MaterialsPanel } from './materials-panel';
 import { PatternSidePanel } from './pattern-workspace';
 
 /**
@@ -18,11 +19,12 @@ import { PatternSidePanel } from './pattern-workspace';
  * (Operations, Validation), not repeated here.
  */
 
-type Tab = 'pattern' | 'messages' | 'looks' | 'history' | 'references';
+type Tab = 'pattern' | 'messages' | 'materials' | 'looks' | 'history' | 'references';
 export const usePatternRightTab = createTabStore<Tab>('pattern');
 const TABS = [
   { id: 'pattern', label: 'Pattern' },
   { id: 'messages', label: 'Messages' },
+  { id: 'materials', label: 'Materials' },
   { id: 'looks', label: 'Looks' },
   { id: 'history', label: 'History' },
   { id: 'references', label: 'Sketch' },
@@ -49,6 +51,8 @@ export function PatternRightContent() {
       render={(tab) =>
         tab === 'messages' ? (
           <MessagesPanel />
+        ) : tab === 'materials' ? (
+          <MaterialsPanel />
         ) : tab === 'looks' ? (
           <LooksPanel />
         ) : tab === 'history' ? (

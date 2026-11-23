@@ -297,18 +297,18 @@ model VerificationToken {
 
 /// Tenant boundary (FR-SEC-060/061). display_id ORG-000123 is platform-unique.
 model Organization {
-  id                    String                 @id @db.Uuid
-  displayId             String                 @unique @map("display_id")
+  id                    String                  @id @db.Uuid
+  displayId             String                  @unique @map("display_id")
   name                  String
-  slug                  String                 @unique
+  slug                  String                  @unique
   /// active | suspended | deleted
-  status                String                 @default("active")
+  status                String                  @default("active")
   /// Continuity rule (FR-SEC-079): at least one active owner at all times.
-  ownerPolicy           String                 @default("at_least_one_owner") @map("owner_policy")
-  settings              Json                   @default("{}")
-  createdBy             String                 @map("created_by") @db.Uuid
-  createdAt             DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt             DateTime               @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  ownerPolicy           String                  @default("at_least_one_owner") @map("owner_policy")
+  settings              Json                    @default("{}")
+  createdBy             String                  @map("created_by") @db.Uuid
+  createdAt             DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime                @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
   workspaces            Workspace[]
   memberships           Membership[]
   /// Relations declared so Prisma keeps the FKs (rows owned by the authorization module).
@@ -600,28 +600,28 @@ model Asset {
 /// A garment design inside a project (SS-03, I12). Its state lives in exactly one working copy
 /// (mutable, optimistically versioned) and in immutable revisions (ADR-003, ADR-018).
 model Design {
-  id                     String            @id @db.Uuid
-  organizationId         String            @map("organization_id") @db.Uuid
-  projectId              String            @map("project_id") @db.Uuid
-  displayId              String            @map("display_id")
+  id                     String                  @id @db.Uuid
+  organizationId         String                  @map("organization_id") @db.Uuid
+  projectId              String                  @map("project_id") @db.Uuid
+  displayId              String                  @map("display_id")
   name                   String
-  garmentType            String            @map("garment_type")
-  garmentCategory        String?           @map("garment_category")
+  garmentType            String                  @map("garment_type")
+  garmentCategory        String?                 @map("garment_category")
   /// DRAFT | IN_REVIEW | APPROVED | CHANGES_REQUESTED (review states are driven by I28)
-  status                 String            @default("DRAFT")
+  status                 String                  @default("DRAFT")
   /// Latest committed revision (no FK: revisions reference designs; integrity is kept by the service).
-  headRevisionId         String?           @map("head_revision_id") @db.Uuid
+  headRevisionId         String?                 @map("head_revision_id") @db.Uuid
   /// Set only by approval (I28); never copied on duplication (FR-PRJ-007).
-  approvedRevisionId     String?           @map("approved_revision_id") @db.Uuid
+  approvedRevisionId     String?                 @map("approved_revision_id") @db.Uuid
   /// Last used revision number (R001, R002 …).
-  revisionCounter        Int               @default(0) @map("revision_counter")
-  duplicatedFromDesignId String?           @map("duplicated_from_design_id") @db.Uuid
-  createdBy              String?           @map("created_by") @db.Uuid
-  createdAt              DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt              DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
-  deletedAt              DateTime?         @map("deleted_at") @db.Timestamptz(6)
-  organization           Organization      @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  project                Project           @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  revisionCounter        Int                     @default(0) @map("revision_counter")
+  duplicatedFromDesignId String?                 @map("duplicated_from_design_id") @db.Uuid
+  createdBy              String?                 @map("created_by") @db.Uuid
+  createdAt              DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime                @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt              DateTime?               @map("deleted_at") @db.Timestamptz(6)
+  organization           Organization            @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  project                Project                 @relation(fields: [projectId], references: [id], onDelete: Restrict)
   workingCopy            WorkingCopy?
   revisions              DesignRevision[]
   operations             DesignOperation[]
@@ -1010,6 +1010,8 @@ model DesignLook {
   note           String?
   /// [{ view: front|back|left|right, assetId: uuid|null, note: string|null }]
   views          Json           @default("[]")
+  /// Chosen for the tech pack (R5, ADR-097); else the newest finished look is used
+  usedInTechPack Boolean        @default(false) @map("used_in_tech_pack")
   jobId          String?        @map("job_id") @db.Uuid
   error          Json?
   createdBy      String?        @map("created_by") @db.Uuid

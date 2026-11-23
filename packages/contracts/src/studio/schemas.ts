@@ -272,12 +272,17 @@ export const lookSchema = z.object({
   style: lookStyleSchema,
   note: z.string().nullable(),
   views: z.array(lookViewImageSchema),
+  /** Chosen for the tech pack (R5); when none is, the newest finished look is used. */
+  usedInTechPack: z.boolean().default(false),
   error: z.object({ message: z.string(), kind: z.string().nullable() }).nullable(),
   createdBy: z.uuid().nullable(),
   createdAt: isoDateTimeSchema,
   completedAt: isoDateTimeSchema.nullable(),
 });
 export type Look = z.infer<typeof lookSchema>;
+
+/** Use this look in the tech pack (R5): the design's other looks stop being used. */
+export const updateLookRequestSchema = z.object({ usedInTechPack: z.literal(true) });
 
 export const lookListResponseSchema = z.object({ items: z.array(lookSchema) });
 export const lookParamsSchema = z.object({ orgId: z.uuid(), lookId: z.uuid() });

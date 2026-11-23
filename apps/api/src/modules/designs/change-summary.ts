@@ -7,6 +7,7 @@ import {
   type PropertyChange,
   runDesignValidation,
   surfaceAssetIds,
+  materialAssetIds,
 } from '@ai-designer/garment-model';
 
 /** Upper bound on auto-generated lines kept in a revision summary (the full diff is stored too). */
@@ -148,6 +149,8 @@ export function extractRefs(state: GarmentDesignState): {
   }
   // Fabric / print pictures of the colours (ADR-079) are pinned like source images.
   for (const id of surfaceAssetIds(state.patternSpec?.surface)) assets.add(id);
+  // Pictures of the materials (R5).
+  for (const id of materialAssetIds(state.materials)) assets.add(id);
   const sort = (s: Set<string>) => [...s].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   return { artifactRevisionRefs: sort(artifacts), sourceAssetRefs: sort(assets) };
 }

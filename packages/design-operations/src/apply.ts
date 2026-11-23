@@ -534,6 +534,19 @@ class Applier {
         else delete s.trims;
         return;
       }
+      case 'set_materials': {
+        if (op.materials.length) s.materials = op.materials;
+        else delete s.materials;
+        if (op.materialChoice) s.materialChoice = op.materialChoice;
+        else if (op.materialChoice === null) delete s.materialChoice;
+        // A material taken away leaves no choice pointing at it.
+        if (s.materialChoice) {
+          const ids = new Set(op.materials.map((m) => m.id));
+          for (const k of ['buttons', 'zip'] as const)
+            if (s.materialChoice[k] && !ids.has(s.materialChoice[k]!)) s.materialChoice[k] = null;
+        }
+        return;
+      }
       case 'set_component_shapes': {
         const c = this.component(op.componentId);
         if (op.shapes.length) c.shapes = op.shapes;

@@ -43,6 +43,8 @@ export const partSurfaceSchema = z.object({
   fabricAssetId: z.string().trim().min(1).max(80).nullable().default(null),
   /** "Cotton poplin 120 gsm". */
   fabricName: z.string().trim().max(120).nullable().default(null),
+  /** The design material this surface is made of (R5). */
+  materialId: z.string().max(40).nullable().optional(),
 });
 export type PartSurface = z.infer<typeof partSurfaceSchema>;
 export type PartSurfaceInput = z.input<typeof partSurfaceSchema>;

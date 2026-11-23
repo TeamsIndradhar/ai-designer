@@ -13,6 +13,8 @@ import {
   patternPieceSchema,
   markupsSchema,
   trimsSchema,
+  materialChoiceSchema,
+  materialsSchema,
   patternSpecSchema,
 } from '@ai-designer/garment-model';
 import { z } from 'zod';
@@ -123,6 +125,13 @@ export const setMarkupsSchema = z.object({
 export const setTrimsSchema = z.object({
   type: z.literal('set_trims'),
   trims: trimsSchema,
+});
+
+/** Materials and what the look uses (R5, ADR-097): the whole section, replaced. */
+export const setMaterialsSchema = z.object({
+  type: z.literal('set_materials'),
+  materials: materialsSchema,
+  materialChoice: materialChoiceSchema.nullable().optional(),
 });
 
 /** Replaces the editable reconstruction shapes of a component (ADR-057). */
@@ -242,6 +251,7 @@ const singleClientOperations = [
   setPatternDraftSchema,
   setMarkupsSchema,
   setTrimsSchema,
+  setMaterialsSchema,
   setComponentShapesSchema,
   attachArtifactSchema,
   replaceArtifactSchema,

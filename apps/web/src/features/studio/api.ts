@@ -145,6 +145,13 @@ export const studioApi = {
       schema: lookSchema,
       idempotencyKey,
     }),
+  /** Use a finished look in the tech pack (R5). */
+  useLookInTechPack: (orgId: string, lookId: string) =>
+    apiRequest(`${org(orgId)}/looks/${encodeURIComponent(lookId)}`, {
+      method: 'PATCH',
+      body: { usedInTechPack: true },
+      schema: lookSchema,
+    }),
   looks: (orgId: string, designId: string, signal?: AbortSignal) =>
     apiRequest(`${org(orgId)}/designs/${encodeURIComponent(designId)}/looks`, {
       schema: lookListResponseSchema,

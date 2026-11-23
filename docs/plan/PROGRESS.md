@@ -7,7 +7,7 @@
 | Field                 | Value                                                                                                |
 | --------------------- | ---------------------------------------------------------------------------------------------------- |
 | **Current iteration** | **Owner requests R1–R10** ([`12-owner-requests-r1.md`](12-owner-requests-r1.md)); I22 paused         |
-| Status                | `in_progress` — R9, R8, R10, R1, R3, R2, R6, R4 part 1 done (ADR-091–096); next R5                   |
+| Status                | `in_progress` — R9, R8, R10, R1, R3, R2, R6, R4 part 1, R5 done (ADR-091–097); next R7               |
 | Branch                | `main`                                                                                               |
 | Last updated          | 2026-11-02 (AI studio demo track, ADR-056)                                                           |
 | Blockers              | None. Owner input welcome on ADR-008, ADR-009, ADR-010, ADR-011; please confirm ADR-021 (SeaweedFS). |
@@ -134,6 +134,14 @@ _(date — iteration — what changed — why — ADR link)_
 ## Session log
 
 _Newest first. One entry per session. Keep entries short but sufficient for another machine to resume._
+
+### 2026-11-23 — Owner request R5: materials and the preview look (ADR-097) — DONE
+
+- Owner: "next" → R5.
+- Built (ADR-097): `materials` + `materialChoice` in the design state, op `set_materials`, `materialId` on part surfaces, material pictures pinned in revisions; Materials tab; Preview look steps Model / Fabrics (one or per part group) / Closures (buttons, zip when present) written into the design before the commit; prompt with the model and closure pictures; `design_looks.used_in_tech_pack` + PATCH route, “in the tech pack” / “Use in the tech pack” in the Looks panel.
+- Tests: design-operations `set_materials`; design-ai prompt with model and closures; web look-setup helpers; e2e `materials-look.spec.ts` (materials with picture, model suggested, fabric per part, buttons asked because the pattern has buttons, prompt carries model / closures / fabrics, choices kept, look used in the tech pack).
+- Migration `20261123180000_look_used_in_tech_pack`. **Owner actions:** `pnpm db:migrate`, `pnpm build`, restart `pnpm dev`.
+- **Next step:** R7 — Generate menu and the build-only tech pack (cover = the tech pack's look).
 
 ### 2026-11-23 — Owner request R4 part 1: piece measurements (ADR-096) — DONE
 

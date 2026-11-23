@@ -122,6 +122,8 @@ export function SimpleSelect({
   id?: string;
   'aria-describedby'?: string;
   'aria-invalid'?: boolean;
+  'aria-label'?: string;
+  'data-testid'?: string;
 }) {
   return (
     <Select value={value || undefined} onValueChange={onValueChange} disabled={disabled}>

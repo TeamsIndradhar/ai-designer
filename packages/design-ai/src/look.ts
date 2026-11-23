@@ -49,9 +49,18 @@ const WEARER: Record<string, string> = {
 
 const cm = (mm: number) => (mm / 10).toFixed(1);
 
+/** The model chosen for the look (R5) → the audience it stands for. */
+const MODEL_AUDIENCE: Record<string, string> = {
+  female: 'women',
+  male: 'men',
+  girl: 'girls',
+  boy: 'boys',
+};
+
 function wearer(state: GarmentDesignState): string {
   const spec = state.patternSpec as { audience?: string; size?: string } | undefined;
-  const who = WEARER[spec?.audience ?? ''] ?? 'a fashion model';
+  const chosen = state.materialChoice?.model ? MODEL_AUDIENCE[state.materialChoice.model] : null;
+  const who = WEARER[chosen ?? spec?.audience ?? ''] ?? 'a fashion model';
   const age =
     spec?.size && /^\d+y$/.test(spec.size) ? ` aged about ${parseInt(spec.size, 10)}` : '';
   return `${who}${age}`;
@@ -147,6 +156,14 @@ export interface LookPromptInput {
   colours?: { flat: boolean; fabrics: number } | null;
   /** Photo presets (tech pack, ADR-085): pose and background of a model or mannequin look. */
   presentation?: { pose?: string; background?: string } | null;
+  /**
+   * Closures chosen from the materials (R5): their names, and whether a picture of each follows the
+   * fabric pictures (buttons first, then the zip).
+   */
+  closures?: {
+    buttons?: { name: string; picture: boolean };
+    zip?: { name: string; picture: boolean };
+  } | null;
 }
 
 const POSE: Record<string, string> = {
@@ -190,7 +207,26 @@ export function lookPrompt(view: LookView, input: LookPromptInput): string {
     photo && input.colours?.fabrics
       ? `Reference image${input.colours.fabrics > 1 ? 's' : ''} ${Array.from({ length: input.colours.fabrics }, next).join(', ')} ${input.colours.fabrics > 1 ? 'are the fabric pictures' : 'is the fabric picture'}: make the garment from this fabric (its colour, print, weave and texture) where the colours below say so.`
       : null,
+    ...(photo
+      ? (['buttons', 'zip'] as const).map((k) => {
+          const c = input.closures?.[k];
+          if (!c) return null;
+          const what = k === 'buttons' ? 'buttons' : 'zip';
+          return c.picture
+            ? `Reference image ${next()} is the ${what.toUpperCase()} to use (${c.name}): draw exactly ${k === 'buttons' ? 'these buttons' : 'this zip'} where the patterns put ${k === 'buttons' ? 'buttons' : 'the zip'} — their colour, material and size.`
+            : null;
+        })
+      : []),
   ].filter(Boolean);
+  const closureText = photo
+    ? (['buttons', 'zip'] as const)
+        .map((k) =>
+          input.closures?.[k]
+            ? `${k === 'buttons' ? 'Buttons' : 'Zip'}: ${input.closures[k]!.name}`
+            : null,
+        )
+        .filter(Boolean)
+    : [];
   const look =
     input.style === 'sketch'
       ? [
@@ -224,6 +260,7 @@ export function lookPrompt(view: LookView, input: LookPromptInput): string {
     steps ? `How the pieces are sewn together:\n${steps}` : null,
     refs.join('\n'),
     ...look,
+    closureText.length ? `Closures (from the materials): ${closureText.join('; ')}.` : null,
     trims.length
       ? `Trims — draw each one exactly where it is listed, at its width${photo ? ' and in its colour' : ' (lines only)'}; they are sewn on, part of the garment:\n${trims.map((l) => `- ${l}`).join('\n')}`
       : null,

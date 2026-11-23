@@ -78,6 +78,15 @@ export function LooksPanel() {
         : false,
   });
   const items = looks.data?.items ?? [];
+  // R5: the tech pack uses the look chosen for it, else the newest finished one.
+  const forTechPack =
+    items.find((l) => l.usedInTechPack && l.status === 'succeeded') ??
+    items.find((l) => l.status === 'succeeded') ??
+    null;
+  const useInTechPack = async (id: string) => {
+    await studioApi.useLookInTechPack(active.id, id);
+    await looks.refetch();
+  };
 
   if (looks.isPending)
     return <p className="p-3 text-[12px] text-muted-foreground">Loading looks…</p>;
@@ -118,6 +127,15 @@ export function LooksPanel() {
               {current ? (
                 <Badge className="h-5 px-1.5 text-[11px]" data-testid="look-current">
                   current patterns
+                </Badge>
+              ) : null}
+              {forTechPack?.id === look.id ? (
+                <Badge
+                  variant="secondary"
+                  className="h-5 px-1.5 text-[11px]"
+                  data-testid="look-techpack"
+                >
+                  in the tech pack
                 </Badge>
               ) : null}
               {restored ? (
@@ -191,6 +209,17 @@ export function LooksPanel() {
                 </figure>
               ))}
             </div>
+            {look.status === 'succeeded' && forTechPack?.id !== look.id && canGenerate ? (
+              <Button
+                size="sm"
+                variant="ghost"
+                className="h-6 w-fit px-1.5 text-xs"
+                onClick={() => void useInTechPack(look.id)}
+                data-testid="look-use-techpack"
+              >
+                Use in the tech pack
+              </Button>
+            ) : null}
             {!current && !restored ? (
               <div className="flex gap-1">
                 <Button

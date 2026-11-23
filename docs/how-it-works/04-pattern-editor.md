@@ -326,7 +326,7 @@ API `designs/save-points.*` (table `working_copy_checkpoints`) and the restore i
 | **Style**   | one section per garment with all its options; add/remove set garments                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | **Fit**     | the seam checks (fits / check / does not fit), per garment in a set                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 
-The right panel's other tabs: **Messages** (below), **Looks** (look previews, below), **History** (revisions — compare,
+The right panel's other tabs: **Messages** (below), **Materials** (fabrics, buttons, zips, labels… with pictures, colour, supplier and price — what the look and the tech pack use, ADR-097), **Looks** (look previews, below), **History** (revisions — compare,
 inspect, restore) and **Sketch** (reference images). This session's operations (undo/redo) and the
 validation findings are in the bottom bar (**Operations**, **Validation**) only. Side panels never
 scroll sideways: their content wraps. Left: **pieces grouped by garment, then by part**, with "×2" cut quantity and an _edited_
@@ -340,6 +340,14 @@ appear:
 
 - **On a model** — the whole outfit worn by a real fashion model (woman, man, girl or boy from the
   design's audience; never a dummy). Views: front, back, left side, right side.
+  On a model the dialog then asks, step by step (R5, ADR-097): **1 Model** (suggested from the
+  audience, changeable), **2 Fabrics** — one fabric for everything, or a fabric per part group
+  (front, back, sleeves, collar, cuffs, pockets…; "All like the front", "Cuffs like the sleeves"),
+  picked from the **Materials** tab or added from a picture right there — and **3 Closures**, only
+  when the pattern has buttons or a zip ("Which buttons?"). These choices are saved into the design
+  (part colours + materials) before the look is drawn, and sent to the AI with their pictures.
+  The newest finished look is the one the tech pack uses, unless another is chosen with
+  **Use in the tech pack**.
 - **Line sketch** — a flat technical drawing of the garment on its own: no model, no dummy, no
   hanger. Views: front and back. A set is drawn **garment by garment** — a shirt + shorts set gives a
   shirt front, shirt back, shorts front and shorts back, each with only that garment's pieces.

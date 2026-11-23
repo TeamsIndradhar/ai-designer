@@ -227,6 +227,24 @@ export class LooksService implements OnModuleInit {
     return this.get(ctx, lookId);
   }
 
+  /** Use a finished look in the tech pack (R5, ADR-097); the design's other looks stop being used. */
+  async useInTechPack(ctx: AuthzContext, lookId: string): Promise<Look> {
+    const row = await this.aiRunRow(ctx, lookId);
+    if (row.status !== 'succeeded')
+      throw new AppError(
+        'INVALID_STATE_TRANSITION',
+        'Only a finished look can be used in the tech pack',
+      );
+    await this.prisma.$transaction([
+      this.prisma.designLook.updateMany({
+        where: { organizationId: ctx.organizationId, designId: row.designId, usedInTechPack: true },
+        data: { usedInTechPack: false },
+      }),
+      this.prisma.designLook.update({ where: { id: row.id }, data: { usedInTechPack: true } }),
+    ]);
+    return this.get(ctx, lookId);
+  }
+
   private async aiRunRow(ctx: AuthzContext, id: string) {
     const row = await this.prisma.designLook.findFirst({
       where: { id, organizationId: ctx.organizationId },
@@ -262,6 +280,7 @@ export class LooksService implements OnModuleInit {
       note: row.note,
       // Exactly the drawings asked for (garment by garment, then view), as stored.
       views: stored.map((v) => lookViewImageSchema.parse(v)),
+      usedInTechPack: row.usedInTechPack,
       error: error
         ? { message: error.message ?? 'Generation failed', kind: error.kind ?? null }
         : null,

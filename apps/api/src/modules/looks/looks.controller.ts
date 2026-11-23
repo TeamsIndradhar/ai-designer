@@ -5,8 +5,9 @@ import {
   lookListResponseSchema,
   lookParamsSchema,
   lookSchema,
+  updateLookRequestSchema,
 } from '@ai-designer/contracts';
-import { Body, Controller, HttpCode, Get, Param, Post, Req } from '@nestjs/common';
+import { Body, Controller, HttpCode, Get, Param, Patch, Post, Req } from '@nestjs/common';
 import type { Request } from 'express';
 import type { z } from 'zod';
 
@@ -111,5 +112,23 @@ export class LooksController {
   })
   get(@Req() req: Request, @Param('lookId') lookId: string) {
     return this.looks.get(authzContext(req), lookId);
+  }
+
+  @Patch()
+  @RequirePermission('design.edit', { resource: LOOK })
+  @Endpoint({
+    summary: 'Use this look in the tech pack (the design’s other looks stop being used)',
+    tags: ['ai-studio'],
+    params: lookParamsSchema,
+    body: updateLookRequestSchema,
+    response: lookSchema,
+    errors: ['NOT_FOUND', 'PERMISSION_DENIED', 'INVALID_STATE_TRANSITION'],
+  })
+  update(
+    @Req() req: Request,
+    @Param('lookId') lookId: string,
+    @Body() _body: z.output<typeof updateLookRequestSchema>,
+  ) {
+    return this.looks.useInTechPack(authzContext(req), lookId);
   }
 }

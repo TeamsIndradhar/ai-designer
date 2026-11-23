@@ -3,6 +3,8 @@
 import type {
   GarmentDesignState,
   Markup,
+  Material,
+  MaterialChoice,
   Trim,
   PatternPiece,
   PatternSpec,
@@ -224,6 +226,27 @@ export function usePatternUi(): PatternUi {
   const v = useContext(Ctx);
   if (!v) throw new Error('PatternUiProvider missing');
   return v;
+}
+
+/**
+ * Materials and the look choices (R5, ADR-097): the whole section, replaced as one undo step.
+ * `choice` omitted keeps the current one.
+ */
+export function useSetMaterials() {
+  const store = useEditorStore();
+  const apply = useEditor((s) => s.apply);
+  return (materials: Material[], label: string, choice?: MaterialChoice, groupId?: string) => {
+    const state = store.getState().display;
+    const keep = choice ?? state.materialChoice;
+    apply(
+      {
+        type: 'set_materials',
+        materials,
+        ...(keep ? { materialChoice: keep } : {}),
+      },
+      { label, ...(groupId ? { groupId } : {}) },
+    );
+  };
 }
 
 /** Redraft from a new spec and apply it as one operation. */

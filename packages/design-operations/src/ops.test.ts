@@ -954,6 +954,28 @@ describe('pattern drafts (ADR-058)', () => {
     expect(ok(r.state, { type: 'set_trims', trims: [] }).state.trims).toBeUndefined();
   });
 
+  it('sets the materials and the look choices, undoable; removed materials leave no choice (R5)', () => {
+    const s = shirt();
+    const fabric = { id: 'mtl_abc123def456', type: 'fabric', name: 'Striped poplin', widthCm: 145 };
+    const button = { id: 'mtl_btn123def456', type: 'button', name: 'Shell 11 mm' };
+    const r = ok(s, {
+      type: 'set_materials',
+      materials: [fabric, button],
+      materialChoice: { model: 'female', buttons: button.id },
+    });
+    expect(r.state.materials?.map((m) => m.name)).toEqual(['Striped poplin', 'Shell 11 mm']);
+    expect(r.state.materialChoice).toMatchObject({
+      model: 'female',
+      buttons: button.id,
+      zip: null,
+    });
+    const back = applyOperation(r.state, invert(s, r.state) as Operation, ctx());
+    expect(back.ok && back.state.materials).toBeUndefined();
+    const fewer = ok(r.state, { type: 'set_materials', materials: [fabric] }).state;
+    expect(fewer.materialChoice?.buttons).toBeNull();
+    expect(fewer.materialChoice?.model).toBe('female');
+  });
+
   it('a patch that clears the last trim or mark clears it on the client too', () => {
     const s = shirt();
     const withTrim = ok(s, {

@@ -21,6 +21,7 @@ import {
   type AiStudioDeps,
   errorOf,
   loadFabrics,
+  loadImage,
   storeImage,
   studioProvider,
   aiRun,
@@ -155,6 +156,25 @@ export function lookHandler(deps: AiStudioDeps): JobHandler {
             label: 'coloured flat (colours and prints)',
           };
       }
+      // Closures chosen from the materials (R5): their names and first pictures.
+      const closures: NonNullable<Parameters<typeof lookPrompt>[1]['closures']> = {};
+      const closureRefs: AiImageInput[] = [];
+      if (style === 'model') {
+        for (const k of ['buttons', 'zip'] as const) {
+          const id = state.materialChoice?.[k];
+          const m = id ? state.materials?.find((x) => x.id === id) : null;
+          if (!m) continue;
+          const pic = m.assetIds[0]
+            ? await loadImage(deps, row.organizationId, m.assetIds[0]).catch(() => null)
+            : null;
+          if (pic)
+            closureRefs.push({
+              ...pic.image,
+              label: `${k === 'buttons' ? 'buttons' : 'zip'} picture`,
+            });
+          closures[k] = { name: m.name, picture: !!pic };
+        }
+      }
       ctx.logger.info(
         { lookId: row.id, style, colouredFlat: !!coloured, fabrics: fabricRefs.length },
         'look references',
@@ -184,12 +204,17 @@ export function lookHandler(deps: AiStudioDeps): JobHandler {
                     }
                   : null,
               colours: style === 'model' ? { flat: !!coloured, fabrics: fabricRefs.length } : null,
+              closures,
             }),
             // Only the patterns (and a drawing already made from them) — never the original
             // sketch or reference photos (ADR-064).
-            referenceImages: [sheet, coloured, reference?.image, ...fabricRefs].filter(
-              (x): x is AiImageInput => !!x,
-            ),
+            referenceImages: [
+              sheet,
+              coloured,
+              reference?.image,
+              ...fabricRefs,
+              ...closureRefs,
+            ].filter((x): x is AiImageInput => !!x),
             aspect: 'portrait',
           });
           // Normalize to PNG (the fake provider returns SVG placeholders).

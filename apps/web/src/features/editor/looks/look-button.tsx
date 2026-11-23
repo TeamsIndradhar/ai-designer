@@ -25,10 +25,22 @@ import { toApiError } from '@/lib/api/errors';
 import { queryKeys } from '@/lib/query/keys';
 import { cn } from '@/lib/utils';
 
+import { useMaterials } from '../patterns/materials-panel';
 import { usePatternRightTab } from '../patterns/pattern-right-panel';
+import { useSetMaterials } from '../patterns/pattern-ui';
 import { useRevisionsApi } from '../revisions/use-revisions';
 import { selectHasUnsavedWork } from '../store';
 import { useEditor, useEditorStore } from '../store-context';
+
+import {
+  applyFabrics,
+  choiceOf,
+  closuresNeeded,
+  initialSetup,
+  LookSetup,
+  type LookSetupValue,
+  partGroups,
+} from './look-setup';
 
 const VIEW_LABEL: Record<LookView, string> = {
   front: 'Front',
@@ -78,6 +90,22 @@ function LookDialog({ onClose }: { onClose: () => void }) {
   const setTab = usePatternRightTab((s) => s.setTab);
   const spec = useEditor((s) => s.display.patternSpec);
   const garments = useMemo(() => (spec ? designGarments(spec) : []), [spec]);
+  // R5: model, fabrics per part group and closures, from the design's materials.
+  const materials = useMaterials();
+  const setMaterials = useSetMaterials();
+  const display = useEditor((s) => s.display);
+  const groups = useMemo(
+    () => partGroups(display, Object.fromEntries(garments.map((g) => [g.key, g.name]))),
+    [display, garments],
+  );
+  const needs = useMemo(() => closuresNeeded(display), [display]);
+  const [setup, setSetup] = useState<LookSetupValue>(() => initialSetup(display, groups));
+  const addMaterial = (m: (typeof materials)[number]) => {
+    setMaterials([...(store.getState().display.materials ?? []), m], `Add ${m.name}`);
+    if (m.type === 'fabric') setSetup((v) => (v.fabricMode === 'one' ? { ...v, all: m.id } : v));
+    if (m.type === 'button') setSetup((v) => ({ ...v, buttons: m.id }));
+    if (m.type === 'zip') setSetup((v) => ({ ...v, zip: m.id }));
+  };
   // Nothing is chosen until the user picks the kind of look; its views then appear.
   const [style, setStyle] = useState<LookStyle | null>(null);
   const [views, setViews] = useState<LookView[]>(['front']);
@@ -103,9 +131,37 @@ function LookDialog({ onClose }: { onClose: () => void }) {
 
   const generate = useMutation({
     mutationFn: async () => {
+      // R5: the chosen fabrics, model and closures go into the design first (one undo step), so
+      // the look and the tech pack use the same materials.
+      let applied = false;
+      if (style === 'model' && canEdit) {
+        const st = store.getState().display;
+        const group = globalThis.crypto.randomUUID();
+        if (st.patternSpec) {
+          const next = applyFabrics(st.patternSpec, setup, st.materials ?? [], groups);
+          if (JSON.stringify(next) !== JSON.stringify(st.patternSpec))
+            applied =
+              store.getState().apply(
+                {
+                  type: 'set_pattern_draft',
+                  patternSpec: next,
+                  components: st.components,
+                  patternPieces: st.patternPieces ?? [],
+                  ...(st.garmentType ? { garmentType: st.garmentType } : {}),
+                  ...(st.garmentCategory ? { garmentCategory: st.garmentCategory } : {}),
+                },
+                { label: 'Look: fabrics', groupId: group },
+              ) || applied;
+        }
+        const choice = choiceOf(setup);
+        if (JSON.stringify(choice) !== JSON.stringify(st.materialChoice ?? null)) {
+          setMaterials(st.materials ?? [], 'Look: model and closures', choice, group);
+          applied = true;
+        }
+      }
       await store.getState().flush();
       // Commit whenever there was unsaved or uncommitted work (NO_CHANGES is fine).
-      if (willCommit) {
+      if (willCommit || applied) {
         try {
           await revisions.commit(
             {
@@ -144,7 +200,7 @@ function LookDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <Dialog open onOpenChange={(o) => (o ? null : onClose())}>
-      <DialogContent>
+      <DialogContent className="max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Preview the look</DialogTitle>
           <DialogDescription>
@@ -240,6 +296,16 @@ function LookDialog({ onClose }: { onClose: () => void }) {
                   : 'Each view is one AI image. Start with the front; add the others when you need them.'}
               </p>
             </fieldset>
+          ) : null}
+          {style === 'model' ? (
+            <LookSetup
+              value={setup}
+              onChange={setSetup}
+              materials={materials}
+              onAddMaterial={addMaterial}
+              groups={groups}
+              needs={needs}
+            />
           ) : null}
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="look-note">Note (optional)</Label>
