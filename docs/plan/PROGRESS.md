@@ -6,8 +6,8 @@
 
 | Field                 | Value                                                                                                |
 | --------------------- | ---------------------------------------------------------------------------------------------------- |
-| **Current iteration** | **I21 — Generation job management & progress (SSE)** (next)                                          |
-| Status                | `todo`                                                                                               |
+| **Current iteration** | **Owner requests R1–R10** ([`12-owner-requests-r1.md`](12-owner-requests-r1.md)); I22 paused         |
+| Status                | `in_progress` — R9, R8, R10, R1 done (ADR-091, ADR-092); next R3                                     |
 | Branch                | `main`                                                                                               |
 | Last updated          | 2026-11-02 (AI studio demo track, ADR-056)                                                           |
 | Blockers              | None. Owner input welcome on ADR-008, ADR-009, ADR-010, ADR-011; please confirm ADR-021 (SeaweedFS). |
@@ -18,57 +18,57 @@
 
 ## Iteration status
 
-| ID  | Iteration                                             | Phase | Status | Started    | Done       | Sessions | Notes                                                   |
-| --- | ----------------------------------------------------- | ----- | ------ | ---------- | ---------- | -------- | ------------------------------------------------------- |
-| I01 | Monorepo bootstrap & tooling                          | 0     | done   | 2026-10-22 | 2026-10-22 | 1        | Toolchain pinned (ADR-022)                              |
-| I02 | Local infrastructure & backend base                   | 0     | done   | 2026-10-22 | 2026-10-22 | 1        | SeaweedFS (ADR-021); AC1 needs owner check on Windows   |
-| I03 | Platform primitives                                   | 0     | done   | 2026-10-22 | 2026-10-22 | 1        | ADR-038 packages/db, ADR-039                            |
-| I04 | Web app shell & design system                         | 0     | done   | 2026-10-22 | 2026-10-22 | 1        | → M1 reached; ADR-040                                   |
-| I05 | Accounts & authentication                             | 1     | done   | 2026-10-22 | 2026-10-22 | 1        | Better Auth (ADR-006); see identity.md                  |
-| I06 | Organizations, memberships & invitations              | 1     | done   | 2026-10-22 | 2026-10-23 | 1        | ADR-017 accepted (default), ADR-041                     |
-| I07 | Authorization engine & tenant isolation               | 1     | done   | 2026-10-23 | 2026-10-23 | 1        | ADR-042; docs/architecture/authorization.md             |
-| I08 | MFA, step-up, sessions & security audit               | 1     | done   | 2026-10-23 | 2026-10-23 | 1        | → M2 reached; ADR-043                                   |
-| I09 | Asset & storage service                               | 2     | done   | 2026-10-23 | 2026-10-26 | 1        | ADR-044; docs/architecture/assets.md                    |
-| I10 | Projects & lifecycle core                             | 2     | done   | 2026-10-26 | 2026-10-26 | 1        | ADR-045; docs/architecture/projects.md                  |
-| I11 | Canonical garment model package                       | 2     | done   | 2026-10-26 | 2026-10-26 | 1        | ADR-046; ADR-008 default applied (owner to confirm)     |
-| I12 | Designs, working copies & immutable revisions         | 2     | done   | 2026-10-26 | 2026-10-26 | 1        | ADR-047; docs/architecture/designs.md                   |
-| I13 | Artifact registry & built-in library                  | 2     | done   | 2026-10-26 | 2026-10-26 | 1        | ADR-048; docs/architecture/artifacts.md                 |
-| I14 | Design operation router (deterministic)               | 3     | done   | 2026-10-26 | 2026-10-26 | 1        | ADR-049; docs/architecture/operations.md                |
-| I15 | Editor shell, editor-core & autosave                  | 3     | done   | 2026-10-27 | 2026-10-27 | 1        | ADR-015 (default), ADR-050; docs/architecture/editor.md |
-| I16 | Parametric 2D garment renderer (SVG)                  | 3     | done   | 2026-10-27 | 2026-10-27 | 1        | ADR-024, ADR-051; packages/garment-render/README.md     |
-| I17 | Hierarchy, selection & contextual properties          | 3     | done   | 2026-10-27 | 2026-10-27 | 1        | ADR-052; docs/architecture/editor.md                    |
-| I18 | Artifact browser & structured attachment              | 3     | done   | 2026-10-27 | 2026-10-27 | 1        | ADR-053; docs/architecture/editor.md, artifacts.md      |
-| I19 | Revision history, commit & comparison UI              | 3     | done   | 2026-10-27 | 2026-10-27 | 1        | ADR-054; docs/architecture/editor.md                    |
-| I20 | Design validation engine & findings UI                | 3     | done   | 2026-10-27 | 2026-10-27 | 1        | → M3 reached; ADR-055; docs/architecture/validation.md  |
-| I21 | Generation job management & progress (SSE)            | 4     | todo   |            |            |          |                                                         |
-| I22 | AI provider registry, credentials & adapters          | 4     | todo   |            |            |          | Decide ADR-009                                          |
-| I23 | Prompt & request compilation, routing                 | 4     | todo   |            |            |          |                                                         |
-| I24 | Usage metering & entitlement preflight                | 4     | todo   |            |            |          | Default ADR-011                                         |
-| I25 | AI generation in the editor                           | 4     | todo   |            |            |          |                                                         |
-| I26 | Design initiation from sketch/photo/fabric            | 4     | todo   |            |            |          |                                                         |
-| I27 | Region tools, annotations & targeted edits            | 4     | todo   |            |            |          | → M4                                                    |
-| I28 | Review & approval workflow                            | 5     | todo   |            |            |          |                                                         |
-| I29 | Notifications                                         | 5     | todo   |            |            |          | → M5                                                    |
-| I30 | Plans, subscriptions, entitlements & budgets          | 6     | todo   |            |            |          | Confirm ADR-011                                         |
-| I31 | Pricing, charges & invoices                           | 6     | todo   |            |            |          |                                                         |
-| I32 | Payment integration & subscription lifecycle          | 6     | todo   |            |            |          | Decide ADR-010                                          |
-| I33 | Customer-provided API credentials (BYOK)              | 6     | todo   |            |            |          |                                                         |
-| I34 | Reconciliation & financial operations                 | 6     | todo   |            |            |          | → M6                                                    |
-| I35 | Server render pipeline, manifests, cache & exports    | 7     | todo   |            |            |          |                                                         |
-| I36 | Interactive 3D viewer                                 | 7     | todo   |            |            |          |                                                         |
-| I37 | 2D/3D component linking & material sync               | 7     | todo   |            |            |          | → M7                                                    |
-| I38 | Production specification core & BOM                   | 8     | todo   |            |            |          |                                                         |
-| I39 | Measurements, POMs, tolerances & grading              | 8     | todo   |            |            |          |                                                         |
-| I40 | Construction, colorways, artwork, labels & quality    | 8     | todo   |            |            |          |                                                         |
-| I41 | Specification validation & production readiness       | 8     | todo   |            |            |          |                                                         |
-| I42 | Tech pack export                                      | 8     | todo   |            |            |          |                                                         |
-| I43 | Spec review, release, change impact & supplier access | 8     | todo   |            |            |          |                                                         |
-| I44 | AI-assisted specification drafting                    | 8     | todo   |            |            |          | → M8                                                    |
-| I45 | Platform administration console                       | 9     | todo   |            |            |          |                                                         |
-| I46 | Observability & audit tooling                         | 9     | todo   |            |            |          |                                                         |
-| I47 | Security hardening, API tokens, export & deletion     | 9     | todo   |            |            |          |                                                         |
-| I48 | Production deployment, backups & runbooks             | 9     | todo   |            |            |          |                                                         |
-| I49 | Release hardening                                     | 9     | todo   |            |            |          | → M9                                                    |
+| ID  | Iteration                                             | Phase | Status      | Started    | Done       | Sessions | Notes                                                   |
+| --- | ----------------------------------------------------- | ----- | ----------- | ---------- | ---------- | -------- | ------------------------------------------------------- |
+| I01 | Monorepo bootstrap & tooling                          | 0     | done        | 2026-10-22 | 2026-10-22 | 1        | Toolchain pinned (ADR-022)                              |
+| I02 | Local infrastructure & backend base                   | 0     | done        | 2026-10-22 | 2026-10-22 | 1        | SeaweedFS (ADR-021); AC1 needs owner check on Windows   |
+| I03 | Platform primitives                                   | 0     | done        | 2026-10-22 | 2026-10-22 | 1        | ADR-038 packages/db, ADR-039                            |
+| I04 | Web app shell & design system                         | 0     | done        | 2026-10-22 | 2026-10-22 | 1        | → M1 reached; ADR-040                                   |
+| I05 | Accounts & authentication                             | 1     | done        | 2026-10-22 | 2026-10-22 | 1        | Better Auth (ADR-006); see identity.md                  |
+| I06 | Organizations, memberships & invitations              | 1     | done        | 2026-10-22 | 2026-10-23 | 1        | ADR-017 accepted (default), ADR-041                     |
+| I07 | Authorization engine & tenant isolation               | 1     | done        | 2026-10-23 | 2026-10-23 | 1        | ADR-042; docs/architecture/authorization.md             |
+| I08 | MFA, step-up, sessions & security audit               | 1     | done        | 2026-10-23 | 2026-10-23 | 1        | → M2 reached; ADR-043                                   |
+| I09 | Asset & storage service                               | 2     | done        | 2026-10-23 | 2026-10-26 | 1        | ADR-044; docs/architecture/assets.md                    |
+| I10 | Projects & lifecycle core                             | 2     | done        | 2026-10-26 | 2026-10-26 | 1        | ADR-045; docs/architecture/projects.md                  |
+| I11 | Canonical garment model package                       | 2     | done        | 2026-10-26 | 2026-10-26 | 1        | ADR-046; ADR-008 default applied (owner to confirm)     |
+| I12 | Designs, working copies & immutable revisions         | 2     | done        | 2026-10-26 | 2026-10-26 | 1        | ADR-047; docs/architecture/designs.md                   |
+| I13 | Artifact registry & built-in library                  | 2     | done        | 2026-10-26 | 2026-10-26 | 1        | ADR-048; docs/architecture/artifacts.md                 |
+| I14 | Design operation router (deterministic)               | 3     | done        | 2026-10-26 | 2026-10-26 | 1        | ADR-049; docs/architecture/operations.md                |
+| I15 | Editor shell, editor-core & autosave                  | 3     | done        | 2026-10-27 | 2026-10-27 | 1        | ADR-015 (default), ADR-050; docs/architecture/editor.md |
+| I16 | Parametric 2D garment renderer (SVG)                  | 3     | done        | 2026-10-27 | 2026-10-27 | 1        | ADR-024, ADR-051; packages/garment-render/README.md     |
+| I17 | Hierarchy, selection & contextual properties          | 3     | done        | 2026-10-27 | 2026-10-27 | 1        | ADR-052; docs/architecture/editor.md                    |
+| I18 | Artifact browser & structured attachment              | 3     | done        | 2026-10-27 | 2026-10-27 | 1        | ADR-053; docs/architecture/editor.md, artifacts.md      |
+| I19 | Revision history, commit & comparison UI              | 3     | done        | 2026-10-27 | 2026-10-27 | 1        | ADR-054; docs/architecture/editor.md                    |
+| I20 | Design validation engine & findings UI                | 3     | done        | 2026-10-27 | 2026-10-27 | 1        | → M3 reached; ADR-055; docs/architecture/validation.md  |
+| I21 | Generation job management & progress (SSE)            | 4     | in_progress | 2026-11-20 |            | 1        | ADR-088/089; part 2: outcome_unknown, retry categories  |
+| I22 | AI provider registry, credentials & adapters          | 4     | todo        |            |            |          | Decide ADR-009                                          |
+| I23 | Prompt & request compilation, routing                 | 4     | todo        |            |            |          |                                                         |
+| I24 | Usage metering & entitlement preflight                | 4     | todo        |            |            |          | Default ADR-011                                         |
+| I25 | AI generation in the editor                           | 4     | todo        |            |            |          |                                                         |
+| I26 | Design initiation from sketch/photo/fabric            | 4     | todo        |            |            |          |                                                         |
+| I27 | Region tools, annotations & targeted edits            | 4     | todo        |            |            |          | → M4                                                    |
+| I28 | Review & approval workflow                            | 5     | todo        |            |            |          |                                                         |
+| I29 | Notifications                                         | 5     | todo        |            |            |          | → M5                                                    |
+| I30 | Plans, subscriptions, entitlements & budgets          | 6     | todo        |            |            |          | Confirm ADR-011                                         |
+| I31 | Pricing, charges & invoices                           | 6     | todo        |            |            |          |                                                         |
+| I32 | Payment integration & subscription lifecycle          | 6     | todo        |            |            |          | Decide ADR-010                                          |
+| I33 | Customer-provided API credentials (BYOK)              | 6     | todo        |            |            |          |                                                         |
+| I34 | Reconciliation & financial operations                 | 6     | todo        |            |            |          | → M6                                                    |
+| I35 | Server render pipeline, manifests, cache & exports    | 7     | todo        |            |            |          |                                                         |
+| I36 | Interactive 3D viewer                                 | 7     | todo        |            |            |          |                                                         |
+| I37 | 2D/3D component linking & material sync               | 7     | todo        |            |            |          | → M7                                                    |
+| I38 | Production specification core & BOM                   | 8     | todo        |            |            |          |                                                         |
+| I39 | Measurements, POMs, tolerances & grading              | 8     | todo        |            |            |          |                                                         |
+| I40 | Construction, colorways, artwork, labels & quality    | 8     | todo        |            |            |          |                                                         |
+| I41 | Specification validation & production readiness       | 8     | todo        |            |            |          |                                                         |
+| I42 | Tech pack export                                      | 8     | todo        |            |            |          |                                                         |
+| I43 | Spec review, release, change impact & supplier access | 8     | todo        |            |            |          |                                                         |
+| I44 | AI-assisted specification drafting                    | 8     | todo        |            |            |          | → M8                                                    |
+| I45 | Platform administration console                       | 9     | todo        |            |            |          |                                                         |
+| I46 | Observability & audit tooling                         | 9     | todo        |            |            |          |                                                         |
+| I47 | Security hardening, API tokens, export & deletion     | 9     | todo        |            |            |          |                                                         |
+| I48 | Production deployment, backups & runbooks             | 9     | todo        |            |            |          |                                                         |
+| I49 | Release hardening                                     | 9     | todo        |            |            |          | → M9                                                    |
 
 ## Milestones
 
@@ -134,6 +134,46 @@ _(date — iteration — what changed — why — ADR link)_
 ## Session log
 
 _Newest first. One entry per session. Keep entries short but sufficient for another machine to resume._
+
+### 2026-11-23 — Owner request R1: pattern overview on A4 (ADR-092) — DONE
+
+- Owner: "next" → R1.
+- Built (ADR-092): `overviewPlan` / `overviewSheetSvg` / `overviewPrintHtml` in pattern-model (one round scale, fewest readable sheets ≤ 3, names, cut, size, seam lengths ≥ 7 pt, grain, fold, notches, trims, scale bar); editor **Pattern overview (A4)…** dialog (garment / all, A4 / Letter, cutting line on/off); tech pack pattern pages = the overview at true scale (≤ 2 pages) + a Cutting list section.
+- Tests: pattern-model `overview.test.ts` (≤ 3 sheets, boxes apart and on the sheet, text ≥ 7 pt, fewer sheets → smaller scale, one page per sheet); design-ai sketch test (overview in the tech pack); e2e garment-editor (dialog summary, printed document with cut and sizes), trims (trim and sizes on the tech pack overview), ai-studio (headings). verify green, e2e 53 passed.
+- No migration. **Owner actions:** `pnpm build`, restart `pnpm dev`. Existing tech packs keep their old pattern sheet; generate again for the new pages.
+- **Next step:** R3 — Messages panel (then R2 save points).
+
+### 2026-11-23 — Owner requests R9, R8, R10 (ADR-091) — DONE
+
+- Owner: "Start" → build in the §2 order of `12-owner-requests-r1.md`.
+- Built (ADR-091): feature flags (`apps/web/src/lib/flags.ts`, e2e `enableFlags`); R8 Garment flat hidden in the editor (`garmentFlat`); R9 "Actual Size Print"; R10 the review page's piece drawing replaced by a summary (`studioComponents`), `layoutCanvas` rewritten (garment bands, big → small rows, screen-shaped, wide gaps), readable first view (Fit still shows all), level of detail for dimensions in the editor, "Tidy layout".
+- Tests: pattern-model `layout.test.ts` (no overlaps, garment bands, big first, screen-shaped, stored positions kept); e2e: garment-editor checks no piece overlaps; specs that use the flat or the review preview turn the flags on; specs that clicked on pieces after a fit zoom in first (the layout has more room). verify green, e2e 53 passed.
+- Cloud workspace was rebuilt from the owner's folder (`logs/claude-sync.tgz`, git-ignored); the I21 work the owner had not committed yet is the baseline.
+- No migration. **Owner actions:** `pnpm build`, restart `pnpm dev`. Existing designs keep their piece positions — use Arrange → **Tidy layout** to apply the new layout.
+- **Next step:** R1 — Pattern overview print on A4 (1–3 sheets, dimensions), then the tech pack uses the same layout.
+
+### 2026-11-23 — Owner requests R1–R10: requirements written (no code)
+
+- Owner paused the iteration plan (I22 next) for ten changes and asked to turn them into requirements first: A4 pattern overview print + sizes in the tech pack (R1), Ctrl+S save points (R2), Messages panel instead of pop-ups (R3), rich piece measurements (R4), rebuilt preview look with fabrics per part, closures and a Materials section (R5), point pencil with fitted shape and point editing (R6), Generate menu + build-only tech pack (R7), hide Garment flat (R8), rename to "Actual Size Print" (R9), hide the component view after generating + readable piece layout (R10).
+- Written: `docs/plan/12-owner-requests-r1.md` — each item with today's state, numbered requirements, acceptance, size; build order (R9, R8, R10, R1, R3, R2, R6, R4, R5, R7); open questions Q1–Q6 with defaults (Q1: R4's message was cut off after its first point).
+- **Next step:** owner answers Q1–Q6 (or accepts the defaults), then build in the §2 order, one ADR per item (ADR-091 onwards). I22 resumes after R1–R10.
+
+### 2026-11-20 — I21 part 2: unknown outcomes, retry by error kind, Try again (ADR-090) — DONE
+
+- Owner: "next" → I21 part 2.
+- Built (ADR-090): job status `outcome_unknown`; the sweeper ends an abandoned job that had already called the AI `outcome_unknown` (attempt `outcome_unknown`, calls in flight `unknown`, feature record failed with advice) instead of re-running it — a person decides (JOB-010); a timed-out call is recorded `unknown` (may have run and been charged); `aiErrorPolicy` in contracts (category, retry, advice per error kind); the processor treats AI errors no retry can fix as final; Try again on a failed or stopped sketch change (same marks and words); advice under failed analyses, tech packs and looks; AI activity shows "result unknown".
+- Tests: contracts `ai-errors.test.ts`; worker int (abandoned job with an AI call → outcome_unknown, not re-queued); e2e sketch (Stop → Try again → Stop).
+- No migration. **Owner actions:** `pnpm build`, restart `pnpm dev`.
+- **Next step:** I22 — AI providers (much of it exists from the demo track, ADR-056/057/088: read the I22 file and list what is left).
+
+### 2026-11-20 — I21 part 1: jobs overview, live job events, re-authorization (ADR-089) — DONE
+
+- Owner: "continue to next" → I21. ADR-088 already built heartbeat, Stop, progress and the call record; this session adds what I21 still lacked.
+- Built (ADR-089): `jobs.subject_type/subject_id/design_id` (+ backfill) set by every AI feature; `JobSubjectRegistry` (feature registers its resource type and Stop) and `job` resource resolver (access follows the feature record); `jobs` module: `GET /orgs/:org/jobs` (organization.update), `GET /designs/:id/jobs` (design.view), `GET /jobs/:id`, `/jobs/:id/activity`, `POST /jobs/:id/cancel` (job.cancel); SSE `GET /jobs/:id/events`, `/designs/:id/job-events`, `/job-events` (Redis pub/sub `aid:job-events:{org}` fed by the worker after each change; snapshot on connect, `retry:` first so proxies pass the headers, keep-alive every 15 s); worker re-authorizes at start (requester must still be an active member, else `cancelled` / `AUTHORIZATION_REVOKED`); sweeper ends the feature record of an abandoned job out of attempts; web: the AI run box listens to its job's events (polling drops to 10 s fallback, owners 4 s), Settings → AI activity page (live list, progress, Stop, calls).
+- Tests: worker int (re-authorization, published events); pattern-edits int (job summary, activity, design/org lists, generic Stop through the feature, SSE snapshot + change); e2e sketch (box is live, AI activity page live with stopped and done runs).
+- Deviations from I21: no separate `ai.job.*` events (job.finished + pub/sub), no `outcome_unknown` job state or per-category retry table yet, no `Candidate` table (I25), the dev job viewer is the AI activity page; re-authorization checks membership, not the full permission.
+- Migration `20261120190000_job_subjects`. **Owner actions:** `pnpm db:migrate`, `pnpm build`, restart `pnpm dev`.
+- **Next step:** I21 part 2 — `outcome_unknown` for timed-out calls that may have run (no blind resubmission), retry per error category, sweeper: abandoned AI jobs with recorded calls → outcome_unknown instead of a silent re-run.
 
 ### 2026-11-20 — AI runs: diagnosis, Stop, progress, AI call view (ADR-088) — DONE
 

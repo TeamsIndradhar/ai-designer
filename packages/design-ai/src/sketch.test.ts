@@ -64,7 +64,12 @@ describe('sketch → pattern (ADR-058)', () => {
     expect(html).not.toContain('Garment views');
     expect(html).toContain('<h3>Style</h3>');
     expect(html).toContain('Bill of materials');
-    expect(html).toContain('Patterns &amp; cutting list');
+    // Pattern overview with sizes (owner request R1), then the cutting list.
+    expect(html).toContain('Cutting list');
+    expect(doc.patterns.overview!.sheets.length).toBeLessThanOrEqual(2);
+    expect(doc.patterns.overview!.scaleLabel).toMatch(/^1:\d+$/);
+    expect(html).toContain('data-testid="overview-sheet"');
+    expect(html).toMatch(/\d+\.\d × \d+\.\d cm/);
     // ADR-067: a size chart (one size by default); no ids, sources or AI processing record.
     expect(doc.sizing).toMatchObject({ standard: 'International', baseSize: '8y', sizes: ['8y'] });
     expect(html).toContain('Size chart — International');

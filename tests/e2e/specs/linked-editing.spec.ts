@@ -62,7 +62,8 @@ test('pattern editor linked editing: walk seams, seam nudge, linked, square, ble
     const f = await boxOf('Front');
     const b = await boxOf('Back');
     await page.mouse.move((f.x + b.x + b.width) / 2, (f.y + b.y + b.height) / 2);
-    for (let i = 0; i < 5; i++) {
+    // (3 steps: the editor's layout leaves more room between pieces, owner request R10.)
+    for (let i = 0; i < 3; i++) {
       await page.mouse.wheel(0, -100);
       await page.waitForTimeout(30);
     }

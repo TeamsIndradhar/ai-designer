@@ -39,8 +39,9 @@ test('sketch on the pattern and apply the changes with AI (ADR-082)', async ({ p
   await newSkirt(page);
   const canvas = page.getByTestId('pattern-canvas');
   await page.getByTestId('zoom-fit').click();
-  // Hide the garment flat so the canvas is wide.
-  await page.getByTestId('flat-close').click();
+  // The garment flat is off by default (owner request R8): the canvas is wide.
+  await expect(page.getByTestId('flat-panel')).toHaveCount(0);
+  await expect(page.getByTestId('flat-toggle')).toHaveCount(0);
   const front = async () =>
     (await canvas
       .locator('[data-piece-name="Front"] [data-testid="cut-line"]')
@@ -145,6 +146,8 @@ test('sketch on the pattern and apply the changes with AI (ADR-082)', async ({ p
   const run = proposal.getByTestId('ai-run');
   await expect(run.getByTestId('ai-run-step')).toHaveText('step 3 of 4', { timeout: 30_000 });
   await expect(run.getByTestId('ai-run-call')).toContainText('fake');
+  // Live job events (SSE, ADR-089) reach the editor through the web server.
+  await expect(run).toHaveAttribute('data-live', 'true', { timeout: 15_000 });
   await run.getByTestId('ai-calls').locator('summary').first().click();
   await run.getByTestId('ai-call').first().locator('summary').click();
   await expect(run.getByTestId('ai-call-prompt')).toContainText('slow please');
@@ -152,6 +155,12 @@ test('sketch on the pattern and apply the changes with AI (ADR-082)', async ({ p
   await run.getByTestId('ai-run-stop').click();
   await expect(proposal).toHaveAttribute('data-status', 'cancelled', { timeout: 15_000 });
   await expect(proposal).toContainText('Stopped');
+  // ADR-090: Try again runs the same marks and words once more (a person decides, never by itself).
+  await proposal.getByTestId('sketch-retry').click();
+  await expect(proposal).toHaveAttribute('data-status', /queued|running/, { timeout: 15_000 });
+  await expect(proposal.getByTestId('ai-run-step')).toHaveText('step 3 of 4', { timeout: 30_000 });
+  await proposal.getByTestId('ai-run-stop').click();
+  await expect(proposal).toHaveAttribute('data-status', 'cancelled', { timeout: 15_000 });
   await proposal.getByTestId('sketch-dismiss').click();
   await expect(panel.getByTestId('sketch-proposal')).toHaveCount(0);
 
@@ -177,4 +186,16 @@ test('sketch on the pattern and apply the changes with AI (ADR-082)', async ({ p
   await expect(marks).toHaveCount(2);
   // Drawing and erasing before a save cancel out quietly (no "not saved" message).
   await expect(page.getByText('the server did not see a change')).toHaveCount(0);
+
+  // Settings → AI activity lists both runs (stopped and done), live, with their calls.
+  await page.goto('/settings/ai-activity');
+  await expect(page.getByTestId('jobs-live')).toHaveText('Live', { timeout: 15_000 });
+  const rows = page.getByTestId('job-row');
+  await expect(rows.filter({ hasText: 'Sketch changes' }).first()).toBeVisible();
+  await expect(
+    page.locator('[data-testid="job-row"][data-status="cancelled"]').first(),
+  ).toBeVisible();
+  const done = page.locator('[data-testid="job-row"][data-status="succeeded"]').first();
+  await done.getByTestId('job-toggle').click();
+  await expect(done.getByTestId('ai-calls')).toBeVisible();
 });

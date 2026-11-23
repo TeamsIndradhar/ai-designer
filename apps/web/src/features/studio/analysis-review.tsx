@@ -1,6 +1,6 @@
 'use client';
 
-import type { Analysis } from '@ai-designer/contracts';
+import { aiErrorPolicy, type Analysis } from '@ai-designer/contracts';
 import type { AnalysisComponent, AnalysisResult, ComponentMatchView } from '@ai-designer/design-ai';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -107,7 +107,7 @@ export function AnalysisReviewPage({
     queryFn: ({ signal }) => studioApi.analysis(active.id, analysisId, signal),
     refetchInterval: (q) =>
       q.state.data && (q.state.data.status === 'queued' || q.state.data.status === 'running')
-        ? 1500
+        ? 4000
         : false,
   });
 
@@ -151,6 +151,7 @@ export function AnalysisReviewPage({
             showStage={false}
             className="w-full text-left text-[12px]"
             onStopped={() => void analysis.refetch()}
+            onUpdate={() => void analysis.refetch()}
           />
           <InputStrip orgId={active.id} analysis={a} />
         </div>
@@ -173,6 +174,11 @@ export function AnalysisReviewPage({
           <p className="text-sm" role="alert">
             {a.error?.message ?? 'The analysis failed.'}
           </p>
+          {a.error?.kind ? (
+            <p className="text-[13px] text-muted-foreground" data-testid="analysis-advice">
+              {aiErrorPolicy(a.error.kind).advice}
+            </p>
+          ) : null}
           {a.error?.kind === 'auth' || a.error?.kind === 'not_configured' ? (
             <p className="text-[13px] text-muted-foreground">
               Check the provider’s API key in the server configuration.

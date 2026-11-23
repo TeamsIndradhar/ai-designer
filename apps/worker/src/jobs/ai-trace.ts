@@ -31,6 +31,8 @@ export interface TraceTarget {
   /** The per-call time limit, shown next to the running call. */
   timeoutMs: number;
   logger?: Logger;
+  /** Tells live viewers a call started or ended (ADR-089). */
+  notify?: () => Promise<void>;
 }
 
 export interface CallTracer {
@@ -61,8 +63,11 @@ function responseJson(value: unknown): unknown {
   return { truncated: true, chars: text.length, text: text.slice(0, MAX_RESPONSE_CHARS) };
 }
 
-function statusOf(err: unknown): 'failed' | 'cancelled' {
-  return err instanceof AiProviderError && err.kind === 'cancelled' ? 'cancelled' : 'failed';
+function statusOf(err: unknown): 'failed' | 'cancelled' | 'unknown' {
+  if (!(err instanceof AiProviderError)) return 'failed';
+  if (err.kind === 'cancelled') return 'cancelled';
+  // No answer in time: the provider may still have done (and charged) it (ADR-090).
+  return err.kind === 'timeout' ? 'unknown' : 'failed';
 }
 
 export function callTracer(t: TraceTarget): CallTracer {
@@ -119,6 +124,7 @@ export function callTracer(t: TraceTarget): CallTracer {
             timeoutMs: t.timeoutMs,
           },
         });
+        await t.notify?.().catch(() => undefined);
         return id;
       } catch (err) {
         warn(err, 'ai call: could not record the call');
@@ -147,6 +153,7 @@ export function callTracer(t: TraceTarget): CallTracer {
             endedAt: new Date(),
           },
         });
+        await t.notify?.().catch(() => undefined);
       } catch (e) {
         warn(e, 'ai call: could not complete the record');
       }

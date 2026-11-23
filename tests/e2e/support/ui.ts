@@ -45,3 +45,10 @@ export async function enrollMfaInUi(page: Page): Promise<{ secret: string; lastC
   await expect(page.getByRole('heading', { name: 'Two-step verification is on' })).toBeVisible();
   return { secret, lastCode: code };
 }
+
+/** Turns on feature flags that are off by default (apps/web/src/lib/flags.ts) for this page. */
+export async function enableFlags(page: Page, ...names: string[]): Promise<void> {
+  await page.addInitScript((list: string[]) => {
+    for (const n of list) localStorage.setItem(`aid:flag:${n}`, '1');
+  }, names);
+}

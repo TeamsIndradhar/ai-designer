@@ -1,4 +1,5 @@
-import { JobFinishedEvent } from '@ai-designer/contracts';
+import { AiProviderError } from '@ai-designer/ai';
+import { aiErrorPolicy, type JobChangedMessage, JobFinishedEvent } from '@ai-designer/contracts';
 import {
   appendOutboxEvent,
   type Job,
@@ -8,6 +9,8 @@ import {
   SYSTEM_ACTOR,
 } from '@ai-designer/db';
 import type { Logger } from 'pino';
+
+import { endSubject } from './subjects.js';
 
 export interface JobHandlerContext {
   job: Job;
@@ -22,6 +25,8 @@ export interface JobHandlerContext {
   signal: AbortSignal;
   /** How far the job is (shown as "step 2 of 4"). */
   progress(step: number, steps: number, label: string): Promise<void>;
+  /** Tells live viewers the job changed (after a write the handler made, ADR-089). */
+  notify(): Promise<void>;
 }
 
 export type JobHandler = (ctx: JobHandlerContext) => Promise<Record<string, unknown> | void>;
@@ -36,7 +41,17 @@ export interface DurableJobDeps {
   /** How often the running job is marked alive (default 15 s) and Stop is checked (2 s). */
   heartbeatMs?: number;
   cancelPollMs?: number;
+  /** Publishes "job changed" for live viewers (Redis pub/sub, ADR-089). */
+  publish?: (msg: JobChangedMessage) => Promise<void>;
 }
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Why a job did not start: its requester left the organization (FR-SEC-110). */
+const REVOKED = {
+  message: 'The person who asked for this is no longer a member',
+  kind: 'authorization_revoked',
+};
 
 /** Thrown to make BullMQ retry the message after backoff (the DB job is back to `queued`). */
 export class RetryableJobError extends Error {
@@ -93,11 +108,28 @@ export async function runDurableJob(jobId: string, deps: DurableJobDeps): Promis
     attempt: claimed.attempts,
   });
   const handler = deps.handlers.get(claimed.kind);
-  const heartbeat = async (): Promise<void> => {
+  const notify = async (): Promise<void> => {
+    if (!deps.publish || !claimed.organizationId) return;
+    await deps
+      .publish({
+        organizationId: claimed.organizationId,
+        jobId,
+        designId: claimed.designId,
+        subjectType: claimed.subjectType,
+        subjectId: claimed.subjectId,
+      })
+      .catch(() => undefined);
+  };
+  const beatOnly = async (): Promise<void> => {
     await prisma.job.updateMany({
       where: { id: jobId, status: 'running' },
       data: { heartbeatAt: new Date() },
     });
+  };
+  /** Handlers call this after changing their record (stage): alive + live viewers told. */
+  const heartbeat = async (): Promise<void> => {
+    await beatOnly();
+    await notify();
   };
   const abort = new AbortController();
   const progress = async (step: number, steps: number, label: string): Promise<void> => {
@@ -105,11 +137,12 @@ export async function runDurableJob(jobId: string, deps: DurableJobDeps): Promis
       where: { id: jobId, status: 'running' },
       data: { heartbeatAt: new Date(), progress: { step, steps, label } },
     });
+    await notify();
   };
   // Alive while the handler runs, however long one call takes; Stop is noticed within seconds.
   const quiet = (p: Promise<unknown>) =>
     p.catch((err: unknown) => log.warn({ err: failureOf(err) }, 'job heartbeat failed'));
-  const beat = setInterval(() => void quiet(heartbeat()), deps.heartbeatMs ?? 15_000);
+  const beat = setInterval(() => void quiet(beatOnly()), deps.heartbeatMs ?? 15_000);
   const poll = setInterval(
     () =>
       void quiet(
@@ -151,8 +184,32 @@ export async function runDurableJob(jobId: string, deps: DurableJobDeps): Promis
       );
     });
     log.info('job cancelled');
+    await notify();
     return 'cancelled';
   };
+
+  await notify();
+  // Re-authorization at the start (FR-SEC-110): the requester must still be a member.
+  if (claimed.organizationId && claimed.subjectType && UUID.test(claimed.createdBy ?? '')) {
+    const member = await prisma.membership.findFirst({
+      where: {
+        organizationId: claimed.organizationId,
+        userId: claimed.createdBy!,
+        status: 'active',
+      },
+      select: { id: true },
+    });
+    if (!member) {
+      stopTimers();
+      log.warn('requester is no longer a member — job cancelled');
+      await endSubject(prisma, claimed, 'cancelled', REVOKED);
+      await prisma.job.update({
+        where: { id: jobId },
+        data: { failure: { name: 'AUTHORIZATION_REVOKED', message: REVOKED.message } },
+      });
+      return finishCancelled();
+    }
+  }
 
   try {
     if (!handler)
@@ -166,6 +223,7 @@ export async function runDurableJob(jobId: string, deps: DurableJobDeps): Promis
       heartbeat,
       signal: abort.signal,
       progress,
+      notify,
     });
     stopTimers();
     if (abort.signal.aborted) return await finishCancelled();
@@ -195,15 +253,18 @@ export async function runDurableJob(jobId: string, deps: DurableJobDeps): Promis
       );
     });
     log.info('job succeeded');
+    await notify();
     return 'succeeded';
   } catch (err) {
     stopTimers();
     if (abort.signal.aborted) return await finishCancelled();
     const failure = failureOf(err);
+    // Retry by category (ADR-090): an AI error no retry can fix (key, quota, refusal) is final.
     const permanent =
-      typeof err === 'object' &&
-      err !== null &&
-      (err as { permanent?: unknown }).permanent === true;
+      (typeof err === 'object' &&
+        err !== null &&
+        (err as { permanent?: unknown }).permanent === true) ||
+      (err instanceof AiProviderError && !aiErrorPolicy(err.kind).retry);
     const final = permanent || claimed.attempts >= claimed.maxAttempts;
     await prisma.$transaction(async (tx) => {
       await tx.job.update({
@@ -229,6 +290,7 @@ export async function runDurableJob(jobId: string, deps: DurableJobDeps): Promis
         );
       }
     });
+    await notify();
     if (final) {
       log.error({ err: failure }, 'job failed permanently');
       return 'failed';

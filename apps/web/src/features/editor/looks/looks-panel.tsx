@@ -1,6 +1,11 @@
 'use client';
 
-import type { Look, LookView, LookViewImage } from '@ai-designer/contracts';
+import {
+  aiErrorPolicy,
+  type Look,
+  type LookView,
+  type LookViewImage,
+} from '@ai-designer/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { GitCompareIcon, Loader2Icon, Undo2Icon } from 'lucide-react';
 import { useState } from 'react';
@@ -69,7 +74,7 @@ export function LooksPanel() {
     queryFn: ({ signal }) => studioApi.looks(active.id, designId, signal),
     refetchInterval: (q) =>
       q.state.data?.items.some((l) => l.status === 'queued' || l.status === 'running')
-        ? 1500
+        ? 4000
         : false,
   });
   const items = looks.data?.items ?? [];
@@ -133,6 +138,7 @@ export function LooksPanel() {
               <AiRunProgress
                 orgId={active.id}
                 kind="looks"
+                onUpdate={() => void looks.refetch()}
                 id={look.id}
                 showStage={false}
                 canStop={canGenerate}
@@ -141,6 +147,11 @@ export function LooksPanel() {
             {(look.status === 'failed' || look.status === 'cancelled') && look.error ? (
               <p role="alert" className="text-destructive">
                 {look.status === 'cancelled' ? 'Stopped.' : look.error.message}
+                {look.status === 'failed' && look.error.kind ? (
+                  <span className="block text-[11px] text-muted-foreground">
+                    {aiErrorPolicy(look.error.kind).advice}
+                  </span>
+                ) : null}
               </p>
             ) : null}
             {!busy && (i === 0 || look.status !== 'succeeded') ? (

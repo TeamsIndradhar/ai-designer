@@ -1,6 +1,6 @@
 'use client';
 
-import type { PatternEdit } from '@ai-designer/contracts';
+import { aiErrorPolicy, type PatternEdit } from '@ai-designer/contracts';
 import { type Markup, type MarkupIntent, newMarkupId } from '@ai-designer/garment-model';
 import { followMarks, markAcross, partnersOf, withEditedOutline } from '@ai-designer/pattern-model';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -223,11 +223,15 @@ export function SketchPanel() {
     queryKey: editsKey,
     queryFn: ({ signal }) => patternEditsApi.list(active.id, designId, signal),
     refetchInterval: (q) =>
+      // Live job events refresh it at once (ADR-089); polling is the fallback.
       q.state.data?.items.some((e) => e.status === 'queued' || e.status === 'running')
-        ? 1500
+        ? 4000
         : false,
   });
   const ended = (e: PatternEdit) => e.status === 'failed' || e.status === 'cancelled';
+  /** The marks of an earlier run that are still in the design (on a piece). */
+  const retryMarks = (e: PatternEdit) =>
+    e.markupIds.filter((id) => markups.some((m) => m.id === id && m.pieceId));
   const current: PatternEdit | null =
     edits.data?.items.find((e) => !e.decision && !ended(e)) ??
     edits.data?.items.find((e) => ended(e) && !e.decision) ??
@@ -248,15 +252,16 @@ export function SketchPanel() {
 
   const onPieces = markups.filter((m) => m.pieceId);
   const request = useMutation({
-    mutationFn: async () => {
+    /** `again`: the same marks and words as an earlier run (Try again, ADR-090). */
+    mutationFn: async (again?: { markupIds: string[]; note: string }) => {
       // The server reads the marks from the saved working copy.
       await store.getState().flush();
       return patternEditsApi.create(
         active.id,
         designId,
         {
-          markupIds: markups.map((m) => m.id),
-          note,
+          markupIds: again?.markupIds ?? markups.map((m) => m.id),
+          note: again?.note ?? note,
           ...(chosen ? { provider: chosen as 'gemini' | 'openai' | 'fake' } : {}),
         },
         key.current,
@@ -520,7 +525,7 @@ export function SketchPanel() {
           <Button
             size="sm"
             disabled={!canEdit || !onPieces.length || request.isPending || busy}
-            onClick={() => request.mutate()}
+            onClick={() => request.mutate(undefined)}
             data-testid="sketch-apply-ai"
           >
             {request.isPending || busy ? (
@@ -579,15 +584,36 @@ export function SketchPanel() {
                   ? 'Stopped. Your marks are kept — change them or try again.'
                   : (current.error?.message ?? 'The AI could not do it.')}
               </p>
+              {current.status === 'failed' && current.error?.kind ? (
+                <p className="text-[11px] text-muted-foreground" data-testid="sketch-advice">
+                  {aiErrorPolicy(current.error.kind).advice}
+                </p>
+              ) : null}
               <AiRunCalls orgId={active.id} kind="pattern-edits" id={current.id} />
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => decide.mutate({ id: current.id, decision: 'discarded' })}
-                data-testid="sketch-dismiss"
-              >
-                Dismiss
-              </Button>
+              <div className="flex flex-wrap gap-1.5">
+                {aiErrorPolicy(current.status === 'cancelled' ? 'cancelled' : current.error?.kind)
+                  .retry && retryMarks(current).length ? (
+                  <Button
+                    size="sm"
+                    disabled={!canEdit || request.isPending}
+                    onClick={() => {
+                      decide.mutate({ id: current.id, decision: 'discarded' });
+                      request.mutate({ markupIds: retryMarks(current), note: current.note });
+                    }}
+                    data-testid="sketch-retry"
+                  >
+                    <SparklesIcon className="size-4" /> Try again
+                  </Button>
+                ) : null}
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => decide.mutate({ id: current.id, decision: 'discarded' })}
+                  data-testid="sketch-dismiss"
+                >
+                  Dismiss
+                </Button>
+              </div>
             </>
           ) : ready?.proposal ? (
             <>
@@ -655,6 +681,7 @@ export function SketchPanel() {
               id={current.id}
               canStop={canEdit}
               onStopped={() => queryClient.invalidateQueries({ queryKey: editsKey })}
+              onUpdate={() => queryClient.invalidateQueries({ queryKey: editsKey })}
             />
           )}
         </section>

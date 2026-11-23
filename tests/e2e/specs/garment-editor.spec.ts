@@ -57,6 +57,16 @@ test('garment blocks → tabs per garment, part library, right-click menu, print
   expect(names.some((n) => /collar/i.test(n))).toBe(false);
   await tabs.getByTestId('garment-tab-__all').click();
   await expect.poll(() => pieces.count()).toBeGreaterThan(shirtCount);
+  // Owner request R10: every piece has room around it (no piece over another).
+  const boxes = await canvas.getByTestId('cut-line').evaluateAll((els) =>
+    els.map((e) => {
+      const r = e.getBoundingClientRect();
+      return { x0: r.left, y0: r.top, x1: r.right, y1: r.bottom };
+    }),
+  );
+  for (const [i, a] of boxes.entries())
+    for (const b of boxes.slice(i + 1))
+      expect(a.x1 <= b.x0 || b.x1 <= a.x0 || a.y1 <= b.y0 || b.y1 <= a.y0).toBe(true);
   await tabs.getByTestId('garment-tab-main').click();
   await expect.poll(() => pieces.count()).toBe(shirtCount);
 
@@ -106,11 +116,25 @@ test('garment blocks → tabs per garment, part library, right-click menu, print
   await page.keyboard.press('Escape');
   await expect(menu).toHaveCount(0);
 
-  // 5. Print on A4: pieces of this garment, sheet count, assembly map.
+  // 5. Actual Size Print: pieces of this garment, sheet count, assembly map.
   await page.getByTestId('category-view').click();
   await page.getByTestId('print-a4').click();
   const dialog = page.getByTestId('print-dialog');
   await expect(dialog.getByTestId('print-summary')).toContainText('sheets of A4');
   await dialog.getByTestId('print-all').check();
   await expect(dialog.getByTestId('print-summary')).toContainText('assembly map');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+
+  // 6. Pattern overview (owner request R1): the shirt on 1–3 A4 sheets at one scale, with sizes.
+  await page.getByTestId('print-overview').click();
+  const ov = page.getByTestId('overview-dialog');
+  await expect(ov.getByTestId('overview-summary')).toContainText(/[1-3] sheets? of A4/);
+  await expect(ov.getByTestId('overview-summary')).toContainText(/scale 1:\d+/);
+  const popup = page.waitForEvent('popup');
+  await ov.getByTestId('overview-go').click();
+  const doc = await popup;
+  await expect(doc.locator('[data-testid="overview-sheet"]').first()).toBeAttached();
+  await expect(doc.locator('body')).toContainText(/Cut \d/);
+  await expect(doc.locator('body')).toContainText(/\d+\.\d × \d+\.\d cm/);
+  await doc.close();
 });

@@ -1,7 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 
 import { createVerifiedAccount, resetRateLimits } from '../support/accounts.js';
-import { createOrganizationInOnboarding, submitSignIn } from '../support/ui.js';
+import { createOrganizationInOnboarding, enableFlags, submitSignIn } from '../support/ui.js';
 
 /**
  * Trims (ADR-083): lace edging clicked onto a seam (it shows on the pattern, in the Trims list with
@@ -10,6 +10,11 @@ import { createOrganizationInOnboarding, submitSignIn } from '../support/ui.js';
  */
 
 test.use({ storageState: { cookies: [], origins: [] } });
+
+// The garment flat is switched off by default for now (owner request R8).
+test.beforeEach(async ({ page }) => {
+  await enableFlags(page, 'garmentFlat');
+});
 
 test.beforeEach(async () => {
   await resetRateLimits();
@@ -53,7 +58,7 @@ test('lace, piping and ribbon trims on the pattern and the flat (ADR-083)', asyn
   await page.getByTestId('trim-kind').selectOption('lace_edging');
   await expect(page.getByTestId('trim-width')).toHaveValue('30');
   let b = await front();
-  const hem = { x: b.x + b.width * 0.5, y: b.y + b.height - 1 };
+  const hem = { x: b.x + b.width * 0.5, y: b.y + b.height - 5 };
   await page.mouse.move(hem.x, hem.y - 3);
   await page.mouse.move(hem.x, hem.y);
   await expect(canvas.getByTestId('sketch-trim-hover')).toHaveCount(1);
@@ -136,7 +141,7 @@ test('self-fabric ruffle strips and the trim library with prices (ADR-084)', asy
   await page.getByTestId('trim-kind').selectOption('ruffle');
   let b = await front();
   await page.mouse.move(b.x + b.width * 0.5, b.y + b.height - 4);
-  await page.mouse.click(b.x + b.width * 0.5, b.y + b.height - 1);
+  await page.mouse.click(b.x + b.width * 0.5, b.y + b.height - 5);
   const rows = page.getByTestId('trim-row');
   await expect(rows).toHaveCount(1);
   await expect(rows.first().getByTestId('trim-row-source-self')).toHaveAttribute(
@@ -222,7 +227,7 @@ test('pencil edits and trims reach the flat, the look and the tech pack (ADR-085
   await page.getByTestId('trim-kind').selectOption('lace_edging');
   b = await front();
   await page.mouse.move(b.x + b.width * 0.4, b.y + b.height - 4);
-  await page.mouse.click(b.x + b.width * 0.4, b.y + b.height - 1);
+  await page.mouse.click(b.x + b.width * 0.4, b.y + b.height - 5);
   const row = page.getByTestId('trim-row').first();
   await expect(row).toContainText('Front hem');
   await row.getByTestId('trim-row-details').click();
@@ -267,7 +272,10 @@ test('pencil edits and trims reach the flat, the look and the tech pack (ADR-085
   await expect(lace.locator('td.r')).toHaveText(Array(3).fill(/\d+\.\d m/));
   await expect(lace).toContainText('Lace & Co');
   await expect(bom.locator('tbody tr').filter({ hasText: 'Trims — estimated cost' })).toBeVisible();
-  // The pattern sheet carries the trim and the edited front.
-  await expect(frame.locator('figure.sheet [data-trim="lace_edging"]')).toBeAttached();
+  // The pattern overview carries the trim and the edited front.
+  await expect(frame.locator('figure.overview [data-trim="lace_edging"]')).toBeAttached();
+  // Owner request R1: every piece with its size, at one scale.
+  await expect(frame.locator('figure.overview').first()).toContainText(/\d+\.\d × \d+\.\d cm/);
+  await expect(frame.locator('figure.overview').first()).toContainText('10 cm at scale');
   await expect(frame.getByRole('heading', { name: 'Specification', exact: true })).toHaveCount(0);
 });

@@ -208,11 +208,21 @@ export function techPackHtml(
       ),
     );
 
-  // ── 5. patterns and cutting (compact, ADR-085) ──────────────────────────
+  // ── 5. patterns and cutting (compact, ADR-085; overview with sizes, owner request R1) ──
+  const ov = doc.patterns.overview;
+  if (ov?.sheets.length)
+    ov.sheets.forEach((svg, i) =>
+      sections.push(
+        section(
+          ov.sheets.length > 1 ? `Patterns (${i + 1} of ${ov.sheets.length})` : 'Patterns',
+          `<figure class="bare overview"><div class="svg">${svg}</div></figure>`,
+        ),
+      ),
+    );
   sections.push(
     section(
-      'Patterns & cutting list',
-      `${doc.patterns.sheet ? figure(doc.patterns.sheet, imageSrc, 'wide sheet') : '<p class="muted">No pattern pieces.</p>'}
+      ov?.sheets.length ? 'Cutting list' : 'Patterns & cutting list',
+      `${ov?.sheets.length ? '' : doc.patterns.sheet ? figure(doc.patterns.sheet, imageSrc, 'wide sheet') : '<p class="muted">No pattern pieces.</p>'}
       <table class="data compact"><thead><tr><th>Piece</th><th>Cut</th><th class="r">Size (cm)</th><th>Seam allowance</th><th>Fabric</th></tr></thead><tbody>${doc.patterns.pieces
         .map(
           (p) =>
@@ -306,6 +316,7 @@ export function techPackHtml(
   table.bom .type { display: block; color: var(--muted); font-size: 6.5pt; text-transform: uppercase; letter-spacing: .08em; }
   table.compact td { padding: 1.2mm 2mm; font-size: 8.5pt; }
   figure.sheet .svg svg { max-height: 120mm; }
+  figure.overview .svg svg { width: 182mm; height: auto; max-height: 238mm; }
   figure.marker { margin-bottom: 5mm; } figure.marker .svg svg { max-height: 105mm; }
   .cover .fine { margin-top: auto; padding-top: 6mm; border-top: 0.5px solid var(--rule); }
 

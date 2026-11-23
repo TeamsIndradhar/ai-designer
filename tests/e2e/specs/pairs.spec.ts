@@ -1,7 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 
 import { createVerifiedAccount, resetRateLimits } from '../support/accounts.js';
-import { createOrganizationInOnboarding, submitSignIn } from '../support/ui.js';
+import { createOrganizationInOnboarding, enableFlags, submitSignIn } from '../support/ui.js';
 
 /**
  * Pairs, symmetry and relativity (ADR-086): a pencil change on a sleeve says it is for both
@@ -10,6 +10,11 @@ import { createOrganizationInOnboarding, submitSignIn } from '../support/ui.js';
  */
 
 test.use({ storageState: { cookies: [], origins: [] } });
+
+// The garment flat is switched off by default for now (owner request R8).
+test.beforeEach(async ({ page }) => {
+  await enableFlags(page, 'garmentFlat');
+});
 
 test.beforeEach(async () => {
   await resetRateLimits();

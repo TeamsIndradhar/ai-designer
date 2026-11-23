@@ -51,6 +51,7 @@ import { GarmentStyleForms } from '@/features/patterns/garment-forms';
 import { fmt, type Unit } from '@/features/patterns/options';
 import { ChecksList, GarmentBasics, MeasurementsForm } from '@/features/patterns/pattern-forms';
 import { fabricUrlFor } from '@/features/patterns/surface/surface-editor';
+import { useFlag } from '@/lib/flags';
 import { cn } from '@/lib/utils';
 
 import { useEditor } from '../store-context';
@@ -58,6 +59,7 @@ import { useEditor } from '../store-context';
 import {
   ArrangeOptions,
   CategoryBar,
+  OverviewDialog,
   PrintDialog,
   ConstructActions,
   FitOptions,
@@ -241,6 +243,7 @@ export function PatternViewport() {
     setTimeout(() => URL.revokeObjectURL(url), 2000);
   };
   const [printOpen, setPrintOpen] = useState(false);
+  const [overviewOpen, setOverviewOpen] = useState(false);
   const references = sources.map((s) => (
     <figure key={s.assetId} className="flex flex-col gap-1">
       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -253,6 +256,8 @@ export function PatternViewport() {
     </figure>
   ));
   // Garment flat drawn live from the pieces (ADR-065), one per garment on the All tab.
+  // Switched off for now (owner request R8); `flag('garmentFlat')` brings it back.
+  const flatEnabled = useFlag('garmentFlat');
   const [flatOpen, setFlatOpen] = useState(true);
   // Flat ↔ editor (ADR-077): the selected piece's part is highlighted in the flat; a click on the
   // flat selects that piece, brings it into view and opens its styles.
@@ -319,6 +324,7 @@ export function PatternViewport() {
         settings={settings}
         onSettings={setSettings}
         onPrint={() => setPrintOpen(true)}
+        onOverview={() => setOverviewOpen(true)}
         onDxf={exportDxf}
         refOpen={refOpen}
         onRef={() => setRefOpen((v) => !v)}
@@ -326,8 +332,8 @@ export function PatternViewport() {
         {...(sizeList ? { sizes: sizeList } : {})}
         nested={ui.nested}
         onNested={ui.setNested}
-        flatOpen={flatOpen}
-        onFlat={() => setFlatOpen((v) => !v)}
+        flatOpen={flatEnabled && flatOpen}
+        {...(flatEnabled ? { onFlat: () => setFlatOpen((v) => !v) } : {})}
       />
     ) : category === 'sketch' ? (
       <SketchOptions />
@@ -436,7 +442,27 @@ export function PatternViewport() {
                 : null
             }
             overlay={
-              printOpen ? (
+              overviewOpen ? (
+                <OverviewDialog
+                  pieces={state.patternPieces ?? []}
+                  garmentPieces={
+                    garments.tabs.length && garments.active !== ALL_GARMENTS
+                      ? garments.pieces
+                      : null
+                  }
+                  garmentName={garments.tabs.find((t) => t.key === garments.active)?.name ?? null}
+                  title={designName}
+                  subtitle={[
+                    state.patternSpec?.audience,
+                    state.patternSpec?.size ? `size ${state.patternSpec.size}` : null,
+                    new Date().toISOString().slice(0, 10),
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                  trims={state.trims ?? []}
+                  onClose={() => setOverviewOpen(false)}
+                />
+              ) : printOpen ? (
                 <PrintDialog
                   pieces={state.patternPieces ?? []}
                   garmentPieces={
@@ -460,7 +486,7 @@ export function PatternViewport() {
             }
           />
         </div>
-        {flatOpen ? (
+        {flatEnabled && flatOpen ? (
           <FlatPanel
             groups={flatGroups}
             audience={state.patternSpec?.audience}

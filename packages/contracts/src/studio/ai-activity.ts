@@ -25,7 +25,8 @@ export const aiCallSchema = z.object({
   provider: z.string(),
   model: z.string(),
   attempt: z.number().int(),
-  status: z.enum(['running', 'succeeded', 'failed', 'cancelled']),
+  /** `unknown`: no answer in time — the provider may still have done (and charged) it. */
+  status: z.enum(['running', 'succeeded', 'failed', 'cancelled', 'unknown']),
   system: z.string(),
   prompt: z.string(),
   images: z.array(aiCallImageSchema),
@@ -49,6 +50,8 @@ export const aiProgressSchema = z.object({
 export type AiProgress = z.infer<typeof aiProgressSchema>;
 
 export const aiActivitySchema = z.object({
+  /** The durable job running it (live events at `/jobs/{jobId}/events`, ADR-089). */
+  jobId: z.uuid().nullable(),
   status: studioJobStatusSchema,
   stage: z.string().nullable(),
   progress: aiProgressSchema.nullable(),

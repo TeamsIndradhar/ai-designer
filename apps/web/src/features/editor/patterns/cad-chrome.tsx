@@ -1,6 +1,6 @@
 'use client';
 
-import type { PatternPiece, PatternSpec } from '@ai-designer/garment-model';
+import type { PatternPiece, PatternSpec, Trim } from '@ai-designer/garment-model';
 import {
   foldPiece,
   layoutCanvas,
@@ -9,6 +9,8 @@ import {
   packCanvas,
   pieceBounds,
   type PieceDim,
+  overviewPlan,
+  overviewPrintHtml,
   printPlan,
   rotatePiece,
   solveLever,
@@ -375,7 +377,7 @@ export function useArrange(pieces: readonly PatternPiece[], fabricCm: number) {
     const fresh = layoutCanvas(pieces.map(({ canvas: _c, ...rest }) => rest as PatternPiece));
     editMany(
       pieces.map((p) => ({ ...p, canvas: fresh.get(p.pieceId)! })),
-      'Tidy pieces in rows by part',
+      'Tidy layout',
     );
   };
   return { pack, tidy, packed };
@@ -439,9 +441,10 @@ export function ArrangeOptions({
         className="h-6 gap-1 px-2 text-xs"
         disabled={!canEdit}
         onClick={onTidy}
+        title="Lay every piece out again: by garment, big pieces first, with room to read (one undo step)"
         data-testid="arrange-tidy"
       >
-        <LayoutGridIcon /> Tidy by part
+        <LayoutGridIcon /> Tidy layout
       </Button>
     </>
   );
@@ -453,6 +456,7 @@ export function ViewOptions({
   settings,
   onSettings,
   onPrint,
+  onOverview,
   onDxf,
   refOpen,
   onRef,
@@ -473,6 +477,8 @@ export function ViewOptions({
   settings: CadSettings;
   onSettings: (s: CadSettings) => void;
   onPrint: () => void;
+  /** Pattern overview on A4 (owner request R1). */
+  onOverview?: () => void;
   onDxf: () => void;
   refOpen: boolean;
   onRef: () => void;
@@ -569,11 +575,23 @@ export function ViewOptions({
         variant="outline"
         className="h-6 gap-1 px-2 text-xs"
         onClick={onPrint}
-        title="Print the pattern at real size on A4 sheets to tape together"
+        title="Print at real size on A4 or Letter sheets to tape together"
         data-testid="print-a4"
       >
-        <PrinterIcon /> Print on A4…
+        <PrinterIcon /> Actual Size Print…
       </Button>
+      {onOverview ? (
+        <Button
+          size="sm"
+          variant="outline"
+          className="h-6 gap-1 px-2 text-xs"
+          onClick={onOverview}
+          title="All pieces scaled down on 1–3 A4 sheets, with their sizes and seam lengths"
+          data-testid="print-overview"
+        >
+          <PrinterIcon /> Pattern overview (A4)…
+        </Button>
+      ) : null}
       <Button
         size="sm"
         variant="outline"
@@ -716,7 +734,7 @@ export function FitOptions({
 export type { CadTool };
 
 /**
- * Print on A4 (ADR-073): real size, cut into A4 (or Letter) sheets with an assembly map; choose
+ * Actual Size Print (ADR-073, renamed by R9): real size, cut into A4 (or Letter) sheets with an assembly map; choose
  * the pieces, the paper and the orientation; empty sheets are left out.
  */
 export function PrintDialog({
@@ -781,11 +799,11 @@ export function PrintDialog({
     <div
       className="absolute top-2 left-1/2 z-30 flex w-[min(400px,calc(100%-32px))] -translate-x-1/2 flex-col gap-2 rounded-lg border bg-background p-3 text-[12px] shadow-lg"
       role="dialog"
-      aria-label="Print on A4"
+      aria-label="Actual Size Print"
       data-testid="print-dialog"
     >
       <div className="flex items-center gap-2 font-medium">
-        <PrinterIcon className="size-3.5" /> Print the pattern at real size
+        <PrinterIcon className="size-3.5" /> Actual Size Print
       </div>
       <fieldset className="flex flex-wrap gap-3">
         <legend className="mb-1 text-[11px] text-muted-foreground">Pieces</legend>
@@ -848,6 +866,113 @@ export function PrintDialog({
         >
           Screen true size…
         </button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Pattern overview (A4), owner request R1: every piece scaled down on 1–3 sheets at one round
+ * scale, with names, cut quantities, sizes and seam lengths readable when printed.
+ */
+export function OverviewDialog({
+  pieces,
+  garmentPieces,
+  garmentName,
+  title,
+  subtitle,
+  trims,
+  onClose,
+}: {
+  pieces: readonly PatternPiece[];
+  garmentPieces: readonly PatternPiece[] | null;
+  garmentName: string | null;
+  title: string;
+  subtitle: string;
+  trims: readonly Trim[];
+  onClose: () => void;
+}) {
+  const [which, setWhich] = useState<'garment' | 'all'>(garmentPieces ? 'garment' : 'all');
+  const [paper, setPaper] = useState<'a4' | 'letter'>('a4');
+  const [showAllowance, setShowAllowance] = useState(true);
+  const list = which === 'garment' && garmentPieces ? garmentPieces : pieces;
+  const plan = useMemo(
+    () => (list.length ? overviewPlan(list, { paper, showAllowance }) : null),
+    [list, paper, showAllowance],
+  );
+  const heading = `${title}${which === 'garment' && garmentName ? ` — ${garmentName}` : ''} · pattern overview`;
+  const print = () => {
+    const w = window.open('', '_blank');
+    if (!w) return;
+    w.document.open();
+    w.document.write(
+      overviewPrintHtml(list, { paper, showAllowance, title: heading, subtitle, trims }).replace(
+        '</body>',
+        '<script>window.onload=()=>setTimeout(()=>window.print(),300)</' + 'script></body>',
+      ),
+    );
+    w.document.close();
+    onClose();
+  };
+  const radio = <T extends string>(v: T, cur: T, set: (v: T) => void, label: string) => (
+    <label className="flex items-center gap-1.5">
+      <input type="radio" checked={v === cur} onChange={() => set(v)} />
+      {label}
+    </label>
+  );
+  return (
+    <div
+      className="absolute top-2 left-1/2 z-30 flex w-[min(400px,calc(100%-32px))] -translate-x-1/2 flex-col gap-2 rounded-lg border bg-background p-3 text-[12px] shadow-lg"
+      role="dialog"
+      aria-label="Pattern overview (A4)"
+      data-testid="overview-dialog"
+    >
+      <div className="flex items-center gap-2 font-medium">
+        <PrinterIcon className="size-3.5" /> Pattern overview (A4)
+      </div>
+      <fieldset className="flex flex-wrap gap-3">
+        <legend className="mb-1 text-[11px] text-muted-foreground">Pieces</legend>
+        {garmentPieces
+          ? radio('garment', which, setWhich, `${garmentName} (${garmentPieces.length})`)
+          : null}
+        {radio('all', which, setWhich, `All pieces (${pieces.length})`)}
+      </fieldset>
+      <fieldset className="flex flex-wrap gap-3">
+        <legend className="mb-1 text-[11px] text-muted-foreground">Paper</legend>
+        {radio('a4', paper, setPaper, 'A4')}
+        {radio('letter', paper, setPaper, 'Letter')}
+      </fieldset>
+      <label className="flex items-center gap-1.5">
+        <input
+          type="checkbox"
+          checked={showAllowance}
+          onChange={(e) => setShowAllowance(e.target.checked)}
+        />
+        Show the cutting line (seam allowance included)
+      </label>
+      {plan ? (
+        <p className="rounded-md bg-muted px-2 py-1.5" data-testid="overview-summary">
+          <strong>
+            {plan.sheets.length} sheet{plan.sheets.length === 1 ? '' : 's'}
+          </strong>{' '}
+          of {paper === 'a4' ? 'A4' : 'Letter'} ({plan.orientation}) at scale{' '}
+          <strong>{plan.scaleLabel}</strong>. Each piece shows its name, how many to cut, its size
+          and seam lengths; a 10 cm bar lets you measure the print.
+        </p>
+      ) : null}
+      <div className="flex items-center gap-2">
+        <Button
+          size="sm"
+          className="h-7 text-xs"
+          onClick={print}
+          disabled={!list.length}
+          data-testid="overview-go"
+        >
+          <PrinterIcon /> Print
+        </Button>
+        <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={onClose}>
+          Cancel
+        </Button>
       </div>
     </div>
   );

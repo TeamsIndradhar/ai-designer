@@ -109,6 +109,7 @@ test('pattern editor markings: buttons, drill holes, label, note, topstitch (ADR
 
   // Placement: on the back yoke (it has the back neckline) the brand label is suggested first.
   await page.getByTestId('tool-placement').click();
+  await zoomOn('Back yoke');
   at = await inside('Back yoke', 0.5, 0.6);
   await page.mouse.click(at.x, at.y);
   await expect(card.getByTestId('draw-suggestion').first()).toContainText(
@@ -119,6 +120,7 @@ test('pattern editor markings: buttons, drill holes, label, note, topstitch (ADR
 
   // A note.
   await page.getByTestId('tool-note').click();
+  await zoomOn('Back');
   at = await inside('Back', 0.4, 0.75);
   await page.mouse.click(at.x, at.y);
   await card.getByTestId('note-text').fill('Fully lined');

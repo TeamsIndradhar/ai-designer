@@ -105,3 +105,9 @@ length; one layout per fabric role (main 150 cm, interfacing 90 cm, lining, ribâ
 `/techpacks/:id` shows the document (HTML in a frame) with status and **Download PDF**
 (`POST /techpacks/:id/pdf` re-prints if needed). Earlier tech packs of a design are listed in the
 _Create tech pack_ dialog.
+
+## Pattern pages (ADR-092)
+
+The tech pack's pattern pages show every piece at one scale on one or two pages, each with its
+name, cut quantity, overall size and seam lengths, plus a 10 cm scale bar; the cutting list follows
+on its own page.

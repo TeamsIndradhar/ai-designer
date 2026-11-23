@@ -22,6 +22,7 @@ import { PatternPreview } from '@/features/patterns/cad/pattern-preview';
 import { GarmentStyleForms } from '@/features/patterns/garment-forms';
 import { FAMILY_LABEL, type Unit } from '@/features/patterns/options';
 import { ChecksList, GarmentBasics, UnitToggle } from '@/features/patterns/pattern-forms';
+import { useFlag } from '@/lib/flags';
 import { queryKeys } from '@/lib/query/keys';
 
 import { studioApi } from './api';
@@ -55,6 +56,8 @@ export function SketchReview({
   const router = useRouter();
   const queryClient = useQueryClient();
   const result = analysis.result as unknown as SketchAnalysis;
+  // The piece drawing here is hidden for now (owner request R10): the editor shows the pieces.
+  const showPreview = useFlag('studioComponents');
   const [spec, setSpec] = useState<PatternSpec>(() => patternSpecSchema.parse(result.spec));
   const [name, setName] = useState(result.reading.label);
   const [unit, setUnit] = useState<Unit>('cm');
@@ -233,29 +236,37 @@ export function SketchReview({
               onChange={(s) => setSpec(patternSpecSchema.parse(s))}
             />
           </section>
-          <section className="flex flex-col gap-2" aria-label="Pattern preview">
-            <div className="flex items-center gap-2">
-              <h2 className="text-sm font-semibold">
-                Pattern preview · {preview.pieces.length} pieces
-              </h2>
-              <UnitToggle unit={unit} onChange={setUnit} />
-            </div>
-            <div className="h-[520px] rounded-lg border" data-testid="pattern-preview">
-              <PatternPreview pieces={preview.pieces} unit={unit} />
-            </div>
-            <details
-              className="rounded-md border p-2"
-              open={preview.checks.some((c) => c.status !== 'ok')}
-            >
-              <summary className="cursor-pointer text-[13px] font-medium">
-                Fit checks — {preview.checks.filter((c) => c.status === 'ok').length} of{' '}
-                {preview.checks.length} seams match
-              </summary>
-              <div className="mt-2">
-                <ChecksList checks={preview.checks} unit={unit} />
+          {showPreview ? (
+            <section className="flex flex-col gap-2" aria-label="Pattern preview">
+              <div className="flex items-center gap-2">
+                <h2 className="text-sm font-semibold">
+                  Pattern preview · {preview.pieces.length} pieces
+                </h2>
+                <UnitToggle unit={unit} onChange={setUnit} />
               </div>
-            </details>
-          </section>
+              <div className="h-[520px] rounded-lg border" data-testid="pattern-preview">
+                <PatternPreview pieces={preview.pieces} unit={unit} />
+              </div>
+              <details
+                className="rounded-md border p-2"
+                open={preview.checks.some((c) => c.status !== 'ok')}
+              >
+                <summary className="cursor-pointer text-[13px] font-medium">
+                  Fit checks — {preview.checks.filter((c) => c.status === 'ok').length} of{' '}
+                  {preview.checks.length} seams match
+                </summary>
+                <div className="mt-2">
+                  <ChecksList checks={preview.checks} unit={unit} />
+                </div>
+              </details>
+            </section>
+          ) : (
+            <p className="text-[13px] text-muted-foreground" data-testid="pattern-summary">
+              {preview.pieces.length} pattern pieces will be drafted ·{' '}
+              {preview.checks.filter((c) => c.status === 'ok').length} of {preview.checks.length}{' '}
+              seams match. You see and change them in the editor.
+            </p>
+          )}
           <section className="flex flex-wrap items-end gap-3">
             <div className="flex flex-1 flex-col gap-1.5">
               <Label htmlFor="design-name">Design name</Label>

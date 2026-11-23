@@ -11,6 +11,9 @@ export interface CreateJobInput {
   kind: string;
   payload?: Record<string, unknown>;
   maxAttempts?: number;
+  /** The record the job works for (ADR-089): pattern_edit, design_analysis, design_look, tech_pack… */
+  subject?: { type: string; id: string };
+  designId?: string | null;
 }
 
 export interface CreatedJob {
@@ -42,6 +45,9 @@ export async function createDurableJob(
       organizationId,
       payload: redactSecrets(input.payload ?? {}) as object,
       maxAttempts: input.maxAttempts ?? 3,
+      subjectType: input.subject?.type ?? null,
+      subjectId: input.subject?.id ?? null,
+      designId: input.designId ?? null,
       correlationId: meta.correlationId ?? meta.requestId ?? null,
       createdBy: meta.actor.id,
     },

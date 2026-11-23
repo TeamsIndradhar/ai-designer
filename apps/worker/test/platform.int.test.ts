@@ -316,6 +316,67 @@ describe('outbox, consumers and durable jobs (integration)', () => {
       expect(attempts.map((a) => a.status)).toEqual(['abandoned', 'succeeded']);
     });
 
+    it('an abandoned job that had called the AI ends outcome_unknown and is not re-run', async () => {
+      const orgId = newId();
+      await prisma.organization.create({
+        data: {
+          id: orgId,
+          displayId: `ORG-U${orgId.slice(-10)}`,
+          name: 'Unknown Org',
+          slug: `unknown-${orgId}`,
+          createdBy: newId(),
+        },
+      });
+      const job = await createDurableJob(
+        prisma,
+        { kind: JobKinds.systemNoop, subject: { type: 'pattern_edit', id: newId() } },
+        { ...meta, organizationId: orgId },
+      );
+      await prisma.outboxEvent.updateMany({
+        where: { publishedAt: null },
+        data: { publishedAt: new Date() },
+      });
+      // A worker claimed it, sent a request to the AI and died before the answer.
+      await prisma.job.update({
+        where: { id: job.id },
+        data: { status: 'running', attempts: 1, heartbeatAt: new Date(Date.now() - 600_000) },
+      });
+      await prisma.jobAttempt.create({
+        data: { id: newId(), jobId: job.id, attemptNumber: 1, status: 'running', workerId: 'dead' },
+      });
+      const callId = newId();
+      await prisma.aiCall.create({
+        data: {
+          id: callId,
+          organizationId: orgId,
+          jobId: job.id,
+          subjectType: 'pattern_edit',
+          subjectId: newId(),
+          task: 'pattern_edit',
+          kind: 'structured',
+          provider: 'gemini',
+          model: 'gemini-3.8-flash',
+          attempt: 1,
+          status: 'running',
+          prompt: 'p',
+        },
+      });
+      const sweep = await handle!.sweeper.sweepOnce();
+      expect(sweep.outcomeUnknown).toBe(1);
+      expect(sweep.recovered).toBe(0);
+      // Not re-queued: it stays outcome_unknown (no blind resubmission, JOB-010).
+      await new Promise((r) => setTimeout(r, 1500));
+      const row = await prisma.job.findUniqueOrThrow({ where: { id: job.id } });
+      expect(row.status).toBe('outcome_unknown');
+      expect(row.attempts).toBe(1);
+      expect((await prisma.aiCall.findUniqueOrThrow({ where: { id: callId } })).status).toBe(
+        'unknown',
+      );
+      expect((await prisma.jobAttempt.findFirstOrThrow({ where: { jobId: job.id } })).status).toBe(
+        'outcome_unknown',
+      );
+    });
+
     it('the sweeper deletes expired idempotency keys', async () => {
       await prisma.idempotencyKey.create({
         data: {

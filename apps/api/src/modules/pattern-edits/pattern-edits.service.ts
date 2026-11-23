@@ -14,6 +14,7 @@ import { AuditService } from '../../platform/audit/audit.service.js';
 import type { AuthzContext } from '../../platform/authz/authorizer.js';
 import { ResourceResolverRegistry } from '../../platform/authz/resource-resolvers.js';
 import { AppError } from '../../platform/errors/app-error.js';
+import { JobSubjectRegistry } from '../../platform/jobs/job-subjects.js';
 import { JobService } from '../../platform/jobs/job.service.js';
 import { PrismaService } from '../../platform/prisma/prisma.service.js';
 import { AiActivityService } from '../ai/ai-activity.service.js';
@@ -40,9 +41,14 @@ export class PatternEditsService implements OnModuleInit {
     private readonly workingCopies: WorkingCopyService,
     private readonly ai: AiUsageService,
     private readonly activityOf: AiActivityService,
+    private readonly jobSubjects: JobSubjectRegistry,
   ) {}
 
   onModuleInit(): void {
+    this.jobSubjects.register('pattern_edit', {
+      resourceType: 'pattern_edit',
+      stop: (ctx, id) => this.stop(ctx, id),
+    });
     this.resolvers.register('pattern_edit', {
       label: 'Pattern change',
       organizationOf: async (id) =>
@@ -102,7 +108,13 @@ export class PatternEditsService implements OnModuleInit {
         },
       });
       const job = await this.jobs.create(
-        { kind: JobKinds.patternEdit, payload: { editId: id }, maxAttempts: 2 },
+        {
+          kind: JobKinds.patternEdit,
+          payload: { editId: id },
+          maxAttempts: 2,
+          subject: { type: 'pattern_edit', id },
+          designId,
+        },
         tx,
       );
       await this.audit.record(

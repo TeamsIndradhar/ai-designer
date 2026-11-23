@@ -153,6 +153,19 @@ interface Spread {
 const NO_MARKUPS: readonly Markup[] = [];
 const NO_TRIMS: readonly Trim[] = [];
 
+/**
+ * Readable canvas (owner request R10): "fit" keeps a typical piece at least this many pixels
+ * tall; dimensions are drawn only on pieces at least DETAIL_PX on screen (or selected); below
+ * NAME_ONLY_PX a piece shows its name only.
+ */
+const READABLE_PX = 140;
+const DETAIL_PX = 90;
+const NAME_ONLY_PX = 60;
+const pieceScreenPx = (p: PatternPiece, z: number) => {
+  const b = pieceBounds(p);
+  return Math.max(b.width, b.height) * z;
+};
+
 export function PatternCad({
   pieces,
   unit,
@@ -299,21 +312,43 @@ export function PatternCad({
     return Number.isFinite(x0) ? { x0, y0, x1, y1 } : { x0: 0, y0: 0, x1: 1000, y1: 800 };
   }, [pieces, layout, fabric]);
 
-  const fit = useCallback(() => {
-    const pad = 60;
-    const z = Math.min(
-      size.w / (extent.x1 - extent.x0 + pad * 2),
-      size.h / (extent.y1 - extent.y0 + pad * 2),
-    );
-    setView({
-      z,
-      x: extent.x0 - pad - (size.w / z - (extent.x1 - extent.x0 + pad * 2)) / 2,
-      y: extent.y0 - pad,
-    });
-  }, [extent, size]);
+  // A typical piece's size (mm), so "fit" never shrinks pieces below a readable size (R10).
+  const typical = useMemo(() => {
+    const sizes = pieces
+      .map((p) => {
+        const b = pieceBounds(p);
+        return Math.max(b.width, b.height);
+      })
+      .sort((a, b) => a - b);
+    return sizes.length ? sizes[Math.floor(sizes.length / 2)]! : 0;
+  }, [pieces]);
+
+  /** `readable`: the first view (R10) — never shrink a typical piece below READABLE_PX. */
+  const fit = useCallback(
+    (readable = false) => {
+      const pad = 60;
+      const fitZ = Math.min(
+        size.w / (extent.x1 - extent.x0 + pad * 2),
+        size.h / (extent.y1 - extent.y0 + pad * 2),
+      );
+      // Everything fits when that keeps a typical piece at least READABLE_PX on screen; otherwise
+      // show the start of the layout at a readable size and let the designer scroll.
+      const z = readable && typical > 0 ? Math.max(fitZ, Math.min(READABLE_PX / typical, 1)) : fitZ;
+      setView(
+        z > fitZ * 1.02
+          ? { z, x: extent.x0 - pad, y: extent.y0 - pad }
+          : {
+              z,
+              x: extent.x0 - pad - (size.w / z - (extent.x1 - extent.x0 + pad * 2)) / 2,
+              y: extent.y0 - pad,
+            },
+      );
+    },
+    [extent, size, typical],
+  );
 
   useEffect(() => {
-    if (!view && pieces.length) fit();
+    if (!view && pieces.length) fit(true);
   }, [view, pieces.length, fit]);
 
   const v = view ?? { z: 1, x: 0, y: 0 };
@@ -1632,7 +1667,11 @@ export function PatternCad({
                 k={1 / v.z}
                 unit={unit}
                 showAllowance={settings.showAllowance}
-                detailed={isSel || settings.showDimensions}
+                detailed={
+                  isSel ||
+                  (settings.showDimensions && (!editable || pieceScreenPx(show, v.z) >= DETAIL_PX))
+                }
+                compact={editable && !isSel && pieceScreenPx(show, v.z) < NAME_ONLY_PX}
                 fs={fs}
               />
             </g>

@@ -1,5 +1,6 @@
 'use client';
 
+import { aiErrorPolicy } from '@ai-designer/contracts';
 import { type TechPackDocument, techPackHtml } from '@ai-designer/design-ai';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import {
@@ -33,12 +34,11 @@ export function TechPackPage({ techPackId }: { techPackId: string }) {
     queryKey: queryKeys.org(active.id).techPack(techPackId),
     queryFn: ({ signal }) => studioApi.techPack(active.id, techPackId, signal),
     refetchInterval: (q) =>
-      q.state.data &&
-      (q.state.data.status === 'queued' ||
-        q.state.data.status === 'running' ||
-        q.state.data.pdfStatus === 'printing')
+      q.state.data?.pdfStatus === 'printing'
         ? 1500
-        : false,
+        : q.state.data && (q.state.data.status === 'queued' || q.state.data.status === 'running')
+          ? 4000
+          : false,
   });
   const designId = techPack.data?.designId;
   const design = useQuery({
@@ -148,6 +148,7 @@ export function TechPackPage({ techPackId }: { techPackId: string }) {
           <AiRunProgress
             orgId={active.id}
             kind="techpacks"
+            onUpdate={() => void techPack.refetch()}
             id={tp.id}
             showStage={false}
             className="w-full text-left text-[12px]"
@@ -159,6 +160,11 @@ export function TechPackPage({ techPackId }: { techPackId: string }) {
           <p role="alert" className="text-sm">
             {tp.status === 'cancelled' ? 'Stopped.' : (tp.error?.message ?? 'Generation failed.')}
           </p>
+          {tp.status === 'failed' && tp.error?.kind ? (
+            <p className="text-[13px] text-muted-foreground">
+              {aiErrorPolicy(tp.error.kind).advice}
+            </p>
+          ) : null}
           <div className="w-full text-left text-[12px]">
             <AiRunCalls orgId={active.id} kind="techpacks" id={tp.id} />
           </div>

@@ -135,6 +135,7 @@ describe('cross-tenant isolation', () => {
   const lookIds = new Map<string, string>();
   const editIds = new Map<string, string>();
   const chartIds = new Map<string, string>();
+  const jobIds = new Map<string, string>();
   const itemIds = new Map<string, string>();
 
   const paramsFor = (t: TenantFixture) => ({
@@ -154,6 +155,7 @@ describe('cross-tenant isolation', () => {
     lookId: lookIds.get(t.orgId) ?? '',
     editId: editIds.get(t.orgId) ?? '',
     chartId: chartIds.get(t.orgId) ?? '',
+    jobId: jobIds.get(t.orgId) ?? '',
     itemId: itemIds.get(t.orgId) ?? '',
   });
 
@@ -215,6 +217,21 @@ describe('cross-tenant isolation', () => {
       },
     });
     editIds.set(t.orgId, editId);
+    // Its durable job (ADR-089): access follows the pattern change.
+    const jobId = newId();
+    await prisma.job.create({
+      data: {
+        id: jobId,
+        organizationId: t.orgId,
+        displayId: `JOB-${jobId.slice(-6)}`,
+        kind: 'pattern.edit',
+        status: 'succeeded',
+        subjectType: 'pattern_edit',
+        subjectId: editId,
+        designId: design.id,
+      },
+    });
+    jobIds.set(t.orgId, jobId);
     const chartId = newId();
     await prisma.sizeChart.create({
       data: {
@@ -347,7 +364,7 @@ describe('cross-tenant isolation', () => {
   it("mixing ids (own org, other tenant's member/invitation/asset/project/design/revision) is also 404", async () => {
     const failures = await checkTenantIsolation({
       routes: routes.filter((r) =>
-        /:membershipId|:invitationId|:assetId|:projectId|:designId|:revisionId|:artifactId|:artifactRevisionId|:operationId|:runId|:analysisId|:techPackId|:lookId|:editId|:chartId/.test(
+        /:membershipId|:invitationId|:assetId|:projectId|:designId|:revisionId|:artifactId|:artifactRevisionId|:operationId|:runId|:analysisId|:techPackId|:lookId|:editId|:chartId|:jobId/.test(
           r.path,
         ),
       ),

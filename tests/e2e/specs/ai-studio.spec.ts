@@ -1,7 +1,7 @@
 import { expect, type Locator, test } from '@playwright/test';
 
 import { createVerifiedAccount, resetRateLimits } from '../support/accounts.js';
-import { createOrganizationInOnboarding, submitSignIn } from '../support/ui.js';
+import { createOrganizationInOnboarding, enableFlags, submitSignIn } from '../support/ui.js';
 
 /**
  * The AI studio flow (ADR-058) with the offline fake provider (no real AI calls in tests):
@@ -17,6 +17,11 @@ const PNG = Buffer.from(
 );
 
 test.use({ storageState: { cookies: [], origins: [] } });
+
+// The pattern preview on the review page is off by default (owner request R10); this spec checks it.
+test.beforeEach(async ({ page }) => {
+  await enableFlags(page, 'studioComponents');
+});
 
 test.beforeEach(async () => {
   await resetRateLimits();
@@ -190,7 +195,9 @@ test('AI studio: sketch → patterns → pattern editor → tech pack (ADR-058)'
   await expect(frame.getByRole('heading', { name: /^Size chart — / })).toBeVisible();
   await expect(frame.getByText('AI processing record')).toHaveCount(0);
   await expect(frame.getByRole('heading', { name: 'Bill of materials' })).toBeVisible();
-  await expect(frame.getByRole('heading', { name: 'Patterns & cutting list' })).toBeVisible();
+  // Pattern overview with sizes (owner request R1), then the cutting list.
+  await expect(frame.getByRole('heading', { name: /^Patterns/ }).first()).toBeVisible();
+  await expect(frame.getByRole('heading', { name: 'Cutting list' })).toBeVisible();
   await expect(frame.getByText('Bodice front', { exact: true }).first()).toBeVisible();
   await expect(frame.getByText('Sleeve band', { exact: false }).first()).toBeVisible();
   await expect(frame.getByRole('heading', { name: 'Cutting layout', exact: true })).toBeVisible();

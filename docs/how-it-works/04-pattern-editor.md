@@ -356,3 +356,20 @@ line sketch of a set it is views × garments). Add an optional note ("longer sle
 - **Create tech pack** (header button): if there are uncommitted changes it offers to commit them as
   the next revision first, then starts the tech pack job for that revision (page 5).
 - Steps bar in the header: _✓ Sketch › Patterns › Tech pack_.
+
+## Layout and readability (ADR-091)
+
+New designs open with the pieces laid out by garment: big pieces (fronts, backs, sleeves) first,
+then medium and small parts, with room around each piece for its dimensions. The first view keeps
+the pieces large enough to read (scroll for the rest); **Fit** shows everything. When a piece is
+small on screen only its name is shown; zoom in for its dimensions. **Arrange → Tidy layout** lays
+an existing design out again (one undo step). The Garment flat panel is switched off for now, and
+"Print on A4" is now called **Actual Size Print**.
+
+## Pattern overview on A4 (ADR-092)
+
+**View & output → Pattern overview (A4)…** prints every piece of the garment (or of the whole
+design) scaled down on one to three A4 sheets, all at one round scale (1:4, 1:6, 1:8…). Each piece
+shows its name, how many to cut and its size; the seams show their lengths. A 10 cm bar on every
+sheet lets you measure the print with a ruler. **Actual Size Print** is still there for full-size
+sheets to tape together.

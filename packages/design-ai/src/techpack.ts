@@ -14,6 +14,8 @@ import {
   EDGE_LABELS,
   type Marker,
   markerSvg,
+  overviewPlan,
+  overviewSheetSvg,
   patternSheetSvg,
   metresToBuy,
   sewingOrder,
@@ -105,6 +107,11 @@ export interface TechPackDocument {
   }[];
   patterns: {
     sheet: TechPackImage | null;
+    /**
+     * Pattern overview (owner request R1): every piece at one round scale on ≤ 2 tech-pack pages,
+     * with names, cut quantities, sizes and seam lengths. Absent in tech packs made before it.
+     */
+    overview?: { scaleLabel: string; sheets: string[] };
     pieces: {
       name: string;
       component: string;
@@ -703,6 +710,7 @@ export function buildTechPack(input: TechPackInput): TechPackDocument {
             }),
           }
         : null,
+      ...(cutPieces.length ? { overview: overviewFor(cutPieces, state.trims ?? []) } : {}),
       pieces: patternRows,
       markers: markers.map((m) => ({
         fabricRole: m.fabricRole,
@@ -887,4 +895,19 @@ export function designDescriptionForImages(
   ]
     .filter(Boolean)
     .join(' ');
+}
+
+/** Tech pack page content area (A4 minus the page margins and the section title), mm. */
+const TECHPACK_SHEET = { w: 182, h: 238 };
+
+/** The pattern overview for the tech pack: at most two pages, one round scale (owner request R1). */
+function overviewFor(
+  pieces: Parameters<typeof overviewPlan>[0],
+  trims: NonNullable<GarmentDesignState['trims']>,
+): { scaleLabel: string; sheets: string[] } {
+  const plan = overviewPlan(pieces, { maxSheets: 2, embedded: TECHPACK_SHEET });
+  return {
+    scaleLabel: plan.scaleLabel,
+    sheets: plan.sheets.map((_, i) => overviewSheetSvg(plan, i, { trims })),
+  };
 }

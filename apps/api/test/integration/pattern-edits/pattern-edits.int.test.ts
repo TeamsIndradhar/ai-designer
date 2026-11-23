@@ -1,5 +1,12 @@
 import { FakeProvider } from '@ai-designer/ai';
-import type { AiActivity, Design, PatternEdit, Project, WorkingCopy } from '@ai-designer/contracts';
+import type {
+  AiActivity,
+  Design,
+  JobSummary,
+  PatternEdit,
+  Project,
+  WorkingCopy,
+} from '@ai-designer/contracts';
 import { newId } from '@ai-designer/db';
 import { fakeResponders, proposePatternEdit } from '@ai-designer/design-ai';
 import type { GarmentDesignState, Markup } from '@ai-designer/garment-model';
@@ -9,6 +16,7 @@ import { type INestApplication } from '@nestjs/common';
 import type { Redis } from 'ioredis';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { JobEventsBus } from '../../../src/platform/jobs/job-events.js';
 import { PrismaService } from '../../../src/platform/prisma/prisma.service.js';
 import { REDIS } from '../../../src/platform/redis/redis.module.js';
 import { clearRateLimits, fixtureDeps, json } from '../../security/fixtures.js';
@@ -232,5 +240,74 @@ describe('pattern edits (integration)', () => {
     expect(
       (await prisma.job.findUniqueOrThrow({ where: { id: runningRow.jobId! } })).cancelRequestedAt,
     ).not.toBeNull();
+
+    // ADR-089 — jobs overview: the job knows what it works for; access follows that record.
+    const jobPath = `${org}/jobs/${runningRow.jobId}`;
+    expect(await json<JobSummary>(await viewer.get(jobPath))).toMatchObject({
+      kind: 'pattern.edit',
+      status: 'running',
+      subjectType: 'pattern_edit',
+      subjectId: running.id,
+      designId: design.id,
+      progress: { step: 3, steps: 4 },
+      cancelRequested: true,
+      aiCalls: 1,
+    });
+    expect(
+      (await other.owner.client.get(`/v1/orgs/${t.orgId}/jobs/${runningRow.jobId}`)).status,
+    ).toBe(404);
+    expect(
+      (await json<AiActivity>(await viewer.get(`${jobPath}/activity`))).calls.map((c) => c.model),
+    ).toEqual(['gemini-3.8-flash']);
+    const designJobs = await json<{ items: JobSummary[] }>(
+      await viewer.get(`${org}/designs/${design.id}/jobs`),
+    );
+    expect(designJobs.items.map((j) => j.subjectId)).toEqual([running.id, waiting.id, edit.id]);
+    // The organization overview is for admins (who ran what); no 2-step verification needed.
+    expect((await designer.get(`${org}/jobs`)).status).toBe(403);
+    expect((await t.owner.client.get(`${org}/jobs?active=true`)).status).toBe(200);
+
+    // Generic Stop goes through the feature (its record is marked too).
+    const third = await json<PatternEdit>(await designer.post(base, body));
+    const thirdJob = (await prisma.patternEdit.findUniqueOrThrow({ where: { id: third.id } }))
+      .jobId!;
+    expect((await viewer.post(`${org}/jobs/${thirdJob}/cancel`, {})).status).toBe(403);
+    const cancelled = await designer.post(`${org}/jobs/${thirdJob}/cancel`, {});
+    expect(cancelled.status, await cancelled.clone().text()).toBe(200);
+    expect((await json<JobSummary>(cancelled)).status).toBe('cancelled');
+    expect(
+      (await json<PatternEdit>(await viewer.get(`${org}/pattern-edits/${third.id}`))).status,
+    ).toBe('cancelled');
+
+    // Live events (SSE): a snapshot on connect, then one per change the worker publishes.
+    const stream = await viewer.get(`${org}/designs/${design.id}/job-events`);
+    expect(stream.status).toBe(200);
+    expect(stream.headers.get('content-type')).toMatch(/text\/event-stream/);
+    const reader = stream.body!.getReader();
+    const decoder = new TextDecoder();
+    let text = '';
+    const until = async (re: RegExp) => {
+      const deadline = Date.now() + 5_000;
+      while (!re.test(text) && Date.now() < deadline) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        text += decoder.decode(value);
+      }
+      return re.test(text);
+    };
+    expect(await until(new RegExp(`"id":"${runningRow.jobId}"`))).toBe(true);
+    await prisma.job.update({
+      where: { id: runningRow.jobId! },
+      data: { progress: { step: 4, steps: 4, label: 'Saving the proposal' } },
+    });
+    await app.get(JobEventsBus).publish({
+      organizationId: t.orgId,
+      jobId: runningRow.jobId!,
+      designId: design.id,
+      subjectType: 'pattern_edit',
+      subjectId: running.id,
+    });
+    expect(await until(/Saving the proposal/)).toBe(true);
+    await reader.cancel();
   });
 });

@@ -290,6 +290,7 @@ export function aiRun(
       subject,
       timeoutMs: env.AI_TIMEOUT_MS,
       logger: ctx.logger,
+      notify: ctx.notify,
     }),
     signal: ctx.signal,
   };

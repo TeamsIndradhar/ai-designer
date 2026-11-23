@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 import { createVerifiedAccount, resetRateLimits } from '../support/accounts.js';
-import { createOrganizationInOnboarding, submitSignIn } from '../support/ui.js';
+import { createOrganizationInOnboarding, enableFlags, submitSignIn } from '../support/ui.js';
 
 /**
  * Garment flats (ADR-065): the editor draws the front and back flat of the garment from its pieces
@@ -9,6 +9,11 @@ import { createOrganizationInOnboarding, submitSignIn } from '../support/ui.js';
  */
 
 test.use({ storageState: { cookies: [], origins: [] } });
+
+// The garment flat is switched off by default for now (owner request R8).
+test.beforeEach(async ({ page }) => {
+  await enableFlags(page, 'garmentFlat');
+});
 
 test.beforeEach(async () => {
   await resetRateLimits();

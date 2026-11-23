@@ -17,6 +17,7 @@ import { AuditService } from '../../platform/audit/audit.service.js';
 import type { AuthzContext } from '../../platform/authz/authorizer.js';
 import { ResourceResolverRegistry } from '../../platform/authz/resource-resolvers.js';
 import { AppError } from '../../platform/errors/app-error.js';
+import { JobSubjectRegistry } from '../../platform/jobs/job-subjects.js';
 import { JobService } from '../../platform/jobs/job.service.js';
 import { PrismaService } from '../../platform/prisma/prisma.service.js';
 import { AiActivityService } from '../ai/ai-activity.service.js';
@@ -58,10 +59,15 @@ export class TechPacksService implements OnModuleInit {
     private readonly projects: ProjectsService,
     private readonly ai: AiUsageService,
     private readonly activityOf: AiActivityService,
+    private readonly jobSubjects: JobSubjectRegistry,
     private readonly sizeCharts: SizeChartsService,
   ) {}
 
   onModuleInit(): void {
+    this.jobSubjects.register('tech_pack', {
+      resourceType: 'tech_pack',
+      stop: (ctx, id) => this.stop(ctx, id),
+    });
     this.resolvers.register('tech_pack', {
       label: 'Tech pack',
       organizationOf: async (id) =>
@@ -133,7 +139,13 @@ export class TechPacksService implements OnModuleInit {
         },
       });
       const job = await this.jobs.create(
-        { kind: JobKinds.techPackGenerate, payload: { techPackId: id }, maxAttempts: 2 },
+        {
+          kind: JobKinds.techPackGenerate,
+          payload: { techPackId: id },
+          maxAttempts: 2,
+          subject: { type: 'tech_pack', id },
+          designId,
+        },
         tx,
       );
       await this.audit.record(
@@ -283,7 +295,13 @@ export class TechPacksService implements OnModuleInit {
     if (row.pdfStatus === 'printing') return this.summary(row);
     const updated = await this.prisma.$transaction(async (tx) => {
       await this.jobs.create(
-        { kind: JobKinds.techPackGenerate, payload: { techPackId, pdfOnly: true }, maxAttempts: 2 },
+        {
+          kind: JobKinds.techPackGenerate,
+          payload: { techPackId, pdfOnly: true },
+          maxAttempts: 2,
+          subject: { type: 'tech_pack', id: techPackId },
+          designId: row.designId,
+        },
         tx,
       );
       return tx.techPack.update({

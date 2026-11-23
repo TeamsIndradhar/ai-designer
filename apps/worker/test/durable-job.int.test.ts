@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import {
   createDurableJob,
   createPrismaClient,
@@ -62,5 +64,39 @@ describe('durable jobs: heartbeat, progress, Stop (integration)', () => {
     });
     expect(done.status).toBe('cancelled');
     expect(done.attemptsLog[0]?.status).toBe('cancelled');
+  });
+
+  it('does not start a job whose requester left the organization (re-authorization)', async () => {
+    const orgId = randomUUID();
+    const job = await createDurableJob(
+      prisma,
+      { kind: 'test.ai', payload: {}, subject: { type: 'pattern_edit', id: randomUUID() } },
+      { actor: { type: 'human', id: randomUUID() }, organizationId: orgId },
+    );
+    let ran = false;
+    const published: string[] = [];
+    const outcome = await runDurableJob(job.id, {
+      prisma,
+      handlers: new Map<string, JobHandler>([
+        [
+          'test.ai',
+          async () => {
+            ran = true;
+          },
+        ],
+      ]),
+      workerId: 'it',
+      logger: pino({ level: 'silent' }),
+      publish: async (m) => {
+        published.push(m.jobId);
+      },
+    });
+    expect(outcome).toBe('cancelled');
+    expect(ran).toBe(false);
+    const row = await prisma.job.findUniqueOrThrow({ where: { id: job.id } });
+    expect(row).toMatchObject({ status: 'cancelled', subjectType: 'pattern_edit' });
+    expect(row.failure).toMatchObject({ name: 'AUTHORIZATION_REVOKED' });
+    // Live viewers heard about it (running, then cancelled).
+    expect(published.filter((id) => id === job.id).length).toBeGreaterThanOrEqual(2);
   });
 });

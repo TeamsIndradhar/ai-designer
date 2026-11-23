@@ -8,11 +8,12 @@ import {
   ChevronRightIcon,
   CircleSlashIcon,
   CopyIcon,
+  HelpCircleIcon,
   Loader2Icon,
   SquareIcon,
   XCircleIcon,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
@@ -20,6 +21,8 @@ import { apiRequest } from '@/lib/api/client';
 import { toApiError } from '@/lib/api/errors';
 import { queryKeys } from '@/lib/query/keys';
 import { cn } from '@/lib/utils';
+
+import { jobEventsPath, useJobEvents } from './job-events';
 
 /**
  * One AI run (ADR-088): how far it is ("step 3 of 4", time spent, the call in flight and its time
@@ -58,11 +61,18 @@ function useNow(active: boolean): number {
   return now;
 }
 
-export function useAiActivity(orgId: string, kind: AiRunKind, id: string, active: boolean) {
+export function useAiActivity(
+  orgId: string,
+  kind: AiRunKind,
+  id: string,
+  active: boolean,
+  /** Live events are connected: poll only as a slow fallback (ADR-089). */
+  live?: { current: boolean },
+) {
   return useQuery({
     queryKey: queryKeys.org(orgId).aiActivity(kind, id),
     queryFn: ({ signal }) => aiRunsApi.activity(orgId, kind, id, signal),
-    refetchInterval: active ? 1500 : false,
+    refetchInterval: active ? () => (live?.current ? 10_000 : 1500) : false,
     // The last poll of a run may predate its end: read the finished calls again.
     refetchOnMount: 'always',
   });
@@ -75,6 +85,7 @@ export function AiRunProgress({
   id,
   canStop = true,
   onStopped,
+  onUpdate,
   className,
   showStage = true,
 }: {
@@ -84,13 +95,21 @@ export function AiRunProgress({
   canStop?: boolean;
   /** Called after Stop so the owner refreshes its own row. */
   onStopped?: () => unknown;
+  /** Called on each live change of the job, so the owner refreshes its own row. */
+  onUpdate?: () => unknown;
   className?: string;
   /** False when the page already shows the stage in large type. */
   showStage?: boolean;
 }) {
   const queryClient = useQueryClient();
-  const activity = useAiActivity(orgId, kind, id, true);
+  const liveRef = useRef(false);
+  const activity = useAiActivity(orgId, kind, id, true, liveRef);
   const a = activity.data;
+  // Live job events (SSE): refresh at once on every change instead of waiting for the next poll.
+  liveRef.current = useJobEvents(a?.jobId ? jobEventsPath(orgId, a.jobId) : null, () => {
+    void queryClient.invalidateQueries({ queryKey: queryKeys.org(orgId).aiActivity(kind, id) });
+    void onUpdate?.();
+  });
   const active = !a || a.status === 'queued' || a.status === 'running';
   const now = useNow(active);
   const stop = useMutation({
@@ -113,7 +132,12 @@ export function AiRunProgress({
   const stopping = a?.cancelRequested || stop.isPending;
 
   return (
-    <div className={cn('flex flex-col gap-1.5', className)} data-testid="ai-run" data-kind={kind}>
+    <div
+      className={cn('flex flex-col gap-1.5', className)}
+      data-testid="ai-run"
+      data-kind={kind}
+      data-live={liveRef.current ? 'true' : 'false'}
+    >
       <div className="flex items-center gap-1.5">
         {showStage ? (
           <>
@@ -206,6 +230,8 @@ const STATUS_ICON: Record<AiCallView['status'], React.ReactNode> = {
   succeeded: <CheckCircle2Icon className="size-3 text-emerald-600" aria-hidden />,
   failed: <XCircleIcon className="size-3 text-destructive" aria-hidden />,
   cancelled: <CircleSlashIcon className="size-3 text-muted-foreground" aria-hidden />,
+  // No answer in time: it may still have run (and been charged) — ADR-090.
+  unknown: <HelpCircleIcon className="size-3 text-amber-600" aria-hidden />,
 };
 
 export function AiCallList({ calls, now }: { calls: AiActivity['calls']; now: number }) {
@@ -239,6 +265,11 @@ function AiCallItem({ call, now }: { call: AiCallView; now: number }) {
           <span className="shrink-0 tabular-nums text-muted-foreground">{secs(ms)}</span>
         </summary>
         <div className="flex flex-col gap-1.5 px-1 pt-1 pb-2 text-[11px]">
+          {call.status === 'unknown' ? (
+            <p className="text-amber-700 dark:text-amber-400" data-testid="ai-call-unknown">
+              No answer in time — the AI may still have done it (and charged for it).
+            </p>
+          ) : null}
           {call.error ? (
             <p className="flex items-start gap-1 text-destructive" data-testid="ai-call-error">
               <AlertTriangleIcon className="mt-0.5 size-3 shrink-0" aria-hidden />

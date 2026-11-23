@@ -106,6 +106,7 @@ test('pattern editor drawing: pencil suggestions, cut, join, pen pocket (ADR-068
 
   // Join: the yoke back onto the back (the matching new seam is found and suggested).
   await page.getByTestId('tool-join').click();
+  await page.getByTestId('zoom-fit').click();
   b = await boxOf('Back upper panel');
   await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
   await expect(canvas.getByTestId('join-first')).toHaveCount(1);
@@ -133,6 +134,13 @@ test('pattern editor drawing: pencil suggestions, cut, join, pen pocket (ADR-068
 
   // Pen: a rectangle inside the back, closed on its first point → pocket suggestions.
   await page.getByTestId('tool-pen').click();
+  b = await boxOf('Back');
+  // Zoom in on the back so the clicks are well inside it (the fit view is small).
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  for (let i = 0; i < 3; i++) {
+    await page.mouse.wheel(0, -100);
+    await page.waitForTimeout(30);
+  }
   b = await boxOf('Back');
   const px = b.x + b.width * 0.3;
   const py = b.y + b.height * 0.3;

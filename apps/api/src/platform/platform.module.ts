@@ -12,6 +12,8 @@ import { RequestContextMiddleware } from './context/request-context.middleware.j
 import { AllExceptionsFilter } from './errors/all-exceptions.filter.js';
 import { IdempotencyInterceptor } from './idempotency/idempotency.interceptor.js';
 import { IdSequenceService } from './ids/id-sequence.service.js';
+import { JobEventsBus } from './jobs/job-events.js';
+import { JobSubjectRegistry } from './jobs/job-subjects.js';
 import { JobService } from './jobs/job.service.js';
 import { OutboxService } from './outbox/outbox.service.js';
 import { SecretsService } from './secrets/secrets.service.js';
@@ -34,6 +36,8 @@ import { SecretsService } from './secrets/secrets.service.js';
     AuditService,
     OutboxService,
     JobService,
+    JobEventsBus,
+    JobSubjectRegistry,
     IdempotencyInterceptor,
     SecretsService,
   ],
@@ -43,6 +47,8 @@ import { SecretsService } from './secrets/secrets.service.js';
     AuditService,
     OutboxService,
     JobService,
+    JobEventsBus,
+    JobSubjectRegistry,
     IdempotencyInterceptor,
     ResourceResolverRegistry,
     MembershipDirectoryRegistry,

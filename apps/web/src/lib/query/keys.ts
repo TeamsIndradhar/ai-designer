@@ -55,6 +55,9 @@ export const queryKeys = {
       editorState: (designId: string) => [...all, 'design', designId, 'editor-state'] as const,
       aiStatus: () => [...all, 'ai-status'] as const,
       aiSettings: () => [...all, 'ai-settings'] as const,
+      /** AI jobs overview (ADR-089). */
+      jobs: () => [...all, 'jobs'] as const,
+      jobActivity: (jobId: string) => [...all, 'jobs', jobId, 'activity'] as const,
       sizeCharts: () => [...all, 'size-charts'] as const,
       analysis: (analysisId: string) => [...all, 'analysis', analysisId] as const,
       techPacks: (designId: string) => [...all, 'design', designId, 'techpacks'] as const,

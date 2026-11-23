@@ -138,12 +138,18 @@ model Job {
   cancelRequestedAt DateTime?    @map("cancel_requested_at") @db.Timestamptz(6)
   /// { step, steps, label } — how far the job is (ADR-088)
   progress          Json?
+  /// The record the job works for (ADR-089): pattern_edit | design_analysis | design_look | tech_pack
+  subjectType       String?      @map("subject_type")
+  subjectId         String?      @map("subject_id") @db.Uuid
+  designId          String?      @map("design_id") @db.Uuid
   attemptsLog       JobAttempt[]
   aiCalls           AiCall[]
 
   @@unique([organizationId, displayId])
   @@index([status, createdAt])
   @@index([organizationId, createdAt])
+  @@index([organizationId, designId, createdAt])
+  @@index([subjectType, subjectId])
   @@map("jobs")
 }
 

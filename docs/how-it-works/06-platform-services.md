@@ -112,6 +112,18 @@ can be dismissed.
 system text, the prompt exactly as sent, the pictures (copies kept in storage), the answer or the
 error, tokens and duration. Stored in `ai_calls`; keys and request headers are never recorded.
 
+**Live updates and the overview** (ADR-089): the box follows its job over a live connection
+(Server-Sent Events) — every stage, call and the end appear at once; polling is only a fallback.
+Settings → **AI activity** lists every AI run of the organization live, with progress, Stop and the
+calls (admins). Every job records what it works for (sketch change, analysis, look, tech pack) and
+its design, so access to a job follows access to that record. A job whose requester has left the
+organization by the time it starts is not run.
+
+**When a run fails** (ADR-090) the screen says what it means and whether trying again can help
+(busy or slow AI: yes; a rejected key or quota: fix that first). **Try again** is always your
+action. If the worker stops while the AI is working, the run ends **result unknown** — it is not
+re-run by itself, because the AI may already have done (and charged) it.
+
 While a job runs the worker marks it alive every 15 s, so a long call is never mistaken for a
 crashed worker (before ADR-088 the sweeper re-queued such jobs every minute).
 

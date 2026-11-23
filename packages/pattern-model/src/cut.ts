@@ -197,52 +197,81 @@ export function cutBounds(piece: CutPiece): {
 }
 
 /**
- * Initial editor layout (canvas offsets, mm): pieces in rows by garment part, in draft order,
- * spaced for the allowance, labels and dimension callouts. Pieces with a position keep it; new
- * pieces go below everything already placed.
+ * Initial editor layout (canvas offsets, mm), owner request R10: readable at a glance.
+ * - Pieces are grouped by garment (`shorts.front` → shorts), each garment starting a new band
+ *   with a wider gap, so a set never mixes its garments.
+ * - Within a garment: big pieces (bodies, sleeves, legs) first, then medium parts (yokes,
+ *   waistbands, collars), then small ones (cuffs, loops, pockets), each class on its own rows,
+ *   in draft order.
+ * - Rows are packed to a width that gives the whole layout about the screen's shape (`aspect`),
+ *   never narrower than the widest piece, with room around each piece for its dimensions.
+ * Pieces with a position keep it; new pieces go below everything already placed.
  */
 export function layoutCanvas(
-  pieces: readonly (CutPiece & Pick<PatternPiece, 'pieceId' | 'componentId' | 'canvas'>)[],
-  opts: { maxWidth?: number; gap?: number } = {},
+  pieces: readonly (CutPiece &
+    Pick<PatternPiece, 'pieceId' | 'componentId' | 'canvas'> & {
+      draft?: { template?: string } | null;
+    })[],
+  opts: { gap?: number; rowGap?: number; groupGap?: number; aspect?: number } = {},
 ): Map<string, { x: number; y: number }> {
-  const gap = opts.gap ?? 140;
-  const maxWidth = opts.maxWidth ?? 2600;
+  const gap = opts.gap ?? 180;
+  const rowGap = opts.rowGap ?? 200;
+  const groupGap = opts.groupGap ?? 320;
+  const aspect = opts.aspect ?? 1.6;
   const out = new Map<string, { x: number; y: number }>();
   let top = 0;
   for (const p of pieces) {
     if (!p.canvas) continue;
     out.set(p.pieceId, p.canvas);
     const b = cutBounds(p);
-    top = Math.max(top, p.canvas.y + b.y + b.height + gap + 60);
+    top = Math.max(top, p.canvas.y + b.y + b.height + groupGap);
   }
-  const rows: (typeof pieces)[number][][] = [];
-  for (const p of pieces) {
-    if (p.canvas) continue;
-    const last = rows[rows.length - 1];
-    if (last && last[0]!.componentId === p.componentId) last.push(p);
-    else rows.push([p]);
-  }
-  let x = 0;
+  const fresh = pieces.filter((p) => !p.canvas);
+  if (!fresh.length) return out;
+
+  const bounds = new Map(fresh.map((p) => [p.pieceId, cutBounds(p)]));
+  const size = (p: (typeof fresh)[number]) => {
+    const b = bounds.get(p.pieceId)!;
+    return Math.max(b.width, b.height);
+  };
+  const sizeClass = (p: (typeof fresh)[number]) => (size(p) > 450 ? 0 : size(p) > 200 ? 1 : 2);
+  const garmentOf = (p: (typeof fresh)[number]) => {
+    const t = p.draft?.template ?? '';
+    return t.includes('.') ? t.slice(0, t.indexOf('.')) : '';
+  };
+
+  // Garments in order of first appearance; classes in order; draft order inside.
+  const garments: string[] = [];
+  for (const p of fresh) if (!garments.includes(garmentOf(p))) garments.push(garmentOf(p));
+
+  // One row width for all bands: about the screen's shape for the whole layout.
+  const area = fresh.reduce((s, p) => {
+    const b = bounds.get(p.pieceId)!;
+    return s + (b.width + gap) * (b.height + rowGap);
+  }, 0);
+  const widest = Math.max(...fresh.map((p) => bounds.get(p.pieceId)!.width));
+  const rowWidth = Math.max(widest, Math.sqrt(area * aspect));
+
   let y = top;
-  let rowH = 0;
-  for (const row of rows) {
-    // Small parts (collars, cuffs, bands) share a row; big parts start their own.
-    const big = row.some((p) => cutBounds(p).height > 300);
-    if (big && x > 0) {
-      x = 0;
-      y += rowH + gap + 60;
-      rowH = 0;
-    }
-    for (const p of row) {
-      const b = cutBounds(p);
-      if (x > 0 && x + b.width > maxWidth) {
-        x = 0;
-        y += rowH + gap + 60;
-        rowH = 0;
+  for (const [gi, g] of garments.entries()) {
+    if (gi > 0) y += groupGap - rowGap;
+    for (const cls of [0, 1, 2]) {
+      const row = fresh.filter((p) => garmentOf(p) === g && sizeClass(p) === cls);
+      if (!row.length) continue;
+      let x = 0;
+      let rowH = 0;
+      for (const p of row) {
+        const b = bounds.get(p.pieceId)!;
+        if (x > 0 && x + b.width > rowWidth) {
+          x = 0;
+          y += rowH + rowGap;
+          rowH = 0;
+        }
+        out.set(p.pieceId, { x: Math.round(x - b.x), y: Math.round(y - b.y) });
+        x += b.width + gap;
+        rowH = Math.max(rowH, b.height);
       }
-      out.set(p.pieceId, { x: Math.round(x - b.x), y: Math.round(y - b.y) });
-      x += b.width + gap;
-      rowH = Math.max(rowH, b.height);
+      y += rowH + rowGap;
     }
   }
   return out;

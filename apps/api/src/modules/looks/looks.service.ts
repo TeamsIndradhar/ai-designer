@@ -16,6 +16,7 @@ import { AuditService } from '../../platform/audit/audit.service.js';
 import type { AuthzContext } from '../../platform/authz/authorizer.js';
 import { ResourceResolverRegistry } from '../../platform/authz/resource-resolvers.js';
 import { AppError } from '../../platform/errors/app-error.js';
+import { JobSubjectRegistry } from '../../platform/jobs/job-subjects.js';
 import { JobService } from '../../platform/jobs/job.service.js';
 import { PrismaService } from '../../platform/prisma/prisma.service.js';
 import { AiActivityService } from '../ai/ai-activity.service.js';
@@ -49,9 +50,14 @@ export class LooksService implements OnModuleInit {
     private readonly revisions: RevisionService,
     private readonly ai: AiUsageService,
     private readonly activityOf: AiActivityService,
+    private readonly jobSubjects: JobSubjectRegistry,
   ) {}
 
   onModuleInit(): void {
+    this.jobSubjects.register('design_look', {
+      resourceType: 'look',
+      stop: (ctx, id) => this.stop(ctx, id),
+    });
     this.resolvers.register('look', {
       label: 'Look preview',
       organizationOf: async (id) =>
@@ -139,7 +145,13 @@ export class LooksService implements OnModuleInit {
         },
       });
       const job = await this.jobs.create(
-        { kind: JobKinds.lookGenerate, payload: { lookId: id }, maxAttempts: 2 },
+        {
+          kind: JobKinds.lookGenerate,
+          payload: { lookId: id },
+          maxAttempts: 2,
+          subject: { type: 'design_look', id },
+          designId,
+        },
         tx,
       );
       await this.audit.record(

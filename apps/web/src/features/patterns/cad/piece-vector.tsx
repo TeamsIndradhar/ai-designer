@@ -90,6 +90,7 @@ export function PieceVector({
   showAllowance,
   detailed,
   fs,
+  compact = false,
 }: {
   piece: PatternPiece;
   selected: boolean;
@@ -98,6 +99,8 @@ export function PieceVector({
   showAllowance: boolean;
   detailed: boolean;
   fs: number;
+  /** Small on screen: the name only, no cut line (owner request R10). */
+  compact?: boolean;
 }) {
   const path = piece.path?.length ? piece.path : null;
   const b = pieceBounds(piece);
@@ -359,21 +362,23 @@ export function PieceVector({
       >
         {piece.name}
       </text>
-      <text
-        x={b.cx}
-        y={b.cy + label * 0.85}
-        fontSize={label * 0.66}
-        textAnchor="middle"
-        fill="#475569"
-        pointerEvents="none"
-      >
-        Cut {piece.cutQuantity}
-        {piece.foldLine ? ' on fold' : piece.mirrored ? ' (pair)' : ''} · SA {fmt(sa, unit)}
-        {piece.allowances?.hem !== undefined && piece.allowances.hem !== sa
-          ? ` · hem ${fmt(piece.allowances.hem, unit)}`
-          : ''}{' '}
-        {unit}
-      </text>
+      {compact ? null : (
+        <text
+          x={b.cx}
+          y={b.cy + label * 0.85}
+          fontSize={label * 0.66}
+          textAnchor="middle"
+          fill="#475569"
+          pointerEvents="none"
+        >
+          Cut {piece.cutQuantity}
+          {piece.foldLine ? ' on fold' : piece.mirrored ? ' (pair)' : ''} · SA {fmt(sa, unit)}
+          {piece.allowances?.hem !== undefined && piece.allowances.hem !== sa
+            ? ` · hem ${fmt(piece.allowances.hem, unit)}`
+            : ''}{' '}
+          {unit}
+        </text>
+      )}
       {detailed ? (
         <g pointerEvents="none" data-testid="piece-dimensions">
           {/* Overall width, below the cut line. */}
