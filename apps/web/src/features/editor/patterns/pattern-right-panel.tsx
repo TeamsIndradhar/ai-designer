@@ -5,6 +5,7 @@ import { useOrganization } from '@/features/organizations/organization-provider'
 
 import { createTabStore, PanelTabContent, PanelTabs } from '../components/panel-tabs';
 import { LooksPanel } from '../looks/looks-panel';
+import { MessagesPanel, useOpenMessageCount } from '../messages/messages-panel';
 import { HistoryPanel } from '../revisions/history-panel';
 import { useEditor } from '../store-context';
 
@@ -13,22 +14,30 @@ import { PatternSidePanel } from './pattern-workspace';
 /**
  * Right panel of the pattern editor (ADR-062): the pattern tabs plus the design panels the
  * component editor has — look previews (ADR-064), revision history (compare, inspect, restore) and
- * the reference images. The session's changes and validation findings are in the bottom bar
+ * the reference images, and the Messages panel (R3: questions and notes instead of pop-ups). The session's changes and validation findings are in the bottom bar
  * (Operations, Validation), not repeated here.
  */
 
-type Tab = 'pattern' | 'looks' | 'history' | 'references';
+type Tab = 'pattern' | 'messages' | 'looks' | 'history' | 'references';
 export const usePatternRightTab = createTabStore<Tab>('pattern');
 const TABS = [
   { id: 'pattern', label: 'Pattern' },
+  { id: 'messages', label: 'Messages' },
   { id: 'looks', label: 'Looks' },
   { id: 'history', label: 'History' },
   { id: 'references', label: 'Sketch' },
 ] as const;
 
 export function PatternRightTabs() {
+  const open = useOpenMessageCount();
   return (
-    <PanelTabs name="pattern-right" label="Right panel" tabs={TABS} store={usePatternRightTab} />
+    <PanelTabs
+      name="pattern-right"
+      label="Right panel"
+      tabs={TABS}
+      store={usePatternRightTab}
+      badges={{ messages: open }}
+    />
   );
 }
 
@@ -38,7 +47,9 @@ export function PatternRightContent() {
       name="pattern-right"
       store={usePatternRightTab}
       render={(tab) =>
-        tab === 'looks' ? (
+        tab === 'messages' ? (
+          <MessagesPanel />
+        ) : tab === 'looks' ? (
           <LooksPanel />
         ) : tab === 'history' ? (
           <HistoryPanel />

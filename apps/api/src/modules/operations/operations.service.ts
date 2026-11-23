@@ -6,12 +6,14 @@ import {
   encodeCursor,
   type Page,
   type SubmitOperationResponse,
+  type UndoHistoryItem,
 } from '@ai-designer/contracts';
 import { type DesignOperation, newId, nextDisplayId, type Prisma } from '@ai-designer/db';
 import {
   applyOperation,
   type ApplyResult,
   entitySnapshots,
+  type ClientMeta,
   type InternalOperation,
   invert,
   type Operation,
@@ -37,6 +39,7 @@ import { OutboxService } from '../../platform/outbox/outbox.service.js';
 import { PrismaService } from '../../platform/prisma/prisma.service.js';
 import { ArtifactsService } from '../artifacts/artifacts.service.js';
 import { DesignCommitHooks } from '../designs/commit-hooks.js';
+import { SavePointsService } from '../designs/save-points.service.js';
 import { WorkingCopyService } from '../designs/working-copy.service.js';
 
 const MAX_FINDINGS = 50;
@@ -70,6 +73,7 @@ export class OperationsService implements OnModuleInit {
     private readonly workingCopies: WorkingCopyService,
     private readonly artifacts: ArtifactsService,
     private readonly commitHooks: DesignCommitHooks,
+    private readonly savePoints: SavePointsService,
   ) {}
 
   onModuleInit(): void {
@@ -186,6 +190,7 @@ export class OperationsService implements OnModuleInit {
     designId: string,
     expectedVersion: number,
     op: InternalOperation,
+    meta?: ClientMeta,
   ) {
     const envelope: OperationEnvelope = {
       operation: { type: 'revert_operation', operationId: '-' },
@@ -196,7 +201,37 @@ export class OperationsService implements OnModuleInit {
     return this.run(ctx, designId, expectedVersion, envelope, {
       idempotencyKey: null,
       internal: op,
+      ...(meta ? { meta } : {}),
     });
+  }
+
+  /**
+   * Restore a save point (R2, ADR-094): the current state is kept as an automatic save point
+   * first, then the working copy is replaced by the save point's state as one operation — so the
+   * restore is an ordinary undo step.
+   */
+  async restoreSavePoint(
+    ctx: AuthzContext,
+    designId: string,
+    savePointId: string,
+    body: { expectedVersion: number; beforeName?: string | undefined },
+  ): Promise<SubmitOperationResponse> {
+    const { row, state } = await this.savePoints.stateOf(ctx, designId, savePointId);
+    await this.prisma.$transaction((tx) =>
+      this.savePoints.snapshot(tx, ctx.organizationId, designId, {
+        name: body.beforeName ?? `Before restoring “${row.name}”`,
+        auto: true,
+        reason: 'restore',
+        userId: ctx.userId,
+      }),
+    );
+    return this.applyInternal(
+      ctx,
+      designId,
+      body.expectedVersion,
+      { type: 'replace_state', state: state as unknown as Record<string, unknown> },
+      { label: `Restore save point “${row.name}”`, groupId: null },
+    );
   }
 
   // ---------------------------------------------------------------- read
@@ -231,6 +266,47 @@ export class OperationsService implements OnModuleInit {
         rows.length > query.limit && last
           ? encodeCursor({ c: last.createdAt.toISOString(), id: last.id })
           : null,
+    };
+  }
+
+  /**
+   * This user's steps on the working copy since the last commit (newest first, at most 500), for
+   * rebuilding undo after a reload (R2, ADR-094).
+   */
+  async undoHistory(ctx: AuthzContext, designId: string): Promise<{ items: UndoHistoryItem[] }> {
+    const rows = await this.prisma.designOperation.findMany({
+      where: {
+        organizationId: ctx.organizationId,
+        designId,
+        requestedBy: ctx.userId,
+        resultRevisionId: null,
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: 500,
+      select: {
+        id: true,
+        revertsOperationId: true,
+        status: true,
+        inverse: true,
+        clientMeta: true,
+        operationType: true,
+        createdAt: true,
+      },
+    });
+    return {
+      items: rows.map((r) => {
+        const meta = (r.clientMeta ?? {}) as ClientMeta;
+        return {
+          id: r.id,
+          revertsOperationId: r.revertsOperationId,
+          status: r.status as UndoHistoryItem['status'],
+          hasInverse: r.inverse !== null,
+          label: meta.label ?? null,
+          groupId: meta.groupId ?? null,
+          operationType: r.operationType,
+          createdAt: r.createdAt.toISOString(),
+        };
+      }),
     };
   }
 
@@ -340,7 +416,7 @@ export class OperationsService implements OnModuleInit {
     designId: string,
     expectedVersion: number,
     envelope: OperationEnvelope,
-    opts: { idempotencyKey: string | null; internal?: InternalOperation },
+    opts: { idempotencyKey: string | null; internal?: InternalOperation; meta?: ClientMeta },
   ): Promise<SubmitOperationResponse> {
     const type = opts.internal?.type ?? envelope.operation.type;
     try {
@@ -385,6 +461,9 @@ export class OperationsService implements OnModuleInit {
             preservationConstraints:
               envelope.preservationConstraints as unknown as Prisma.InputJsonValue,
             sourceRefs: envelope.sourceRefs as unknown as Prisma.InputJsonValue,
+            ...((opts.meta ?? envelope.meta)
+              ? { clientMeta: (opts.meta ?? envelope.meta) as unknown as Prisma.InputJsonValue }
+              : {}),
             executionPolicy: envelope.executionPolicy as unknown as Prisma.InputJsonValue,
             executionStrategy: plan.strategy.strategy,
             strategyRationale: plan.strategy.rationale,

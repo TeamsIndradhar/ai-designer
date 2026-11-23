@@ -92,6 +92,7 @@ export type CadTool =
   | 'sketch'
   | 'sketch-lines'
   | 'sketch-curve'
+  | 'sketch-points'
   | 'sketch-area'
   | 'sketch-text'
   | 'sketch-trim'
@@ -142,7 +143,16 @@ export const TOOLS: Record<CadTool, ToolDef> = {
     icon: RouteIcon,
     category: 'sketch',
     edits: true,
-    hint: 'Click points joined by straight lines (Shift: 45° steps; snaps to corners). Enter or double-click finishes; click the first point to close; Backspace removes the last.',
+    hint: 'Click points joined by straight lines (Shift: 45° steps; snaps to corners). Enter or double-click finishes; click the first point to close; Backspace removes the last. Drag a point later to move it.',
+  },
+  'sketch-points': {
+    id: 'sketch-points',
+    label: 'Point pencil',
+    key: '',
+    icon: WaypointsIcon,
+    category: 'sketch',
+    edits: true,
+    hint: 'Click the points the line must pass through (numbered in order); double-click or Enter finishes, click point 1 to close, Backspace removes the last. The shape is worked out for you — straight where the points line up, curved elsewhere, sharp at corners. Drag points to reshape it; double-click the line to add a point; Alt-click a point to remove it.',
   },
   'sketch-curve': {
     id: 'sketch-curve',
@@ -503,6 +513,7 @@ export const CATEGORIES: CategoryDef[] = [
     icon: BrushIcon,
     tools: [
       'sketch',
+      'sketch-points',
       'sketch-lines',
       'sketch-curve',
       'sketch-area',

@@ -16,6 +16,9 @@ import {
   areaEdit,
   areaEditOn,
   ensurePath,
+  FIT_SHAPE_LABELS,
+  type FitMode,
+  fitPoints,
   flattenPath,
   pairInfo,
   partnersOf,
@@ -27,6 +30,8 @@ import {
 } from '@ai-designer/pattern-model';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
+
+import { cn } from '@/lib/utils';
 
 import { fmt, type Unit } from '../options';
 
@@ -47,6 +52,7 @@ type Pt = { x: number; y: number };
 
 export const SKETCH_TOOLS: ReadonlySet<CadTool> = new Set([
   'sketch',
+  'sketch-points',
   'sketch-lines',
   'sketch-curve',
   'sketch-area',
@@ -54,6 +60,31 @@ export const SKETCH_TOOLS: ReadonlySet<CadTool> = new Set([
   'sketch-trim',
   'sketch-erase',
 ]);
+
+/** Tools that drop points; their marks keep the points and can be edited (R6). */
+export const POINT_TOOLS: ReadonlySet<CadTool> = new Set([
+  'sketch-points',
+  'sketch-lines',
+  'sketch-curve',
+]);
+const FIT_OF: Record<string, FitMode> = {
+  'sketch-points': 'fitted',
+  'sketch-lines': 'lines',
+  'sketch-curve': 'smooth',
+};
+/** How a mark's points are read (older marks: by kind). */
+const fitOf = (m: Markup): FitMode => m.fit ?? (m.kind === 'lines' ? 'lines' : 'smooth');
+/** The mark drawn again through (new) anchors. */
+export function refit(m: Markup, anchors: readonly Pt[], patch: Partial<Markup> = {}): Markup {
+  const next = { ...m, ...patch, anchors: anchors.map((p) => ({ x: r1(p.x), y: r1(p.y) })) };
+  const mode = fitOf(next);
+  const r = fitPoints(next.anchors, { closed: next.closed, mode, corners: next.corners ?? null });
+  return {
+    ...next,
+    kind: mode === 'lines' ? 'lines' : 'curve',
+    points: r.points.length ? r.points : next.anchors,
+  };
+}
 
 const dist = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y);
 const r1 = (n: number) => Math.round(n * 10) / 10;
@@ -176,6 +207,15 @@ export function useSketchTools(a: SketchArgs) {
   // After a trim on a seam: the same trim on more seams.
   const [more, setMore] = useState<{ trimId: string; pick: Set<string> } | null>(null);
   const shift = useRef(false);
+  const alt = useRef(false);
+  // Point editing (R6): the mark and point picked, and a drag in progress (anchors, local mm).
+  const [pick, setPick] = useState<{ markId: string; index: number | null } | null>(null);
+  const [edit, setEdit] = useState<{
+    markId: string;
+    index: number;
+    anchors: Pt[];
+    moved: boolean;
+  } | null>(null);
   const noteRef = useRef<HTMLTextAreaElement>(null);
   const noteOpen = !!text;
   // Focus without scrolling the canvas (autoFocus scrolls it under the rulers).
@@ -186,6 +226,7 @@ export function useSketchTools(a: SketchArgs) {
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       shift.current = e.shiftKey;
+      alt.current = e.altKey;
     };
     window.addEventListener('keydown', k);
     window.addEventListener('keyup', k);
@@ -208,6 +249,8 @@ export function useSketchTools(a: SketchArgs) {
     setCard(null);
     setCardNote(null);
     setMore(null);
+    setEdit(null);
+    if (!POINT_TOOLS.has(tool)) setPick(null);
   }, [tool]);
 
   const outlines = useMemo(
@@ -311,15 +354,22 @@ export function useSketchTools(a: SketchArgs) {
     return best ?? q;
   };
 
-  const add = (m: Omit<MarkupInput, 'id' | 'pieceId' | 'points'>, canvas: Pt[], label: string) => {
+  const add = (
+    m: Omit<MarkupInput, 'id' | 'pieceId' | 'points' | 'anchors'>,
+    canvas: Pt[],
+    label: string,
+    anchorsCanvas?: Pt[],
+  ) => {
     if (!a.onMarkups) return null;
-    const owner = pieceFor(canvas);
+    const owner = pieceFor(anchorsCanvas ?? canvas);
     const o = owner?.o ?? { x: 0, y: 0 };
+    const local = (q: Pt) => ({ x: r1(q.x - o.x), y: r1(q.y - o.y) });
     const mark = markupSchema.parse({
       ...m,
       id: newMarkupId(),
       pieceId: owner?.piece.pieceId ?? null,
-      points: canvas.map((p) => ({ x: r1(p.x - o.x), y: r1(p.y - o.y) })),
+      points: canvas.map(local),
+      ...(anchorsCanvas ? { anchors: anchorsCanvas.map(local) } : {}),
       widthMm: sk.widthMm,
       color: sk.color,
       createdAt: new Date().toISOString(),
@@ -336,19 +386,26 @@ export function useSketchTools(a: SketchArgs) {
       reset();
       return;
     }
-    const curve = tool === 'sketch-curve';
-    const canvas = curve ? curveThrough(clean, closed) : clean;
+    const mode = FIT_OF[tool] ?? 'lines';
+    const canvas = fitPoints(clean, { closed, mode }).points;
     const mark = add(
       {
-        kind: curve ? 'curve' : 'lines',
+        kind: mode === 'lines' ? 'lines' : 'curve',
         closed,
         intent: closed ? sk.areaIntent : 'change',
         fill: closed && sk.areaIntent === 'fill' ? sk.fill : null,
+        fit: mode,
       },
       canvas,
-      curve ? 'Sketch a curve' : 'Sketch lines',
+      mode === 'fitted'
+        ? 'Sketch with the point pencil'
+        : mode === 'smooth'
+          ? 'Sketch a curve'
+          : 'Sketch lines',
+      clean,
     );
     reset();
+    if (mark) setPick(mode === 'fitted' ? { markId: mark.id, index: null } : null);
     if (mark && closed) openCard(mark);
   };
 
@@ -489,15 +546,102 @@ export function useSketchTools(a: SketchArgs) {
     return m.points.map((p) => ({ x: p.x + o.x, y: p.y + o.y }));
   };
 
+  // ── point editing (R6) ──
+  const editable = (m: Markup) => !!m.anchors?.length && (m.kind === 'lines' || m.kind === 'curve');
+  const originOf = (m: Markup): Pt =>
+    (m.pieceId ? outlines.find((x) => x.piece.pieceId === m.pieceId)?.o : null) ?? { x: 0, y: 0 };
+  const anchorsOf = (m: Markup): Pt[] =>
+    edit?.markId === m.id ? edit.anchors : [...(m.anchors ?? [])];
+  const anchorAt = (p: Pt) => {
+    const tol = Math.max(1.5, 9 / zoom);
+    const order = [...markups].reverse().filter(editable);
+    // The picked mark first.
+    order.sort((x, y) => Number(y.id === pick?.markId) - Number(x.id === pick?.markId));
+    for (const m of order) {
+      const o = originOf(m);
+      const an = anchorsOf(m);
+      let best = -1;
+      let bd = tol;
+      an.forEach((q, i) => {
+        const d = dist(p, { x: q.x + o.x, y: q.y + o.y });
+        if (d < bd) {
+          bd = d;
+          best = i;
+        }
+      });
+      if (best >= 0) return { mark: m, index: best };
+    }
+    return null;
+  };
+  /** The editable mark whose line passes near p, and where a new point goes. */
+  const segmentAt = (p: Pt) => {
+    const tol = Math.max(2, 9 / zoom);
+    for (const m of [...markups].reverse().filter(editable)) {
+      const c = canvasOf(m);
+      if (c.length < 2 || distToPolyline(p, c, m.closed) > Math.max(tol, m.widthMm)) continue;
+      const o = originOf(m);
+      const an = anchorsOf(m).map((q) => ({ x: q.x + o.x, y: q.y + o.y }));
+      let at = 0;
+      let bd = Infinity;
+      for (let i = 0; i < (m.closed ? an.length : an.length - 1); i++) {
+        const d = distToPolyline(p, [an[i]!, an[(i + 1) % an.length]!], false);
+        if (d < bd) {
+          bd = d;
+          at = i + 1;
+        }
+      }
+      return { mark: m, at, local: { x: p.x - o.x, y: p.y - o.y } };
+    }
+    return null;
+  };
+  const markNo = (m: Markup) => markups.findIndex((x) => x.id === m.id) + 1;
+  const commitMark = (next: Markup, label: string) =>
+    a.onMarkups?.(
+      markups.map((m) => (m.id === next.id ? markupSchema.parse(next) : m)),
+      label,
+    );
+
   const down = (p: Pt, _piece: PatternPiece | null): boolean => {
     if (!active) return false;
     setCard(null);
+    if (POINT_TOOLS.has(tool) && !pts.length) {
+      const hit = anchorAt(p);
+      if (hit) {
+        const m = hit.mark;
+        const an = m.anchors!;
+        if (alt.current) {
+          // Alt-click removes the point (a line keeps at least two).
+          if (an.length > 2)
+            commitMark(
+              refit(
+                m,
+                an.filter((_, i) => i !== hit.index),
+                m.corners
+                  ? {
+                      corners: m.corners
+                        .filter((i) => i !== hit.index)
+                        .map((i) => (i > hit.index ? i - 1 : i)),
+                    }
+                  : {},
+              ),
+              `Remove point ${hit.index + 1} of mark ${markNo(m)}`,
+            );
+          setPick({ markId: m.id, index: null });
+          return true;
+        }
+        setPick({ markId: m.id, index: hit.index });
+        setEdit({ markId: m.id, index: hit.index, anchors: [...an], moved: false });
+        sk.set({ selected: m.id });
+        return true;
+      }
+      setPick(null);
+    }
     if (tool === 'sketch' || tool === 'sketch-area') {
       stroke.current = [p];
       setLive([p]);
       return true;
     }
-    if (tool === 'sketch-lines' || tool === 'sketch-curve') {
+    if (POINT_TOOLS.has(tool)) {
       const q = snapAt(p);
       if (pts.length >= 3 && q === pts[0]) {
         finishPoints(true);
@@ -541,6 +685,15 @@ export function useSketchTools(a: SketchArgs) {
 
   const move = (p: Pt, buttons: number): boolean => {
     if (!active) return false;
+    if (edit && buttons & 1) {
+      const m = markups.find((x) => x.id === edit.markId);
+      if (!m) return true;
+      const o = originOf(m);
+      const anchors = [...edit.anchors];
+      anchors[edit.index] = { x: p.x - o.x, y: p.y - o.y };
+      setEdit({ ...edit, anchors, moved: true });
+      return true;
+    }
     if (tool === 'sketch-trim') {
       const m = markAt(p);
       const s = m ? null : seamAt(p);
@@ -557,7 +710,7 @@ export function useSketchTools(a: SketchArgs) {
       }
       return true;
     }
-    if ((tool === 'sketch-lines' || tool === 'sketch-curve') && pts.length) {
+    if (POINT_TOOLS.has(tool) && pts.length) {
       setHover(snapAt(p));
       return false;
     }
@@ -565,6 +718,14 @@ export function useSketchTools(a: SketchArgs) {
   };
 
   const up = (): boolean => {
+    if (active && edit) {
+      const m = markups.find((x) => x.id === edit.markId);
+      // One undo step per drag.
+      if (m && edit.moved)
+        commitMark(refit(m, edit.anchors), `Move point ${edit.index + 1} of mark ${markNo(m)}`);
+      setEdit(null);
+      return true;
+    }
     if (!active || !stroke.current) return false;
     const raw = tidy(stroke.current, 0.8 / Math.max(0.05, zoom));
     stroke.current = null;
@@ -591,8 +752,28 @@ export function useSketchTools(a: SketchArgs) {
   };
 
   const doubleClick = (): boolean => {
-    if (!active || !(tool === 'sketch-lines' || tool === 'sketch-curve') || !pts.length)
-      return false;
+    if (!active || !POINT_TOOLS.has(tool) || !pts.length) return false;
+    // A double click on the line of an editable mark adds a point there (R6).
+    if (tidy(pts, Math.max(1, 4 / zoom)).length <= 1) {
+      const seg = segmentAt(pts[0]!);
+      if (seg) {
+        reset();
+        const an = anchorsOf(seg.mark);
+        an.splice(seg.at, 0, seg.local);
+        commitMark(
+          refit(
+            seg.mark,
+            an,
+            seg.mark.corners
+              ? { corners: seg.mark.corners.map((i) => (i >= seg.at ? i + 1 : i)) }
+              : {},
+          ),
+          `Add a point to mark ${markNo(seg.mark)}`,
+        );
+        setPick({ markId: seg.mark.id, index: seg.at });
+        return true;
+      }
+    }
     // The double click's second click added a point at the same place.
     finishPoints(false);
     return true;
@@ -603,6 +784,8 @@ export function useSketchTools(a: SketchArgs) {
     if (k === 'escape') {
       reset();
       setCard(null);
+      setPick(null);
+      setEdit(null);
       return true;
     }
     if (k === 'enter' && pts.length) {
@@ -626,7 +809,7 @@ export function useSketchTools(a: SketchArgs) {
   // ── drawing ──
   const px = 1 / Math.max(0.05, zoom);
   const marksSvg = markups.map((m, i) => {
-    const c = canvasOf(m);
+    const c = canvasOf(edit?.markId === m.id ? refit(m, edit.anchors) : m);
     if (!c.length) return null;
     const sel = sk.selected === m.id;
     const at = c[0]!;
@@ -791,8 +974,8 @@ export function useSketchTools(a: SketchArgs) {
   });
 
   const livePts =
-    tool === 'sketch-curve' && pts.length
-      ? curveThrough(hover ? [...pts, hover] : pts, false)
+    (tool === 'sketch-curve' || tool === 'sketch-points') && pts.length
+      ? fitPoints(hover ? [...pts, hover] : pts, { mode: FIT_OF[tool] }).points
       : hover
         ? [...pts, hover]
         : pts;
@@ -824,16 +1007,32 @@ export function useSketchTools(a: SketchArgs) {
             strokeLinecap="round"
           />
           {pts.map((p, i) => (
-            <circle
-              key={i}
-              cx={p.x}
-              cy={p.y}
-              r={(i === 0 && pts.length >= 3 ? 5 : 3) * px}
-              fill={i === 0 ? '#fff' : sk.color}
-              stroke={sk.color}
-              strokeWidth={1.2 * px}
-            />
+            <g key={i}>
+              <circle
+                cx={p.x}
+                cy={p.y}
+                r={(i === 0 && pts.length >= 3 ? 5 : 3) * px}
+                fill={i === 0 ? '#fff' : sk.color}
+                stroke={sk.color}
+                strokeWidth={1.2 * px}
+              />
+              {tool === 'sketch-points' ? (
+                <text
+                  x={p.x + 6 * px}
+                  y={p.y - 6 * px}
+                  fontSize={10 * px}
+                  fontWeight="bold"
+                  fill={sk.color}
+                  data-testid="point-number"
+                >
+                  {i + 1}
+                </text>
+              ) : null}
+            </g>
           ))}
+          {tool === 'sketch-points' && pts.length >= 2 ? (
+            <Arrow from={pts[pts.length - 2]!} to={pts[pts.length - 1]!} px={px} color={sk.color} />
+          ) : null}
           {hover ? (
             <text
               x={hover.x + 8 * px}
@@ -847,6 +1046,70 @@ export function useSketchTools(a: SketchArgs) {
           ) : null}
         </>
       ) : null}
+    </g>
+  );
+
+  // Points of the editable marks (R6): drag them, Alt-click to remove; the picked mark is numbered.
+  const handlesSvg = (
+    <g data-testid="mark-anchors">
+      {markups.filter(editable).map((m) => {
+        const o = originOf(m);
+        const picked = pick?.markId === m.id;
+        const fitted = fitOf(m) === 'fitted';
+        const corners = new Set(
+          fitted
+            ? fitPoints(anchorsOf(m), { closed: m.closed, corners: m.corners ?? null }).corners
+            : [],
+        );
+        return anchorsOf(m).map((q, i) => {
+          const x = q.x + o.x;
+          const y = q.y + o.y;
+          const r = (picked ? 4.5 : 3.2) * px;
+          const sel = picked && pick?.index === i;
+          return (
+            <g
+              key={`${m.id}-${i}`}
+              data-testid="mark-anchor"
+              data-mark-id={m.id}
+              data-index={i}
+              data-corner={corners.has(i) ? 'true' : 'false'}
+              pointerEvents="none"
+            >
+              {corners.has(i) ? (
+                <rect
+                  x={x - r}
+                  y={y - r}
+                  width={2 * r}
+                  height={2 * r}
+                  fill={sel ? '#7c3aed' : '#fff'}
+                  stroke="#7c3aed"
+                  strokeWidth={1.2 * px}
+                />
+              ) : (
+                <circle
+                  cx={x}
+                  cy={y}
+                  r={r}
+                  fill={sel ? '#7c3aed' : '#fff'}
+                  stroke="#7c3aed"
+                  strokeWidth={1.2 * px}
+                />
+              )}
+              {picked ? (
+                <text
+                  x={x + 7 * px}
+                  y={y - 7 * px}
+                  fontSize={9 * px}
+                  fontWeight="bold"
+                  fill="#7c3aed"
+                >
+                  {i + 1}
+                </text>
+              ) : null}
+            </g>
+          );
+        });
+      })}
     </g>
   );
 
@@ -867,6 +1130,7 @@ export function useSketchTools(a: SketchArgs) {
       ) : null}
       {marksSvg}
       {previewSvg}
+      {active && POINT_TOOLS.has(tool) ? handlesSvg : null}
       {active ? liveSvg : null}
     </g>
   );
@@ -936,6 +1200,7 @@ export function useSketchTools(a: SketchArgs) {
     },
   ];
 
+  const pickMark = pick && !pts.length ? (markups.find((m) => m.id === pick.markId) ?? null) : null;
   const moreTrim = more ? (trims.find((t) => t.id === more.trimId) ?? null) : null;
   const moreTrimPiece = moreTrim ? pieces.find((p) => p.pieceId === moreTrim.pieceId) : undefined;
   const moreOptions = moreTrim ? moreSeams(moreTrim) : [];
@@ -1121,6 +1386,14 @@ export function useSketchTools(a: SketchArgs) {
         </button>
       </div>
     </div>
+  ) : pickMark && editable(pickMark) ? (
+    <PointCard
+      mark={pickMark}
+      no={markNo(pickMark)}
+      index={pick?.index ?? null}
+      onCommit={commitMark}
+      onClose={() => setPick(null)}
+    />
   ) : null;
 
   return {
@@ -1131,6 +1404,128 @@ export function useSketchTools(a: SketchArgs) {
     key,
     svg,
     panel,
-    busy: !!(pts.length || stroke.current || card || text),
+    busy: !!(pts.length || stroke.current || card || text || pick || edit),
   };
+}
+
+/** Direction arrow on the last segment of the points being dropped. */
+function Arrow({ from, to, px, color }: { from: Pt; to: Pt; px: number; color: string }) {
+  const L = dist(from, to);
+  if (L < 1e-6) return null;
+  const ux = (to.x - from.x) / L;
+  const uy = (to.y - from.y) / L;
+  const mx = (from.x + to.x) / 2;
+  const my = (from.y + to.y) / 2;
+  const s = 6 * px;
+  const d = `M${mx - ux * s - uy * s * 0.6} ${my - uy * s + ux * s * 0.6}L${mx} ${my}L${mx - ux * s + uy * s * 0.6} ${my - uy * s - ux * s * 0.6}`;
+  return <path d={d} fill="none" stroke={color} strokeWidth={1.4 * px} data-testid="point-arrow" />;
+}
+
+const FIT_LABELS: Record<FitMode, string> = {
+  fitted: 'Fitted',
+  lines: 'Straight lines',
+  smooth: 'Smooth curve',
+};
+
+/** The picked point mark (R6): how its points are read, and corner / smooth per point. */
+function PointCard({
+  mark,
+  no,
+  index,
+  onCommit,
+  onClose,
+}: {
+  mark: Markup;
+  no: number;
+  index: number | null;
+  onCommit: (next: Markup, label: string) => void;
+  onClose: () => void;
+}) {
+  const anchors = mark.anchors ?? [];
+  const mode = fitOf(mark);
+  const r = fitPoints(anchors, { closed: mark.closed, mode, corners: mark.corners ?? null });
+  const isCorner = index !== null && r.corners.includes(index);
+  const setCorner = (corner: boolean) => {
+    if (index === null) return;
+    const next = new Set(r.corners);
+    if (corner) next.add(index);
+    else next.delete(index);
+    onCommit(
+      refit(mark, anchors, { corners: [...next].sort((x, y) => x - y) }),
+      `Point ${index + 1} of mark ${no}: ${corner ? 'corner' : 'smooth'}`,
+    );
+  };
+  return (
+    <div
+      className="absolute top-2 right-2 z-20 flex w-[min(320px,calc(100%-32px))] flex-col gap-1.5 rounded-lg border bg-background p-2 text-[12px] shadow-lg"
+      role="dialog"
+      aria-label={`Mark ${no} points`}
+      data-testid="point-edit-card"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <span className="font-medium">
+          Mark {no} · {anchors.length} points
+        </span>
+        <span className="text-muted-foreground" data-testid="fit-shape">
+          {FIT_SHAPE_LABELS[r.shape]}
+        </span>
+      </div>
+      <div className="flex flex-wrap gap-1" role="group" aria-label="Reading">
+        {(['fitted', 'lines', 'smooth'] as const).map((m) => (
+          <button
+            key={m}
+            type="button"
+            aria-pressed={mode === m}
+            className={cn(
+              'rounded border px-2 py-0.5',
+              mode === m ? 'bg-primary/10 font-medium text-primary' : 'hover:bg-accent',
+            )}
+            onClick={() =>
+              mode !== m &&
+              onCommit(
+                refit(mark, anchors, { fit: m }),
+                `Mark ${no}: ${FIT_LABELS[m].toLowerCase()}`,
+              )
+            }
+            data-testid={`fit-${m}`}
+          >
+            {FIT_LABELS[m]}
+          </button>
+        ))}
+      </div>
+      {index !== null && mode === 'fitted' ? (
+        <div className="flex items-center gap-1.5" data-testid="point-kind">
+          <span>Point {index + 1}:</span>
+          {([true, false] as const).map((c) => (
+            <button
+              key={String(c)}
+              type="button"
+              aria-pressed={isCorner === c}
+              className={cn(
+                'rounded border px-2 py-0.5',
+                isCorner === c ? 'bg-primary/10 font-medium text-primary' : 'hover:bg-accent',
+              )}
+              onClick={() => isCorner !== c && setCorner(c)}
+              data-testid={c ? 'point-corner' : 'point-smooth'}
+            >
+              {c ? 'Corner' : 'Smooth'}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      <span className="text-[11px] text-muted-foreground">
+        Drag a point to move it · double-click the line to add one · Alt-click a point to remove it.
+      </span>
+      <div className="flex justify-end">
+        <button
+          type="button"
+          className="rounded px-2 py-0.5 hover:bg-accent"
+          onClick={onClose}
+          data-testid="point-edit-close"
+        >
+          Done
+        </button>
+      </div>
+    </div>
+  );
 }

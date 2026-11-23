@@ -7,7 +7,7 @@
 | Field                 | Value                                                                                                |
 | --------------------- | ---------------------------------------------------------------------------------------------------- |
 | **Current iteration** | **Owner requests R1–R10** ([`12-owner-requests-r1.md`](12-owner-requests-r1.md)); I22 paused         |
-| Status                | `in_progress` — R9, R8, R10, R1 done (ADR-091, ADR-092); next R3                                     |
+| Status                | `in_progress` — R9, R8, R10, R1, R3, R2, R6, R4 part 1 done (ADR-091–096); next R5                   |
 | Branch                | `main`                                                                                               |
 | Last updated          | 2026-11-02 (AI studio demo track, ADR-056)                                                           |
 | Blockers              | None. Owner input welcome on ADR-008, ADR-009, ADR-010, ADR-011; please confirm ADR-021 (SeaweedFS). |
@@ -134,6 +134,38 @@ _(date — iteration — what changed — why — ADR link)_
 ## Session log
 
 _Newest first. One entry per session. Keep entries short but sufficient for another machine to resume._
+
+### 2026-11-23 — Owner request R4 part 1: piece measurements (ADR-096) — DONE
+
+- Owner: "next" → R4 (part 1 only — the message was cut off, Q1).
+- Built (ADR-096): pattern-model `measure.ts` (measurePiece, setMeasurement, setCurveDepth, setCornerAngle, setMeasurementKeeping with locks); right panel **Measure** tab with grouped values (Overall, Edges, Corners, Construction, Matching), typed changes as one undo step, padlocks, canvas highlight on hover.
+- Tests: pattern-model `measure.test.ts`; e2e `measurements.spec.ts` (front edges / depth / corners / matching listed, hover highlight, locked armhole kept while the side seam grows, back asked about in Messages, locked hem refuses a width change, depth change + undo).
+- No migration. **Owner actions:** `pnpm build`, restart `pnpm dev`. **Owner:** please send the rest of the R4 message ("Second would be again currently when we select…").
+- **Next step:** R5 — preview look and materials.
+
+### 2026-11-23 — Owner request R6: Point pencil (ADR-095) — DONE
+
+- Owner: "next" → R6 (after committing R2).
+- Built (ADR-095): pattern-model `point-fit.ts` (corner reading, straight / arc / centripetal Catmull-Rom runs, shape names); `Markup.anchors / corners / fit`; Point pencil tool with numbered points and direction arrow; point editing (drag, double-click to add, Alt-click to remove, corner / smooth, reading switch) for Point pencil, Point to point and Curve marks.
+- Tests: pattern-model `point-fit.test.ts` (5-click scoop → smooth U without kinks through every point, 3-click V, collinear, arc, S, reading switch, closed); e2e `point-pencil.spec.ts` (numbers + arrow, U, drag point 3 + undo/redo, corner/smooth, reading switch, Alt-click remove, V, Point to point drag + double-click add).
+- No migration (optional fields). **Owner actions:** `pnpm build`, restart `pnpm dev`.
+- **Next step:** R4 part 1 — rich piece measurements (Q1: build part 1 only).
+
+### 2026-11-23 — Owner request R2: save points (ADR-094) — DONE
+
+- Owner: "next" → R2.
+- Built (ADR-094): `working_copy_checkpoints` + `SavePointsService` / routes (list, make, get, rename, delete); restore as one `replace_state` operation with an automatic save point first (also before a revision restore); operation `meta { label, groupId }` → `design_operations.client_meta`; `GET …/operations/undo-history` + editor-core `rebuildCommandStack`; web: Ctrl+S = save point, Save point button (optional name), History → Save points (Restore, Compare, Rename, Delete, Automatic), automatic save points before AI sketch changes, every 10 min of edits, on tab hide; undo rebuilt after a reload with a note in Messages.
+- Tests: editor-core rebuild tests; web compare/name tests, shortcuts test; API integration `save-points.int.test.ts` (idempotent make, auto dedupe, restore + undo, NO_CHANGES, undo-history labels, rename/delete, revision restore keeps a save point) + tenant isolation fixture; e2e `save-points.spec.ts` (Ctrl+S, reload → undo/redo, compare, restore, undo the restore, restore the automatic one, rename, delete). verify green, e2e 54 passed.
+- Migration `20261123150000_save_points`. **Owner actions:** `pnpm db:migrate`, `pnpm build`, restart `pnpm dev`.
+- **Next step:** R6 — point pencil.
+
+### 2026-11-23 — Owner request R3: Messages panel (ADR-093) — DONE
+
+- Owner: "next" → R3.
+- Built (ADR-093): `editor_messages` table + `editor-messages` API module (list, create idempotent with `replaces`, answer/dismiss, `/history` for undo/redo); editor store `lastChangeKey` + `historyEvent` (local change ids ↔ undo steps); web `features/editor/messages/` (store, provider, panel, follow-up questions); **Messages** tab with open-count badge in the pattern editor; the seam/relativity note moved from the canvas into the panel; editor notes and sketch results logged there.
+- Tests: API integration `editor-messages.int.test.ts` + tenant isolation fixture; web unit `messages-store.test.ts`, store test for undo causes; e2e linked-editing (badge, answer, undo reopens, redo, reload keeps it answered), pairs, sketch (note withdrawn by undo).
+- Migration `20261123120000_editor_messages`. **Owner actions:** `pnpm db:migrate`, `pnpm build`, restart `pnpm dev`.
+- **Next step:** R2 — Ctrl+S save points.
 
 ### 2026-11-23 — Owner request R1: pattern overview on A4 (ADR-092) — DONE
 

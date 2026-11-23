@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createStore } from 'zustand/vanilla';
 
 import { ShortcutsProvider } from '@/lib/shortcuts-provider';
 
+import { SavePointsProvider } from '../save-points/save-points-context';
 import type { EditorStore, EditorStoreState } from '../store';
 import { EditorStoreProvider } from '../store-context';
 
@@ -25,13 +27,25 @@ function setup() {
     clearSelection: vi.fn(),
     setTool: vi.fn(),
   };
-  const store = createStore(() => actions as unknown as EditorStoreState) as EditorStore;
+  // Read-only here: Ctrl+S then only saves (a save point needs edit rights, R2).
+  const store = createStore(
+    () =>
+      ({
+        ...actions,
+        meta: { capabilities: { canEdit: false } },
+        inspect: null,
+      }) as unknown as EditorStoreState,
+  ) as EditorStore;
   render(
-    <ShortcutsProvider>
-      <EditorStoreProvider store={store}>
-        <Harness />
-      </EditorStoreProvider>
-    </ShortcutsProvider>,
+    <QueryClientProvider client={new QueryClient()}>
+      <ShortcutsProvider>
+        <EditorStoreProvider store={store}>
+          <SavePointsProvider orgId="o" designId="d">
+            <Harness />
+          </SavePointsProvider>
+        </EditorStoreProvider>
+      </ShortcutsProvider>
+    </QueryClientProvider>,
   );
   return actions;
 }

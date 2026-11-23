@@ -58,6 +58,15 @@ export interface PatternUi {
   setGarmentTab: (v: string | null) => void;
   /** The canvas (zoom, reveal a piece, open a part's styles), shared with the side panels. */
   cad: RefObject<CadApi | null>;
+  /** A measurement row the pointer is over (R4): its edge or point is highlighted on the canvas. */
+  measureHover: MeasureHover | null;
+  setMeasureHover: (h: MeasureHover | null) => void;
+}
+
+export interface MeasureHover {
+  pieceId: string;
+  edge?: string;
+  point?: { x: number; y: number };
 }
 
 export const ALL_GARMENTS = '__all';
@@ -141,6 +150,7 @@ export function PatternUiProvider({ children }: { children: ReactNode }) {
   const [linked, setLinked] = useState(false);
   const [nested, setNested] = useState<string[] | null>(null);
   const [garmentTab, setGarmentTab] = useState<string | null>(null);
+  const [measureHover, setMeasureHover] = useState<MeasureHover | null>(null);
   const cad = useRef<CadApi | null>(null);
   // Sketching shows its marks in the left panel (ADR-082).
   const sketchTab = (c: ToolCategory) => {
@@ -201,6 +211,8 @@ export function PatternUiProvider({ children }: { children: ReactNode }) {
         garmentTab,
         setGarmentTab,
         cad,
+        measureHover,
+        setMeasureHover,
       }}
     >
       {children}

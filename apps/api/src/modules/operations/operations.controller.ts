@@ -4,8 +4,11 @@ import {
   operationListQuerySchema,
   operationListResponseSchema,
   operationParamsSchema,
+  restoreSavePointRequestSchema,
+  savePointParamsSchema,
   submitOperationRequestSchema,
   submitOperationResponseSchema,
+  undoHistoryResponseSchema,
   validateOperationRequestSchema,
   validateOperationResponseSchema,
 } from '@ai-designer/contracts';
@@ -86,6 +89,19 @@ export class DesignOperationsController {
     return this.operations.validate(authzContext(req), designId, body);
   }
 
+  @Get('undo-history')
+  @RequirePermission('design.view', { resource: DESIGN })
+  @Endpoint({
+    summary: 'My steps since the last commit, to rebuild undo after a reload (R2)',
+    tags: ['operations'],
+    params: designParamsSchema,
+    response: undoHistoryResponseSchema,
+    errors: ['NOT_FOUND', 'PERMISSION_DENIED'],
+  })
+  undoHistory(@Req() req: Request, @Param('designId') designId: string) {
+    return this.operations.undoHistory(authzContext(req), designId);
+  }
+
   @Get()
   @RequirePermission('design.view', { resource: DESIGN })
   @Endpoint({
@@ -120,5 +136,39 @@ export class OperationsController {
   })
   get(@Req() req: Request, @Param('operationId') operationId: string) {
     return this.operations.get(authzContext(req), operationId);
+  }
+}
+
+/** Restoring a save point (R2, ADR-094) is a design operation, so it lives here. */
+@Controller('orgs/:orgId/designs/:designId/save-points/:savePointId/restore')
+export class SavePointRestoreController {
+  constructor(private readonly operations: OperationsService) {}
+
+  @Post()
+  @HttpCode(200)
+  @RequirePermission('design.edit', { resource: DESIGN })
+  @Endpoint({
+    summary:
+      'Restore a save point: keep the current state as an automatic save point, then replace the working copy (one undoable operation)',
+    tags: ['operations'],
+    params: savePointParamsSchema,
+    body: restoreSavePointRequestSchema,
+    response: submitOperationResponseSchema,
+    errors: [
+      'NOT_FOUND',
+      'PERMISSION_DENIED',
+      'VALIDATION_FAILED',
+      'VALIDATION_BLOCKED',
+      'CONCURRENT_MODIFICATION',
+      'NO_CHANGES',
+    ],
+  })
+  restore(
+    @Req() req: Request,
+    @Param('designId') designId: string,
+    @Param('savePointId') savePointId: string,
+    @Body() body: z.output<typeof restoreSavePointRequestSchema>,
+  ) {
+    return this.operations.restoreSavePoint(authzContext(req), designId, savePointId, body);
   }
 }

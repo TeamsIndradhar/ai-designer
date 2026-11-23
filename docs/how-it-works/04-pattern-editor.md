@@ -43,6 +43,24 @@ sequenceDiagram
 - **Undo/redo** send `revert_operation` to the server (history is server operations, not local
   snapshots). Several quick changes with the same group (a drag, a typing burst) undo as one step.
 - Only one writer at a time: if someone else changed the working copy you get a conflict dialog.
+- **Undo survives a reload** (ADR-094): each change is stored with the name the editor gave it, and
+  when the editor opens it rebuilds your undo steps since the last commit from the server's log
+  ("History restored after reload" in Messages). Redo starts empty after a reload.
+
+### Three ways to keep work safe (ADR-094)
+
+| Safety     | What                                                                                                                                                                                                                          |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Undo       | steps of your own changes — this session and after a reload                                                                                                                                                                   |
+| Save point | **Ctrl+S** or the **Save point** button by the save chip: a snapshot of the working copy, named after the time and your last changes (or your own name). Kept until deleted; listed in **History → Save points** for the team |
+| Commit     | an immutable revision (approvals, tech packs)                                                                                                                                                                                 |
+
+The editor also makes **automatic** save points (switch in the Save points list): before an AI
+sketch change is accepted, before a revision or a save point is restored, every 10 minutes of
+editing, and when you leave the editor tab with changes. The newest 30 automatic ones are kept.
+**Restore** keeps the current state as a save point first and is one undo step; **Compare** says
+which pieces, marks, trims or parts differ from now. Where: `apps/web/src/features/editor/save-points/`,
+API `designs/save-points.*` (table `working_copy_checkpoints`) and the restore in the operations module.
 
 ## Two ways to change patterns
 
@@ -251,8 +269,13 @@ sequenceDiagram
   on _All garments_, SVG download; pieces it cannot draw yet (trousers, shorts, dungarees, ties…) are listed
   under it, never guessed (today every drafted garment is fully drawn). Hide/show: View & output → _Garment flat_.
 
-- **Sketch & AI** (ADR-082, `cad/sketch-tools.tsx`, `editor/patterns/sketch-panel.tsx`). Six tools to
-  mark changes on the pattern: _Pencil_ (freehand), _Point to point_ (straight segments; snaps to seam
+- **Sketch & AI** (ADR-082, `cad/sketch-tools.tsx`, `editor/patterns/sketch-panel.tsx`). Seven tools to
+  mark changes on the pattern: _Pencil_ (freehand), _Point pencil_ (R6, ADR-095: click the points the
+  line must pass through — numbered, with an arrow for the direction; the shape is worked out for
+  you: straight where the points line up, an arc or a smooth curve elsewhere, sharp at corners, named
+  V / U-scoop / S-curve / arc; drag points to reshape, double-click the line to add one, Alt-click to
+  remove one, set a point to corner or smooth, switch the reading Fitted · Straight lines · Smooth
+  curve — the same editing works on Point to point and Curve marks), _Point to point_ (straight segments; snaps to seam
   corners and notches, Shift = 45°, live lengths), _Curve_, _Area_ (lasso; intent change / remove /
   add / fill colour), _Note_ and _Eraser_. Tip size, ink and fill colour are in the options strip. Marks
   are kept in the design (`markups`, op `set_markups`, undoable) and never change a piece by
@@ -295,14 +318,15 @@ sequenceDiagram
 
 ## Side panels
 
-| Tab       | Contents                                                                                                                                                                                                                                                                                                                                                                          |
-| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Piece** | name, source, size, seam allowance, cut quantity, transforms, lengthen/widen, point editing, **seam table** (length, intake, SA per seam, fold)                                                                                                                                                                                                                                   |
-| **Sizes** | garment / for / **size standard** (International, UK, US, EU, an organization size chart or a _Dress form · name_) / size; body measurements of every garment of the set (chart value or yours, reset); **Save as…** keeps the body on screen as a new dress form, a new size chart or a size in a chart, and can switch the design to it (ADR-080); ease; seam and hem allowance |
-| **Style** | one section per garment with all its options; add/remove set garments                                                                                                                                                                                                                                                                                                             |
-| **Fit**   | the seam checks (fits / check / does not fit), per garment in a set                                                                                                                                                                                                                                                                                                               |
+| Tab         | Contents                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Piece**   | name, source, size, seam allowance, cut quantity, transforms, lengthen/widen, point editing, **seam table** (length, intake, SA per seam, fold)                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| **Measure** | (R4, ADR-096) every measurement of the selected piece: width, length along the grain, area; each edge's length, slant (chord), curve depth and angle to the grain; corner angles; darts, pleats, notch positions, button spacing; each seam's partner and the difference. Type a length, depth, angle, width or length — the piece changes as little as it can (one undo step); a padlock keeps a value fixed (a change that would move it is refused with the reason); hovering a row lights up its edge or point; joined pieces that no longer fit are asked about in Messages |
+| **Sizes**   | garment / for / **size standard** (International, UK, US, EU, an organization size chart or a _Dress form · name_) / size; body measurements of every garment of the set (chart value or yours, reset); **Save as…** keeps the body on screen as a new dress form, a new size chart or a size in a chart, and can switch the design to it (ADR-080); ease; seam and hem allowance                                                                                                                                                                                                |
+| **Style**   | one section per garment with all its options; add/remove set garments                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| **Fit**     | the seam checks (fits / check / does not fit), per garment in a set                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 
-The right panel's other tabs: **Looks** (look previews, below), **History** (revisions — compare,
+The right panel's other tabs: **Messages** (below), **Looks** (look previews, below), **History** (revisions — compare,
 inspect, restore) and **Sketch** (reference images). This session's operations (undo/redo) and the
 validation findings are in the bottom bar (**Operations**, **Validation**) only. Side panels never
 scroll sideways: their content wraps. Left: **pieces grouped by garment, then by part**, with "×2" cut quantity and an _edited_
@@ -373,3 +397,14 @@ design) scaled down on one to three A4 sheets, all at one round scale (1:4, 1:6,
 shows its name, how many to cut and its size; the seams show their lengths. A 10 cm bar on every
 sheet lets you measure the print with a ruler. **Actual Size Print** is still there for full-size
 sheets to tape together.
+
+## Messages panel (ADR-093)
+
+Questions and notes from the editor are listed in the right panel's **Messages** tab instead of
+popping up over the canvas; the tab shows how many are still open. When a change makes a joined
+piece stop fitting (a longer front side seam, a reshaped sleeve hem), a question lists the pieces
+that should follow — tick them and **Update**, or **Keep as is**. Messages are saved with the
+design, so a reload shows the same list, and **All** shows the resolved, dismissed and undone ones.
+Undo is tied in: undoing the change that raised a message withdraws it, undoing the answer opens
+the question again, and redo puts things back. Where: `apps/web/src/features/editor/messages/`
+and the API module `apps/api/src/modules/editor-messages/` (table `editor_messages`).

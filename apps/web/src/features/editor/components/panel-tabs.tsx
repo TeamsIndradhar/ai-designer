@@ -10,6 +10,9 @@ export interface PanelTab<T extends string> {
   label: string;
 }
 
+/** Small counts shown next to tab labels (open messages…), by tab id. */
+export type TabBadges<T extends string> = Partial<Record<T, number>>;
+
 type TabStore<T extends string> = UseBoundStore<StoreApi<{ tab: T; setTab: (t: T) => void }>>;
 
 /** A tab state shared by a panel's title row and its content (UI state only, never the design). */
@@ -26,12 +29,14 @@ export function PanelTabs<T extends string>({
   label,
   tabs,
   store,
+  badges,
 }: {
   /** Prefix for element ids (`<name>-tab-<id>`, `<name>-panel-<id>`). */
   name: string;
   label: string;
   tabs: readonly PanelTab<T>[];
   store: TabStore<T>;
+  badges?: TabBadges<T>;
 }) {
   const { tab, setTab } = store();
   return (
@@ -66,6 +71,14 @@ export function PanelTabs<T extends string>({
           )}
         >
           {t.label}
+          {badges?.[t.id] ? (
+            <span
+              className="ml-1 rounded-full bg-amber-500 px-1.5 text-[10px] text-white"
+              data-testid={`${name}-badge-${t.id}`}
+            >
+              {badges[t.id]}
+            </span>
+          ) : null}
         </button>
       ))}
     </div>

@@ -25,6 +25,7 @@ import { ProjectsService } from '../projects/projects.service.js';
 
 import { DesignCommitHooks } from './commit-hooks.js';
 import { RevisionService } from './revision.service.js';
+import { SavePointsService } from './save-points.service.js';
 
 /** At most this many findings travel back in an error or a response. */
 const MAX_FINDINGS = 50;
@@ -43,6 +44,7 @@ export class WorkingCopyService {
     private readonly revisions: RevisionService,
     private readonly projects: ProjectsService,
     private readonly commitHooks: DesignCommitHooks,
+    private readonly savePoints: SavePointsService,
   ) {}
 
   /** Parses (upgrading older schema versions) and validates a state; blocking findings throw. */
@@ -290,6 +292,13 @@ export class WorkingCopyService {
         body.revisionId,
         designId,
       );
+      // R2: the state before the restore is kept as an automatic save point.
+      await this.savePoints.snapshot(tx, ctx.organizationId, designId, {
+        name: `Before restoring ${source.row.displayId.replace(/^.*-(R\d+)$/, '$1')}`,
+        auto: true,
+        reason: 'restore',
+        userId: ctx.userId,
+      });
       const semantic = semanticHash(source.state);
       const head = await this.revisions.headSemanticHash(tx, design);
       const updated = await this.write(tx, current, {

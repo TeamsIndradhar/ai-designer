@@ -8,6 +8,7 @@ import { AuditModule } from './modules/audit/audit.module.js';
 import { AuthorizationModule } from './modules/authorization/authorization.module.js';
 import { DesignsModule } from './modules/designs/designs.module.js';
 import { DevExamplesModule } from './modules/dev-examples/dev-examples.module.js';
+import { EditorMessagesModule } from './modules/editor-messages/editor-messages.module.js';
 import { IdentityModule } from './modules/identity/identity.module.js';
 import { JobsModule } from './modules/jobs/jobs.module.js';
 import { LooksModule } from './modules/looks/looks.module.js';
@@ -50,6 +51,7 @@ const FEATURE_MODULES: DynamicModule['imports'] = [
   LooksModule,
   PatternEditsModule,
   JobsModule,
+  EditorMessagesModule,
   SizeChartsModule,
   PatternLibraryModule,
   OrganizationsModule,

@@ -54,7 +54,9 @@ import { fabricUrlFor } from '@/features/patterns/surface/surface-editor';
 import { useFlag } from '@/lib/flags';
 import { cn } from '@/lib/utils';
 
+import { useFollowUpQuestions } from '../messages/follow-ups';
 import { useEditor } from '../store-context';
+
 
 import {
   ArrangeOptions,
@@ -71,6 +73,7 @@ import {
   ViewOptions,
 } from './cad-chrome';
 import { usePartFocus } from './library-store';
+import { MeasurementsPanel } from './measurements-panel';
 import {
   PatternUiProvider,
   ALL_GARMENTS,
@@ -205,6 +208,7 @@ export function PatternViewport() {
   const cad = ui.cad;
   const garments = useGarmentPieces();
   const pieces = garments.pieces;
+  useFollowUpQuestions(pieces, canEdit);
   const piece = pieces.find((p) => p.pieceId === selected) ?? null;
   const arrange = useArrange(pieces, fabricCm);
   // All-sizes view (ADR-072).
@@ -436,6 +440,7 @@ export function PatternViewport() {
             spec={state.patternSpec ?? null}
             onStyle={(s, label) => redraftStyle(s, label)}
             apiRef={cad}
+            highlight={ui.measureHover}
             fabric={
               category === 'arrange'
                 ? { x: 0, y: 0, width: fabricCm * 10, length: arrange.packed.lengthMm }
@@ -600,8 +605,11 @@ export function PatternSidePanel() {
   const bad = checks.filter((c) => c.status !== 'ok').length;
   return (
     <Tabs defaultValue="measurements" className="flex min-h-0 flex-1 flex-col">
-      <TabsList className="mx-2 mt-2 grid grid-cols-4">
+      <TabsList className="mx-2 mt-2 grid grid-cols-5">
         <TabsTrigger value="piece">Piece</TabsTrigger>
+        <TabsTrigger value="measure" data-testid="tab-measure">
+          Measure
+        </TabsTrigger>
         <TabsTrigger value="measurements">Sizes</TabsTrigger>
         <TabsTrigger value="style">Style</TabsTrigger>
         <TabsTrigger value="checks">
@@ -640,6 +648,15 @@ export function PatternSidePanel() {
           ) : (
             <p className="text-[12px] text-muted-foreground">
               Select a piece on the pattern or in the list.
+            </p>
+          )}
+        </TabsContent>
+        <TabsContent value="measure">
+          {piece ? (
+            <MeasurementsPanel piece={piece} pieces={pieces} unit={unit} disabled={!canEdit} />
+          ) : (
+            <p className="text-[12px] text-muted-foreground">
+              Select a piece to see all its measurements.
             </p>
           )}
         </TabsContent>

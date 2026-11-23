@@ -145,3 +145,70 @@ export function clearHistory(
 /** The boundary was shown to the person. */
 export const acknowledgeBoundary = (stack: CommandStack): CommandStack =>
   stack.boundary ? { ...stack, boundary: null } : stack;
+
+/** One stored server operation, as the API lists them for rebuilding undo (R2, ADR-094). */
+export interface StoredStep {
+  id: string;
+  /** Set on `revert_operation`s: the operation they took back (an undo, or a redo of one). */
+  revertsOperationId: string | null;
+  status: string;
+  /** The server stored an exact inverse. */
+  hasInverse: boolean;
+  label: string | null;
+  groupId: string | null;
+  operationType: string;
+  createdAt: string;
+}
+
+const typeLabel = (t: string) => {
+  const s = t.replace(/_/g, ' ');
+  return s.charAt(0).toUpperCase() + s.slice(1);
+};
+
+/**
+ * Rebuilds the undo history after a reload from the stored operations (R2, ADR-094). A change
+ * followed by revert operations is undone after an odd number of them and active again (redone)
+ * after an even number; an active change becomes an undo step whose current operation is the last
+ * of its chain — exactly what the live stack would hold. Steps are ordered by when they last
+ * became active, merged by undo group like `recordOperation`, and a change that could not be
+ * undone cuts everything before it. Redo is not rebuilt.
+ */
+export function rebuildCommandStack(
+  steps: readonly StoredStep[],
+  options: { maxDepth?: number } = {},
+): CommandStack {
+  const stack = createCommandStack(options);
+  const next = new Map<string, StoredStep>();
+  for (const s of steps) if (s.revertsOperationId) next.set(s.revertsOperationId, s);
+  const time = (s: StoredStep) => `${s.createdAt}|${s.id}`;
+  let barrier = '';
+  const active: { root: StoredStep; tail: StoredStep }[] = [];
+  for (const root of steps) {
+    if (root.revertsOperationId || root.operationType === 'revert_operation') continue;
+    let tail = root;
+    let depth = 0;
+    for (let n = next.get(tail.id); n; n = next.get(tail.id)) {
+      tail = n;
+      depth++;
+    }
+    if (depth % 2 !== 0 || tail.status !== 'completed') continue;
+    if (!tail.hasInverse) {
+      if (time(tail) > barrier) barrier = time(tail);
+      continue;
+    }
+    active.push({ root, tail });
+  }
+  active.sort((a, b) => (time(a.tail) < time(b.tail) ? -1 : 1));
+  let out = stack;
+  for (const { root, tail } of active) {
+    if (time(tail) < barrier) continue;
+    out = recordOperation(out, {
+      operationId: tail.id,
+      entryId: root.id,
+      label: root.label ?? typeLabel(root.operationType),
+      groupId: root.groupId,
+      revertible: true,
+    });
+  }
+  return out;
+}

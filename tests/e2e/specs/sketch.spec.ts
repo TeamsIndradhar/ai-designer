@@ -133,8 +133,10 @@ test('sketch on the pattern and apply the changes with AI (ADR-082)', async ({ p
   await expect(card).toHaveCount(0);
   await expect(marks).toHaveCount(2);
   // The front lost its corner: the side seams no longer match, and the editor says so.
-  await expect(page.getByText(/side seams no longer fit/)).toBeVisible();
-  await page.getByRole('button', { name: 'Keep as is' }).click();
+  await page.getByRole('tab', { name: /^Messages/ }).click();
+  await expect(page.getByTestId('seam-nudge')).toContainText('side seams no longer fit');
+  await page.getByTestId('nudge-dismiss').click();
+  await expect(page.getByTestId('seam-nudge')).toHaveCount(0);
 
   // Words on the pencil line, then Apply changes with AI (offline demo AI).
   await panel.getByTestId('sketch-mark-text').first().fill('new hem line here');
@@ -176,7 +178,11 @@ test('sketch on the pattern and apply the changes with AI (ADR-082)', async ({ p
   await proposal.getByTestId('sketch-preview-toggle').click();
   await expect(canvas.getByTestId('sketch-preview')).toHaveCount(0);
   await proposal.getByTestId('sketch-accept').click();
-  await expect(page.getByText(/Changed Front/).first()).toBeVisible({ timeout: 15_000 });
+  // The result is a note in the Messages panel (R3), not a pop-up.
+  const applied = page
+    .getByTestId('editor-message')
+    .filter({ hasText: 'Sketch changes applied (AI): Front' });
+  await expect(applied).toHaveAttribute('data-state', 'open', { timeout: 15_000 });
   // The marks the AI used are gone; the proposal is closed.
   await expect(marks).toHaveCount(0);
   await expect(panel.getByTestId('sketch-proposal')).toHaveCount(0);
@@ -184,6 +190,10 @@ test('sketch on the pattern and apply the changes with AI (ADR-082)', async ({ p
   await page.getByTestId('pattern-cad').focus();
   await page.keyboard.press('Control+z');
   await expect(marks).toHaveCount(2);
+  // Undo withdraws the note: gone from Open, kept under All as undone.
+  await expect(applied).toHaveCount(0);
+  await page.getByTestId('messages-show-all').click();
+  await expect(applied).toHaveAttribute('data-state', 'withdrawn');
   // Drawing and erasing before a save cancel out quietly (no "not saved" message).
   await expect(page.getByText('the server did not see a change')).toHaveCount(0);
 

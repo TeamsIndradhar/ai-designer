@@ -16,7 +16,7 @@
  * One store per open design; components subscribe with selectors so an operation does not re-render
  * the whole editor (TECH §9.3).
  */
-import type { DesignFinding, EditorState } from '@ai-designer/contracts';
+import type { DesignFinding, EditorState, SubmitOperationResponse } from '@ai-designer/contracts';
 import {
   applyEntityPatch,
   applyOperation,
@@ -62,6 +62,7 @@ import {
   pendingOps,
   type PendingQueue,
   pruneSelection,
+  rebuildCommandStack,
   recordOperation,
   replay,
   retryDelayMs,
@@ -174,6 +175,13 @@ export interface EditorStoreState {
   historyBusy: boolean;
   lastOperation: { id: string; displayId: string; label: string } | null;
   /**
+   * The local id of the last change made here (R3): messages raised by a change record it as their
+   * cause. Null after an undo / redo or a reload, so those do not raise new messages.
+   */
+  lastChangeKey: string | null;
+  /** The last undo / redo that succeeded, with the local ids of the changes it covered (R3). */
+  historyEvent: { seq: number; direction: 'undo' | 'redo'; causes: string[] } | null;
+  /**
    * Looking at history instead of editing (I19): one revision read-only, or a comparison of two
    * sides (`working` = the working copy). Editing is paused meanwhile.
    */
@@ -185,6 +193,16 @@ export interface EditorStoreState {
   flush(): Promise<void>;
   undo(): Promise<void>;
   redo(): Promise<void>;
+  /**
+   * A change the server makes as one operation (restore a save point, R2): pending changes are
+   * saved first, the result is applied and becomes an undo step. False when it did not happen.
+   */
+  runOperation(
+    label: string,
+    call: (expectedVersion: number) => Promise<SubmitOperationResponse>,
+  ): Promise<boolean>;
+  /** After a reload: rebuild undo from the server's operation log (R2). Returns the step count. */
+  loadUndoHistory(): Promise<number>;
   /** Conflict: discard my pending changes and load the server version. */
   reloadFromServer(): Promise<void>;
   /** Conflict: load the server version and re-apply my pending changes on top. */
@@ -258,6 +276,8 @@ export function createEditorStore(initial: EditorState, deps: EditorDeps): Edito
   let flushTimer: unknown = null;
   let retryTimer: unknown = null;
   let inFlight: Promise<void> | null = null;
+  /** Local change id → the undo step it belongs to (R3: undo withdraws the messages it raised). */
+  const causeEntry = new Map<string, string>();
 
   const { meta, wc } = splitMeta(initial);
   const serverState = wc.state as unknown as GarmentDesignState;
@@ -299,6 +319,8 @@ export function createEditorStore(initial: EditorState, deps: EditorDeps): Edito
     findings: wc.findings,
     historyBusy: false,
     lastOperation: null,
+    lastChangeKey: null,
+    historyEvent: null,
     refusals: {},
     inspect: null,
 
@@ -325,8 +347,9 @@ export function createEditorStore(initial: EditorState, deps: EditorDeps): Edito
         return false;
       }
       if (local.ok && local.changed.length === 0) return false;
+      const localId = newId();
       const queue = enqueue(s.queue, {
-        localId: newId(),
+        localId,
         operation: op,
         label: options.label,
         groupId: options.groupId ?? null,
@@ -341,6 +364,7 @@ export function createEditorStore(initial: EditorState, deps: EditorDeps): Edito
       set({
         queue,
         display,
+        lastChangeKey: localId,
         refusals,
         selection: pruneSelection(s.selection, componentExists(display)),
         save: saveReducer(s.save, { type: 'changed' }),
@@ -350,6 +374,74 @@ export function createEditorStore(initial: EditorState, deps: EditorDeps): Edito
     },
 
     flush: () => flush(),
+
+    async runOperation(label, call) {
+      const s = getState();
+      if (s.historyBusy || s.conflict || s.inspect || !s.meta.capabilities.canEdit) return false;
+      set({ historyBusy: true });
+      try {
+        if (!(await drain())) return false;
+        set({ save: saveReducer(get().save, { type: 'flush_started' }) });
+        const res = await call(get().server.version);
+        const history = recordOperation(get().history, {
+          operationId: res.operation.id,
+          label,
+          groupId: null,
+          revertible: res.operation.revertible,
+        });
+        acceptServer(res, { history });
+        set({
+          lastChangeKey: null,
+          lastOperation: { id: res.operation.id, displayId: res.operation.displayId, label },
+          save: saveReducer(get().save, {
+            type: 'acknowledged',
+            at: now(),
+            pending: hasPending(get().queue),
+          }),
+        });
+        return true;
+      } catch (e) {
+        const err = toApiError(e);
+        if (err.code === 'CONCURRENT_MODIFICATION')
+          set({
+            conflict: { currentVersion: null, dialogOpen: true },
+            save: saveReducer(get().save, { type: 'conflict' }),
+          });
+        else {
+          set({
+            save: saveReducer(get().save, {
+              type: 'acknowledged',
+              at: now(),
+              pending: hasPending(get().queue),
+            }),
+          });
+          notify.error(
+            err.code === 'NO_CHANGES'
+              ? 'Nothing to restore: the design is already like this'
+              : err.message,
+          );
+        }
+        return false;
+      } finally {
+        set({ historyBusy: false });
+      }
+    },
+
+    async loadUndoHistory() {
+      if (!api.undoHistory) return 0;
+      try {
+        const { items } = await api.undoHistory();
+        const s = getState();
+        // Only into an empty history (nothing done yet in this session).
+        if (s.history.undo.length || s.history.redo.length || hasPending(s.queue)) return 0;
+        const history = rebuildCommandStack(items, { maxDepth: s.history.maxDepth });
+        if (!history.undo.length) return 0;
+        set({ history });
+        return history.undo.length;
+      } catch {
+        return 0;
+      }
+    },
 
     undo: () => (getState().inspect ? Promise.resolve() : runHistory('undo')),
     redo: () => (getState().inspect ? Promise.resolve() : runHistory('redo')),
@@ -379,6 +471,7 @@ export function createEditorStore(initial: EditorState, deps: EditorDeps): Edito
           restoredFromRevisionId: fresh.wc.restoredFromRevisionId,
         },
         display: state,
+        lastChangeKey: null,
         queue: emptyQueue,
         conflict: null,
         findings: fresh.wc.findings,
@@ -408,6 +501,7 @@ export function createEditorStore(initial: EditorState, deps: EditorDeps): Edito
           restoredFromRevisionId: fresh.wc.restoredFromRevisionId,
         },
         display,
+        lastChangeKey: null,
         queue,
         conflict: null,
         selection: pruneSelection(s.selection, componentExists(display)),
@@ -585,7 +679,11 @@ export function createEditorStore(initial: EditorState, deps: EditorDeps): Edito
   async function send(batch: InFlightBatch): Promise<void> {
     try {
       const res = await api.submit(
-        { expectedVersion: get().server.version, operation: batch.operation },
+        {
+          expectedVersion: get().server.version,
+          operation: batch.operation,
+          meta: { label: batch.label, groupId: batch.groupId },
+        },
         batch.idempotencyKey,
       );
       const s = get();
@@ -602,6 +700,9 @@ export function createEditorStore(initial: EditorState, deps: EditorDeps): Edito
         );
         history = acknowledgeBoundary(history);
       }
+      // The undo step these changes landed in (merged steps keep the first change's id).
+      const entryId = history.undo.at(-1)?.id;
+      if (entryId) for (const op of batch.ops) causeEntry.set(op.localId, entryId);
       acceptServer(res, { queue, history });
       set({
         save: saveReducer(get().save, {
@@ -737,7 +838,7 @@ export function createEditorStore(initial: EditorState, deps: EditorDeps): Edito
       const h = get().history;
       const entry = direction === 'undo' ? peekUndo(h) : peekRedo(h);
       if (!entry) return;
-      set({ save: saveReducer(get().save, { type: 'flush_started' }) });
+      set({ lastChangeKey: null, save: saveReducer(get().save, { type: 'flush_started' }) });
       const done: string[] = [];
       for (const operationId of revertSequence(entry)) {
         try {
@@ -756,7 +857,12 @@ export function createEditorStore(initial: EditorState, deps: EditorDeps): Edito
         }
       }
       const current = get().history;
+      const causes = [...causeEntry].filter(([, e]) => e === entry.id).map(([c]) => c);
       set({
+        lastChangeKey: null,
+        historyEvent: causes.length
+          ? { seq: (get().historyEvent?.seq ?? 0) + 1, direction, causes }
+          : get().historyEvent,
         history:
           direction === 'undo'
             ? completeUndo(current, entry.id, done)

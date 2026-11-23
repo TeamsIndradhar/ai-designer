@@ -136,6 +136,8 @@ describe('cross-tenant isolation', () => {
   const editIds = new Map<string, string>();
   const chartIds = new Map<string, string>();
   const jobIds = new Map<string, string>();
+  const messageIds = new Map<string, string>();
+  const savePointIds = new Map<string, string>();
   const itemIds = new Map<string, string>();
 
   const paramsFor = (t: TenantFixture) => ({
@@ -156,6 +158,8 @@ describe('cross-tenant isolation', () => {
     editId: editIds.get(t.orgId) ?? '',
     chartId: chartIds.get(t.orgId) ?? '',
     jobId: jobIds.get(t.orgId) ?? '',
+    messageId: messageIds.get(t.orgId) ?? '',
+    savePointId: savePointIds.get(t.orgId) ?? '',
     itemId: itemIds.get(t.orgId) ?? '',
   });
 
@@ -232,6 +236,36 @@ describe('cross-tenant isolation', () => {
       },
     });
     jobIds.set(t.orgId, jobId);
+    // An editor message (owner request R3).
+    const messageId = newId();
+    await prisma.editorMessage.create({
+      data: {
+        id: messageId,
+        organizationId: t.orgId,
+        designId: design.id,
+        kind: 'info',
+        topic: 'note',
+        text: 'A note',
+        state: 'open',
+      },
+    });
+    messageIds.set(t.orgId, messageId);
+    // A save point (owner request R2).
+    const savePointId = newId();
+    await prisma.workingCopyCheckpoint.create({
+      data: {
+        id: savePointId,
+        organizationId: t.orgId,
+        designId: design.id,
+        name: 'A save point',
+        reason: 'manual',
+        state: {},
+        schemaVersion: '1',
+        semanticHash: 'x',
+        workingCopyVersion: 1,
+      },
+    });
+    savePointIds.set(t.orgId, savePointId);
     const chartId = newId();
     await prisma.sizeChart.create({
       data: {
@@ -364,7 +398,7 @@ describe('cross-tenant isolation', () => {
   it("mixing ids (own org, other tenant's member/invitation/asset/project/design/revision) is also 404", async () => {
     const failures = await checkTenantIsolation({
       routes: routes.filter((r) =>
-        /:membershipId|:invitationId|:assetId|:projectId|:designId|:revisionId|:artifactId|:artifactRevisionId|:operationId|:runId|:analysisId|:techPackId|:lookId|:editId|:chartId|:jobId/.test(
+        /:membershipId|:invitationId|:assetId|:projectId|:designId|:revisionId|:artifactId|:artifactRevisionId|:operationId|:runId|:analysisId|:techPackId|:lookId|:editId|:chartId|:jobId|:messageId|:savePointId/.test(
           r.path,
         ),
       ),

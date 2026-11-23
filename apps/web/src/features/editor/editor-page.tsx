@@ -45,6 +45,9 @@ import { useEditorShortcuts } from './hooks/use-editor-shortcuts';
 import { useUnsavedGuard } from './hooks/use-unsaved-guard';
 import { LeftPanelContent, LeftPanelTabs } from './library/left-panel';
 import { LookButton } from './looks/look-button';
+import { messagesApi } from './messages/api';
+import { MessagesProvider } from './messages/messages-context';
+import { createMessagesStore, type MessagesStore } from './messages/messages-store';
 import { PatternLeftContent, PatternLeftTabs } from './patterns/pattern-library-panel';
 import { PatternRightContent, PatternRightTabs } from './patterns/pattern-right-panel';
 import { PatternStatusBar, PatternUiProvider, PatternViewport } from './patterns/pattern-workspace';
@@ -52,6 +55,8 @@ import { CommitButton } from './revisions/commit-dialog';
 import { RevisionInspector } from './revisions/revision-inspector';
 import { useRevisionSnapshot } from './revisions/use-revisions';
 import { RightPanelContent, RightPanelTabs } from './right-panel';
+import { SavePointsProvider, useAutomaticSavePoints } from './save-points/save-points-context';
+import { SavePointButton } from './save-points/save-points-ui';
 import {
   createEditorStore,
   type EditorStore,
@@ -109,30 +114,65 @@ export function EditorPage({ projectId, designId }: { projectId: string; designI
 }
 
 function EditorSession({ orgId, initial }: { orgId: string; initial: EditorState }) {
-  const [store] = useState<EditorStore>(() =>
-    createEditorStore(initial, {
+  const [messages] = useState<MessagesStore>(() =>
+    createMessagesStore(messagesApi(orgId, initial.design.id), { userId: initial.userId }),
+  );
+  const [store] = useState<EditorStore>(() => {
+    // Pattern designs have a Messages panel (R3): notes go there instead of pop-ups; errors are
+    // also shown as a toast so they are not missed.
+    const panel = () => !!editor.getState().display.patternSpec;
+    const editor: EditorStore = createEditorStore(initial, {
       api: editorApi(orgId, initial.design.id),
       notify: {
-        error: (message, details) =>
-          toast.error(message, details?.length ? { description: details.join(' ') } : {}),
-        info: (message) => toast.info(message),
+        error: (message, details) => {
+          toast.error(message, details?.length ? { description: details.join(' ') } : {});
+          if (panel())
+            messages.getState().post({
+              kind: 'error',
+              topic: 'editor',
+              text: [message, ...(details ?? [])].join(' '),
+            });
+        },
+        info: (message) => {
+          if (panel()) messages.getState().post({ kind: 'info', topic: 'editor', text: message });
+          else toast.info(message);
+        },
       },
-    }),
-  );
+    });
+    return editor;
+  });
   useEffect(() => () => store.getState().dispose(), [store]);
+  // R2: undo survives a reload — rebuilt from this person's steps since the last commit.
+  useEffect(() => {
+    void store
+      .getState()
+      .loadUndoHistory()
+      .then((n) => {
+        if (!n) return;
+        const text = `History restored after reload: undo steps back through ${n} earlier change${n === 1 ? '' : 's'}.`;
+        if (store.getState().display.patternSpec)
+          messages.getState().post({ kind: 'info', topic: 'history', text });
+        else toast.info(text);
+      });
+  }, [store, messages]);
   return (
     <EditorStoreProvider store={store}>
-      <SceneProvider>
-        <ValidationProvider>
-          <Editor />
-        </ValidationProvider>
-      </SceneProvider>
+      <MessagesProvider store={messages}>
+        <SavePointsProvider orgId={orgId} designId={initial.design.id}>
+          <SceneProvider>
+            <ValidationProvider>
+              <Editor />
+            </ValidationProvider>
+          </SceneProvider>
+        </SavePointsProvider>
+      </MessagesProvider>
     </EditorStoreProvider>
   );
 }
 
 function Editor() {
   useEditorShortcuts();
+  useAutomaticSavePoints();
   useUnsavedGuard();
   const inspect = useEditor((s) => s.inspect);
   const patternFirst = useEditor((s) => !!s.display.patternSpec);
@@ -322,13 +362,16 @@ function SaveStatusConnected() {
   const flush = useEditor((s) => s.flush);
   const openConflict = useEditor((s) => s.setConflictDialogOpen);
   return (
-    <SaveStatusChip
-      status={save.status}
-      lastSavedAt={save.lastSavedAt}
-      error={save.error}
-      onRetry={() => void flush()}
-      onResolve={() => openConflict(true)}
-    />
+    <span className="flex items-center gap-1">
+      <SaveStatusChip
+        status={save.status}
+        lastSavedAt={save.lastSavedAt}
+        error={save.error}
+        onRetry={() => void flush()}
+        onResolve={() => openConflict(true)}
+      />
+      <SavePointButton />
+    </span>
   );
 }
 

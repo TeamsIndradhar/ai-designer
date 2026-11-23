@@ -336,6 +336,8 @@ model Organization {
   aiProviderConnections AiProviderConnection[]
   aiSettings            AiSettings?
   validationFindings    ValidationFinding[]
+  editorMessages        EditorMessage[]
+  checkpoints           WorkingCopyCheckpoint[]
 
   @@map("organizations")
 }
@@ -627,6 +629,8 @@ model Design {
   techPacks              TechPack[]
   looks                  DesignLook[]
   patternEdits           PatternEdit[]
+  editorMessages         EditorMessage[]
+  checkpoints            WorkingCopyCheckpoint[]
 
   @@unique([organizationId, displayId])
   @@index([organizationId, projectId, updatedAt])
@@ -810,6 +814,9 @@ model DesignOperation {
   resultEntityHashes       Json?        @map("result_entity_hashes")
   revertsOperationId       String?      @map("reverts_operation_id") @db.Uuid
   revertedByOperationId    String?      @map("reverted_by_operation_id") @db.Uuid
+  /// What the editor called the change and its undo group ({ label, groupId }), so undo can be
+  /// rebuilt after a reload (R2, ADR-094).
+  clientMeta               Json?        @map("client_meta")
   idempotencyKey           String?      @map("idempotency_key")
   requestedBy              String       @map("requested_by") @db.Uuid
   createdAt                DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -1234,4 +1241,65 @@ model PatternLibraryItem {
   @@index([organizationId, contentHash])
   @@index([facets], type: Gin)
   @@map("pattern_library_items")
+}
+
+/// Editor messages (owner request R3): questions, warnings and notes the editor shows in its
+/// Messages panel instead of pop-ups, kept with the design so a reload shows the same list and
+/// what was answered. `cause` / `answerCause` are the editor's local ids of the change that raised
+/// the message and of the change that answered it (undo withdraws / reopens them).
+model EditorMessage {
+  id             String       @id @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  designId       String       @map("design_id") @db.Uuid
+  /// question | warning | info | error | ai
+  kind           String
+  /// What it is about (follow_up, save, ai, note…)
+  topic          String
+  text           String
+  /// Pieces / parts it concerns (select them from the panel)
+  pieceIds       Json         @default("[]") @map("piece_ids")
+  cause          String?
+  /// open | answered | dismissed | withdrawn
+  state          String
+  answer         String?
+  answerCause    String?      @map("answer_cause")
+  answeredBy     String?      @map("answered_by") @db.Uuid
+  answeredAt     DateTime?    @map("answered_at") @db.Timestamptz(6)
+  /// What the panel needs to offer the answers again (e.g. the follow-up changes)
+  payload        Json?
+  createdBy      String?      @map("created_by") @db.Uuid
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  design         Design       @relation(fields: [designId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, designId, createdAt])
+  @@index([designId, cause])
+  @@map("editor_messages")
+}
+
+/// A save point (owner request R2, ADR-094): a named snapshot of the working copy, kept until
+/// deleted (automatic ones: the newest 30 per design). Not a revision: no approval, no tech pack.
+model WorkingCopyCheckpoint {
+  id                 String       @id @db.Uuid
+  organizationId     String       @map("organization_id") @db.Uuid
+  designId           String       @map("design_id") @db.Uuid
+  name               String
+  /// Made by the editor itself (before an AI change, before a restore, every 10 minutes, on leave)
+  auto               Boolean      @default(false)
+  /// manual | ai | restore | interval | leave
+  reason             String
+  /// GarmentDesignState as it was
+  state              Json
+  schemaVersion      String       @map("schema_version")
+  semanticHash       String       @map("semantic_hash")
+  workingCopyVersion Int          @map("working_copy_version")
+  createdBy          String?      @map("created_by") @db.Uuid
+  createdAt          DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organization       Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  design             Design       @relation(fields: [designId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, designId, createdAt])
+  @@map("working_copy_checkpoints")
 }

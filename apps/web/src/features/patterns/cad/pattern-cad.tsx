@@ -10,10 +10,7 @@ import {
   mirrorPiece,
   symmetryAxis,
   unfoldPiece,
-  applyFollowUps,
   EDGE_LABELS,
-  type FollowUp,
-  followUps,
   ensurePath,
   insertNode,
   layoutCanvas,
@@ -191,6 +188,7 @@ export function PatternCad({
   onMarkups,
   trims,
   onTrims,
+  highlight,
 }: {
   pieces: readonly PatternPiece[];
   unit: Unit;
@@ -215,6 +213,8 @@ export function PatternCad({
   spec?: PatternSpec | null;
   onStyle?: (spec: PatternSpec, label: string) => void;
   apiRef?: React.RefObject<CadApi | null>;
+  /** An edge or point to light up (the measurement row under the pointer, R4). */
+  highlight?: { pieceId: string; edge?: string; point?: Pt } | null;
   overlay?: ReactNode;
   /** Arrange: the fabric band pieces are packed into (canvas mm). */
   fabric?: { x: number; y: number; width: number; length: number } | null;
@@ -581,45 +581,8 @@ export function PatternCad({
     };
   };
 
-  // Relativity (ADR-086): after an edit, every joined piece whose seam no longer fits — the back
-  // after the front's side seam, the cuff after the sleeve hem — offered to follow in one step.
-  const [nudge, setNudge] = useState<FollowUp[] | null>(null);
-  const prevSeams = useRef<readonly PatternPiece[]>(pieces);
-  // The pieces that followed a change must not start another round (no ping-pong).
-  const followed = useRef<Set<string> | null>(null);
-  useEffect(() => {
-    const before = prevSeams.current;
-    prevSeams.current = pieces;
-    if (before === pieces) return;
-    // By content: other operations (marks, trims) hand back fresh copies of unchanged pieces.
-    const shape = (p: PatternPiece) =>
-      JSON.stringify([p.path ?? p.outline, p.edges, p.cutQuantity]);
-    const old = new Map(before.map((p) => [p.pieceId, shape(p)]));
-    const changed = new Set(
-      pieces.filter((p) => old.get(p.pieceId) !== shape(p)).map((p) => p.pieceId),
-    );
-    if (!changed.size) return;
-    if (followed.current && [...changed].every((id) => followed.current!.has(id))) {
-      followed.current = null;
-      return;
-    }
-    followed.current = null;
-    const fixes = followUps(before, pieces, changed);
-    setNudge((cur) =>
-      fixes.length ? fixes : cur && cur.some((f) => changed.has(f.piece.pieceId)) ? null : cur,
-    );
-  }, [pieces]);
-  // A new tool means the user moved on: drop the note.
-  useEffect(() => setNudge(null), [tool]);
-  const fixNudge = (chosen: FollowUp[]) => {
-    if (!chosen.length) return;
-    const fixed = applyFollowUps(pieces, chosen);
-    followed.current = new Set(fixed.map((p) => p.pieceId));
-    const label = `Follow the change: ${fixed.map((p) => p.name).join(', ')}`;
-    if (onChangePieces) onChangePieces({ upsert: fixed, remove: [], label });
-    else for (const p of fixed) onCommit(p, label);
-    setNudge(null);
-  };
+  // Relativity (ADR-086): joined pieces that must follow an edit are asked about in the editor's
+  // Messages panel (R3, `useFollowUpQuestions`), not here.
 
   /** Piece under a canvas point (topmost), via the SVG hit target or a geometric test. */
   const pieceAt = (target: Element): PatternPiece | null => {
@@ -1677,6 +1640,32 @@ export function PatternCad({
             </g>
           );
         })}
+        {(() => {
+          const hp = highlight ? shown.find((p) => p.pieceId === highlight.pieceId) : null;
+          if (!hp || !highlight) return null;
+          const o = offset(hp);
+          return highlight.edge ? (
+            <EdgeHighlight
+              piece={hp}
+              edge={highlight.edge}
+              offset={o}
+              color="#2563eb"
+              width={4}
+              testId="measure-highlight"
+            />
+          ) : highlight.point ? (
+            <circle
+              cx={highlight.point.x + o.x}
+              cy={highlight.point.y + o.y}
+              r={7 / v.z}
+              fill="none"
+              stroke="#2563eb"
+              strokeWidth={2.5 / v.z}
+              pointerEvents="none"
+              data-testid="measure-highlight"
+            />
+          ) : null;
+        })()}
         {/* Seam tool: highlight of the chosen / hovered seam. */}
         {seamPiece && seam ? (
           <EdgeHighlight
@@ -2064,80 +2053,12 @@ export function PatternCad({
       {match.panel}
       {build.panel}
       {marks.panel}
-      {nudge?.length && editable ? (
-        <RelatedNudge
-          key={nudge.map((f) => f.pair.id).join()}
-          fixes={nudge}
-          onFix={fixNudge}
-          onClose={() => setNudge(null)}
-        />
-      ) : null}
       {overlay}
     </div>
   );
 }
 
 // ── tool bars ─────────────────────────────────────────────────────────────────
-
-/**
- * Joined pieces that no longer fit after an edit (ADR-069, ADR-086): every one listed, each with
- * the seam length it would get to keep its relation to the changed piece; update them in one step.
- */
-function RelatedNudge({
-  fixes,
-  onFix,
-  onClose,
-}: {
-  fixes: FollowUp[];
-  onFix: (chosen: FollowUp[]) => void;
-  onClose: () => void;
-}) {
-  const [off, setOff] = useState<Set<number>>(() => new Set());
-  const chosen = fixes.filter((_, i) => !off.has(i));
-  return (
-    <div
-      className="absolute bottom-8 left-1/2 z-20 flex max-w-[calc(100%-32px)] -translate-x-1/2 flex-col gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[12px] text-amber-950 shadow-lg dark:bg-amber-950 dark:text-amber-50"
-      data-testid="seam-nudge"
-      role="status"
-    >
-      <span className="font-medium">These pieces are joined to what you changed:</span>
-      <ul className="flex flex-col gap-0.5">
-        {fixes.map((f, i) => (
-          <li key={`${f.pair.id}${f.piece.pieceId}`}>
-            <label className="flex items-start gap-1.5">
-              <input
-                type="checkbox"
-                className="mt-0.5"
-                checked={!off.has(i)}
-                onChange={(e) => {
-                  const next = new Set(off);
-                  if (e.target.checked) next.delete(i);
-                  else next.add(i);
-                  setOff(next);
-                }}
-                data-testid="related-check"
-              />
-              <span>
-                The {f.pair.label.toLowerCase()}{' '}
-                {f.pair.status === 'ok' ? 'changed together' : 'no longer fit'} — {f.label}
-              </span>
-            </label>
-          </li>
-        ))}
-      </ul>
-      <div className="flex flex-wrap gap-2">
-        <BarButton primary onClick={() => onFix(chosen)} testId="nudge-fix-b">
-          {chosen.length === 1
-            ? `Update ${chosen[0]!.piece.name}`
-            : `Update ${chosen.length} pieces`}
-        </BarButton>
-        <BarButton onClick={onClose} testId="nudge-dismiss">
-          Keep as is
-        </BarButton>
-      </div>
-    </div>
-  );
-}
 
 function FloatingBar({ children, testId }: { children: ReactNode; testId?: string }) {
   return (

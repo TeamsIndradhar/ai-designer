@@ -28,6 +28,8 @@ import { toApiError } from '@/lib/api/errors';
 import { queryKeys } from '@/lib/query/keys';
 import { cn } from '@/lib/utils';
 
+import { useEditorNote } from '../messages/messages-context';
+import { clock, useSavePoints } from '../save-points/save-points-context';
 import { useEditor, useEditorStore } from '../store-context';
 
 import { patternEditsApi } from './pattern-edits-api';
@@ -71,7 +73,11 @@ const NO_MARKS: Markup[] = [];
 export function SketchOptions() {
   const sk = useSketch();
   const { tool } = usePatternUi();
-  const areas = tool === 'sketch-area' || tool === 'sketch-lines' || tool === 'sketch-curve';
+  const areas =
+    tool === 'sketch-area' ||
+    tool === 'sketch-lines' ||
+    tool === 'sketch-curve' ||
+    tool === 'sketch-points';
   if (tool === 'sketch-trim') return <TrimOptions />;
   return (
     <div className="flex flex-wrap items-center gap-3" data-testid="sketch-options">
@@ -145,7 +151,7 @@ export function SketchOptions() {
           ) : null}
         </div>
       ) : null}
-      {tool === 'sketch-lines' || tool === 'sketch-curve' ? (
+      {tool === 'sketch-lines' || tool === 'sketch-curve' || tool === 'sketch-points' ? (
         <button
           type="button"
           aria-pressed={sk.snap}
@@ -204,6 +210,8 @@ export function SketchPanel() {
   const pieces = useEditor((s) => s.display.patternPieces);
   const setMarkups = useSetMarkups();
   const changePieces = useChangePieces();
+  const logNote = useEditorNote();
+  const savePoints = useSavePoints();
   const ui = usePatternUi();
   const sk = useSketch();
   const [note, setNote] = useState('');
@@ -280,8 +288,15 @@ export function SketchPanel() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: editsKey }),
   });
 
-  const accept = () => {
+  const accept = async () => {
     if (!ready?.proposal) return;
+    // R2: the design before an AI change is kept as an automatic save point.
+    await savePoints.create({
+      auto: true,
+      reason: 'ai',
+      quiet: true,
+      name: `${clock()} — before AI sketch changes`,
+    });
     const latest = store.getState().display;
     const byId = new Map((latest.patternPieces ?? []).map((p) => [p.pieceId, p]));
     const upsert = ready.proposal.pieces
@@ -300,17 +315,24 @@ export function SketchPanel() {
       group,
     );
     decide.mutate({ id: ready.id, decision: 'applied' });
-    toast.success(
+    logNote(
+      'ai',
       upsert.length
-        ? `Changed ${upsert.map((p) => p.name).join(', ')} — undo restores the pieces and the marks`
-        : 'Nothing to change',
+        ? `Sketch changes applied (AI): ${upsert.map((p) => p.name).join(', ')} — undo restores the pieces and the marks`
+        : 'Sketch changes (AI): nothing to change',
+      upsert.map((p) => p.pieceId),
     );
   };
 
   const asDrawn = () => {
     const out = followMarks(pieces ?? [], markups);
     if (!out.pieces.length) {
-      toast.info('The drawing alone does not change a piece — describe it and apply with AI.');
+      logNote(
+        'info',
+        'The drawing alone does not change a piece — describe it and apply with AI.',
+        [],
+        false,
+      );
       return;
     }
     const group = globalThis.crypto.randomUUID();
@@ -321,10 +343,12 @@ export function SketchPanel() {
       'Apply sketch as drawn',
       group,
     );
-    toast.success(
-      `Changed ${out.pieces.map((p) => p.name).join(', ')}${
+    logNote(
+      'info',
+      `Sketch applied as drawn: ${out.pieces.map((p) => p.name).join(', ')}${
         out.skipped.length ? ` · ${out.skipped.length} mark(s) need AI` : ''
       }`,
+      out.pieces.map((p) => p.pieceId),
     );
   };
 
@@ -644,7 +668,7 @@ export function SketchPanel() {
                 <Button
                   size="sm"
                   disabled={!canEdit || !ready.proposal.pieces.length}
-                  onClick={accept}
+                  onClick={() => void accept()}
                   data-testid="sketch-accept"
                 >
                   <CheckIcon className="size-4" /> Accept

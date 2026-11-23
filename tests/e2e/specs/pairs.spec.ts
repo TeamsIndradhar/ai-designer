@@ -90,6 +90,7 @@ test('pairs, one side only, joined pieces follow, same trim on the matching seam
   await expect(canvas.locator('[data-piece-name="Right sleeve"]')).toHaveCount(1);
 
   // Relativity: the cuff is joined to the changed hem and is offered to follow.
+  await page.getByRole('tab', { name: /^Messages/ }).click();
   const nudge = page.getByTestId('seam-nudge');
   await expect(nudge).toContainText('Sleeve hem ↔ cuff'.toLowerCase());
   await expect(nudge).toContainText('Cuff: shape it along the hem');

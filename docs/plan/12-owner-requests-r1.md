@@ -7,18 +7,18 @@
 
 Status values: `todo` · `in_progress` · `done` · `needs owner` (an open question blocks it).
 
-| ID  | Request                                                             | Size | Status               |
-| --- | ------------------------------------------------------------------- | ---- | -------------------- |
-| R1  | Patterns overview print on A4 (1–3 sheets) + sizes in the tech pack | M    | done (ADR-092)       |
-| R2  | Save points: Ctrl+S checkpoints between undo and commit             | M    | todo                 |
-| R3  | Messages panel: editor messages tracked in a side panel             | M    | todo                 |
-| R4  | Rich piece measurements in one place                                | L    | needs owner (part 2) |
-| R5  | Preview look rebuilt: model, fabrics per part, closures, materials  | L    | todo                 |
-| R6  | Point pencil: numbered points, fitted shape, editable points        | M    | todo                 |
-| R7  | Generate menu; simpler, build-only tech pack                        | L    | todo                 |
-| R8  | Hide "Garment flat" for now                                         | XS   | done (ADR-091)       |
-| R9  | Rename "Print on A4…" to "Actual Size Print"                        | XS   | done (ADR-091)       |
-| R10 | Hide the component view after generating; readable piece layout     | S–M  | done (ADR-091)       |
+| ID  | Request                                                             | Size | Status                                    |
+| --- | ------------------------------------------------------------------- | ---- | ----------------------------------------- |
+| R1  | Patterns overview print on A4 (1–3 sheets) + sizes in the tech pack | M    | done (ADR-092)                            |
+| R2  | Save points: Ctrl+S checkpoints between undo and commit             | M    | done (ADR-094)                            |
+| R3  | Messages panel: editor messages tracked in a side panel             | M    | done (ADR-093)                            |
+| R4  | Rich piece measurements in one place                                | L    | part 1 done (ADR-096); part 2 needs owner |
+| R5  | Preview look rebuilt: model, fabrics per part, closures, materials  | L    | todo                                      |
+| R6  | Point pencil: numbered points, fitted shape, editable points        | M    | done (ADR-095)                            |
+| R7  | Generate menu; simpler, build-only tech pack                        | L    | todo                                      |
+| R8  | Hide "Garment flat" for now                                         | XS   | done (ADR-091)                            |
+| R9  | Rename "Print on A4…" to "Actual Size Print"                        | XS   | done (ADR-091)                            |
+| R10 | Hide the component view after generating; readable piece layout     | S–M  | done (ADR-091)                            |
 
 Sizes: XS < 1 h · S ≈ half a session · M ≈ one session · L = two sessions or more.
 

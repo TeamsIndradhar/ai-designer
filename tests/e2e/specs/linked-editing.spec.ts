@@ -99,10 +99,36 @@ test('pattern editor linked editing: walk seams, seam nudge, linked, square, ble
   const L0 = parseFloat(await len.inputValue());
   await len.fill(String(L0 + 2));
   await len.press('Enter');
+  // The question waits in the Messages panel (R3) — the tab shows how many are open.
+  await expect(page.getByTestId('pattern-right-badge-messages')).toHaveText('1');
+  await page.getByRole('tab', { name: /^Messages/ }).click();
   const nudge = page.getByTestId('seam-nudge');
   await expect(nudge).toContainText('side seams no longer fit');
   await nudge.getByTestId('nudge-fix-b').click();
   await expect(nudge).toHaveCount(0);
+  await expect(page.getByTestId('pattern-right-badge-messages')).toHaveCount(0);
+  // Undo the update → the question is open again; redo answers it again.
+  await page.getByTestId('pattern-cad').focus();
+  await page.keyboard.press('Control+z');
+  await expect(nudge).toHaveCount(1);
+  const saved = page.waitForResponse(
+    (r) => r.url().includes('/messages/history') && r.request().method() === 'POST',
+  );
+  await page.keyboard.press('Control+Shift+z');
+  await expect(nudge).toHaveCount(0);
+  await saved;
+  await expect(page.locator('[data-save-status]').first()).toHaveAttribute(
+    'data-save-status',
+    'saved',
+  );
+  // Kept with the design: after a reload it is listed as resolved.
+  await page.reload();
+  await expect(page.getByTestId('pattern-workspace')).toBeVisible({ timeout: 30_000 });
+  await page.getByRole('tab', { name: /^Messages/ }).click();
+  await page.getByTestId('messages-show-all').click();
+  await expect(
+    page.locator('[data-testid="editor-message"][data-topic="follow_up"]').first(),
+  ).toHaveAttribute('data-state', 'answered');
   await page.getByTestId('category-match').click();
   await page.getByTestId('tool-walk').click();
   at = await sideSeam('Back');

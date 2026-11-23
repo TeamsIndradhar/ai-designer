@@ -14,6 +14,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
+import { SavePointsSection } from '../save-points/save-points-ui';
 import { useEditor } from '../store-context';
 
 import { CommitButton } from './commit-dialog';
@@ -77,6 +78,8 @@ export function HistoryPanel() {
           ) : null}
         </div>
       </section>
+
+      <SavePointsSection />
 
       {history.isPending ? (
         <p className="text-muted-foreground">Loading history…</p>

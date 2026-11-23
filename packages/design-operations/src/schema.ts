@@ -320,8 +320,16 @@ export const sourceRefSchema = z.object({
   entityId: uuidLike,
 });
 
+/** What the editor calls the change and its undo group — kept so undo survives a reload (R2). */
+export const clientMetaSchema = z.object({
+  label: z.string().trim().max(200).optional(),
+  groupId: z.string().max(80).nullable().optional(),
+});
+export type ClientMeta = z.infer<typeof clientMetaSchema>;
+
 export const operationEnvelopeSchema = z.object({
   operation: clientOperationSchema,
+  meta: clientMetaSchema.optional(),
   preservationConstraints: z.array(preservationConstraintSchema).max(50).default([]),
   sourceRefs: z.array(sourceRefSchema).max(50).default([]),
   executionPolicy: executionPolicySchema.default({

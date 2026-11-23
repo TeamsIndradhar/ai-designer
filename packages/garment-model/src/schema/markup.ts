@@ -36,6 +36,15 @@ export const markupSchema = z.object({
   /** What the designer wants, in their own words ("rounder collar points, 1 cm shorter"). */
   text: z.string().trim().max(1000).default(''),
   createdAt: z.string().max(40).optional(),
+  /**
+   * The points the designer clicked (Point pencil, Point to point, Curve through points — R6,
+   * ADR-095): editable afterwards; `points` is the shape drawn through them.
+   */
+  anchors: z.array(pointSchema).min(1).max(200).optional(),
+  /** Anchors set as corners by hand (indices); absent = read automatically. */
+  corners: z.array(z.number().int().min(0).max(199)).max(200).optional(),
+  /** How the anchors are read: fitted shape, straight lines, or one smooth curve. */
+  fit: z.enum(['fitted', 'lines', 'smooth']).optional(),
 });
 export type Markup = z.infer<typeof markupSchema>;
 export type MarkupInput = z.input<typeof markupSchema>;
