@@ -135,6 +135,14 @@ _(date — iteration — what changed — why — ADR link)_
 
 _Newest first. One entry per session. Keep entries short but sufficient for another machine to resume._
 
+### 2026-11-24 — Owner report: sketch upload spins forever — investigated, upload message improved
+
+- Owner: uploading a sketch at the start shows a spinner that never ends. R4 part 2 skipped for now (owner's choice).
+- Cause (from the owner's `logs/`): the upload itself succeeds (POST/PUT 201/200); the page then waits for the worker to check the file (`quarantined` → `ready`, job `asset.process`), but no worker log since 2026-11-23 06:11 — the worker was not running on the owner's machine. The same code starts the worker fine in the cloud sandbox; full e2e 57/57 (incl. ai-starts, assets, sketch, materials-look).
+- Fix (web `use-upload.ts`, `upload-dropzone.tsx`): after 20 s of “Checking file…” the item says the background worker may not be running; after 90 s it stops waiting and shows “uploaded but not checked yet — restart the worker (pnpm dev)”. Unit test `use-upload.test.ts`.
+- **Owner action:** check the `pnpm dev` terminal for `@ai-designer/worker` errors; restart `pnpm dev`. `pnpm build` for the web change.
+- **Next step:** R4 part 2 when the owner sends it; otherwise I22.
+
 ### 2026-11-23 — Owner request R7: Generate menu and the build-only tech pack (ADR-098) — DONE
 
 - Owner: "next" → R7.

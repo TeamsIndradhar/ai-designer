@@ -141,6 +141,12 @@ export function UploadDropzone({
                     {phaseText[item.phase]}
                     {item.error ? ` — ${item.error}` : null}
                   </span>
+                  {item.slow && item.phase === 'processing' ? (
+                    <span className="text-xs text-status-needs-review" data-testid="upload-slow">
+                      This is taking longer than usual. If it doesn’t finish, the background worker
+                      may not be running — restart it (pnpm dev).
+                    </span>
+                  ) : null}
                 </div>
               </li>
             ))}

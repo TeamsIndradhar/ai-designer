@@ -24,7 +24,16 @@ export interface UploadItem {
   progress: number;
   asset?: Asset;
   error?: string;
+  /** Still being checked after {@link SLOW_CHECK_MS}: the background worker may not be running. */
+  slow?: boolean;
 }
+
+/** After this long in "Checking file…" the item says the worker may be down. */
+export const SLOW_CHECK_MS = 20_000;
+/** Give up waiting after this long (the file may still become ready later). */
+export const MAX_CHECK_MS = 90_000;
+export const WORKER_DOWN_TEXT =
+  'The file was uploaded but hasn’t been checked yet. The background worker may not be running — restart it (pnpm dev) and try again.';
 
 const REJECTION_TEXT: Record<string, string> = {
   content_type_mismatch: 'The file content doesn’t match its type.',
@@ -137,14 +146,23 @@ export function useUpload(
         );
         patch(key, { phase: 'processing', progress: 1, asset: quarantined });
         let asset = quarantined;
-        for (let attempt = 0; attempt < 120 && asset.status === 'quarantined'; attempt++) {
+        const started = Date.now();
+        for (let attempt = 0; asset.status === 'quarantined'; attempt++) {
+          const waited = Date.now() - started;
+          if (waited >= MAX_CHECK_MS) break;
+          if (waited >= SLOW_CHECK_MS) patch(key, { slow: true });
           await sleep(Math.min(500 + attempt * 250, 3000));
           asset = await assetsApi.get(orgId, asset.id);
         }
-        if (asset.status === 'ready') patch(key, { phase: 'ready', asset });
+        if (asset.status === 'ready') patch(key, { phase: 'ready', asset, slow: false });
         else if (asset.status === 'rejected')
-          patch(key, { phase: 'rejected', asset, error: rejectionText(asset.rejectionReason) });
-        else patch(key, { phase: 'processing', asset });
+          patch(key, {
+            phase: 'rejected',
+            asset,
+            slow: false,
+            error: rejectionText(asset.rejectionReason),
+          });
+        else patch(key, { phase: 'failed', asset, slow: false, error: WORKER_DOWN_TEXT });
         onSettled?.(asset);
       } catch (err) {
         const error = toApiError(err);
