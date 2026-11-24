@@ -135,6 +135,20 @@ _(date — iteration — what changed — why — ADR link)_
 
 _Newest first. One entry per session. Keep entries short but sufficient for another machine to resume._
 
+### 2026-11-24 — Owner: swap the point pencil buttons (ADR-099 amended) — DONE
+
+- Owner: the right-click functions should be on the left click and vice versa; everything else works.
+- Changed: click adds a point, double-click completes the curve, click on the picked shape's line adds a point; right-click removes the last added point (300 ms wait), double right-click clears / deletes the shape. Tool hint, card help, ADR-099, doc 12, how-it-works updated; e2e `point-pencil.spec.ts` swapped (waits for the save before undo checks).
+- **Owner actions:** `pnpm build` (or just restart `pnpm dev`).
+
+### 2026-11-24 — Owner request R6b: point pencil right-click scheme and shape suggestions (ADR-099) — DONE
+
+- Owner: "Point Pencil Tool – Required Updates" (points only while selecting; double right-click draws the curve; suggestions in Messages; re-order / move / add after; right-click add, double right-click finish, left-click remove last, double left-click delete).
+- Built (ADR-099): `pattern-model` `point-suggest.ts` (`pointSuggestions`, `untangle`, `firstCrossing`); `sketch-tools.tsx` Point pencil right-click / left-click scheme, points-only preview, insert on the picked shape's line, Earlier / Later / Reverse in the card; `pattern-cad.tsx` routes the context menu and double-click position; `editor/messages/point-suggestions.tsx` (question per mark, Apply, stale when the shape changed); tool hint and card help updated.
+- Tests: `point-suggest.test.ts` (8); e2e `point-pencil.spec.ts` rewritten for the new mouse (points only, left-click removes, double right-click curve, drag + undo, corner / reading, re-order, add on the line + remove, Alt-click, double-click delete + undo, order suggestion applied from Messages, V); sketch, garment-editor, linked-editing, draw-tools specs pass; `pnpm verify` green.
+- No migration. **Owner actions:** `pnpm build`, restart `pnpm dev`.
+- **Next step:** R4 part 2 when the owner sends it; otherwise I22.
+
 ### 2026-11-24 — Owner report: sketch upload spins forever — investigated, upload message improved
 
 - Owner: uploading a sketch at the start shows a spinner that never ends. R4 part 2 skipped for now (owner's choice).

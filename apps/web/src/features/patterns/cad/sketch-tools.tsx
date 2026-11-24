@@ -216,6 +216,23 @@ export function useSketchTools(a: SketchArgs) {
     anchors: Pt[];
     moved: boolean;
   } | null>(null);
+  // Point pencil mouse (ADR-099, swapped by the owner): a left click adds a point, a double left
+  // click finishes; a right click removes the last point added, a double right-click deletes.
+  const rightAt = useRef<{ t: number; p: Pt } | null>(null);
+  const leftAt = useRef<{ t: number; p: Pt } | null>(null);
+  const rightTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** The point last added to a finished shape (a left click removes it). */
+  const lastAdded = useRef<{ markId: string; index: number } | null>(null);
+  const latest = useRef<{ removeLast: () => void }>({ removeLast: () => {} });
+  const cancelRight = () => {
+    if (rightTimer.current) clearTimeout(rightTimer.current);
+    rightTimer.current = null;
+  };
+  useEffect(() => cancelRight, []);
+  /** Two clicks of the same button close in time and place. */
+  const isDouble = (prev: { t: number; p: Pt } | null, now: number, p: Pt) =>
+    !!prev && now - prev.t < 450 && dist(prev.p, p) < Math.max(2, 10 / zoom);
+  const pencil = tool === 'sketch-points';
   const noteRef = useRef<HTMLTextAreaElement>(null);
   const noteOpen = !!text;
   // Focus without scrolling the canvas (autoFocus scrolls it under the rulers).
@@ -250,6 +267,8 @@ export function useSketchTools(a: SketchArgs) {
     setCardNote(null);
     setMore(null);
     setEdit(null);
+    cancelRight();
+    lastAdded.current = null;
     if (!POINT_TOOLS.has(tool)) setPick(null);
   }, [tool]);
 
@@ -405,6 +424,7 @@ export function useSketchTools(a: SketchArgs) {
       clean,
     );
     reset();
+    lastAdded.current = null;
     if (mark) setPick(mode === 'fitted' ? { markId: mark.id, index: null } : null);
     if (mark && closed) openCard(mark);
   };
@@ -632,9 +652,66 @@ export function useSketchTools(a: SketchArgs) {
         setPick({ markId: m.id, index: hit.index });
         setEdit({ markId: m.id, index: hit.index, anchors: [...an], moved: false });
         sk.set({ selected: m.id });
+        leftAt.current = null;
         return true;
       }
+      if (!pencil) setPick(null);
+    }
+    if (pencil) {
+      // A right click in between: the next one is never the second of a double.
+      rightAt.current = null;
+      cancelRight();
+      const now = performance.now();
+      const dbl = isDouble(leftAt.current, now, p);
+      leftAt.current = dbl ? null : { t: now, p };
+      if (pts.length) {
+        // A double click finishes (its first click already dropped the last point).
+        if (dbl) {
+          finishPoints(false);
+          return true;
+        }
+        const q = snapAt(p);
+        if (pts.length >= 3 && q === pts[0]) {
+          finishPoints(true);
+          return true;
+        }
+        setPts([...pts, q]);
+        return true;
+      }
+      if (dbl) return true;
+      const seg = segmentAt(p);
+      // On the line of the picked shape: a new point there.
+      if (seg && seg.mark.id === pick?.markId) {
+        const an = anchorsOf(seg.mark);
+        an.splice(seg.at, 0, seg.local);
+        commitMark(
+          refit(
+            seg.mark,
+            an,
+            seg.mark.corners
+              ? { corners: seg.mark.corners.map((i) => (i >= seg.at ? i + 1 : i)) }
+              : {},
+          ),
+          `Add a point to mark ${markNo(seg.mark)}`,
+        );
+        lastAdded.current = { markId: seg.mark.id, index: seg.at };
+        setPick({ markId: seg.mark.id, index: seg.at });
+        leftAt.current = null;
+        return true;
+      }
+      // On another shape: pick it for editing.
+      if (seg) {
+        setPick({ markId: seg.mark.id, index: null });
+        sk.set({ selected: seg.mark.id });
+        lastAdded.current = null;
+        leftAt.current = null;
+        return true;
+      }
+      // Anywhere else: the first point of a new shape.
       setPick(null);
+      lastAdded.current = null;
+      setPts([snapAt(p)]);
+      return true;
     }
     if (tool === 'sketch' || tool === 'sketch-area') {
       stroke.current = [p];
@@ -681,6 +758,74 @@ export function useSketchTools(a: SketchArgs) {
       return true;
     }
     return false;
+  };
+
+  /** Right click (point pencil): the last point dropped, or the last added to the picked shape. */
+  const removeLast = () => {
+    if (pts.length) {
+      setPts(pts.slice(0, -1));
+      return;
+    }
+    const m = pick ? markups.find((x) => x.id === pick.markId) : null;
+    if (!m || !editable(m)) return;
+    const an = m.anchors!;
+    if (an.length <= 2) {
+      toast.info('A shape keeps at least two points — double right-click it to delete it.');
+      return;
+    }
+    const la = lastAdded.current;
+    const i = la && la.markId === m.id && la.index < an.length ? la.index : an.length - 1;
+    commitMark(
+      refit(
+        m,
+        an.filter((_, k) => k !== i),
+        m.corners
+          ? { corners: m.corners.filter((k) => k !== i).map((k) => (k > i ? k - 1 : k)) }
+          : {},
+      ),
+      `Remove point ${i + 1} of mark ${markNo(m)}`,
+    );
+    lastAdded.current = null;
+    setPick({ markId: m.id, index: null });
+  };
+  latest.current.removeLast = removeLast;
+
+  /** Double right-click (point pencil): clear the points being dropped, or delete the shape. */
+  const deleteShape = (p: Pt) => {
+    if (pts.length) {
+      reset();
+      return;
+    }
+    // The shape under the pointer (else the picked one) — Ctrl+Z brings it back.
+    const under = anchorAt(p)?.mark ?? segmentAt(p)?.mark ?? null;
+    const target = under ?? (pick ? markups.find((x) => x.id === pick.markId) : null);
+    if (!target) return;
+    remove(target.id, `Delete mark ${markNo(target)}`);
+    setPick(null);
+    setEdit(null);
+    lastAdded.current = null;
+  };
+
+  /** Right click (point pencil): remove the last point; twice quickly deletes the shape. */
+  const rightClick = (p: Pt): boolean => {
+    if (!active || !pencil) return false;
+    // A left click in between: the next one is never the second of a double.
+    leftAt.current = null;
+    setCard(null);
+    const now = performance.now();
+    const dbl = isDouble(rightAt.current, now, p);
+    rightAt.current = dbl ? null : { t: now, p };
+    cancelRight();
+    if (dbl) {
+      deleteShape(p);
+      return true;
+    }
+    // Waits a moment so a double right-click deletes instead of removing a point first.
+    rightTimer.current = setTimeout(() => {
+      rightTimer.current = null;
+      latest.current.removeLast();
+    }, 300);
+    return true;
   };
 
   const move = (p: Pt, buttons: number): boolean => {
@@ -752,6 +897,8 @@ export function useSketchTools(a: SketchArgs) {
   };
 
   const doubleClick = (): boolean => {
+    // The point pencil tells double clicks apart itself (see `down`).
+    if (active && pencil) return true;
     if (!active || !POINT_TOOLS.has(tool) || !pts.length) return false;
     // A double click on the line of an editable mark adds a point there (R6).
     if (tidy(pts, Math.max(1, 4 / zoom)).length <= 1) {
@@ -973,8 +1120,9 @@ export function useSketchTools(a: SketchArgs) {
     );
   });
 
-  const livePts =
-    (tool === 'sketch-curve' || tool === 'sketch-points') && pts.length
+  const livePts = pencil
+    ? []
+    : tool === 'sketch-curve' && pts.length
       ? fitPoints(hover ? [...pts, hover] : pts, { mode: FIT_OF[tool] }).points
       : hover
         ? [...pts, hover]
@@ -998,25 +1146,27 @@ export function useSketchTools(a: SketchArgs) {
       ) : null}
       {pts.length ? (
         <>
-          <path
-            d={pathD(livePts, false)}
-            fill="none"
-            stroke={sk.color}
-            strokeWidth={Math.max(sk.widthMm, 1.2 * px)}
-            strokeLinejoin="round"
-            strokeLinecap="round"
-          />
+          {pencil ? null : (
+            <path
+              d={pathD(livePts, false)}
+              fill="none"
+              stroke={sk.color}
+              strokeWidth={Math.max(sk.widthMm, 1.2 * px)}
+              strokeLinejoin="round"
+              strokeLinecap="round"
+            />
+          )}
           {pts.map((p, i) => (
-            <g key={i}>
+            <g key={i} data-testid={pencil ? 'pencil-point' : undefined}>
               <circle
                 cx={p.x}
                 cy={p.y}
-                r={(i === 0 && pts.length >= 3 ? 5 : 3) * px}
+                r={(i === 0 && pts.length >= 3 ? 5 : pencil ? 3.5 : 3) * px}
                 fill={i === 0 ? '#fff' : sk.color}
                 stroke={sk.color}
                 strokeWidth={1.2 * px}
               />
-              {tool === 'sketch-points' ? (
+              {pencil ? (
                 <text
                   x={p.x + 6 * px}
                   y={p.y - 6 * px}
@@ -1030,10 +1180,28 @@ export function useSketchTools(a: SketchArgs) {
               ) : null}
             </g>
           ))}
-          {tool === 'sketch-points' && pts.length >= 2 ? (
-            <Arrow from={pts[pts.length - 2]!} to={pts[pts.length - 1]!} px={px} color={sk.color} />
-          ) : null}
-          {hover ? (
+          {hover && pencil ? (
+            <g opacity={0.6}>
+              <circle
+                cx={hover.x}
+                cy={hover.y}
+                r={3.5 * px}
+                fill="none"
+                stroke={sk.color}
+                strokeWidth={1 * px}
+                strokeDasharray={`${2 * px} ${2 * px}`}
+              />
+              <text
+                x={hover.x + 8 * px}
+                y={hover.y - 8 * px}
+                fontSize={10 * px}
+                fill="#111"
+                data-testid="pencil-next"
+              >
+                Point {pts.length + 1} · click to add · double-click to finish
+              </text>
+            </g>
+          ) : hover ? (
             <text
               x={hover.x + 8 * px}
               y={hover.y - 8 * px}
@@ -1391,7 +1559,12 @@ export function useSketchTools(a: SketchArgs) {
       mark={pickMark}
       no={markNo(pickMark)}
       index={pick?.index ?? null}
+      pencil={pencil}
       onCommit={commitMark}
+      onPick={(index) => {
+        setPick({ markId: pickMark.id, index });
+        lastAdded.current = null;
+      }}
       onClose={() => setPick(null)}
     />
   ) : null;
@@ -1401,24 +1574,12 @@ export function useSketchTools(a: SketchArgs) {
     move,
     up,
     doubleClick,
+    rightClick,
     key,
     svg,
     panel,
     busy: !!(pts.length || stroke.current || card || text || pick || edit),
   };
-}
-
-/** Direction arrow on the last segment of the points being dropped. */
-function Arrow({ from, to, px, color }: { from: Pt; to: Pt; px: number; color: string }) {
-  const L = dist(from, to);
-  if (L < 1e-6) return null;
-  const ux = (to.x - from.x) / L;
-  const uy = (to.y - from.y) / L;
-  const mx = (from.x + to.x) / 2;
-  const my = (from.y + to.y) / 2;
-  const s = 6 * px;
-  const d = `M${mx - ux * s - uy * s * 0.6} ${my - uy * s + ux * s * 0.6}L${mx} ${my}L${mx - ux * s + uy * s * 0.6} ${my - uy * s - ux * s * 0.6}`;
-  return <path d={d} fill="none" stroke={color} strokeWidth={1.4 * px} data-testid="point-arrow" />;
 }
 
 const FIT_LABELS: Record<FitMode, string> = {
@@ -1432,13 +1593,17 @@ function PointCard({
   mark,
   no,
   index,
+  pencil,
   onCommit,
+  onPick,
   onClose,
 }: {
   mark: Markup;
   no: number;
   index: number | null;
+  pencil: boolean;
   onCommit: (next: Markup, label: string) => void;
+  onPick: (index: number | null) => void;
   onClose: () => void;
 }) {
   const anchors = mark.anchors ?? [];
@@ -1454,6 +1619,36 @@ function PointCard({
       refit(mark, anchors, { corners: [...next].sort((x, y) => x - y) }),
       `Point ${index + 1} of mark ${no}: ${corner ? 'corner' : 'smooth'}`,
     );
+  };
+  const n = anchors.length;
+  /** Point `index` swapped with its neighbour (corners follow their points). */
+  const shiftPoint = (by: -1 | 1) => {
+    if (index === null) return;
+    const j = mark.closed ? (index + by + n) % n : index + by;
+    if (j < 0 || j >= n) return;
+    const next = [...anchors];
+    [next[index], next[j]] = [next[j]!, next[index]!];
+    const swap = (k: number) => (k === index ? j : k === j ? index : k);
+    onCommit(
+      refit(
+        mark,
+        next,
+        mark.corners ? { corners: mark.corners.map(swap).sort((x, y) => x - y) } : {},
+      ),
+      `Mark ${no}: point ${index + 1} becomes point ${j + 1}`,
+    );
+    onPick(j);
+  };
+  const reverse = () => {
+    onCommit(
+      refit(
+        mark,
+        [...anchors].reverse(),
+        mark.corners ? { corners: mark.corners.map((k) => n - 1 - k).sort((x, y) => x - y) } : {},
+      ),
+      `Mark ${no}: points in reverse order`,
+    );
+    if (index !== null) onPick(n - 1 - index);
   };
   return (
     <div
@@ -1513,8 +1708,50 @@ function PointCard({
           ))}
         </div>
       ) : null}
-      <span className="text-[11px] text-muted-foreground">
-        Drag a point to move it · double-click the line to add one · Alt-click a point to remove it.
+      {index !== null ? (
+        <div className="flex flex-wrap items-center gap-1" data-testid="point-order">
+          <span>Order:</span>
+          <button
+            type="button"
+            className="rounded border px-2 py-0.5 hover:bg-accent disabled:opacity-50"
+            disabled={!mark.closed && index === 0}
+            onClick={() => shiftPoint(-1)}
+            data-testid="point-earlier"
+          >
+            ← Earlier
+          </button>
+          <button
+            type="button"
+            className="rounded border px-2 py-0.5 hover:bg-accent disabled:opacity-50"
+            disabled={!mark.closed && index === n - 1}
+            onClick={() => shiftPoint(1)}
+            data-testid="point-later"
+          >
+            Later →
+          </button>
+          <button
+            type="button"
+            className="rounded border px-2 py-0.5 hover:bg-accent"
+            onClick={reverse}
+            data-testid="points-reverse"
+          >
+            Reverse all
+          </button>
+        </div>
+      ) : (
+        <button
+          type="button"
+          className="self-start rounded border px-2 py-0.5 hover:bg-accent"
+          onClick={reverse}
+          data-testid="points-reverse"
+        >
+          Reverse the order of the points
+        </button>
+      )}
+      <span className="text-[11px] text-muted-foreground" data-testid="point-help">
+        {pencil
+          ? 'Drag a point to move it · click the line to add a point · right-click removes the last point added · double right-click the shape to delete it · Alt-click a point to remove it. Suggestions appear in Messages.'
+          : 'Drag a point to move it · double-click the line to add one · Alt-click a point to remove it.'}
       </span>
       <div className="flex justify-end">
         <button

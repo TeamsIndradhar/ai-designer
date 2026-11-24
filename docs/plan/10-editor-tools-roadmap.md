@@ -117,17 +117,17 @@ garments.
 
 Designers mark what they want on the pattern; the software turns the marks and words into the AI request.
 
-| Tool                             | What it does                                                                                                              | Status         |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | -------------- |
-| Pencil (freehand)                | Free line with a tip size (mm) and an ink colour                                                                          | done (ADR-082) |
-| Point to point / curve           | Straight segments or a smooth curve through clicks; snaps to corners and notches, Shift = 45°, lengths                    | done (ADR-082) |
-| Point pencil + point editing     | Numbered points, fitted shape (corners, lines, arcs, centripetal curves; V / U / S / arc), editable points on point marks | done (ADR-095) |
-| Area                             | Lasso an area: change, remove, add or fill (colour); remove/add across an outline can apply at once                       | done (ADR-082) |
-| Note + words on every mark       | Plain-language notes; the software builds the prompt                                                                      | done (ADR-082) |
-| Apply changes with AI            | Explicit, metered job; proposal previewed, accepted or discarded; one undo step                                           | done (ADR-082) |
-| Apply as drawn (no AI)           | Follows the drawn lines and areas geometrically                                                                           | done (ADR-082) |
-| Trims on seams and marks         | Lace, piping, binding, braid, ribbon, ruffle, fringe, tassels, pom-poms, sequins along a seam or mark                     | done (ADR-083) |
-| Trim library & self-fabric trims | Save trims with supplier and price, pick them again; ruffles, binding, piping cut from the fabric as strips               | done (ADR-084) |
+| Tool                             | What it does                                                                                                              | Status                                             |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| Pencil (freehand)                | Free line with a tip size (mm) and an ink colour                                                                          | done (ADR-082)                                     |
+| Point to point / curve           | Straight segments or a smooth curve through clicks; snaps to corners and notches, Shift = 45°, lengths                    | done (ADR-082)                                     |
+| Point pencil + point editing     | Numbered points, fitted shape (corners, lines, arcs, centripetal curves; V / U / S / arc), editable points on point marks | done (ADR-095; click scheme + suggestions ADR-099) |
+| Area                             | Lasso an area: change, remove, add or fill (colour); remove/add across an outline can apply at once                       | done (ADR-082)                                     |
+| Note + words on every mark       | Plain-language notes; the software builds the prompt                                                                      | done (ADR-082)                                     |
+| Apply changes with AI            | Explicit, metered job; proposal previewed, accepted or discarded; one undo step                                           | done (ADR-082)                                     |
+| Apply as drawn (no AI)           | Follows the drawn lines and areas geometrically                                                                           | done (ADR-082)                                     |
+| Trims on seams and marks         | Lace, piping, binding, braid, ribbon, ruffle, fringe, tassels, pom-poms, sequins along a seam or mark                     | done (ADR-083)                                     |
+| Trim library & self-fabric trims | Save trims with supplier and price, pick them again; ruffles, binding, piping cut from the fabric as strips               | done (ADR-084)                                     |
 
 ## Why this order
 

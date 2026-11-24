@@ -55,6 +55,7 @@ import { useFlag } from '@/lib/flags';
 import { cn } from '@/lib/utils';
 
 import { useFollowUpQuestions } from '../messages/follow-ups';
+import { usePointShapeSuggestions } from '../messages/point-suggestions';
 import { useEditor } from '../store-context';
 
 import {
@@ -208,6 +209,7 @@ export function PatternViewport() {
   const garments = useGarmentPieces();
   const pieces = garments.pieces;
   useFollowUpQuestions(pieces, canEdit);
+  usePointShapeSuggestions(state.markups ?? NO_MARKUPS, canEdit);
   const piece = pieces.find((p) => p.pieceId === selected) ?? null;
   const arrange = useArrange(pieces, fabricCm);
   // All-sizes view (ADR-072).

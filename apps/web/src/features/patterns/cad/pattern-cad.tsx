@@ -1125,6 +1125,8 @@ export function PatternCad({
   const onContextMenu = (e: React.MouseEvent) => {
     e.preventDefault();
     const p = toMm(e);
+    // The point pencil uses the right button to remove points / delete the shape (ADR-099).
+    if (sketch.rightClick(p)) return;
     const r = wrap.current?.getBoundingClientRect();
     if (!r) return;
     const at = {

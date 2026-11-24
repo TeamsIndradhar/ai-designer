@@ -152,7 +152,7 @@ export const TOOLS: Record<CadTool, ToolDef> = {
     icon: WaypointsIcon,
     category: 'sketch',
     edits: true,
-    hint: 'Click the points the line must pass through (numbered in order); double-click or Enter finishes, click point 1 to close, Backspace removes the last. The shape is worked out for you — straight where the points line up, curved elsewhere, sharp at corners. Drag points to reshape it; double-click the line to add a point; Alt-click a point to remove it.',
+    hint: 'Click the points the line must pass through (numbered, no lines yet); double-click finishes and the curve is drawn through them. Right-click removes the last point; double right-click deletes the shape. Afterwards: drag points to move them, click the line to add one, change their order in the card — suggestions to improve the shape appear in Messages.',
   },
   'sketch-curve': {
     id: 'sketch-curve',

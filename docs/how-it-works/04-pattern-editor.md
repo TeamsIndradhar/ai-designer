@@ -270,12 +270,16 @@ API `designs/save-points.*` (table `working_copy_checkpoints`) and the restore i
   under it, never guessed (today every drafted garment is fully drawn). Hide/show: View & output → _Garment flat_.
 
 - **Sketch & AI** (ADR-082, `cad/sketch-tools.tsx`, `editor/patterns/sketch-panel.tsx`). Seven tools to
-  mark changes on the pattern: _Pencil_ (freehand), _Point pencil_ (R6, ADR-095: click the points the
-  line must pass through — numbered, with an arrow for the direction; the shape is worked out for
-  you: straight where the points line up, an arc or a smooth curve elsewhere, sharp at corners, named
-  V / U-scoop / S-curve / arc; drag points to reshape, double-click the line to add one, Alt-click to
-  remove one, set a point to corner or smooth, switch the reading Fitted · Straight lines · Smooth
-  curve — the same editing works on Point to point and Curve marks), _Point to point_ (straight segments; snaps to seam
+  mark changes on the pattern: _Pencil_ (freehand), _Point pencil_ (R6, ADR-095; mouse and suggestions ADR-099: click the points the
+  line must pass through — only numbered points are shown; a double-click finishes and the
+  shape is worked out for you: straight where the points line up, an arc or a smooth curve
+  elsewhere, sharp at corners, named V / U-scoop / S-curve / arc. A right-click removes the last
+  point, a double right-click deletes the shape. Afterwards drag points to reshape, click the line to
+  add one, re-order them in the card (Earlier / Later / Reverse), Alt-click to remove one, set a point
+  to corner or smooth, switch the reading Fitted · Straight lines · Smooth curve; suggestions to
+  improve the shape (points out of order, too close, ends almost meeting, a wobble, nearly a corner,
+  nearly symmetric) appear in Messages with an Apply button. Point to point and Curve marks keep
+  left-click to add, double-click the line to add a point, and the same point editing), _Point to point_ (straight segments; snaps to seam
   corners and notches, Shift = 45°, live lengths), _Curve_, _Area_ (lasso; intent change / remove /
   add / fill colour), _Note_ and _Eraser_. Tip size, ink and fill colour are in the options strip. Marks
   are kept in the design (`markups`, op `set_markups`, undoable) and never change a piece by

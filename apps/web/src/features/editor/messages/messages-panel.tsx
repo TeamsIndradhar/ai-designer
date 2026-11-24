@@ -24,6 +24,7 @@ import {
 } from './follow-ups';
 import { useMessages } from './messages-context';
 import { REPLACED } from './messages-store';
+import { POINT_SHAPE, PointSuggestionAnswer } from './point-suggestions';
 
 /**
  * Messages panel (owner request R3, ADR-093): the editor's questions, warnings and notes in one
@@ -187,6 +188,8 @@ function MessageCard({
       ) : null}
       {followUp && canEdit ? (
         <FollowUpAnswer message={m} />
+      ) : m.topic === POINT_SHAPE && m.state === 'open' && canEdit ? (
+        <PointSuggestionAnswer message={m} />
       ) : m.state === 'open' ? (
         <div className="flex gap-2 pl-5">
           <button

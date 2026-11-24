@@ -15,6 +15,7 @@ Status values: `todo` · `in_progress` · `done` · `needs owner` (an open quest
 | R4  | Rich piece measurements in one place                                | L    | part 1 done (ADR-096); part 2 needs owner |
 | R5  | Preview look rebuilt: model, fabrics per part, closures, materials  | L    | done (ADR-097)                            |
 | R6  | Point pencil: numbered points, fitted shape, editable points        | M    | done (ADR-095)                            |
+| R6b | Point pencil: points only, double-click curve, hints, re-order      | M    | done (ADR-099)                            |
 | R7  | Generate menu; simpler, build-only tech pack                        | L    | done (ADR-098)                            |
 | R8  | Hide "Garment flat" for now                                         | XS   | done (ADR-091)                            |
 | R9  | Rename "Print on A4…" to "Actual Size Print"                        | XS   | done (ADR-091)                            |
@@ -278,6 +279,29 @@ other pencils that use points.
 **Acceptance:** five clicks along a scoop neckline give a smooth U with no kinks. Three clicks
 forming a V give two straight legs and a sharp point. Dragging point 3 reshapes the curve. A Point
 to point mark can be edited the same way.
+
+### R6b — Point pencil: required updates (2026-11-24)
+
+**Owner:** (1) while selecting, show only the numbered points, no connecting lines; (2) a double
+right-click completes the group and draws a curve through the points; (3) the system adjusts the
+curve to the intended shape and suggests improvements in the Messages section; (4) points can be
+re-ordered, moved and added after the curve is drawn; (5) mouse: right-click adds a point, double
+right-click completes, left-click removes the last added point, double left-click deletes the whole
+shape; (6) keep refining until the shape is right.
+
+**Swapped (owner, same day):** the buttons are the other way round — a **click adds** a point, a
+**double-click completes** the curve; a **right-click removes** the last added point, a **double
+right-click deletes** the shape.
+
+**Built (ADR-099):** points only while dropping (numbered, a ghost "Point N" at the cursor); the
+mouse scheme above for the Point pencil (the right-click menu is not shown with this tool; Esc goes
+back to Select as before; Enter / Backspace still work); after the curve: drag a point, click the
+shape's line to add one, right-click removes the point last added, Earlier / Later / Reverse in
+the card re-order them, Alt-click removes a point, double right-click deletes the shape (Ctrl+Z
+brings it back); suggestions in Messages with one Apply each — points out of order (the line crosses itself),
+two points on top of each other, ends that almost meet, a wobble, a nearly-corner, nearly
+symmetric. Applying one changes the shape (one undo step) and the new shape is looked at again.
+Point to point and Curve are unchanged.
 
 ---
 
