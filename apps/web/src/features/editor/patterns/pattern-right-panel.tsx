@@ -7,6 +7,7 @@ import { useOrganization } from '@/features/organizations/organization-provider'
 import { cn } from '@/lib/utils';
 
 import { PanelTabContent, PanelTabs } from '../components/panel-tabs';
+import { GeneratedPanel } from '../looks/generated-panel';
 import { LooksPanel } from '../looks/looks-panel';
 import { MessagesPanel, useOpenMessageCount } from '../messages/messages-panel';
 import { HistoryPanel } from '../revisions/history-panel';
@@ -40,6 +41,7 @@ const TABS: readonly { id: PatternSideTab; label: string; testId?: string }[] = 
   { id: 'configuration', label: 'Configuration' },
   { id: 'materials', label: 'Materials' },
   { id: 'looks', label: 'Looks' },
+  { id: 'generated', label: 'Generated' },
   { id: 'messages', label: 'Messages' },
   { id: 'history', label: 'History' },
   { id: 'references', label: 'Reference' },
@@ -124,6 +126,8 @@ export function PatternRightContent() {
               <ConfigurationPanel />
             ) : tab === 'materials' ? (
               <MaterialsPanel />
+            ) : tab === 'generated' ? (
+              <GeneratedPanel />
             ) : tab === 'looks' ? (
               <LooksPanel />
             ) : tab === 'history' ? (

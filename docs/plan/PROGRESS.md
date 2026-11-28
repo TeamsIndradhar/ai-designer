@@ -135,6 +135,13 @@ _(date — iteration — what changed — why — ADR link)_
 
 _Newest first. One entry per session. Keep entries short but sufficient for another machine to resume._
 
+### 2026-11-28 — Owner: configuration for all materials and generation, Generated tab, costing fix — DONE
+
+- Configuration tab: picture pickers for fabrics / buttons / zip; every other material (labels, thread, interfacing, trims…) ticked in or out of the garment (`materialChoice.extras`, used by the BOM and costing); look style (model / line sketch), views and AI provider; tech pack sizes, cover and cutting layouts (`lookStyle`, `lookViews`, `provider`, `techpackSizes`, `cover`, `cuttingLayout`, all optional). One-click look / tech pack / body measurements / garment details (Generate menu, Configuration buttons) use them; the “with options” dialogs and the top-bar Preview look open preset with them.
+- Generated tab: all looks (pictures, every version) and all tech packs, body measurements and garment details documents (links, PDFs).
+- Costing: the unit cost adds up the known costs (a priced material without a quantity — e.g. buttons not marked on the pattern — no longer blanks every amount); materials left out are listed.
+- No migration. Owner request: no new tests this round. **Owner actions:** `pnpm build`, restart `pnpm dev`.
+
 ### 2026-11-27 — Owner requests S1–S6: UI/UX and workflow refinements (ADR-100) — DONE
 
 - Owner: toolbar (AI Pencil · Markings · Shape & Size + More tools), one right sidebar with wrapping tabs and Measure = Piece + Measure, piece actions (measurements / library, no pop-ups), material add flow (picture + parts), Configuration tab (fabrics per part, zip length, specifications, production per size; one-click look and tech pack; looks on the canvas), tech pack (company logo + name on page 1, size chart from page 2 with garment per size + base body, BOM of used materials without prices, costing). Answers in doc 13.

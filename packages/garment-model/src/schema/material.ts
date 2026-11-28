@@ -71,6 +71,17 @@ export const materialChoiceSchema = z.object({
   notes: z.string().trim().max(1000).nullable().default(null),
   /** Size label → garments to produce. */
   production: z.record(z.string().max(20), z.number().int().min(0).max(10_000_000)).default({}),
+  /** Labels, thread, interfacing, trims… used in this garment (ids); absent / null = all of them. */
+  extras: z.array(z.string().max(40)).max(100).nullable().optional(),
+  /** Preview look: on a model or a line sketch, and the views to draw. */
+  lookStyle: z.enum(['model', 'sketch']).nullable().optional(),
+  lookViews: z.array(z.string().max(20)).max(8).nullable().optional(),
+  /** AI provider for the look and the garment details (null = the organization default). */
+  provider: z.string().max(20).nullable().optional(),
+  /** Tech pack: the sizes besides the base (null = the sizes with a production quantity). */
+  techpackSizes: z.array(z.string().max(20)).max(30).nullable().optional(),
+  cover: z.enum(['look', 'flat']).nullable().optional(),
+  cuttingLayout: z.boolean().nullable().optional(),
 });
 export type MaterialChoice = z.infer<typeof materialChoiceSchema>;
 

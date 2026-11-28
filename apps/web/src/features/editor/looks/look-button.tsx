@@ -107,8 +107,12 @@ export function LookDialog({ onClose }: { onClose: () => void }) {
     if (m.type === 'zip') setSetup((v) => ({ ...v, zip: m.id }));
   };
   // Nothing is chosen until the user picks the kind of look; its views then appear.
-  const [style, setStyle] = useState<LookStyle | null>(null);
-  const [views, setViews] = useState<LookView[]>(['front']);
+  // Preset from the Configuration tab (owner request); still changeable here.
+  const cfg = display.materialChoice;
+  const [style, setStyle] = useState<LookStyle | null>(cfg?.lookStyle ?? null);
+  const [views, setViews] = useState<LookView[]>(
+    () => (cfg?.lookViews as LookView[] | null | undefined) ?? ['front'],
+  );
   const allowed = style ? LOOK_STYLE_VIEWS[style] : [];
   const picked = views.filter((v) => allowed.includes(v));
   const toggle = (v: LookView) =>
@@ -116,7 +120,7 @@ export function LookDialog({ onClose }: { onClose: () => void }) {
   const perView = style === 'sketch' ? Math.max(1, garments.length) : 1;
   const images = picked.length * perView;
   const [note, setNote] = useState('');
-  const [provider, setProvider] = useState('');
+  const [provider, setProvider] = useState(cfg?.provider ?? '');
   const [commitKey] = useState(() => globalThis.crypto.randomUUID());
   const key = useRef(newIdempotencyKey());
   const willCommit = uncommitted && canEdit;

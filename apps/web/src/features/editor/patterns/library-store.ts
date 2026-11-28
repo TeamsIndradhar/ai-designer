@@ -18,6 +18,7 @@ export type PatternSideTab =
   | 'configuration'
   | 'materials'
   | 'looks'
+  | 'generated'
   | 'messages'
   | 'history'
   | 'references';

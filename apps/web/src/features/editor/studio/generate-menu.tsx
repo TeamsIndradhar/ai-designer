@@ -76,7 +76,12 @@ export function GenerateMenu() {
   const [open, setOpen] = useState<TechPackKind | 'look' | null>(null);
   const quickLook = useQuickLook();
   const quickTechPack = useQuickTechPack();
-  const busy = quickLook.isPending || quickTechPack.isPending;
+  const quickBody = useQuickTechPack('body');
+  const quickDetails = useQuickTechPack('details');
+  const busy =
+    quickLook.isPending || quickTechPack.isPending || quickBody.isPending || quickDetails.isPending;
+  const quickError =
+    quickLook.error ?? quickTechPack.error ?? quickBody.error ?? quickDetails.error;
   if (!can('design.generate')) return null;
   return (
     <>
@@ -102,6 +107,20 @@ export function GenerateMenu() {
           >
             <FileTextIcon aria-hidden /> Generate tech pack
           </DropdownMenuItem>
+          <DropdownMenuItem
+            disabled={busy}
+            onSelect={() => quickBody.mutate()}
+            data-testid="menu-quick-body"
+          >
+            <RulerIcon aria-hidden /> Generate body measurements
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            disabled={busy}
+            onSelect={() => quickDetails.mutate()}
+            data-testid="menu-quick-details"
+          >
+            <ScissorsIcon aria-hidden /> Generate garment details
+          </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={() => setOpen('look')} data-testid="generate-look">
             <ShirtIcon aria-hidden /> Preview look with options…
@@ -117,9 +136,9 @@ export function GenerateMenu() {
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      {quickLook.error || quickTechPack.error ? (
+      {quickError ? (
         <span role="alert" className="text-[11px] text-destructive" data-testid="quick-error">
-          {toApiError(quickLook.error ?? quickTechPack.error).message}
+          {toApiError(quickError).message}
         </span>
       ) : null}
       {open === 'look' ? <LookDialog onClose={() => setOpen(null)} /> : null}
@@ -171,8 +190,17 @@ function GenerateDialog({
       ? (spec.customChart?.name ?? 'Own size chart')
       : SIZE_SYSTEM_LABELS[spec.sizeSystem]
     : '—';
-  const [extra, setExtra] = useState<string[]>([]);
-  const [cuttingLayout, setCuttingLayout] = useState(true);
+  // Preset from the Configuration tab (owner request).
+  const cfg = display.materialChoice;
+  const [extra, setExtra] = useState<string[]>(() =>
+    (
+      cfg?.techpackSizes ??
+      Object.entries(cfg?.production ?? {})
+        .filter(([, n]) => n > 0)
+        .map(([sz]) => sz)
+    ).filter((sz) => sz !== display.patternSpec?.size),
+  );
+  const [cuttingLayout, setCuttingLayout] = useState(cfg?.cuttingLayout !== false);
 
   // Cover: the tech pack's look (R5), or the coloured flat.
   const looks = useQuery({
@@ -185,7 +213,7 @@ function GenerateDialog({
     items.find((l) => l.usedInTechPack && l.status === 'succeeded') ??
     items.find((l) => l.status === 'succeeded') ??
     null;
-  const [useFlat, setUseFlat] = useState(false);
+  const [useFlat, setUseFlat] = useState(cfg?.cover === 'flat');
 
   // Missing materials: add now, or skip ("to be specified").
   const needed = useMemo(
@@ -201,7 +229,7 @@ function GenerateDialog({
     queryFn: ({ signal }) => studioApi.aiStatus(active.id, signal),
     enabled: kind === 'details',
   });
-  const [provider, setProvider] = useState('');
+  const [provider, setProvider] = useState(cfg?.provider ?? '');
   const chosen = provider || status.data?.defaultProvider || '';
   const configured = (status.data?.providers ?? []).filter((p) => p.configured);
 

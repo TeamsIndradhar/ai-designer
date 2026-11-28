@@ -1,5 +1,6 @@
 'use client';
 
+import { LOOK_STYLE_VIEWS, type LookView, type TechPackKind } from '@ai-designer/contracts';
 import { neededMaterials } from '@ai-designer/design-ai';
 import { patternSpecSchema } from '@ai-designer/garment-model';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -61,11 +62,22 @@ export function useQuickLook() {
     mutationFn: async () => {
       if (!(await commitFirst('Patterns for a look preview')))
         throw new Error('Commit the patterns first.');
-      const designId = store.getState().meta.design.id;
+      const s = store.getState();
+      const designId = s.meta.design.id;
+      const cfg = s.display.materialChoice;
+      const style = cfg?.lookStyle ?? 'model';
+      const allowed = LOOK_STYLE_VIEWS[style] as readonly string[];
+      const views = (cfg?.lookViews ?? ['front', 'back']).filter((v): v is LookView =>
+        allowed.includes(v),
+      );
       const look = await studioApi.createLook(
         active.id,
         designId,
-        { style: 'model', views: ['front', 'back'] },
+        {
+          style,
+          views: views.length ? views : ['front'],
+          ...(cfg?.provider ? { provider: cfg.provider as 'gemini' | 'openai' | 'fake' } : {}),
+        },
         key.current,
       );
       key.current = newIdempotencyKey();
@@ -84,7 +96,7 @@ export function useQuickLook() {
  * base size, cutting layouts, the tech pack's look as the cover (else the flat), and whatever is
  * still missing marked “to be specified”.
  */
-export function useQuickTechPack() {
+export function useQuickTechPack(kind: TechPackKind = 'techpack') {
   const store = useEditorStore();
   const { active } = useOrganization();
   const router = useRouter();
@@ -92,32 +104,42 @@ export function useQuickTechPack() {
   const key = useRef(newIdempotencyKey());
   return useMutation({
     mutationFn: async () => {
-      if (!(await commitFirst('Patterns for the tech pack')))
+      if (!(await commitFirst(`Patterns for the ${kind === 'techpack' ? 'tech pack' : kind}`)))
         throw new Error('Commit the patterns first.');
       const s = store.getState();
       const designId = s.meta.design.id;
       const spec = s.display.patternSpec ? patternSpecSchema.parse(s.display.patternSpec) : null;
-      const production = s.display.materialChoice?.production ?? {};
-      const extraSizes = Object.entries(production)
-        .filter(([size, n]) => n > 0 && size !== spec?.size)
-        .map(([size]) => size);
+      const cfg = s.display.materialChoice;
+      const production = cfg?.production ?? {};
+      const extraSizes = (
+        cfg?.techpackSizes ??
+        Object.entries(production)
+          .filter(([, n]) => n > 0)
+          .map(([size]) => size)
+      ).filter((size) => size !== spec?.size);
       const looks = await studioApi.looks(active.id, designId);
       const cover =
         looks.items.find((l) => l.usedInTechPack && l.status === 'succeeded') ??
         looks.items.find((l) => l.status === 'succeeded') ??
         null;
-      const missing = neededMaterials(s.display)
-        .filter((n) => !n.found)
-        .map((n) => n.key);
+      const missing =
+        kind === 'techpack'
+          ? neededMaterials(s.display)
+              .filter((n) => !n.found)
+              .map((n) => n.key)
+          : [];
       const tp = await studioApi.createTechPack(
         active.id,
         designId,
         {
-          kind: 'techpack',
-          extraSizes,
-          cuttingLayout: true,
+          kind,
+          ...(kind !== 'details' ? { extraSizes } : {}),
+          cuttingLayout: cfg?.cuttingLayout !== false,
           toBeSpecified: missing,
-          cover: cover ? 'look' : 'flat',
+          cover: cover && cfg?.cover !== 'flat' ? 'look' : 'flat',
+          ...(kind === 'details' && cfg?.provider
+            ? { provider: cfg.provider as 'gemini' | 'openai' | 'fake' }
+            : {}),
         },
         key.current,
       );

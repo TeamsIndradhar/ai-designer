@@ -207,7 +207,7 @@ export function usedMaterials(state: GarmentDesignState): Material[] {
         ? buttons.has(m.id)
         : m.type === 'zip'
           ? zips.has(m.id)
-          : true,
+          : !choice?.extras || choice.extras.includes(m.id),
   );
 }
 
@@ -270,12 +270,12 @@ export function costing(
       cost: qty.map((q) => (q !== null && m.price !== null ? round2(q * m.price) : null)),
     };
   });
-  const priced = rows.filter((r) => r.rate !== null);
-  const unitCost = sizes.map((_, i) =>
-    priced.length && priced.every((r) => r.cost[i] !== null)
-      ? round2(priced.reduce((a, r) => a + r.cost[i]!, 0))
-      : null,
-  );
+  // Unit cost = the sum of the costs that are known (a material without a rate or a quantity for
+  // a size is left out and listed under the table).
+  const unitCost = sizes.map((_, i) => {
+    const known = rows.filter((r) => r.cost[i] !== null && r.cost[i] !== undefined);
+    return known.length ? round2(known.reduce((a, r) => a + r.cost[i]!, 0)) : null;
+  });
   const prod = state.materialChoice?.production ?? {};
   const production = sizes.map((s) => prod[s] ?? 0);
   const total = production.some((n) => n > 0)
@@ -290,7 +290,9 @@ export function costing(
     unitCost,
     production,
     total,
-    noRate: rows.filter((r) => r.rate === null).map((r) => r.name),
+    noRate: rows
+      .filter((r) => r.rate === null || r.qty.every((q) => q === null))
+      .map((r) => r.name),
   };
 }
 
