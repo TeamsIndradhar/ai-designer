@@ -29,6 +29,12 @@ export const orgsApi = {
     apiRequest('/v1/orgs', { method: 'POST', body: { name }, schema: myOrganizationSchema }),
   rename: (orgId: string, name: string) =>
     apiRequest(org(orgId), { method: 'PATCH', body: { name }, schema: myOrganizationSchema }),
+  setLogo: (orgId: string, logoAssetId: string | null) =>
+    apiRequest(org(orgId), {
+      method: 'PATCH',
+      body: { logoAssetId },
+      schema: myOrganizationSchema,
+    }),
   members: (orgId: string, signal?: AbortSignal) =>
     apiRequest(`${org(orgId)}/members`, {
       schema: membersResponseSchema,

@@ -1343,6 +1343,19 @@
                         "createdAt": {
                           "type": "string"
                         },
+                        "logoAssetId": {
+                          "default": null,
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "membership": {
                           "type": "object",
                           "properties": {
@@ -1396,6 +1409,7 @@
                         "slug",
                         "status",
                         "createdAt",
+                        "logoAssetId",
                         "membership"
                       ],
                       "additionalProperties": false
@@ -2747,6 +2761,19 @@
                           "createdAt": {
                             "type": "string"
                           },
+                          "logoAssetId": {
+                            "default": null,
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "membership": {
                             "type": "object",
                             "properties": {
@@ -2800,6 +2827,7 @@
                           "slug",
                           "status",
                           "createdAt",
+                          "logoAssetId",
                           "membership"
                         ],
                         "additionalProperties": false
@@ -2911,6 +2939,19 @@
                     "createdAt": {
                       "type": "string"
                     },
+                    "logoAssetId": {
+                      "default": null,
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "membership": {
                       "type": "object",
                       "properties": {
@@ -2964,6 +3005,7 @@
                     "slug",
                     "status",
                     "createdAt",
+                    "logoAssetId",
                     "membership"
                   ],
                   "additionalProperties": false
@@ -3072,6 +3114,19 @@
                     "createdAt": {
                       "type": "string"
                     },
+                    "logoAssetId": {
+                      "default": null,
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "membership": {
                       "type": "object",
                       "properties": {
@@ -3125,6 +3180,7 @@
                     "slug",
                     "status",
                     "createdAt",
+                    "logoAssetId",
                     "membership"
                   ],
                   "additionalProperties": false
@@ -3193,7 +3249,7 @@
       },
       "patch": {
         "operationId": "Organizations_update",
-        "summary": "Rename the organization",
+        "summary": "Rename the organization or set its logo",
         "tags": [
           "organizations"
         ],
@@ -3220,11 +3276,20 @@
                     "type": "string",
                     "minLength": 2,
                     "maxLength": 80
+                  },
+                  "logoAssetId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
-                },
-                "required": [
-                  "name"
-                ]
+                }
               }
             }
           }
@@ -3261,6 +3326,19 @@
                     },
                     "createdAt": {
                       "type": "string"
+                    },
+                    "logoAssetId": {
+                      "default": null,
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "membership": {
                       "type": "object",
@@ -3315,6 +3393,7 @@
                     "slug",
                     "status",
                     "createdAt",
+                    "logoAssetId",
                     "membership"
                   ],
                   "additionalProperties": false

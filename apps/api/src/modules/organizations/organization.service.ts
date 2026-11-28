@@ -17,6 +17,8 @@ import type { AuthzContext } from '../../platform/authz/authorizer.js';
 import { AppError } from '../../platform/errors/app-error.js';
 import { OutboxService } from '../../platform/outbox/outbox.service.js';
 import { PrismaService } from '../../platform/prisma/prisma.service.js';
+import { AssetsService } from '../assets/assets.service.js';
+import { AssetReferenceRegistry } from '../assets/reference-registry.js';
 import { SecurityPolicyService } from '../authorization/security-policy.service.js';
 
 import { slugify, slugWithSuffix } from './slug.js';
@@ -28,6 +30,7 @@ export function toOrganizationView(org: {
   slug: string;
   status: string;
   createdAt: Date;
+  logoAssetId?: string | null;
 }): OrganizationView {
   return {
     id: org.id,
@@ -36,6 +39,7 @@ export function toOrganizationView(org: {
     slug: org.slug,
     status: org.status as OrganizationView['status'],
     createdAt: org.createdAt.toISOString(),
+    logoAssetId: org.logoAssetId ?? null,
   };
 }
 
@@ -52,7 +56,18 @@ export class OrganizationService {
     private readonly outbox: OutboxService,
     private readonly accessCache: AccessCache,
     private readonly securityPolicies: SecurityPolicyService,
-  ) {}
+    private readonly assets: AssetsService,
+    references: AssetReferenceRegistry,
+  ) {
+    // The company logo stays while it is the organization's logo (S6).
+    references.register('organization_logo', async (asset) => {
+      const org = await this.prisma.organization.findFirst({
+        where: { id: asset.organizationId, logoAssetId: asset.id },
+        select: { id: true },
+      });
+      return org ? 'the organization logo' : null;
+    });
+  }
 
   /** Org + default workspace + owner membership + audit + outbox, all in one transaction. */
   async create(userId: string, name: string): Promise<MyOrganization> {
@@ -147,9 +162,34 @@ export class OrganizationService {
   }
 
   async rename(ctx: AuthzContext, name: string): Promise<MyOrganization> {
+    return this.update(ctx, { name });
+  }
+
+  /** Name and / or company logo (S6). The logo must be a ready image of this organization. */
+  async update(
+    ctx: AuthzContext,
+    patch: { name?: string | undefined; logoAssetId?: string | null | undefined },
+  ): Promise<MyOrganization> {
+    if (patch.logoAssetId) {
+      const asset = await this.assets.get(ctx, patch.logoAssetId);
+      if (asset.status !== 'ready' || !asset.mediaType?.startsWith('image/'))
+        throw new AppError(
+          'VALIDATION_FAILED',
+          'The logo must be an image that finished uploading',
+          {
+            issues: [{ path: 'logoAssetId', message: 'Not a ready image', code: 'invalid_logo' }],
+          },
+        );
+    }
     await this.prisma.$transaction(async (tx) => {
       const before = await tx.organization.findUniqueOrThrow({ where: { id: ctx.organizationId } });
-      await tx.organization.update({ where: { id: ctx.organizationId }, data: { name } });
+      await tx.organization.update({
+        where: { id: ctx.organizationId },
+        data: {
+          ...(patch.name !== undefined ? { name: patch.name } : {}),
+          ...(patch.logoAssetId !== undefined ? { logoAssetId: patch.logoAssetId } : {}),
+        },
+      });
       await this.audit.record(
         {
           eventType: 'organizations.organization.updated',
@@ -157,7 +197,12 @@ export class OrganizationService {
           outcome: 'success',
           resourceType: 'organization',
           resourceId: ctx.organizationId,
-          metadata: { from: before.name, to: name },
+          metadata: {
+            ...(patch.name !== undefined ? { from: before.name, to: patch.name } : {}),
+            ...(patch.logoAssetId !== undefined
+              ? { logo: patch.logoAssetId ? 'set' : 'removed' }
+              : {}),
+          },
         },
         tx,
       );

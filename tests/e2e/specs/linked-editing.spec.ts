@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 import { createVerifiedAccount, resetRateLimits } from '../support/accounts.js';
-import { createOrganizationInOnboarding, submitSignIn } from '../support/ui.js';
+import { createOrganizationInOnboarding, submitSignIn, openCategory } from '../support/ui.js';
 
 /**
  * Linked editing (ADR-069): walk a seam along its partner, a nudge when an edit makes seams stop
@@ -54,7 +54,7 @@ test('pattern editor linked editing: walk seams, seam nudge, linked, square, ble
   await page.getByTestId('zoom-fit').click();
   const boxOf = async (name: string) =>
     (await canvas
-      .locator(`[data-piece-name="${name}"] [data-testid="cut-line"]`)
+      .locator(`[data-piece-name="${name}"] [data-testid="seam-line"]`)
       .first()
       .boundingBox())!;
   // Zoom in between the front and the back.
@@ -74,7 +74,7 @@ test('pattern editor linked editing: walk seams, seam nudge, linked, square, ble
   };
 
   // Match seams → Walk: click the back's side seam; the front's lights up and they fit.
-  await page.getByTestId('category-match').click();
+  await openCategory(page, 'match');
   for (const t of ['walk', 'square', 'blend'])
     await expect(page.getByTestId(`tool-${t}`)).toBeVisible();
   await page.getByTestId('tool-walk').click();
@@ -90,7 +90,7 @@ test('pattern editor linked editing: walk seams, seam nudge, linked, square, ble
   await page.keyboard.press('Escape');
 
   // Seam tool: make the front side seam 2 cm longer → the editor offers to make the back match.
-  await page.getByTestId('category-mark').click();
+  await openCategory(page, 'mark');
   await page.getByTestId('tool-seam').click();
   at = await sideSeam('Front');
   await page.mouse.click(at.x, at.y);
@@ -129,7 +129,7 @@ test('pattern editor linked editing: walk seams, seam nudge, linked, square, ble
   await expect(
     page.locator('[data-testid="editor-message"][data-topic="follow_up"]').first(),
   ).toHaveAttribute('data-state', 'answered');
-  await page.getByTestId('category-match').click();
+  await openCategory(page, 'match');
   await page.getByTestId('tool-walk').click();
   at = await sideSeam('Back');
   await page.mouse.click(at.x, at.y);
@@ -139,7 +139,7 @@ test('pattern editor linked editing: walk seams, seam nudge, linked, square, ble
   // Linked: a seam length set on the front also sets the back — no nudge.
   await page.getByTestId('linked-toggle').click();
   await expect(page.getByTestId('linked-toggle')).toHaveAttribute('aria-pressed', 'true');
-  await page.getByTestId('category-mark').click();
+  await openCategory(page, 'mark');
   await page.getByTestId('tool-seam').click();
   at = await sideSeam('Front');
   await page.mouse.click(at.x, at.y);
@@ -169,7 +169,7 @@ test('pattern editor linked editing: walk seams, seam nudge, linked, square, ble
   await page.getByTestId('linked-toggle').click();
 
   // Square corners: markers with angles, then square them all.
-  await page.getByTestId('category-match').click();
+  await openCategory(page, 'match');
   await page.getByTestId('tool-square').click();
   await expect(canvas.getByTestId('corner-marker').first()).toBeVisible();
   await page.getByTestId('match-fix-all').click();

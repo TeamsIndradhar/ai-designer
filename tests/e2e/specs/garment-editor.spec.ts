@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 import { createVerifiedAccount, resetRateLimits } from '../support/accounts.js';
-import { createOrganizationInOnboarding, submitSignIn } from '../support/ui.js';
+import { createOrganizationInOnboarding, submitSignIn, openCategory } from '../support/ui.js';
 
 /**
  * Garment-aware editor (ADR-073): start a three-piece suit from garment blocks (no sketch, no AI),
@@ -83,14 +83,12 @@ test('garment blocks → tabs per garment, part library, right-click menu, print
   await expect(canvas.getByTestId('part-hover')).toContainText('Collar');
   await page.mouse.down();
   await page.mouse.up();
-  const lib = page.getByTestId('part-library');
-  await expect(lib).toContainText('Collar styles');
-  await expect(lib.getByTestId('part-option').filter({ hasText: 'Shirt collar' })).toHaveAttribute(
-    'aria-selected',
-    'true',
-  );
-  await lib.getByTestId('part-option').filter({ hasText: 'Mandarin' }).click();
-  await expect(lib).toHaveCount(0);
+  // S3: selecting a piece offers its measurements or the library, in the sidebar (no pop-up).
+  await expect(page.getByTestId('part-library')).toHaveCount(0);
+  await page.getByTestId('piece-change-library').click();
+  const lib = page.getByTestId('pattern-library').getByTestId('library-part-collar');
+  await expect(lib.getByTestId('library-part-toggle')).toHaveAttribute('aria-expanded', 'true');
+  await lib.getByTestId('library-option').filter({ hasText: 'Mandarin' }).click();
   await expect(page.getByText('Collar collar: Mandarin').first()).toBeVisible();
 
   // 4. Right-click a piece: a menu for that piece.
@@ -117,7 +115,7 @@ test('garment blocks → tabs per garment, part library, right-click menu, print
   await expect(menu).toHaveCount(0);
 
   // 5. Actual Size Print: pieces of this garment, sheet count, assembly map.
-  await page.getByTestId('category-view').click();
+  await openCategory(page, 'view');
   await page.getByTestId('print-a4').click();
   const dialog = page.getByTestId('print-dialog');
   await expect(dialog.getByTestId('print-summary')).toContainText('sheets of A4');

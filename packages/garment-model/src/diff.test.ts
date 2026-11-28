@@ -236,7 +236,14 @@ describe('materials and trims are part of the garment (R5, R7)', () => {
     expect(semanticHash(a)).not.toBe(semanticHash(withMaterial));
     const choice = {
       ...withMaterial,
-      materialChoice: { model: 'male' as const, buttons: null, zip: null },
+      materialChoice: {
+        model: 'male' as const,
+        buttons: null,
+        zip: null,
+        zipLengthCm: null,
+        notes: null,
+        production: {},
+      },
     };
     expect(diffDesignStates(withMaterial, choice).hasSemanticChanges).toBe(true);
     expect(diffDesignStates(withMaterial, structuredClone(withMaterial)).hasSemanticChanges).toBe(

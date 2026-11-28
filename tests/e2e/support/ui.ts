@@ -73,3 +73,14 @@ export async function skipMissingAndUseFlat(page: Page) {
   const flat = dialog.getByTestId('tp-cover-flat');
   if (await flat.count()) await flat.check();
 }
+
+/** Opens a tool group of the pattern editor: in the bar, or under “More tools” (S1). */
+export async function openCategory(page: Page, id: string): Promise<void> {
+  const direct = page.locator(`[role="tab"][data-testid="category-${id}"]`);
+  if (await direct.count()) {
+    await direct.click();
+    return;
+  }
+  await page.getByTestId('more-tools').click();
+  await page.locator(`[role="menuitem"][data-testid="category-${id}"]`).click();
+}

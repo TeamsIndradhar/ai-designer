@@ -41,11 +41,10 @@ import { useEffect, useMemo, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { assetContentUrl } from '@/features/assets/api';
 import { useOrganization } from '@/features/organizations/organization-provider';
 import { type CadSettings, PatternCad } from '@/features/patterns/cad/pattern-cad';
-import { TOOLS } from '@/features/patterns/cad/tools';
+import { type CadTool, TOOLS } from '@/features/patterns/cad/tools';
 import { type FlatGroup, FlatPanel } from '@/features/patterns/flat/flat-view';
 import { GarmentStyleForms } from '@/features/patterns/garment-forms';
 import { fmt, type Unit } from '@/features/patterns/options';
@@ -54,6 +53,7 @@ import { fabricUrlFor } from '@/features/patterns/surface/surface-editor';
 import { useFlag } from '@/lib/flags';
 import { cn } from '@/lib/utils';
 
+import { LookCard, useLookViews } from '../looks/look-card';
 import { useFollowUpQuestions } from '../messages/follow-ups';
 import { usePointShapeSuggestions } from '../messages/point-suggestions';
 import { useEditor } from '../store-context';
@@ -72,7 +72,7 @@ import {
   useArrange,
   ViewOptions,
 } from './cad-chrome';
-import { usePartFocus } from './library-store';
+import { usePartFocus, usePatternSideTab } from './library-store';
 import { MeasurementsPanel } from './measurements-panel';
 import {
   PatternUiProvider,
@@ -249,6 +249,7 @@ export function PatternViewport() {
   };
   const [printOpen, setPrintOpen] = useState(false);
   const [overviewOpen, setOverviewOpen] = useState(false);
+  const lookViews = useLookViews();
   const references = sources.map((s) => (
     <figure key={s.assetId} className="flex flex-col gap-1">
       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -333,7 +334,7 @@ export function PatternViewport() {
         onDxf={exportDxf}
         refOpen={refOpen}
         onRef={() => setRefOpen((v) => !v)}
-        hasRef={sources.length > 0}
+        hasRef={sources.length > 0 || lookViews.views.length > 0}
         {...(sizeList ? { sizes: sizeList } : {})}
         nested={ui.nested}
         onNested={ui.setNested}
@@ -440,6 +441,7 @@ export function PatternViewport() {
             nested={nested}
             spec={state.patternSpec ?? null}
             onStyle={(s, label) => redraftStyle(s, label)}
+            onOpenStyles={() => usePatternSideTab.getState().setTab('library')}
             apiRef={cad}
             highlight={ui.measureHover}
             fabric={
@@ -515,12 +517,13 @@ export function PatternViewport() {
               </section>
             ) : null}
           </FlatPanel>
-        ) : refOpen && sources.length ? (
+        ) : refOpen && (sources.length || lookViews.views.length || lookViews.drawing) ? (
           <aside
-            className="flex w-56 shrink-0 flex-col gap-2 overflow-auto border-l bg-muted/30 p-2"
+            className="flex w-56 shrink-0 flex-col gap-3 overflow-auto border-l bg-muted/30 p-2"
             aria-label="Reference"
             data-testid="reference-panel"
           >
+            <LookCard {...lookViews} />
             {references}
           </aside>
         ) : null}
@@ -591,77 +594,90 @@ function Calibration({
   );
 }
 
-// ── right: piece · measurements · style · checks ────────────────────────────
+// ── sidebar: measure · sizes · style · fit (owner request S2) ───────────────
 
-export function PatternSidePanel() {
+/** Seams whose lengths no longer match (the Fit tab's badge). */
+export function useFitIssueCount(): number {
+  const pieces = useEditor((s) => s.display.patternPieces);
+  const spec = useEditor((s) => s.display.patternSpec);
+  return useMemo(
+    () => (spec ? seamChecks(pieces ?? [], spec).filter((c) => c.status !== 'ok').length : 0),
+    [pieces, spec],
+  );
+}
+
+const SHAPE_TOOLS: readonly { tool: CadTool; label: string }[] = [
+  { tool: 'lengthen', label: 'Lengthen' },
+  { tool: 'widen', label: 'Widen' },
+  { tool: 'scale', label: 'Scale' },
+  { tool: 'fit', label: 'Size by measurement' },
+];
+
+export function PatternSidePanel({ tab }: { tab: 'measure' | 'sizes' | 'style' | 'fit' }) {
   const state = useEditor((s) => s.display);
   const canEdit = useEditor((s) => s.meta.capabilities.canEdit);
-  const { selected, unit } = usePatternUi();
+  const { selected, unit, setTool } = usePatternUi();
   const redraft = useRedraft();
   const spec = state.patternSpec!;
   const pieces = useMemo(() => state.patternPieces ?? [], [state.patternPieces]);
   const checks = useMemo(() => seamChecks(pieces, spec), [pieces, spec]);
   const piece = pieces.find((p) => p.pieceId === selected) ?? null;
   const edited = pieces.filter((p) => p.source === 'user');
-  const bad = checks.filter((c) => c.status !== 'ok').length;
   return (
-    <Tabs defaultValue="measurements" className="flex min-h-0 flex-1 flex-col">
-      <TabsList className="mx-2 mt-2 grid grid-cols-5">
-        <TabsTrigger value="piece">Piece</TabsTrigger>
-        <TabsTrigger value="measure" data-testid="tab-measure">
-          Measure
-        </TabsTrigger>
-        <TabsTrigger value="measurements">Sizes</TabsTrigger>
-        <TabsTrigger value="style">Style</TabsTrigger>
-        <TabsTrigger value="checks">
-          Fit
-          {bad ? (
-            <span className="ml-1 rounded-full bg-destructive px-1 text-[10px] text-white">
-              {bad}
-            </span>
-          ) : null}
-        </TabsTrigger>
-      </TabsList>
-      <div className="min-h-0 flex-1 overflow-auto p-3">
-        {edited.length ? (
-          <div
-            className="mb-3 rounded-md border border-status-needs-review/50 p-2 text-[12px]"
-            data-testid="edited-banner"
+    <div className="min-h-0 flex-1 overflow-auto p-3" data-testid={`side-${tab}`}>
+      {edited.length && tab !== 'fit' ? (
+        <div
+          className="mb-3 rounded-md border border-status-needs-review/50 p-2 text-[12px]"
+          data-testid="edited-banner"
+        >
+          {edited.length} piece{edited.length === 1 ? ' was' : 's were'} edited by hand. Size and
+          measurement changes are carried over to {edited.length === 1 ? 'it' : 'them'} (graded,
+          your edits kept); a style change keeps {edited.length === 1 ? 'it' : 'them'} as{' '}
+          {edited.length === 1 ? 'it is' : 'they are'}.
+          <Button
+            size="sm"
+            variant="outline"
+            className="mt-1.5 h-7 w-full text-xs"
+            disabled={!canEdit}
+            onClick={() => redraft(spec, 'Redraft all pieces', true)}
           >
-            {edited.length} piece{edited.length === 1 ? ' was' : 's were'} edited by hand. Size and
-            measurement changes are carried over to {edited.length === 1 ? 'it' : 'them'} (graded,
-            your edits kept); a style change keeps {edited.length === 1 ? 'it' : 'them'} as{' '}
-            {edited.length === 1 ? 'it is' : 'they are'}.
-            <Button
-              size="sm"
-              variant="outline"
-              className="mt-1.5 h-7 w-full text-xs"
-              disabled={!canEdit}
-              onClick={() => redraft(spec, 'Redraft all pieces', true)}
-            >
-              <RotateCcwIcon /> Redraft them from the measurements
-            </Button>
-          </div>
-        ) : null}
-        <TabsContent value="piece">
-          {piece ? (
-            <PieceForm piece={piece} unit={unit} disabled={!canEdit} />
-          ) : (
-            <p className="text-[12px] text-muted-foreground">
-              Select a piece on the pattern or in the list.
-            </p>
-          )}
-        </TabsContent>
-        <TabsContent value="measure">
-          {piece ? (
+            <RotateCcwIcon /> Redraft them from the measurements
+          </Button>
+        </div>
+      ) : null}
+      {tab === 'measure' ? (
+        piece ? (
+          <div className="flex flex-col gap-4">
             <MeasurementsPanel piece={piece} pieces={pieces} unit={unit} disabled={!canEdit} />
-          ) : (
-            <p className="text-[12px] text-muted-foreground">
-              Select a piece to see all its measurements.
-            </p>
-          )}
-        </TabsContent>
-        <TabsContent value="measurements" className="flex flex-col gap-3">
+            <section className="flex flex-col gap-3 border-t pt-3" data-testid="measure-tools">
+              <h3 className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
+                Size, cut and transformations
+              </h3>
+              <PieceForm piece={piece} unit={unit} disabled={!canEdit} />
+              <div className="flex flex-wrap gap-1" role="group" aria-label="Shape and size tools">
+                {SHAPE_TOOLS.map((t) => (
+                  <Button
+                    key={t.tool}
+                    size="sm"
+                    variant="outline"
+                    className="h-7 text-xs"
+                    disabled={!canEdit}
+                    onClick={() => setTool(t.tool)}
+                    data-testid={`measure-tool-${t.tool}`}
+                  >
+                    {t.label}
+                  </Button>
+                ))}
+              </div>
+            </section>
+          </div>
+        ) : (
+          <p className="text-[12px] text-muted-foreground">
+            Select a piece on the pattern or in Pieces to see its measurements.
+          </p>
+        )
+      ) : tab === 'sizes' ? (
+        <div className="flex flex-col gap-3">
           <GarmentBasics
             spec={spec}
             disabled={!canEdit}
@@ -673,22 +689,22 @@ export function PatternSidePanel() {
             disabled={!canEdit}
             onChange={(s, label) => redraft(s, label)}
           />
-        </TabsContent>
-        <TabsContent value="style">
-          <GarmentStyleForms
-            spec={spec}
-            disabled={!canEdit}
-            onChange={(s, label) => redraft(patternSpecSchema.parse(s), label)}
-          />
-        </TabsContent>
-        <TabsContent value="checks">
+        </div>
+      ) : tab === 'style' ? (
+        <GarmentStyleForms
+          spec={spec}
+          disabled={!canEdit}
+          onChange={(s, label) => redraft(patternSpecSchema.parse(s), label)}
+        />
+      ) : (
+        <>
           <p className="mb-2 text-[12px] text-muted-foreground">
             Seams that are sewn together, measured on the pieces as they are now.
           </p>
           <ChecksList checks={checks} unit={unit} />
-        </TabsContent>
-      </div>
-    </Tabs>
+        </>
+      )}
+    </div>
   );
 }
 

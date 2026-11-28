@@ -33,6 +33,23 @@ the committed revision (listed and downloaded like tech packs).
   their layout), worker `buildOnly`, web `editor/studio/generate-menu.tsx`. Designs without
   patterns keep the older tech pack.
 
+### Page 1, size chart, BOM and costing (owner request S6, ADR-100)
+
+- **Page 1:** the company logo and name (Organization settings → Company logo), the design's name,
+  the look (or the flat), the facts and the specifications from the Configuration tab — all on one
+  page.
+- **Size chart (from page 2):** one row per body measurement, a **garment** column per size in the
+  tech pack (finished measurements, ease included), and a final **Body** column with the base size's
+  actual body measurements; garment-only measures (lengths, openings) follow.
+- **Bill of materials:** only what this garment uses — fabrics cut for a piece, the chosen buttons /
+  zip, labels and the rest — with pictures, placement and quantities per size; no suppliers or
+  prices.
+- **Costing:** each material's quantity per garment × its rate (Materials → price), the unit cost
+  per size, the production quantity per size (Configuration) and the **total production cost**.
+  Materials without a price are listed and left out; different currencies are not added up.
+- Patterns, cutting list and cutting layouts are unchanged. The tech pack's sizes are the base size
+  plus every size with a production quantity when generated in one click.
+
 ## The rule
 
 A tech pack **documents one committed revision** — never the draft — and never changes the design.

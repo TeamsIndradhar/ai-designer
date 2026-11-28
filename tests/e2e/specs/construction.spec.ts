@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 import { createVerifiedAccount, resetRateLimits } from '../support/accounts.js';
-import { createOrganizationInOnboarding, submitSignIn } from '../support/ui.js';
+import { createOrganizationInOnboarding, submitSignIn, openCategory } from '../support/ui.js';
 
 /**
  * Construction tools (ADR-070): move a dart (fit unchanged), flare a hem, pleat, facing, button
@@ -96,7 +96,7 @@ test('pattern editor construction: darts, fullness, pleats, facing, extension, e
       .first()
       .textContent()) ?? '';
 
-  await page.getByTestId('category-build').click();
+  await openCategory(page, 'build');
   for (const t of ['dart', 'pleat', 'fullness', 'facing', 'extension', 'ease'])
     await expect(page.getByTestId(`tool-${t}`)).toBeVisible();
 

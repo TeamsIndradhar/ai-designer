@@ -132,7 +132,14 @@ describe('look preview prompt (ADR-064)', () => {
           note: null,
         },
       ],
-      materialChoice: { model: 'girl' as const, buttons: 'mtl_btn123def456', zip: null },
+      materialChoice: {
+        model: 'girl' as const,
+        buttons: 'mtl_btn123def456',
+        zip: null,
+        zipLengthCm: null,
+        notes: null,
+        production: {},
+      },
     };
     const p = lookPrompt('front', {
       state: s,

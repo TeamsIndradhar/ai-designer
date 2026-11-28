@@ -29,7 +29,7 @@ import { type BomBySize, bomBySize } from './techpack-bom.js';
 import { type PatternSection, patternSection } from './techpack-pattern.js';
 import { type SizeChartSection, sizeChartSection, type TechPackSizing } from './techpack-sizes.js';
 import { surfaceLines } from './techpack-surface.js';
-import type { FabricMarker, MaterialBomRow } from './techpack-v2.js';
+import type { Costing, FabricMarker, MaterialBomRow } from './techpack-v2.js';
 import { componentShapeSvg, pieceDetailSvg } from './techpack-vector.js';
 
 /**
@@ -177,6 +177,12 @@ export interface TechPackDocument {
   };
   materialsBom?: { sizes: string[]; rows: MaterialBomRow[] };
   fabricMarkers?: { sizes: string[]; markers: FabricMarker[] };
+  /** Costing table (owner request S6). */
+  costing?: Costing;
+  /** Specifications in words from the configuration (S6, page 1). */
+  specifications?: string | null;
+  /** Organization name and logo on page 1 (S6). */
+  company?: { name: string; logoAssetId: string | null } | null;
 }
 
 export interface ArtifactName {

@@ -20,6 +20,7 @@ import {
   unfoldPiece,
 } from '@ai-designer/pattern-model';
 import {
+  ChevronDownIcon,
   DownloadIcon,
   FlipHorizontal2Icon,
   FlipVertical2Icon,
@@ -45,8 +46,14 @@ import {
 import { type ReactNode, useMemo, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import type { CadApi, CadSettings } from '@/features/patterns/cad/pattern-cad';
-import { CATEGORIES, type CadTool, TOOLS } from '@/features/patterns/cad/tools';
+import { CATEGORIES, type CadTool, MAIN_CATEGORIES, TOOLS } from '@/features/patterns/cad/tools';
 import { fmt, parseLength, type Unit } from '@/features/patterns/options';
 import { UnitToggle } from '@/features/patterns/pattern-forms';
 import { cn } from '@/lib/utils';
@@ -74,8 +81,8 @@ export function CategoryBar({
       className="flex flex-wrap items-center gap-1 border-b bg-panel/95 px-2 py-1 text-xs"
       data-testid="cad-toolbar"
     >
-      <div role="tablist" aria-label="Tool categories" className="flex flex-wrap gap-0.5">
-        {CATEGORIES.map((c) => {
+      <div role="tablist" aria-label="Tool categories" className="flex flex-wrap gap-1.5">
+        {CATEGORIES.filter((c) => MAIN_CATEGORIES.includes(c.id)).map((c) => {
           const editsOnly = c.tools.every((t) => TOOLS[t].edits);
           return (
             <button
@@ -86,10 +93,10 @@ export function CategoryBar({
               disabled={!canEdit && editsOnly}
               onClick={() => setCategory(c.id)}
               className={cn(
-                'flex h-7 items-center gap-1.5 rounded-md px-2 text-[12px] disabled:opacity-40',
+                'flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-[12px] shadow-xs transition-colors disabled:opacity-40',
                 category === c.id
-                  ? 'bg-primary text-primary-foreground'
-                  : 'text-muted-foreground hover:bg-accent hover:text-foreground',
+                  ? 'border-primary bg-primary text-primary-foreground'
+                  : 'border-border bg-background text-muted-foreground hover:bg-accent hover:text-foreground',
               )}
               data-testid={`category-${c.id}`}
             >
@@ -99,6 +106,7 @@ export function CategoryBar({
           );
         })}
       </div>
+      <MoreTools canEdit={canEdit} />
       <div className="ml-auto flex items-center gap-1">
         <Button
           size="sm"
@@ -154,6 +162,47 @@ export function CategoryBar({
         </div>
       </div>
     </div>
+  );
+}
+
+/** The other tool groups (S1): one dropdown; the group picked shows on the button. */
+function MoreTools({ canEdit }: { canEdit: boolean }) {
+  const { category, setCategory } = usePatternUi();
+  const rest = CATEGORIES.filter((c) => !MAIN_CATEGORIES.includes(c.id));
+  const current = rest.find((c) => c.id === category) ?? null;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          className={cn(
+            'flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-[12px] shadow-xs transition-colors',
+            current
+              ? 'border-primary bg-primary text-primary-foreground'
+              : 'border-border bg-background text-muted-foreground hover:bg-accent hover:text-foreground',
+          )}
+          data-testid="more-tools"
+        >
+          {current ? <current.icon className="size-3.5" aria-hidden /> : null}
+          {current ? current.label : 'More tools'}
+          <ChevronDownIcon className="size-3.5" aria-hidden />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="min-w-48">
+        {rest.map((c) => (
+          <DropdownMenuItem
+            key={c.id}
+            disabled={!canEdit && c.tools.every((t) => TOOLS[t].edits)}
+            onSelect={() => setCategory(c.id)}
+            className={cn('text-[12px]', category === c.id && 'font-medium text-primary')}
+            data-testid={`category-${c.id}`}
+          >
+            <c.icon className="size-3.5" aria-hidden />
+            {c.label}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 

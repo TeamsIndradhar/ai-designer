@@ -135,6 +135,14 @@ _(date — iteration — what changed — why — ADR link)_
 
 _Newest first. One entry per session. Keep entries short but sufficient for another machine to resume._
 
+### 2026-11-27 — Owner requests S1–S6: UI/UX and workflow refinements (ADR-100) — DONE
+
+- Owner: toolbar (AI Pencil · Markings · Shape & Size + More tools), one right sidebar with wrapping tabs and Measure = Piece + Measure, piece actions (measurements / library, no pop-ups), material add flow (picture + parts), Configuration tab (fabrics per part, zip length, specifications, production per size; one-click look and tech pack; looks on the canvas), tech pack (company logo + name on page 1, size chart from page 2 with garment per size + base body, BOM of used materials without prices, costing). Answers in doc 13.
+- Built (ADR-100): web `cad-chrome.tsx` (MoreTools), `library-store.ts` (`usePatternSideTab`), `pattern-right-panel.tsx` (chips, SelectedPieceActions), `pattern-workspace.tsx` (`PatternSidePanel({tab})`, `useFitIssueCount`, LookCard aside), `configuration-panel.tsx`, `studio/quick-generate.ts`, `looks/look-card.tsx`, `materials-panel.tsx` (NewMaterialCard), org settings LogoForm; `PatternCad.onOpenStyles`; garment-model `materialChoice` + `zipLengthCm`/`notes`/`production`; contracts org `logoAssetId`; API org update + logo reference; DB migration `20261127120000_organization_logo`; worker company on page 1; design-ai `usedMaterials`, `costing`, `sizeChartRows`, page-1 cover + Costing section.
+- Tests: design-ai S6 tests (used materials, costing, size chart rows, company / specs / costing HTML); API integration (logo: ready image of the org, 404 / 400, delete blocked while in use, cleared); e2e `openCategory` helper (More tools), specs updated for the sidebar and Library tab, materials-look extended (new material card, canvas look, Configuration, one-click tech pack with company, size chart, costing).
+- **Migration:** `pnpm db:migrate` (organization logo). **Owner actions:** `pnpm build`, `pnpm db:migrate`, restart `pnpm dev`.
+- **Next step:** R4 part 2 when the owner sends it; otherwise I22.
+
 ### 2026-11-24 — Owner: swap the point pencil buttons (ADR-099 amended) — DONE
 
 - Owner: the right-click functions should be on the left click and vice versa; everything else works.

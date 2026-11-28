@@ -139,6 +139,7 @@ test('sketch on the pattern and apply the changes with AI (ADR-082)', async ({ p
   await expect(page.getByTestId('seam-nudge')).toHaveCount(0);
 
   // Words on the pencil line, then Apply changes with AI (offline demo AI).
+  await page.getByRole('tab', { name: 'Sketch', exact: true }).click();
   await panel.getByTestId('sketch-mark-text').first().fill('new hem line here');
   // ADR-088: a slow run shows its progress and what was sent, and Stop ends it.
   await panel.getByTestId('sketch-note-all').click();
@@ -179,6 +180,7 @@ test('sketch on the pattern and apply the changes with AI (ADR-082)', async ({ p
   await expect(canvas.getByTestId('sketch-preview')).toHaveCount(0);
   await proposal.getByTestId('sketch-accept').click();
   // The result is a note in the Messages panel (R3), not a pop-up.
+  await page.getByRole('tab', { name: /^Messages/ }).click();
   const applied = page
     .getByTestId('editor-message')
     .filter({ hasText: 'Sketch changes applied (AI): Front' });

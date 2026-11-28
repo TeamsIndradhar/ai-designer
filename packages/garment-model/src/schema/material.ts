@@ -33,7 +33,11 @@ export const materialSchema = z.object({
   article: z.string().trim().max(80).nullable().default(null),
   /** Price per unit (metre for fabric and trims, piece otherwise). */
   price: z.number().min(0).max(1_000_000).nullable().default(null),
-  currency: z.string().regex(/^[A-Z]{3}$/).nullable().default(null),
+  currency: z
+    .string()
+    .regex(/^[A-Z]{3}$/)
+    .nullable()
+    .default(null),
   /** Fabrics: "100% cotton". */
   composition: z.string().trim().max(120).nullable().default(null),
   /** Fabrics: usable width (cm). */
@@ -53,11 +57,20 @@ export const materialsSchema = z
 export const LookModels = ['female', 'male', 'girl', 'boy'] as const;
 export type LookModel = (typeof LookModels)[number];
 
-/** What the look preview (and the tech pack) uses: the model and the closures. */
+/**
+ * The design's configuration (R5; Configuration tab, owner request S5): what the look preview and
+ * the tech pack use — the model, the closures (material ids) and the zip's length, other
+ * specifications in words, and how many garments of each size are produced (the tech pack's
+ * costing; its extra sizes are the sizes with a quantity).
+ */
 export const materialChoiceSchema = z.object({
   model: z.enum(LookModels).nullable().default(null),
   buttons: z.string().max(40).nullable().default(null),
   zip: z.string().max(40).nullable().default(null),
+  zipLengthCm: z.number().min(1).max(250).nullable().default(null),
+  notes: z.string().trim().max(1000).nullable().default(null),
+  /** Size label → garments to produce. */
+  production: z.record(z.string().max(20), z.number().int().min(0).max(10_000_000)).default({}),
 });
 export type MaterialChoice = z.infer<typeof materialChoiceSchema>;
 

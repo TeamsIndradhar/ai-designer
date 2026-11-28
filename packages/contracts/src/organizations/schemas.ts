@@ -37,7 +37,13 @@ export const organizationNameSchema = z
 
 export const createOrganizationRequestSchema = z.object({ name: organizationNameSchema });
 export type CreateOrganizationRequest = z.input<typeof createOrganizationRequestSchema>;
-export const updateOrganizationRequestSchema = z.object({ name: organizationNameSchema });
+export const updateOrganizationRequestSchema = z
+  .object({
+    name: organizationNameSchema.optional(),
+    /** Company logo for documents (owner request S6): a ready image asset of the org, or null. */
+    logoAssetId: z.uuid().nullable().optional(),
+  })
+  .refine((b) => b.name !== undefined || b.logoAssetId !== undefined, 'nothing to change');
 export type UpdateOrganizationRequest = z.input<typeof updateOrganizationRequestSchema>;
 
 export const organizationSchema = z.object({
@@ -47,6 +53,7 @@ export const organizationSchema = z.object({
   slug: z.string(),
   status: z.enum(OrganizationStatuses),
   createdAt: z.string(),
+  logoAssetId: z.uuid().nullable().default(null),
 });
 export type Organization = z.infer<typeof organizationSchema>;
 

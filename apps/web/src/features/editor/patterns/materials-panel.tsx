@@ -7,8 +7,9 @@ import {
   MaterialTypes,
   newMaterialId,
 } from '@ai-designer/garment-model';
+import { designGarments } from '@ai-designer/pattern-model';
 import { ImageUpIcon, Loader2Icon, PlusIcon, Trash2Icon, XIcon } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { Input } from '@/components/ui/input';
 import { assetContentUrl } from '@/features/assets/api';
@@ -16,7 +17,8 @@ import { useUpload } from '@/features/assets/use-upload';
 import { useOrganization } from '@/features/organizations/organization-provider';
 import { cn } from '@/lib/utils';
 
-import { useEditor } from '../store-context';
+import { applyFabrics, initialSetup, partGroups } from '../looks/look-setup';
+import { useEditor, useEditorStore } from '../store-context';
 
 import { useSetMaterials } from './pattern-ui';
 
@@ -62,13 +64,9 @@ export const newMaterial = (type: MaterialType, patch: Partial<Material> = {}): 
 export function MaterialsPanel() {
   const materials = useMaterials();
   const canEdit = useEditor((s) => s.meta.capabilities.canEdit);
-  const setMaterials = useSetMaterials();
   const [open, setOpen] = useState<string | null>(null);
-  const add = (type: MaterialType) => {
-    const m = newMaterial(type);
-    setMaterials([...materials, m], `Add ${MATERIAL_LABELS[type].toLowerCase()}`);
-    setOpen(m.id);
-  };
+  // S4: a new material asks for its picture and the parts it goes on before it is added.
+  const [adding, setAdding] = useState<MaterialType | null>(null);
   const grouped = MaterialTypes.map((t) => ({
     type: t,
     items: materials.filter((m) => m.type === t),
@@ -82,14 +80,24 @@ export function MaterialsPanel() {
         What the design is made of. The look preview, the bill of materials and the cutting layout
         use these.
       </p>
-      {canEdit ? (
+      {canEdit && adding ? (
+        <NewMaterialCard
+          key={adding}
+          type={adding}
+          onDone={(id) => {
+            setAdding(null);
+            if (id) setOpen(id);
+          }}
+        />
+      ) : null}
+      {canEdit && !adding ? (
         <div className="flex flex-wrap gap-1" role="group" aria-label="Add a material">
           {MaterialTypes.map((t) => (
             <button
               key={t}
               type="button"
               className="flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] hover:bg-accent"
-              onClick={() => add(t)}
+              onClick={() => setAdding(t)}
               data-testid={`material-add-${t}`}
             >
               <PlusIcon className="size-3" aria-hidden /> {MATERIAL_LABELS[t]}
@@ -123,6 +131,160 @@ export function MaterialsPanel() {
           </section>
         ))
       )}
+    </div>
+  );
+}
+
+/** A material being added (S4): its name, picture and the parts it goes on, then Add. */
+function NewMaterialCard({
+  type,
+  onDone,
+}: {
+  type: MaterialType;
+  onDone: (id: string | null) => void;
+}) {
+  const store = useEditorStore();
+  const display = useEditor((s) => s.display);
+  const materials = useMaterials();
+  const setMaterials = useSetMaterials();
+  const [draft, setDraft] = useState<Material>(() => newMaterial(type));
+  const garments = useMemo(
+    () => (display.patternSpec ? designGarments(display.patternSpec) : []),
+    [display.patternSpec],
+  );
+  const groups = useMemo(
+    () => partGroups(display, Object.fromEntries(garments.map((g) => [g.key, g.name]))),
+    [display, garments],
+  );
+  const firstFabric = !materials.some((m) => m.type === 'fabric');
+  const [parts, setParts] = useState<Set<string>>(
+    () => new Set(type === 'fabric' && firstFabric ? groups.map((g) => g.key) : []),
+  );
+  const closure = type === 'button' || type === 'zip';
+  const [useAsClosure, setUseAsClosure] = useState(true);
+  const toggle = (key: string) =>
+    setParts((cur) => {
+      const next = new Set(cur);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  const add = () => {
+    const group = globalThis.crypto.randomUUID();
+    const all = [...materials, draft];
+    const st = store.getState().display;
+    const choice = st.materialChoice;
+    const nextChoice =
+      closure && useAsClosure
+        ? {
+            model: null,
+            zipLengthCm: null,
+            notes: null,
+            production: {},
+            buttons: null,
+            zip: null,
+            ...choice,
+            [type === 'button' ? 'buttons' : 'zip']: draft.id,
+          }
+        : undefined;
+    setMaterials(all, `Add ${draft.name}`, nextChoice, group);
+    if (type === 'fabric' && parts.size && st.patternSpec) {
+      const setup = initialSetup(st, groups);
+      const value =
+        parts.size === groups.length
+          ? { ...setup, fabricMode: 'one' as const, all: draft.id }
+          : {
+              ...setup,
+              fabricMode: 'many' as const,
+              parts: Object.fromEntries(
+                groups.map((g) => [
+                  g.key,
+                  parts.has(g.key) ? draft.id : (setup.parts[g.key] ?? setup.all ?? null),
+                ]),
+              ),
+            };
+      const next = applyFabrics(st.patternSpec, value, all, groups);
+      store.getState().apply(
+        {
+          type: 'set_pattern_draft',
+          patternSpec: next,
+          components: st.components,
+          patternPieces: st.patternPieces ?? [],
+          ...(st.garmentType ? { garmentType: st.garmentType } : {}),
+          ...(st.garmentCategory ? { garmentCategory: st.garmentCategory } : {}),
+        },
+        { label: `${draft.name} on the parts`, groupId: group },
+      );
+    }
+    onDone(draft.id);
+  };
+  return (
+    <div
+      className="flex flex-col gap-2 rounded-md border border-primary/50 bg-background p-2"
+      data-testid="new-material"
+    >
+      <div className="font-medium">New {MATERIAL_LABELS[type].toLowerCase()}</div>
+      <Input
+        className="h-7 text-[12px]"
+        value={draft.name}
+        onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+        aria-label="Name"
+        data-testid="new-material-name"
+      />
+      <div className="flex flex-col gap-1">
+        <span className="text-[11px] text-muted-foreground">Picture</span>
+        <Pictures material={draft} onChange={(assetIds) => setDraft((d) => ({ ...d, assetIds }))} />
+      </div>
+      {type === 'fabric' && groups.length ? (
+        <div className="flex flex-col gap-1" data-testid="new-material-parts">
+          <span className="text-[11px] text-muted-foreground">Goes on</span>
+          <div className="flex flex-wrap gap-1">
+            {groups.map((g) => (
+              <label
+                key={g.key}
+                className="flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px]"
+              >
+                <input
+                  type="checkbox"
+                  checked={parts.has(g.key)}
+                  onChange={() => toggle(g.key)}
+                  data-testid={`new-material-part-${g.key}`}
+                />
+                {g.title}
+              </label>
+            ))}
+          </div>
+        </div>
+      ) : null}
+      {closure ? (
+        <label className="flex items-center gap-1.5 text-[11px]">
+          <input
+            type="checkbox"
+            checked={useAsClosure}
+            onChange={(e) => setUseAsClosure(e.target.checked)}
+            data-testid="new-material-closure"
+          />
+          Use for the garment&apos;s {type === 'button' ? 'buttons' : 'zip'}
+        </label>
+      ) : null}
+      <div className="flex justify-end gap-1.5">
+        <button
+          type="button"
+          className="rounded px-2 py-0.5 hover:bg-accent"
+          onClick={() => onDone(null)}
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          className="rounded bg-primary px-2 py-0.5 text-primary-foreground disabled:opacity-50"
+          disabled={!draft.name.trim()}
+          onClick={add}
+          data-testid="new-material-save"
+        >
+          Add {MATERIAL_LABELS[type].toLowerCase()}
+        </button>
+      </div>
     </div>
   );
 }

@@ -1,7 +1,12 @@
 import { expect, type Page, test } from '@playwright/test';
 
 import { createVerifiedAccount, resetRateLimits } from '../support/accounts.js';
-import { createOrganizationInOnboarding, enableFlags, submitSignIn } from '../support/ui.js';
+import {
+  createOrganizationInOnboarding,
+  enableFlags,
+  submitSignIn,
+  openCategory,
+} from '../support/ui.js';
 
 /**
  * Pairs, symmetry and relativity (ADR-086): a pencil change on a sleeve says it is for both
@@ -98,7 +103,7 @@ test('pairs, one side only, joined pieces follow, same trim on the matching seam
   await expect(nudge).toHaveCount(0);
 
   // The flat draws a different left and right sleeve.
-  await page.getByTestId('category-view').click();
+  await openCategory(page, 'view');
   await page.getByTestId('flat-toggle').click();
   const flat = page.getByTestId('flat-front');
   await expect(flat).toBeVisible();

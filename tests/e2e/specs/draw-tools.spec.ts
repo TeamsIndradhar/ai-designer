@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 import { createVerifiedAccount, resetRateLimits } from '../support/accounts.js';
-import { createOrganizationInOnboarding, submitSignIn } from '../support/ui.js';
+import { createOrganizationInOnboarding, submitSignIn, openCategory } from '../support/ui.js';
 
 /**
  * Smart drawing tools of the pattern editor (ADR-068): the pencil reads what a line is for and
@@ -72,7 +72,7 @@ test('pattern editor drawing: pencil suggestions, cut, join, pen pocket (ADR-068
   }
 
   // Draw & cut category with its four tools; B picks the pencil.
-  await page.getByTestId('category-draw').click();
+  await openCategory(page, 'draw');
   for (const t of ['pencil', 'pen', 'cut', 'join'])
     await expect(page.getByTestId(`tool-${t}`)).toBeVisible();
   await cad.focus();

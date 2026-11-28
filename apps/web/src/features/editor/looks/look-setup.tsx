@@ -161,7 +161,12 @@ export function applyFabrics(
   return next;
 }
 
-export const choiceOf = (value: LookSetupValue): MaterialChoice => ({
+/** The configuration with the setup's model and closures (the rest of it kept). */
+export const choiceOf = (value: LookSetupValue, prev?: MaterialChoice | null): MaterialChoice => ({
+  zipLengthCm: null,
+  notes: null,
+  production: {},
+  ...prev,
   model: value.model,
   buttons: value.buttons,
   zip: value.zip,

@@ -1208,6 +1208,7 @@ async function dataUrisFor(
   doc.components.forEach((c) => add(c.image));
   // R7: the cover look, material pictures and fabric pictures of the layouts.
   if (doc.cover?.lookAssetId) ids.add(doc.cover.lookAssetId);
+  if (doc.company?.logoAssetId) ids.add(doc.company.logoAssetId);
   for (const r of doc.materialsBom?.rows ?? []) if (r.pictureAssetId) ids.add(r.pictureAssetId);
   for (const m of doc.fabricMarkers?.markers ?? []) if (m.pictureAssetId) ids.add(m.pictureAssetId);
   const out = new Map<string, string>();
@@ -1432,6 +1433,15 @@ async function buildOnly(
     : { refs: [], url: () => null };
   const flats = patternFirst ? patternFlatViews(state, fabrics.url) : technicalFlats(state);
   const look = options.cover && (await keep(options.cover.assetId)) ? options.cover : null;
+  // S6: the company name and logo on page 1 (read when the document is built, so they are current).
+  const org =
+    kind === 'techpack'
+      ? await prisma.organization.findUnique({
+          where: { id: row.organizationId },
+          select: { name: true, logoAssetId: true },
+        })
+      : null;
+  const logoAssetId = org?.logoAssetId && (await keep(org.logoAssetId)) ? org.logoAssetId : null;
   for (const m of (state.materials ?? []).slice(0, 30)) await keep(m.assetIds[0]);
 
   await steps.next('Assembling the document');
@@ -1460,6 +1470,7 @@ async function buildOnly(
       look: look ? { assetId: look.assetId, title: look.lookDisplayId } : null,
       flatSvg: flats[0]?.svg ?? null,
       designerName: options.designerName ?? null,
+      company: org ? { name: org.name, logoAssetId } : null,
     },
   );
   const finalDocument =

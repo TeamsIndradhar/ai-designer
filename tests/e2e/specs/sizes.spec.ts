@@ -114,16 +114,19 @@ test('size standards: a custom chart, the standard in the editor, a graded tech 
   const frame = page.frameLocator('[data-testid="techpack-document"]');
   await expect(frame.getByRole('heading', { name: 'Size chart — UK' })).toBeVisible();
   const grade = frame.locator('table.grade').first();
+  // S6: every body measurement, the garment per size, the base size's body last.
   await expect(grade.locator('thead th')).toHaveText([
-    'Point of measure (cm)',
+    'Measurement (cm)',
     '± mm',
-    '5-6y',
-    '6-7y',
-    '7-8y',
-    '8-9y',
-    '9-10y',
+    /^5-6y/,
+    /^6-7y/,
+    /^7-8y/,
+    /^8-9y/,
+    /^9-10y/,
+    /^Body/,
   ]);
-  await expect(grade.locator('th.base')).toHaveText('7-8y');
+  await expect(grade.locator('th.base')).toContainText('7-8y');
+  await expect(grade.locator('th.body')).toContainText('7-8y');
   await expect(frame.locator('.cover2')).toContainText('5-6y, 6-7y, 7-8y, 8-9y, 9-10y');
   // The bill of materials per size — fabric metres for every size, from each size's layout.
   await expect(frame.getByRole('heading', { name: 'Bill of materials' })).toBeVisible();

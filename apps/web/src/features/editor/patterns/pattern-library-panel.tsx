@@ -87,7 +87,7 @@ export function PatternLeftContent() {
 
 const templateOf = (p: PatternPiece) => p.draft?.template ?? p.partOf ?? null;
 
-function PatternLibraryPanel() {
+export function PatternLibraryPanel() {
   const spec = useEditor((s) => s.display.patternSpec) ?? null;
   const canEdit = useEditor((s) => s.meta.capabilities.canEdit);
   const garments = useGarmentPieces();

@@ -179,6 +179,124 @@ export interface MaterialBomRow {
 const PER: Partial<Record<Material['type'], string>> = { fabric: 'm', trim: 'm' };
 
 /**
+ * The materials the garment actually uses (owner request S6), not every one added to the design:
+ * fabrics cut for at least one piece; the buttons / zip chosen in the configuration (else the only
+ * one, when the pattern has buttons / a zip); labels, thread, interfacing, trims and other items as
+ * they are listed.
+ */
+export function usedMaterials(state: GarmentDesignState): Material[] {
+  const mats = state.materials ?? [];
+  const marks = (state.patternPieces ?? []).flatMap((p) => p.markings ?? []);
+  const hasButtons = marks.some((m) => m.kind === 'button' || m.kind === 'buttonhole');
+  const hasZip = marks.some((m) => m.kind === 'zip');
+  const choice = state.materialChoice;
+  const cut = new Set(
+    (state.patternPieces ?? []).map((p) => pieceMaterialId(state, p)).filter(Boolean),
+  );
+  const closure = (type: 'button' | 'zip', needed: boolean, chosen: string | null | undefined) => {
+    const all = mats.filter((m) => m.type === type);
+    if (chosen && all.some((m) => m.id === chosen)) return new Set([chosen]);
+    return new Set(needed && all.length ? [all[0]!.id] : []);
+  };
+  const buttons = closure('button', hasButtons, choice?.buttons);
+  const zips = closure('zip', hasZip || !!choice?.zip, choice?.zip);
+  return mats.filter((m) =>
+    m.type === 'fabric'
+      ? cut.has(m.id)
+      : m.type === 'button'
+        ? buttons.has(m.id)
+        : m.type === 'zip'
+          ? zips.has(m.id)
+          : true,
+  );
+}
+
+export interface CostingRow {
+  name: string;
+  type: Material['type'];
+  /** What one unit is (m, piece). */
+  unit: string;
+  /** Quantity per garment, per size (null: unknown). */
+  qty: (number | null)[];
+  rate: number | null;
+  cost: (number | null)[];
+}
+
+export interface Costing {
+  currency: string | null;
+  sizes: string[];
+  rows: CostingRow[];
+  /** Cost of one garment per size (null when a quantity is unknown). */
+  unitCost: (number | null)[];
+  /** Garments to produce per size (configuration). */
+  production: number[];
+  /** Unit cost × production, summed over the sizes (null when nothing is to be produced). */
+  total: number | null;
+  /** Materials without a rate (left out of the totals). */
+  noRate: string[];
+}
+
+/**
+ * The costing table (S6): each used material's quantity per garment and its rate, the unit cost
+ * per size and the production cost from the configuration's quantities per size.
+ */
+export function costing(
+  state: GarmentDesignState,
+  layouts: { sizes: string[]; markers: FabricMarker[] },
+): Costing {
+  const sizes = layouts.sizes.length
+    ? layouts.sizes
+    : [state.patternSpec ? patternSpecSchema.parse(state.patternSpec).size : '—'];
+  const marks = (state.patternPieces ?? []).flatMap((p) => p.markings ?? []);
+  const buttons = marks.filter((m) => m.kind === 'button').length;
+  const used = usedMaterials(state);
+  const currencies = [...new Set(used.map((m) => m.currency).filter(Boolean))] as string[];
+  const rows: CostingRow[] = used.map((m) => {
+    const layout = layouts.markers.find((x) => x.key === m.id);
+    const qty: (number | null)[] =
+      m.type === 'fabric'
+        ? sizes.map((_, i) => layout?.metres[i] ?? null)
+        : m.type === 'button'
+          ? sizes.map(() => (buttons ? buttons : null))
+          : m.type === 'zip' || m.type === 'label'
+            ? sizes.map(() => 1)
+            : sizes.map(() => null);
+    return {
+      name: m.name,
+      type: m.type,
+      unit: PER[m.type] ?? 'pc',
+      qty,
+      rate: m.price,
+      cost: qty.map((q) => (q !== null && m.price !== null ? round2(q * m.price) : null)),
+    };
+  });
+  const priced = rows.filter((r) => r.rate !== null);
+  const unitCost = sizes.map((_, i) =>
+    priced.length && priced.every((r) => r.cost[i] !== null)
+      ? round2(priced.reduce((a, r) => a + r.cost[i]!, 0))
+      : null,
+  );
+  const prod = state.materialChoice?.production ?? {};
+  const production = sizes.map((s) => prod[s] ?? 0);
+  const total = production.some((n) => n > 0)
+    ? unitCost.every((u, i) => u !== null || production[i] === 0)
+      ? round2(unitCost.reduce<number>((a, u, i) => a + (u ?? 0) * production[i]!, 0))
+      : null
+    : null;
+  return {
+    currency: currencies.length === 1 ? currencies[0]! : null,
+    sizes,
+    rows,
+    unitCost,
+    production,
+    total,
+    noRate: rows.filter((r) => r.rate === null).map((r) => r.name),
+  };
+}
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/**
  * One row per material: picture, placement, quantity per size (fabric from its layout, buttons
  * counted, one zip and one of each label), supplier / article and price; then the needed materials
  * that were skipped, as "to be specified".
@@ -198,7 +316,7 @@ export function materialsBom(
   const zips = marks.filter((x) => x.m.kind === 'zip');
   const piecesOf = (id: string) =>
     (state.patternPieces ?? []).filter((p) => pieceMaterialId(state, p) === id).map((p) => p.name);
-  const rows: MaterialBomRow[] = (state.materials ?? []).map((m) => {
+  const rows: MaterialBomRow[] = usedMaterials(state).map((m) => {
     const layout = layouts.markers.find((x) => x.key === m.id);
     const used = m.type === 'fabric' ? piecesOf(m.id) : [];
     const each = (q: string) => sizes.map(() => q);
@@ -247,6 +365,9 @@ export function materialsBom(
         m.composition,
         m.widthCm ? `${m.widthCm} cm wide` : null,
         m.size,
+        m.type === 'zip' && state.materialChoice?.zipLengthCm
+          ? `${state.materialChoice.zipLengthCm} cm long`
+          : null,
         m.colorName,
         layout
           ? `${layout.pieceCount} pieces, ${Math.round(layout.efficiency * 100)} % used`
@@ -309,6 +430,8 @@ export interface TechPackV2Options {
   /** No look: the coloured flat on the cover. */
   flatSvg?: string | null;
   designerName?: string | null;
+  /** The organization's name and logo (S6), at the top of page 1. */
+  company?: { name: string; logoAssetId: string | null } | null;
 }
 
 /** A build-only document (R7) from the full tech pack data. */
@@ -388,5 +511,8 @@ export function buildDocumentV2(input: TechPackInput, opts: TechPackV2Options): 
     },
     materialsBom: bom,
     fabricMarkers: layouts,
+    costing: costing(state, layouts.sizes.length ? layouts : fabricMarkers(state, input.sizing)),
+    company: opts.company ?? null,
+    specifications: state.materialChoice?.notes ?? null,
   };
 }

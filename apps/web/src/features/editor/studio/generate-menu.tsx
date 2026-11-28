@@ -32,6 +32,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
@@ -52,6 +53,8 @@ import { useRevisionsApi } from '../revisions/use-revisions';
 import { selectHasUnsavedWork } from '../store';
 import { useEditor, useEditorStore } from '../store-context';
 
+import { useQuickLook, useQuickTechPack } from './quick-generate';
+
 /**
  * Generate menu (owner request R7, ADR-098): Preview look · Tech pack · Body measurements ·
  * Garment details & sewing instructions. The tech pack is build-only: it uses the design's own
@@ -71,6 +74,9 @@ const TITLES: Record<TechPackKind, string> = {
 export function GenerateMenu() {
   const { can } = useOrganization();
   const [open, setOpen] = useState<TechPackKind | 'look' | null>(null);
+  const quickLook = useQuickLook();
+  const quickTechPack = useQuickTechPack();
+  const busy = quickLook.isPending || quickTechPack.isPending;
   if (!can('design.generate')) return null;
   return (
     <>
@@ -81,11 +87,27 @@ export function GenerateMenu() {
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
+          {/* One click, with the saved configuration (owner request S5). */}
+          <DropdownMenuItem
+            disabled={busy}
+            onSelect={() => quickLook.mutate()}
+            data-testid="menu-quick-look"
+          >
+            <ShirtIcon aria-hidden /> Generate preview look
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            disabled={busy}
+            onSelect={() => quickTechPack.mutate()}
+            data-testid="menu-quick-techpack"
+          >
+            <FileTextIcon aria-hidden /> Generate tech pack
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={() => setOpen('look')} data-testid="generate-look">
-            <ShirtIcon aria-hidden /> Preview look…
+            <ShirtIcon aria-hidden /> Preview look with options…
           </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => setOpen('techpack')} data-testid="techpack-button">
-            <FileTextIcon aria-hidden /> Tech pack…
+            <FileTextIcon aria-hidden /> Tech pack with options…
           </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => setOpen('body')} data-testid="generate-body">
             <RulerIcon aria-hidden /> Body measurements…
@@ -95,6 +117,11 @@ export function GenerateMenu() {
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+      {quickLook.error || quickTechPack.error ? (
+        <span role="alert" className="text-[11px] text-destructive" data-testid="quick-error">
+          {toApiError(quickLook.error ?? quickTechPack.error).message}
+        </span>
+      ) : null}
       {open === 'look' ? <LookDialog onClose={() => setOpen(null)} /> : null}
       {open && open !== 'look' ? (
         <GenerateDialog kind={open} onClose={() => setOpen(null)} onLook={() => setOpen('look')} />

@@ -1,7 +1,12 @@
 import { expect, test } from '@playwright/test';
 
 import { createVerifiedAccount, resetRateLimits } from '../support/accounts.js';
-import { createOrganizationInOnboarding, enableFlags, submitSignIn } from '../support/ui.js';
+import {
+  createOrganizationInOnboarding,
+  enableFlags,
+  submitSignIn,
+  openCategory,
+} from '../support/ui.js';
 
 /**
  * Garment flats (ADR-065): the editor draws the front and back flat of the garment from its pieces
@@ -63,20 +68,23 @@ test('the garment flat is drawn from the pieces and follows a style change (ADR-
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
   await page.mouse.up();
-  const lib = page.getByTestId('part-library');
-  await expect(lib).toContainText('Skirt styles');
-  await lib.getByTestId('part-option').filter({ hasText: 'Half circle' }).click();
+  // S3: the styles open in the sidebar's Library, not in a pop-up.
+  await page.getByTestId('piece-change-library').click();
+  await page
+    .getByTestId('pattern-library')
+    .getByTestId('library-option')
+    .filter({ hasText: 'Half circle' })
+    .first()
+    .click();
   await expect.poll(width, { timeout: 15_000 }).toBeGreaterThan(before + 100);
 
   // Flat ↔ editor (ADR-077): click the sleeve in the flat → the sleeve is selected, its styles open,
   // and its part is highlighted in the flat.
   await page.keyboard.press('Escape');
   await front.locator('[data-testid="flat-shape"][data-role="sleeve"]').first().click();
-  await expect(page.getByTestId('part-library')).toContainText('Sleeve styles');
   await expect(front.getByTestId('flat-hot').locator('polygon')).toHaveCount(2);
-  await page.keyboard.press('Escape');
-  // Library tab: the sleeve part is open; cuffs say what else they change.
-  await page.getByRole('tab', { name: 'Library' }).click();
+  // Library tab (opened by the click): the sleeve part is open; cuffs say what else they change.
+  await expect(page.getByRole('tab', { name: 'Library' })).toHaveAttribute('aria-selected', 'true');
   const library = page.getByTestId('pattern-library');
   const sleevePart = library.getByTestId('library-part-sleeve');
   await expect(sleevePart.getByTestId('library-part-toggle')).toHaveAttribute(
@@ -102,7 +110,7 @@ test('the garment flat is drawn from the pieces and follows a style change (ADR-
   await expect(panel.getByTestId('flat-back')).toHaveCount(0);
   await panel.getByTestId('flat-close').click();
   await expect(panel).toHaveCount(0);
-  await page.getByTestId('category-view').click();
+  await openCategory(page, 'view');
   await page.getByTestId('flat-toggle').click();
   await expect(page.getByTestId('flat-panel')).toBeVisible();
 });

@@ -7,6 +7,7 @@ import {
   openTechPackDialog,
   skipMissingAndUseFlat,
   submitSignIn,
+  openCategory,
 } from '../support/ui.js';
 
 /**
@@ -121,18 +122,21 @@ test('AI studio: sketch → patterns → pattern editor → tech pack (ADR-058)'
   await page.getByRole('tab', { name: 'Style' }).click();
   await page.getByLabel('Collar', { exact: true }).click();
   await page.getByRole('option', { name: 'None' }).click();
+  await page.getByRole('tab', { name: 'Pieces' }).click();
   await expect(item('Peter Pan collar')).toHaveCount(0);
   await expect(item('Front neck facing')).toHaveCount(1);
 
   // Lengthen the skirt front by 5 cm across a line (slash and spread).
   await item('Skirt front').click();
-  await page.getByRole('tab', { name: 'Piece', exact: true }).click();
+  await page.getByTestId('tab-measure').click();
   const h0 = parseFloat((await dim('Skirt front', 'height').textContent()) ?? '0');
   await page.getByTestId('spread-input').fill('5');
   await page.getByTestId('spread-numeric-apply').click();
   await expect(dim('Skirt front', 'height')).toHaveText(`${(h0 + 5).toFixed(1)} cm`);
-  await expect(item('Skirt front')).toContainText('edited');
   await expect(page.getByTestId('edited-banner')).toBeVisible();
+  await page.getByRole('tab', { name: 'Pieces' }).click();
+  await expect(item('Skirt front')).toContainText('edited');
+  await page.getByTestId('tab-measure').click();
 
   // Set a seam to an exact length.
   const side = page.getByTestId('edge-side');
@@ -152,7 +156,7 @@ test('AI studio: sketch → patterns → pattern editor → tech pack (ADR-058)'
   await expect(page.getByTestId('piece-edges')).toContainText('fold');
 
   // Direct point editing: select a point, type its exact X.
-  await page.getByTestId('category-points').click();
+  await openCategory(page, 'points');
   await page.getByTestId('tool-point').click();
   await canvas.getByTestId('path-node').first().click();
   const nx = page.getByTestId('node-x');
@@ -165,7 +169,9 @@ test('AI studio: sketch → patterns → pattern editor → tech pack (ADR-058)'
   await page.getByTestId('category-select').click();
   await expect(page.getByTestId('tool-select')).toHaveAttribute('aria-pressed', 'true');
   await expect(canvas.getByTestId('node-layer')).toHaveCount(0);
+  await page.getByRole('tab', { name: 'Pieces' }).click();
   await item('Sleeve band').click();
+  await page.getByTestId('piece-edit-measurements').click();
   const width = page.getByTestId('piece-input-width');
   await width.fill('30');
   await width.press('Enter');
@@ -176,7 +182,7 @@ test('AI studio: sketch → patterns → pattern editor → tech pack (ADR-058)'
   await expect(canvas.getByTestId('node-layer')).toHaveCount(0);
 
   // True-size outputs.
-  await page.getByTestId('category-view').click();
+  await openCategory(page, 'view');
   const [dxf] = await Promise.all([
     page.waitForEvent('download'),
     page.getByTestId('export-dxf').click(),
@@ -336,7 +342,7 @@ test('pattern editor tools: categories, scale, spread at lines, size by measurem
   await page.getByTestId('zoom-fit').click();
 
   // Categories show their tools in the rail; keyboard shortcuts switch category too.
-  await page.getByTestId('category-points').click();
+  await openCategory(page, 'points');
   await expect(page.getByTestId('tool-rail')).toContainText('');
   await expect(page.getByTestId('tool-add-point')).toBeVisible();
   await expect(page.getByTestId('tool-scale')).toHaveCount(0);
@@ -401,7 +407,7 @@ test('pattern editor tools: categories, scale, spread at lines, size by measurem
   await item('Back').first().click();
 
   // Seam tool: click a seam, set its allowance.
-  await page.getByTestId('category-mark').click();
+  await openCategory(page, 'mark');
   await page.getByTestId('tool-seam').click();
   expect(await clickOutline()).toBe(true);
   await expect(page.getByTestId('seam-bar')).toBeVisible();
@@ -420,7 +426,7 @@ test('pattern editor tools: categories, scale, spread at lines, size by measurem
   );
 
   // Rotate by typing an angle.
-  await page.getByTestId('category-transform').click();
+  await openCategory(page, 'transform');
   await page.getByTestId('tool-rotate').click();
   const bw = await num('Back', 'width');
   await page.getByTestId('rotate-input').fill('90');
@@ -430,7 +436,7 @@ test('pattern editor tools: categories, scale, spread at lines, size by measurem
   await expect.poll(() => num('Back', 'width')).toBeCloseTo(bw, 0);
 
   // Arrange: pack on 150 cm fabric (one undo step).
-  await page.getByTestId('category-arrange').click();
+  await openCategory(page, 'arrange');
   await expect(canvas.getByTestId('fabric-band')).toBeVisible();
   await expect(page.getByTestId('pack-length')).toContainText('cm');
   await page.getByTestId('arrange-pack').click();
@@ -446,8 +452,8 @@ test('pattern editor tools: categories, scale, spread at lines, size by measurem
   await expect(page.getByText('R001').first()).toBeVisible();
   await page.locator('#pattern-right-tab-references').click();
   await expect(page.getByTestId('references-panel').locator('img')).toBeVisible();
-  await page.locator('#pattern-right-tab-pattern').click();
-  await expect(page.getByRole('tab', { name: 'Sizes' })).toBeVisible();
+  await page.locator('#pattern-right-tab-sizes').click();
+  await expect(page.getByTestId('side-sizes')).toBeVisible();
 });
 
 test('look preview: the garment drawn from the patterns, kept with its revision (ADR-064)', async ({
@@ -481,8 +487,9 @@ test('look preview: the garment drawn from the patterns, kept with its revision 
   await page.getByTestId('zoom-fit').click();
   const cards = page.getByTestId('look-card');
   const turnBack = async () => {
+    await page.getByRole('tab', { name: 'Pieces' }).click();
     await page.getByTestId('piece-list-item').filter({ hasText: 'Back' }).first().click();
-    await page.getByTestId('category-transform').click();
+    await openCategory(page, 'transform');
     await page.getByTestId('rail-rotate-right').click();
   };
   const drawLook = async (note: string, pick: (dialog: Locator) => Promise<void>) => {

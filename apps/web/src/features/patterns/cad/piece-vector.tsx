@@ -155,6 +155,7 @@ export function PieceVector({
           strokeDasharray={showAllowance && geo.cut ? '7 3' : undefined}
           vectorEffect="non-scaling-stroke"
           className="cursor-pointer"
+          data-testid="seam-line"
         />
       ) : (
         <polygon
@@ -164,6 +165,7 @@ export function PieceVector({
           strokeWidth={1.4}
           strokeDasharray={showAllowance && geo.cut ? '7 3' : undefined}
           vectorEffect="non-scaling-stroke"
+          data-testid="seam-line"
         />
       )}
       {piece.foldLine ? (

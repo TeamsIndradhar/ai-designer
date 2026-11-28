@@ -48,7 +48,6 @@ import { LookButton } from './looks/look-button';
 import { messagesApi } from './messages/api';
 import { MessagesProvider } from './messages/messages-context';
 import { createMessagesStore, type MessagesStore } from './messages/messages-store';
-import { PatternLeftContent, PatternLeftTabs } from './patterns/pattern-library-panel';
 import { PatternRightContent, PatternRightTabs } from './patterns/pattern-right-panel';
 import { PatternStatusBar, PatternUiProvider, PatternViewport } from './patterns/pattern-workspace';
 import { CommitButton } from './revisions/commit-dialog';
@@ -182,8 +181,7 @@ function Editor() {
         <WorkspaceLayout
           header={<EditorHeader />}
           tools={<EditorTools />}
-          hierarchy={<PatternLeftContent />}
-          hierarchyHeader={<PatternLeftTabs />}
+          hierarchy={null}
           viewport={<PatternViewport />}
           properties={<PatternRightContent />}
           propertiesHeader={<PatternRightTabs />}

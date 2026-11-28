@@ -181,6 +181,7 @@ export function PatternCad({
   nested,
   spec,
   onStyle,
+  onOpenStyles,
   apiRef,
   overlay,
   fabric,
@@ -212,6 +213,11 @@ export function PatternCad({
   /** The drafting spec and how to apply a style change (part library, ADR-073). */
   spec?: PatternSpec | null;
   onStyle?: (spec: PatternSpec, label: string) => void;
+  /**
+   * Opens a piece's styles somewhere else (the sidebar's Library, owner request S3) instead of the
+   * pop-up on the canvas; a click on a piece then only selects it.
+   */
+  onOpenStyles?: (piece: PatternPiece) => void;
   apiRef?: React.RefObject<CadApi | null>;
   /** An edge or point to light up (the measurement row under the pointer, R4). */
   highlight?: { pieceId: string; edge?: string; point?: Pt } | null;
@@ -513,6 +519,13 @@ export function PatternCad({
     editable,
     ...(onStyle ? { onStyle } : {}),
   });
+  const openStyles = (p: PatternPiece | null) => {
+    if (onOpenStyles) {
+      if (p) onOpenStyles(p);
+      return true;
+    }
+    return library.open(p);
+  };
   // Reveal a piece / open its styles from outside the canvas (the flat, the library, ADR-077).
   useEffect(() => {
     if (!apiRef?.current) return;
@@ -532,7 +545,7 @@ export function PatternCad({
           };
         });
       },
-      openStyles: (id) => library.open(pieces.find((x) => x.pieceId === id) ?? null),
+      openStyles: (id) => openStyles(pieces.find((x) => x.pieceId === id) ?? null),
     };
   });
   /** Commits a change; with Linked on, `partner` makes the same change on the front/back counterparts. */
@@ -1020,7 +1033,7 @@ export function PatternCad({
     gesture.current = null;
     setSnapMark(null);
     if (!g) return;
-    if (g.kind === 'move-piece' && !g.moved) library.open(g.piece);
+    if (g.kind === 'move-piece' && !g.moved && !onOpenStyles) library.open(g.piece);
     else if (g.kind === 'move-piece' && g.moved && draft?.canvas)
       onCommit({ ...g.piece, canvas: draft.canvas }, `Move ${g.piece.name}`);
     else if ((g.kind === 'nodes' || g.kind === 'handle') && draft)
@@ -1303,7 +1316,7 @@ export function PatternCad({
         items.push({
           label: `${part.title} styles…`,
           icon: LibraryIcon,
-          onSelect: () => library.open(piece),
+          onSelect: () => openStyles(piece),
         });
       if (editable) {
         items.push(

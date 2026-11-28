@@ -53,7 +53,7 @@ test('lace, piping and ribbon trims on the pattern and the flat (ADR-083)', asyn
   await page.getByTestId('zoom-fit').click();
   const front = async () =>
     (await canvas
-      .locator('[data-piece-name="Front"] [data-testid="cut-line"]')
+      .locator('[data-piece-name="Front"] [data-testid="seam-line"]')
       .first()
       .boundingBox())!;
 
@@ -64,7 +64,7 @@ test('lace, piping and ribbon trims on the pattern and the flat (ADR-083)', asyn
   await page.getByTestId('trim-kind').selectOption('lace_edging');
   await expect(page.getByTestId('trim-width')).toHaveValue('30');
   let b = await front();
-  const hem = { x: b.x + b.width * 0.5, y: b.y + b.height - 5 };
+  const hem = { x: b.x + b.width * 0.5, y: b.y + b.height - 2 };
   await page.mouse.move(hem.x, hem.y - 3);
   await page.mouse.move(hem.x, hem.y);
   await expect(canvas.getByTestId('sketch-trim-hover')).toHaveCount(1);
@@ -135,7 +135,7 @@ test('self-fabric ruffle strips and the trim library with prices (ADR-084)', asy
   await page.getByTestId('zoom-fit').click();
   const front = async () =>
     (await canvas
-      .locator('[data-piece-name="Front"] [data-testid="cut-line"]')
+      .locator('[data-piece-name="Front"] [data-testid="seam-line"]')
       .first()
       .boundingBox())!;
   await page.getByTestId('category-sketch').click();
@@ -147,7 +147,7 @@ test('self-fabric ruffle strips and the trim library with prices (ADR-084)', asy
   await page.getByTestId('trim-kind').selectOption('ruffle');
   let b = await front();
   await page.mouse.move(b.x + b.width * 0.5, b.y + b.height - 4);
-  await page.mouse.click(b.x + b.width * 0.5, b.y + b.height - 5);
+  await page.mouse.click(b.x + b.width * 0.5, b.y + b.height - 2);
   const rows = page.getByTestId('trim-row');
   await expect(rows).toHaveCount(1);
   await expect(rows.first().getByTestId('trim-row-source-self')).toHaveAttribute(
@@ -202,7 +202,7 @@ test('pencil edits and trims reach the flat, the look and the tech pack (ADR-085
   await page.getByTestId('zoom-fit').click();
   const front = async () =>
     (await canvas
-      .locator('[data-piece-name="Front"] [data-testid="cut-line"]')
+      .locator('[data-piece-name="Front"] [data-testid="seam-line"]')
       .first()
       .boundingBox())!;
   await page.getByTestId('category-sketch').click();
@@ -233,7 +233,7 @@ test('pencil edits and trims reach the flat, the look and the tech pack (ADR-085
   await page.getByTestId('trim-kind').selectOption('lace_edging');
   b = await front();
   await page.mouse.move(b.x + b.width * 0.4, b.y + b.height - 4);
-  await page.mouse.click(b.x + b.width * 0.4, b.y + b.height - 5);
+  await page.mouse.click(b.x + b.width * 0.4, b.y + b.height - 2);
   const row = page.getByTestId('trim-row').first();
   await expect(row).toContainText('Front hem');
   await row.getByTestId('trim-row-details').click();

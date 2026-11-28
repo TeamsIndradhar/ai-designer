@@ -153,7 +153,7 @@ export function LookDialog({ onClose }: { onClose: () => void }) {
                 { label: 'Look: fabrics', groupId: group },
               ) || applied;
         }
-        const choice = choiceOf(setup);
+        const choice = choiceOf(setup, st.materialChoice);
         if (JSON.stringify(choice) !== JSON.stringify(st.materialChoice ?? null)) {
           setMaterials(st.materials ?? [], 'Look: model and closures', choice, group);
           applied = true;

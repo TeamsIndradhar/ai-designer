@@ -505,11 +505,14 @@ export interface CategoryDef {
   tools: CadTool[];
 }
 
+/** Groups shown in the bar (owner request S1); the others are under “More tools”. */
+export const MAIN_CATEGORIES: readonly ToolCategory[] = ['select', 'sketch', 'details', 'size'];
+
 export const CATEGORIES: CategoryDef[] = [
   { id: 'select', label: 'Select', icon: SquareMousePointerIcon, tools: ['select', 'pan'] },
   {
     id: 'sketch',
-    label: 'Sketch & AI',
+    label: 'AI Pencil',
     icon: BrushIcon,
     tools: [
       'sketch',
@@ -554,7 +557,7 @@ export const CATEGORIES: CategoryDef[] = [
   },
   {
     id: 'size',
-    label: 'Size & shape',
+    label: 'Shape & Size',
     icon: ScalingIcon,
     tools: ['scale', 'lengthen', 'widen', 'fit'],
   },

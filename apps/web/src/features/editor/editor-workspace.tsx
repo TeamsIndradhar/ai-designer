@@ -134,7 +134,8 @@ export interface WorkspaceSlots {
   header: ReactNode;
   /** Tool buttons at the start of the toolbar. */
   tools: ReactNode;
-  hierarchy: ReactNode;
+  /** Left panel; null = no left panel (the pattern editor has one sidebar, owner request S2). */
+  hierarchy: ReactNode | null;
   /** Replaces the left panel's "Hierarchy" title row (e.g. Parts / Library tabs, I18). */
   hierarchyHeader?: ReactNode;
   viewport: ReactNode;
@@ -218,13 +219,15 @@ function Workspace({
       >
         {tools}
         <div className="ml-auto flex items-center gap-0.5">
-          <ToolButton
-            icon={PanelLeftIcon}
-            label="Hierarchy panel"
-            combo="alt+1"
-            pressed={!hierarchy.collapsed}
-            onClick={hierarchy.toggle}
-          />
+          {hierarchyContent === null ? null : (
+            <ToolButton
+              icon={PanelLeftIcon}
+              label="Hierarchy panel"
+              combo="alt+1"
+              pressed={!hierarchy.collapsed}
+              onClick={hierarchy.toggle}
+            />
+          )}
           <ToolButton
             icon={PanelBottomIcon}
             label="Operations panel"
@@ -255,24 +258,28 @@ function Workspace({
           className="min-h-0 flex-1"
           {...mainLayout}
         >
-          <ResizablePanel
-            id="hierarchy"
-            panelRef={hierarchy.ref}
-            onResize={hierarchy.onResize}
-            defaultSize="18"
-            minSize={180}
-            maxSize="35"
-            collapsible
-            className="bg-panel"
-          >
-            <Region region="hierarchy" label="Hierarchy">
-              {hierarchyHeader ?? <PanelTitle>Hierarchy</PanelTitle>}
-              <div className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto">
-                {hierarchyContent}
-              </div>
-            </Region>
-          </ResizablePanel>
-          <ResizableHandle aria-label="Resize hierarchy panel" />
+          {hierarchyContent === null ? null : (
+            <>
+              <ResizablePanel
+                id="hierarchy"
+                panelRef={hierarchy.ref}
+                onResize={hierarchy.onResize}
+                defaultSize="18"
+                minSize={180}
+                maxSize="35"
+                collapsible
+                className="bg-panel"
+              >
+                <Region region="hierarchy" label="Hierarchy">
+                  {hierarchyHeader ?? <PanelTitle>Hierarchy</PanelTitle>}
+                  <div className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto">
+                    {hierarchyContent}
+                  </div>
+                </Region>
+              </ResizablePanel>
+              <ResizableHandle aria-label="Resize hierarchy panel" />
+            </>
+          )}
           <ResizablePanel id="center" minSize="30">
             <ResizablePanelGroup id="editor-center" orientation="vertical" {...centerLayout}>
               <ResizablePanel id="viewport" minSize="30">

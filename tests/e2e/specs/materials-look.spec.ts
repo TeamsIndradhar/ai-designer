@@ -31,7 +31,7 @@ async function pick(page: Page, trigger: Locator, option: string | RegExp) {
 test('materials and the preview look: model, fabrics per part, buttons (ADR-097)', async ({
   page,
 }) => {
-  test.setTimeout(300_000);
+  test.setTimeout(480_000);
   const email = await createVerifiedAccount(undefined, 'Mat Erials');
   await page.goto('/sign-in');
   await submitSignIn(page, email);
@@ -79,10 +79,13 @@ test('materials and the preview look: model, fabrics per part, buttons (ADR-097)
   await expect(panel.getByTestId('materials-empty')).toBeVisible();
   const rows = panel.getByTestId('material-row');
   const addNamed = async (type: string, name: string) => {
+    // S4: a new material asks for its name, picture and parts before it is added.
     await panel.getByTestId(`material-add-${type}`).click();
+    const card = panel.getByTestId('new-material');
+    await card.getByTestId('new-material-name').fill(name);
+    await card.getByTestId('new-material-save').click();
+    await expect(card).toHaveCount(0);
     const row = rows.last();
-    await row.getByTestId('material-name').fill(name);
-    await row.getByTestId('material-name').press('Enter');
     await expect(row.getByTestId('material-name-text')).toHaveText(name);
     return row;
   };
@@ -177,8 +180,8 @@ test('materials and the preview look: model, fabrics per part, buttons (ADR-097)
   await expect(doc.getByRole('heading', { name: 'Cutting layout — Striped poplin' })).toBeVisible();
   await expect(doc.getByRole('heading', { name: 'Cutting layout — Plain white' })).toBeVisible();
   const pages = await doc.locator('body > section').count();
-  expect(pages).toBeGreaterThanOrEqual(5);
-  expect(pages).toBeLessThanOrEqual(7);
+  expect(pages).toBeGreaterThanOrEqual(6);
+  expect(pages).toBeLessThanOrEqual(8);
 
   // Body measurements and garment details are their own documents.
   await page.goBack();
@@ -207,4 +210,33 @@ test('materials and the preview look: model, fabrics per part, buttons (ADR-097)
       .frameLocator('[data-testid="techpack-document"]')
       .getByRole('heading', { name: 'Construction order' }),
   ).toBeVisible({ timeout: 120_000 });
+
+  // Owner requests S5/S6: the look shows beside the canvas; the Configuration tab keeps the
+  // production per size and the specifications; Generate tech pack runs in one click and prints the
+  // company, the size chart from page 2, the used materials only (no prices) and the costing.
+  await page.goBack();
+  await expect(page.getByTestId('pattern-workspace')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('canvas-look-image')).toBeVisible();
+  await page.getByRole('tab', { name: 'Configuration' }).click();
+  const cfg = page.getByTestId('configuration-panel');
+  const qty = cfg.locator('[data-testid^="config-qty-"]');
+  await qty.nth(0).fill('200');
+  await qty.nth(0).press('Enter');
+  await qty.nth(1).fill('300');
+  await qty.nth(1).press('Enter');
+  await expect(cfg).toContainText('500 garments');
+  await cfg.getByTestId('config-notes').fill('Wash at 30 °C.');
+  await cfg.getByTestId('config-notes').press('Tab');
+  await expect(cfg.getByTestId('config-missing')).toContainText('Size label');
+  await cfg.getByTestId('quick-techpack').click();
+  await expect(page.getByTestId('techpack-document')).toBeVisible({ timeout: 120_000 });
+  const doc2 = page.frameLocator('[data-testid="techpack-document"]');
+  await expect(doc2.locator('.cover2 [data-company]')).toBeAttached();
+  await expect(doc2.locator('.cover2')).toContainText('Wash at 30 °C.');
+  await expect(doc2.getByRole('heading', { name: /^Size chart/ })).toBeVisible();
+  await expect(doc2.locator('table.size-chart th.body')).toBeAttached();
+  await expect(doc2.locator('table.bom')).not.toContainText('Supplier');
+  await expect(doc2.getByRole('heading', { name: 'Costing' })).toBeVisible();
+  await expect(doc2.getByText(/Total production cost/)).toBeVisible();
+  await expect(doc2.locator('table.cost')).toContainText('Production quantity');
 });
