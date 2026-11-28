@@ -85,6 +85,7 @@ export function ConfigurationPanel() {
     queryFn: ({ signal }) => studioApi.aiStatus(active.id, signal),
   });
   const techPack = useQuickTechPack();
+  const techPackNoCost = useQuickTechPack('techpack', false);
   const setTab = usePatternSideTab((s) => s.setTab);
   if (!spec) return null;
 
@@ -131,7 +132,8 @@ export function ConfigurationPanel() {
     Object.entries(choice.production)
       .filter(([sz, n]) => n > 0 && sz !== spec.size)
       .map(([sz]) => sz);
-  const error = look.error ?? techPack.error;
+  const error = look.error ?? techPack.error ?? techPackNoCost.error;
+  const generating = look.isPending || techPack.isPending || techPackNoCost.isPending;
 
   return (
     <div
@@ -495,7 +497,7 @@ export function ConfigurationPanel() {
         <Button
           size="sm"
           className="h-8"
-          disabled={look.isPending || techPack.isPending}
+          disabled={generating}
           onClick={() => look.mutate()}
           data-testid="quick-look"
         >
@@ -505,11 +507,23 @@ export function ConfigurationPanel() {
           size="sm"
           variant="outline"
           className="h-8"
-          disabled={look.isPending || techPack.isPending}
+          disabled={generating}
           onClick={() => techPack.mutate()}
           data-testid="quick-techpack"
         >
-          <FileTextIcon /> {techPack.isPending ? 'Building the tech pack…' : 'Generate tech pack'}
+          <FileTextIcon />{' '}
+          {techPack.isPending ? 'Building the tech pack…' : 'Generate tech pack with cost'}
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          className="h-8"
+          disabled={generating}
+          onClick={() => techPackNoCost.mutate()}
+          data-testid="quick-techpack-nocost"
+        >
+          <FileTextIcon />{' '}
+          {techPackNoCost.isPending ? 'Building the tech pack…' : 'Generate tech pack without cost'}
         </Button>
         {error ? (
           <p role="alert" className="text-destructive">

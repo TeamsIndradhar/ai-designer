@@ -135,6 +135,12 @@ _(date — iteration — what changed — why — ADR link)_
 
 _Newest first. One entry per session. Keep entries short but sufficient for another machine to resume._
 
+### 2026-11-28 — Owner: size chart garment values for every body row; tech pack with / without cost — DONE
+
+- Size chart: each body measurement now has its garment value per size (body + the draft's ease for bust / waist / hip; the other points follow the body the pattern is drafted on; height none) when no finished measurement matches (`techpack-sizes.ts` `body[].garment`).
+- `createTechPackRequest.costing` (default true) → worker `withCosting`: Generate menu and Configuration have “with cost” / “without cost”; the options dialog has an “Include the costing” tick. Without cost the costing section is left out.
+- No migration. **Owner actions:** `pnpm build`, restart `pnpm dev`.
+
 ### 2026-11-28 — Owner: configuration for all materials and generation, Generated tab, costing fix — DONE
 
 - Configuration tab: picture pickers for fabrics / buttons / zip; every other material (labels, thread, interfacing, trims…) ticked in or out of the garment (`materialChoice.extras`, used by the BOM and costing); look style (model / line sketch), views and AI provider; tech pack sizes, cover and cutting layouts (`lookStyle`, `lookViews`, `provider`, `techpackSizes`, `cover`, `cuttingLayout`, all optional). One-click look / tech pack / body measurements / garment details (Generate menu, Configuration buttons) use them; the “with options” dialogs and the top-bar Preview look open preset with them.

@@ -9,6 +9,7 @@ import {
   draftPattern,
   measurementsForSpec,
   patternDesignState,
+  resolve,
   SIZE_SYSTEM_LABELS,
   specForSize,
   specMeasurements,
@@ -38,7 +39,7 @@ export interface SizeChartSection {
   /** Finished garment, mm per size (null when that size cannot be drafted). */
   pom: { label: string; values: (number | null)[] }[];
   /** Body measurements the sizes stand for, mm per size. */
-  body: { label: string; values: number[] }[];
+  body: { label: string; values: number[]; garment?: (number | null)[] }[];
   notes: string[];
 }
 
@@ -91,13 +92,32 @@ export function sizeChartSection(
 
   // Height first (it defines children's sizes), then what the garment is drafted from.
   const keys = [...new Set(['height' as const, ...measurementsForSpec(spec)])];
-  const body = keys.map((k) => ({
-    label: BODY_LABELS[k],
-    values: perSize.map((d, i) => {
+  // The garment at each body measurement: the body plus the draft's ease (bust, waist, hip); the
+  // other points follow the body the pattern is drafted on. Height has no garment value.
+  const eased = sizes.map((s, i) => {
+    try {
+      return resolve(perSize[i]?.spec ?? specForSize(base, s));
+    } catch {
+      return null;
+    }
+  });
+  const body = keys.map((k) => {
+    const values = perSize.map((d, i) => {
       const sized = d?.spec ?? specForSize(base, sizes[i]!);
       return Math.round(sized.body[k] ?? specMeasurements(sized)[k] ?? 0);
-    }),
-  }));
+    });
+    return {
+      label: BODY_LABELS[k],
+      values,
+      garment:
+        k === 'height'
+          ? values.map(() => null)
+          : values.map((v, i) => {
+              const e = (eased[i]?.ease as Record<string, number> | undefined)?.[k] ?? 0;
+              return v ? Math.round(v + e) : null;
+            }),
+    };
+  });
 
   const edited = (state.patternPieces ?? []).filter((p) => p.source === 'user').map((p) => p.name);
   const standard =

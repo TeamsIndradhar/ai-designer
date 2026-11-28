@@ -148,6 +148,8 @@ export const createTechPackRequestSchema = z.object({
   extraSizes: z.array(z.string().trim().min(1).max(20)).max(24).optional(),
   /** R7: include the cutting layouts (default yes). */
   cuttingLayout: z.boolean().default(true),
+  /** Tech pack with the costing table (rates, unit and production cost) or without it. */
+  costing: z.boolean().default(true),
   /** R7: needed materials skipped when generating — shown as "to be specified" in the BOM. */
   toBeSpecified: z.array(z.string().trim().min(1).max(80)).max(20).default([]),
   /** R7: the cover image — the tech pack's look, or the coloured flat when there is none. */

@@ -25264,6 +25264,10 @@
                     "default": true,
                     "type": "boolean"
                   },
+                  "costing": {
+                    "default": true,
+                    "type": "boolean"
+                  },
                   "toBeSpecified": {
                     "default": [],
                     "maxItems": 20,

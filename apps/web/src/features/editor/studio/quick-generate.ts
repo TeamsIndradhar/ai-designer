@@ -96,7 +96,7 @@ export function useQuickLook() {
  * base size, cutting layouts, the tech pack's look as the cover (else the flat), and whatever is
  * still missing marked “to be specified”.
  */
-export function useQuickTechPack(kind: TechPackKind = 'techpack') {
+export function useQuickTechPack(kind: TechPackKind = 'techpack', withCost = true) {
   const store = useEditorStore();
   const { active } = useOrganization();
   const router = useRouter();
@@ -135,6 +135,7 @@ export function useQuickTechPack(kind: TechPackKind = 'techpack') {
           kind,
           ...(kind !== 'details' ? { extraSizes } : {}),
           cuttingLayout: cfg?.cuttingLayout !== false,
+          costing: withCost,
           toBeSpecified: missing,
           cover: cover && cfg?.cover !== 'flat' ? 'look' : 'flat',
           ...(kind === 'details' && cfg?.provider

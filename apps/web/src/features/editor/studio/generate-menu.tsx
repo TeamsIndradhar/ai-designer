@@ -76,12 +76,21 @@ export function GenerateMenu() {
   const [open, setOpen] = useState<TechPackKind | 'look' | null>(null);
   const quickLook = useQuickLook();
   const quickTechPack = useQuickTechPack();
+  const quickTechPackNoCost = useQuickTechPack('techpack', false);
   const quickBody = useQuickTechPack('body');
   const quickDetails = useQuickTechPack('details');
   const busy =
-    quickLook.isPending || quickTechPack.isPending || quickBody.isPending || quickDetails.isPending;
+    quickLook.isPending ||
+    quickTechPack.isPending ||
+    quickTechPackNoCost.isPending ||
+    quickBody.isPending ||
+    quickDetails.isPending;
   const quickError =
-    quickLook.error ?? quickTechPack.error ?? quickBody.error ?? quickDetails.error;
+    quickLook.error ??
+    quickTechPack.error ??
+    quickTechPackNoCost.error ??
+    quickBody.error ??
+    quickDetails.error;
   if (!can('design.generate')) return null;
   return (
     <>
@@ -105,7 +114,14 @@ export function GenerateMenu() {
             onSelect={() => quickTechPack.mutate()}
             data-testid="menu-quick-techpack"
           >
-            <FileTextIcon aria-hidden /> Generate tech pack
+            <FileTextIcon aria-hidden /> Generate tech pack with cost
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            disabled={busy}
+            onSelect={() => quickTechPackNoCost.mutate()}
+            data-testid="menu-quick-techpack-nocost"
+          >
+            <FileTextIcon aria-hidden /> Generate tech pack without cost
           </DropdownMenuItem>
           <DropdownMenuItem
             disabled={busy}
@@ -201,6 +217,7 @@ function GenerateDialog({
     ).filter((sz) => sz !== display.patternSpec?.size),
   );
   const [cuttingLayout, setCuttingLayout] = useState(cfg?.cuttingLayout !== false);
+  const [withCost, setWithCost] = useState(true);
 
   // Cover: the tech pack's look (R5), or the coloured flat.
   const looks = useQuery({
@@ -261,6 +278,7 @@ function GenerateDialog({
           kind,
           ...(kind !== 'details' ? { extraSizes: extra } : {}),
           cuttingLayout,
+          costing: withCost,
           toBeSpecified: [...skipped],
           cover: useFlat || !coverLook ? 'flat' : 'look',
           ...(kind === 'details' && chosen
@@ -397,6 +415,15 @@ function GenerateDialog({
                   data-testid="tp-cutting-layout"
                 />
                 Include the cutting layout (one per fabric)
+              </label>
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={withCost}
+                  onChange={(e) => setWithCost(e.target.checked)}
+                  data-testid="tp-with-cost"
+                />
+                Include the costing (rates, unit and production cost)
               </label>
               {missing.length ? (
                 <div

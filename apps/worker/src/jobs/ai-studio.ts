@@ -826,6 +826,7 @@ interface TechPackOptions {
   /** R7 (ADR-098): the build-only documents. Absent: the older full tech pack. */
   kind?: 'techpack' | 'body' | 'details';
   cuttingLayout?: boolean;
+  costing?: boolean;
   toBeSpecified?: string[];
   cover?: { lookId: string; lookDisplayId: string; assetId: string } | null;
   designerName?: string | null;
@@ -1467,6 +1468,7 @@ async function buildOnly(
       kind,
       toBeSpecified: options.toBeSpecified ?? [],
       cuttingLayout: options.cuttingLayout !== false,
+      withCosting: options.costing !== false,
       look: look ? { assetId: look.assetId, title: look.lookDisplayId } : null,
       flatSvg: flats[0]?.svg ?? null,
       designerName: options.designerName ?? null,

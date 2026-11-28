@@ -427,6 +427,8 @@ export interface TechPackV2Options {
   /** Needed materials skipped when generating (keys of `neededMaterials`). */
   toBeSpecified?: readonly string[];
   cuttingLayout?: boolean;
+  /** Include the costing table (default: yes). */
+  withCosting?: boolean;
   /** The look on the cover (asset id of its front view) and its name. */
   look?: { assetId: string; title: string } | null;
   /** No look: the coloured flat on the cover. */
@@ -513,7 +515,14 @@ export function buildDocumentV2(input: TechPackInput, opts: TechPackV2Options): 
     },
     materialsBom: bom,
     fabricMarkers: layouts,
-    costing: costing(state, layouts.sizes.length ? layouts : fabricMarkers(state, input.sizing)),
+    ...(opts.withCosting !== false
+      ? {
+          costing: costing(
+            state,
+            layouts.sizes.length ? layouts : fabricMarkers(state, input.sizing),
+          ),
+        }
+      : {}),
     company: opts.company ?? null,
     specifications: state.materialChoice?.notes ?? null,
   };

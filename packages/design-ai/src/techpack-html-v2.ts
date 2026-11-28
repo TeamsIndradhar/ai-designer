@@ -74,7 +74,7 @@ export function sizeChartRows(
     if (match) used.add(match.label);
     return {
       label: b.label,
-      garment: match ? match.values : sz.sizes.map(() => null),
+      garment: match ? match.values : (b.garment ?? sz.sizes.map(() => null)),
       body: b.values[base] ?? null,
     };
   });
