@@ -1,7 +1,9 @@
+import type { RaglanWedge } from './bodice.js';
 import {
   type Shape,
   clamp,
   clipBelow,
+  shapeFromSegments,
   cubicPts,
   type DraftPiece,
   edgeLength,
@@ -43,13 +45,20 @@ const CAP_RATIO = {
 export function capEaseRange(ctx: Ctx): [number, number] {
   const { style } = ctx;
   if (style.sleeveStyle === 'puff') return [20, 2000];
+  // G3 part 2: a raglan sleeve's seams are the bodice's raglan lines (only the small cap part
+  // under the arm carries ease).
+  if (style.sleeveCut === 'raglan') return [-4, 40];
   if (ctx.knit) return [-12, 15];
   if (style.fit === 'oversized') return [-8, 20];
   if (style.fit === 'relaxed') return [0, 28];
   return style.sleeveStyle === 'fitted' || style.sleeveStyle === 'two_piece' ? [12, 45] : [5, 38];
 }
 
-export function draftSleeve(ctx: Ctx, armhole: { front: number; back: number }): SleeveResult {
+export function draftSleeve(
+  ctx: Ctx,
+  armhole: { front: number; back: number },
+  raglan?: { front: RaglanWedge; back: RaglanWedge } | null,
+): SleeveResult {
   const { m, style } = ctx;
   const AH = armhole.front + armhole.back;
   const fitFactor = style.fit === 'oversized' ? 0.55 : style.fit === 'relaxed' ? 0.78 : 1;
@@ -231,6 +240,25 @@ export function draftSleeve(ctx: Ctx, armhole: { front: number; back: number }):
       ),
     );
   }
+  if (raglan) {
+    const r = raglanOutline({ back: capPts.back, front: capPts.front, hw, CH }, shape, raglan);
+    pieces.unshift(
+      piece('sleeve', 'Raglan sleeve', r, {
+        cutQuantity: 2,
+        mirrored: true,
+        grainline: { from: P(hw, CH + 20), to: P(hw, L - 30) },
+        notches: [],
+        markings,
+        notes: [
+          ...notes,
+          'Raglan sleeve: the raglan seams join the front and back from the neck to the underarm',
+          'Sew the shoulder dart (the V at the top) — it shapes the sleeve over the shoulder',
+        ],
+        inputs: { capHeight: CH, bicep: hw * 2, length: L },
+      }),
+    );
+    return { pieces, capLength, hemLength };
+  }
   if (style.sleeveStyle === 'two_piece') {
     const two = twoPieceSleeve(ctx, {
       capBack: capPts.back,
@@ -385,3 +413,106 @@ export function cutCapForTopLine(sleeve: DraftPiece, targetCap: number): DraftPi
     ],
   };
 }
+
+/**
+ * Raglan sleeve outline (G3 part 2, ADR-106): the cap above the raglan points is replaced by the
+ * shoulder wedges cut from the bodice — the front wedge turned so its shoulder point sits on the
+ * crown and its raglan point on the front cap 80 % down, the back wedge (mirrored: it is on the
+ * other side of the sleeve) likewise on the back cap. Edge names: `cap` (the two raglan seams, so
+ * cap checks and flats read it), `neck_back` / `neck_front`, `shoulder_back` / `shoulder_front`
+ * (the shoulder dart), and the sleeve's own underarm and hem edges.
+ */
+function raglanOutline(
+  cap: { back: P[]; front: P[]; hw: number; CH: number },
+  shape: { outline: P[]; edges: { name: string; from: number; to: number; intakeMm: number }[] },
+  w: { front: RaglanWedge; back: RaglanWedge },
+): { outline: P[]; edges: { name: string; from: number; to: number; intakeMm: number }[] } {
+  const { hw, CH } = cap;
+  const crown = P(hw, 0);
+  const backCap = [P(0, CH), ...cap.back]; // underarm → crown
+  const frontCap = [crown, ...cap.front]; // crown → underarm
+  // The cap point at the wedge's own shoulder-point → raglan-point distance from the crown, so
+  // the wedge lands on the cap with no gap.
+  const chordAt = (pts: P[], d: number, fromEnd: boolean) => {
+    const list = fromEnd ? [...pts].reverse() : pts;
+    // list starts at the crown
+    for (let i = 1; i < list.length; i++) {
+      const a = list[i - 1]!;
+      const b = list[i]!;
+      const da = Math.hypot(a.x - crown.x, a.y - crown.y);
+      const db = Math.hypot(b.x - crown.x, b.y - crown.y);
+      if (da <= d && db >= d) {
+        const t = db > da ? (d - da) / (db - da) : 0;
+        const p = lerpP(a, b, t);
+        return { p, i: fromEnd ? pts.length - i : i };
+      }
+    }
+    return fromEnd ? { p: pts[0]!, i: 0 } : { p: pts[pts.length - 1]!, i: pts.length - 1 };
+  };
+  const chord = (wd: RaglanWedge) => {
+    const sp = wd.shoulder[1]!;
+    const R = wd.armhole[wd.armhole.length - 1]!;
+    return Math.hypot(R.x - sp.x, R.y - sp.y);
+  };
+  const rf = chordAt(frontCap, chord(w.front), false);
+  const rb = chordAt(backCap, chord(w.back), true);
+  const fit = (wd: RaglanWedge, mirror: boolean, toR: P) => {
+    const m = (q: P) => (mirror ? P(-q.x, q.y) : q);
+    const sp = m(wd.shoulder[1]!);
+    const R = m(wd.armhole[wd.armhole.length - 1]!);
+    const ang = Math.atan2(toR.y - crown.y, toR.x - crown.x) - Math.atan2(R.y - sp.y, R.x - sp.x);
+    const c = Math.cos(ang);
+    const s = Math.sin(ang);
+    return (q: P) => {
+      const p = m(q);
+      const x = p.x - sp.x;
+      const y = p.y - sp.y;
+      return P(crown.x + x * c - y * s, crown.y + x * s + y * c);
+    };
+  };
+  // The front wedge is mirrored (it lies on the far side of its raglan line from the cap); the
+  // back one is already the right way round on the back of the sleeve.
+  const tf = fit(w.front, true, rf.p);
+  const tb = fit(w.back, false, rb.p);
+  const pts: P[] = [];
+  const segs: string[] = [];
+  const push = (list: P[], name: string) => {
+    for (const q of list) {
+      if (
+        pts.length &&
+        Math.hypot(q.x - pts[pts.length - 1]!.x, q.y - pts[pts.length - 1]!.y) < 0.05
+      )
+        continue;
+      pts.push(q);
+      segs.push(name);
+    }
+  };
+  // Back: cap from the underarm to the raglan point, then the raglan line up to the neck.
+  push(backCap.slice(0, rb.i), 'cap');
+  push([rb.p], 'cap');
+  push([...w.back.raglan].reverse().map(tb).slice(1), 'cap');
+  push(w.back.neck.map(tb).slice(1), 'neck_back');
+  push([tb(w.back.shoulder[1]!)], 'shoulder_back');
+  push([tf(w.front.shoulder[0]!)], 'shoulder_front');
+  push([...w.front.neck].reverse().map(tf).slice(1), 'neck_front');
+  push(w.front.raglan.map(tf).slice(1), 'cap');
+  push([rf.p, ...frontCap.slice(rf.i)], 'cap');
+  // Then the sleeve's own underarm and hem: from the front underarm point round to the back one.
+  const e = shape.edges.find((x) => x.name === 'underarm_front');
+  if (e) {
+    const n = shape.outline.length;
+    for (let i = e.from; (i + 1) % n !== 0; i = (i + 1) % n) {
+      const name = shape.edges.find((x) =>
+        x.from <= x.to ? i >= x.from && i < x.to : i >= x.from || i < x.to,
+      )?.name;
+      push([shape.outline[(i + 1) % n]!], name ?? 'edge');
+    }
+  }
+  // Segment names: segment k starts at point k; the last one closes back to the start.
+  // push() names each point by the segment arriving at it; segment k runs from point k to k + 1,
+  // and the last one closes back to the start (the back underarm).
+  const segNames = pts.map((_, k) => segs[k + 1] ?? 'underarm_back');
+  return shapeFromSegments(pts, segNames, {});
+}
+
+const lerpP = (a: P, b: P, t: number) => P(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t);

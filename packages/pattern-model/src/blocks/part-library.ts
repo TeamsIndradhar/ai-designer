@@ -1,7 +1,10 @@
 import {
   BackPocketOptions,
+  BodiceSeamOptions,
   BreastedOptions,
   HemLineOptions,
+  ShoulderSideOptions,
+  SleeveCutOptions,
   SlitOptions,
   StrapOptions,
   TrainOptions,
@@ -113,7 +116,7 @@ export function partOfTemplate(template: string): { id: PartId; garment: string 
 /** The style settings each part offers, by garment family. */
 const KEYS: Record<PartId, (family: string) => string[]> = {
   collar: (f) => (f === 'jacket' ? ['collar', 'lapel', 'jacketType'] : ['collar']),
-  sleeve: () => ['sleeve', 'sleeveStyle', 'cuff'],
+  sleeve: () => ['sleeve', 'sleeveStyle', 'sleeveCut', 'cuff'],
   cuff: () => ['cuff', 'sleeve'],
   front: (f) =>
     f === 'trousers' || f === 'skirt'
@@ -122,7 +125,18 @@ const KEYS: Record<PartId, (family: string) => string[]> = {
         ? ['jacketType', 'collar', 'lapel', 'closure', 'breasted', 'pockets', 'hemShape', 'fit']
         : f === 'top'
           ? ['topType', 'neckline', 'collar', 'closure', 'fit', 'hemShape', 'darts', 'pockets']
-          : ['neckline', 'straps', 'collar', 'closure', 'fit', 'darts', 'pockets', 'waistPosition'],
+          : [
+              'neckline',
+              'shoulderSide',
+              'straps',
+              'collar',
+              'closure',
+              'fit',
+              'bodiceSeams',
+              'darts',
+              'pockets',
+              'waistPosition',
+            ],
   back: (f) =>
     f === 'top'
       ? ['yoke', 'backPleat', 'hemShape', 'fit']
@@ -184,6 +198,9 @@ const OPTIONS: Record<string, readonly (string | boolean | number)[]> = {
   hemLine: HemLineOptions,
   train: TrainOptions,
   slit: SlitOptions,
+  bodiceSeams: BodiceSeamOptions,
+  sleeveCut: SleeveCutOptions,
+  shoulderSide: ShoulderSideOptions,
 };
 
 export const KEY_LABELS: Record<string, string> = {
@@ -220,6 +237,9 @@ export const KEY_LABELS: Record<string, string> = {
   hemLine: 'Hem line',
   train: 'Train',
   slit: 'Slit',
+  bodiceSeams: 'Shaping',
+  sleeveCut: 'Sleeve cut',
+  shoulderSide: 'Shoulder',
 };
 
 const VALUE_LABELS: Record<string, string> = {
@@ -268,6 +288,18 @@ const VALUE_LABELS: Record<string, string> = {
   flutter: 'Flutter',
   bell: 'Bell',
   cape: 'Cape',
+  one_shoulder: 'One-shoulder',
+  cowl: 'Cowl',
+  lacing: 'Lace-up back',
+  darts: 'Darts',
+  princess_shoulder: 'Princess (shoulder)',
+  princess_armhole: 'Princess (armhole)',
+  corset: 'Corset (boned)',
+  set_in: 'Set-in',
+  raglan: 'Raglan',
+  kimono: 'Kimono',
+  left: 'Left',
+  right: 'Right',
   shirt_jacket: 'Shirt jacket',
   v_neck: 'V-neck',
   back_zip: 'Back zip',

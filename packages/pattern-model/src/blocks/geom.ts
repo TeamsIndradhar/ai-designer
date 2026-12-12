@@ -437,3 +437,39 @@ export function lineThrough(pts: readonly P[]): (x: number) => number {
     return s[s.length - 1]!.y;
   };
 }
+
+/**
+ * A half piece drawn whole (G3 part 2, one-shoulder): mirrored across x = 0 along its fold edge.
+ * The half that keeps the original edge names is chosen by `keep` (`original`: x ≥ 0, else the
+ * mirrored half); the other half's edges get the suffix `_m`. The fold edge disappears.
+ */
+export function unfoldShape(shape: Shape, fold: string, keep: 'original' | 'mirrored'): Shape {
+  const e = shape.edges.find((x) => x.name === fold);
+  if (!e) return shape;
+  const names = segmentNames(shape);
+  const n = shape.outline.length;
+  // Walk from the fold edge's end round to its start: the open half outline (both ends on x = 0).
+  const half: P[] = [];
+  const segs: string[] = [];
+  for (let i = e.to; ; i = (i + 1) % n) {
+    half.push(shape.outline[i]!);
+    if (i === e.from) break;
+    segs.push(names[i] ?? 'edge');
+  }
+  const mirrored = [...half].reverse().map((q) => P(-q.x, q.y));
+  const mSegs = [...segs].reverse();
+  const tag = (s: string, own: boolean) => (own ? s : `${s}_m`);
+  const pts = [...half, ...mirrored.slice(1, -1)];
+  const allSegs = [
+    ...segs.map((s) => tag(s, keep === 'original')),
+    // the segment from the last original point (on x = 0) to the first mirrored one
+    ...mSegs.map((s) => tag(s, keep === 'mirrored')),
+  ];
+  // The closing segment (mirrored end → original start) is part of the last mirrored edge.
+  const intake: Record<string, number> = {};
+  for (const x of shape.edges) {
+    intake[x.name] = x.intakeMm;
+    intake[`${x.name}_m`] = x.intakeMm;
+  }
+  return shapeFromSegments(pts, allSegs.slice(0, pts.length), intake);
+}

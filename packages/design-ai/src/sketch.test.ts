@@ -175,7 +175,7 @@ describe('sketch → pattern (ADR-058)', () => {
             collar: 'shirt',
             closure: 'back zip',
             sleeve: 'LONG',
-            neckline: 'cowl',
+            neckline: 'twisted_drape',
             beltLoops: 'many',
           },
         },
@@ -503,5 +503,44 @@ describe('Western dresses and gowns in the reading (G3, ADR-105)', () => {
     expect(p).toMatch(/mermaid = fitted to the knee/);
     expect(p).toMatch(/- train: none \| sweep \| court \| chapel/);
     expect(p).toMatch(/bell = fitted to the elbow/);
+  });
+});
+
+describe('G3 part 2 in the reading (ADR-106)', () => {
+  it('reads princess / corset shaping, raglan / kimono sleeves, one-shoulder and cowl', () => {
+    const c = sketchClassificationSchema.parse({
+      gender: 'female',
+      garments: [{ type: 'gown', section: 'full', label: 'Corset gown' }],
+      label: 'Gown',
+    });
+    const d = sketchDetailsSchema.parse({
+      garments: [
+        {
+          index: 0,
+          style: {
+            neckline: 'one shoulder',
+            shoulderSide: 'Right',
+            bodiceSeams: 'corset',
+            closure: 'lacing',
+            sleeve: 'long',
+            sleeveCut: 'raglan',
+          },
+        },
+      ],
+    });
+    const { spec, notes } = specFromSketch(c, d, { audience: null, size: null });
+    expect(spec.style).toMatchObject({
+      neckline: 'one_shoulder',
+      shoulderSide: 'right',
+      bodiceSeams: 'corset',
+      closure: 'lacing',
+      sleeve: 'none',
+    });
+    expect(spec.style.sleeveCut).toBeUndefined();
+    expect(notes.join(' ')).toMatch(/one_shoulder top has no set-in sleeves/);
+    const p = detailsPrompt(c);
+    expect(p).toMatch(/princess_shoulder = curved seams from the shoulder/);
+    expect(p).toMatch(/kimono = sleeve in one with the body/);
+    expect(p).toMatch(/cowl = soft draped folds/);
   });
 });

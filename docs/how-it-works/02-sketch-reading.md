@@ -84,7 +84,9 @@ overalls → dungarees, playsuit → romper, tee → t_shirt, kurta / tunic → 
 gilet → waistcoat; topcoat / trench / peacoat → overcoat; suit jacket / tuxedo → blazer; harem → harem_pants (G7)_.
 Dresses and tops are also asked (G3): neckline / top line (sweetheart, strapless, off-shoulder, halter,
 high neck, plunge, keyhole) with straps, waist position, gown skirts (gored, trumpet, mermaid, ball gown),
-hem line, train and slit, and bell / flutter / cape sleeves. Jackets are also asked: lapel (notched · peak · shawl), breasted (single · double), back belt; trousers:
+hem line, train and slit, and bell / flutter / cape sleeves; part 2 adds one-shoulder (which side) and cowl,
+bodice shaping (darts, princess from the shoulder / armhole, corset), sleeve cut (set-in, raglan, kimono)
+and a lace-up back. Jackets are also asked: lapel (notched · peak · shawl), breasted (single · double), back belt; trousers:
 side adjusters; the sleeve style includes two_piece and the leg harem / extra_wide.
 
 ## Pass 2 — the checklist (`sketch_details`)

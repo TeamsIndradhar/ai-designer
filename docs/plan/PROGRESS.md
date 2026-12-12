@@ -135,6 +135,15 @@ _(date — iteration — what changed — why — ADR link)_
 
 _Newest first. One entry per session. Keep entries short but sufficient for another machine to resume._
 
+### 2026-12-12 — G3 part 2: princess, corset, one-shoulder, cowl, raglan, kimono (ADR-106) — G3 BUILT
+
+- Spec: optional `bodiceSeams`, `sleeveCut`, `shoulderSide`; necklines `one_shoulder`, `cowl`; closure `lacing`.
+- Engine: `princess.ts` (split along the seam, close the bust dart by turning the upper side panel), corset (boning channels, lining, lace-up back + modesty panel, close ease), `geom.unfoldShape` + one-shoulder top line, cowl drape piece + drape lines, kimono sleeves (front / back balanced), raglan (wedge moved onto the sleeve cap, shoulder dart); empire / dropped / basque with side panels; seam checks for side panels, princess, kimono, raglan neck; flats place side panels on the princess seam, one-shoulder joins measured from the centre, cowl drape lines.
+- Reading: questions and cues for shaping, sleeve cut, one-shoulder side, cowl, lacing; scorecard options for corset, princess, one-shoulder, cowl, lace-up, raglan, kimono.
+- Web: editor options Shaping, Sleeve cut, Covered shoulder, Lace-up back, new necklines.
+- Tests: pattern-model 270 (10 more matrix cases, 7 new G3 part 2 tests), design-ai 59; all 65 lint/typecheck/test tasks green. Flats checked by eye.
+- **Next:** G4 — Indian ethnic families; ask the owner for the Indian size chart source first (doc 14 handoff).
+
 ### 2026-12-12 — G3 part 1: Western dresses and gowns (ADR-105) — PART 1 BUILT
 
 - G3 split in two (ADR-105): part 1 now, part 2 (princess / corset, one-shoulder, cowl, raglan / kimono) next.

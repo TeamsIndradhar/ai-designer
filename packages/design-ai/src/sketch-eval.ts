@@ -108,7 +108,10 @@ export const EVAL_FEATURES: Record<string, { words: RegExp; option?: StylePredic
     option: (s) => s.neckline === 'off_shoulder',
   },
   halter: { words: /halter/i, option: (s) => s.neckline === 'halter' },
-  one_shoulder: { words: /one[- ]?shoulder|single[- ]shoulder|asymmetric(al)? (neck|shoulder)/i },
+  one_shoulder: {
+    words: /one[- ]?shoulder|single[- ]shoulder|asymmetric(al)? (neck|shoulder)/i,
+    option: (s) => s.neckline === 'one_shoulder',
+  },
   high_neck: {
     words: /high[- ]?neck|turtle ?neck|mock[- ]?neck|funnel/i,
     option: (s) => s.neckline === 'high_neck',
@@ -118,10 +121,14 @@ export const EVAL_FEATURES: Record<string, { words: RegExp; option?: StylePredic
     words: /v[- ]?neck|plunge|deep v/i,
     option: (s) => s.neckline === 'v_neck' || s.neckline === 'plunge',
   },
-  cowl: { words: /cowl/i },
+  cowl: { words: /cowl/i, option: (s) => s.neckline === 'cowl' },
   cutout: { words: /cut[- ]?out|keyhole/i, option: (s) => s.neckline === 'keyhole' },
-  corset: { words: /corset|bustier|bon(ing|ed)/i },
-  princess_seams: { words: /princess/i },
+  corset: { words: /corset|bustier|bon(ing|ed)/i, option: (s) => s.bodiceSeams === 'corset' },
+  princess_seams: {
+    words: /princess/i,
+    option: (s) =>
+      ['princess_shoulder', 'princess_armhole', 'corset'].includes(s.bodiceSeams ?? ''),
+  },
   empire: { words: /empire/i, option: (s, f) => f === 'dress' && s.waistPosition === 'empire' },
   v_waist: {
     words: /(v|point(ed)?|basque)[- ]waist/i,
@@ -165,6 +172,9 @@ export const EVAL_FEATURES: Record<string, { words: RegExp; option?: StylePredic
     words: /cape[- ]sleeve|flutter|draped sleeve/i,
     option: (s) => s.sleeveStyle === 'cape' || s.sleeveStyle === 'flutter',
   },
+  // G3 part 2: sleeve construction.
+  raglan: { words: /raglan/i, option: (s) => s.sleeveCut === 'raglan' },
+  kimono_sleeve: { words: /kimono|dolman|batwing/i, option: (s) => s.sleeveCut === 'kimono' },
   puff_sleeve: { words: /puff/i, option: (s) => s.sleeveStyle === 'puff' },
   bishop_sleeve: { words: /bishop|balloon sleeve/i, option: (s) => s.sleeveStyle === 'bishop' },
   bell_sleeve: {
@@ -176,7 +186,7 @@ export const EVAL_FEATURES: Record<string, { words: RegExp; option?: StylePredic
   long_sleeve: { words: /long[- ]sleeve/i, option: (s) => s.sleeve === 'long' },
   bow: { words: /\bbow/i },
   sculptural: { words: /sculpt|petal|3d|three[- ]dimensional|rosette|flower/i },
-  lace_up: { words: /lace[- ]?up|lacing|corset back/i },
+  lace_up: { words: /lace[- ]?up|lacing|corset back/i, option: (s) => s.closure === 'lacing' },
   belt: { words: /belt|sash|obi/i },
   pleats: {
     words: /pleat/i,

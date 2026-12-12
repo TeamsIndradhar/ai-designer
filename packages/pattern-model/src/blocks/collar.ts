@@ -57,6 +57,9 @@ export function draftNeckFinish(ctx: Ctx, b: BodiceResult): DraftPiece[] {
   }
   // G3: strapless, sweetheart, off-shoulder and halter tops are finished by top facings.
   if (b.topLines) return draftTopFacings(ctx, b);
+  // G3 part 2: a cowl is a self-faced bias drape sewn into the scoop; the back neck is faced.
+  if (style.neckline === 'cowl' && style.collar === 'none')
+    return [draftCowl(ctx, b), backNeckFacing(ctx, b)];
   const highNeck = style.collar === 'none' && style.neckline === 'high_neck';
   if (style.collar === 'shirt' || style.collar === 'mandarin' || highNeck) {
     const ext = b.extension;
@@ -336,4 +339,43 @@ function draftTopFacings(ctx: Ctx, b: BodiceResult): DraftPiece[] {
     );
   }
   return out;
+}
+
+/**
+ * Cowl drape (G3 part 2, ADR-106): half on the fold, cut on the bias, folded along its top so it is
+ * self-faced. Both layers are sewn into the scoop neckline; the fold is wider than the neckline
+ * (by the drape amount), so the extra falls in soft folds at the front.
+ */
+function draftCowl(ctx: Ctx, b: BodiceResult): DraftPiece {
+  const neck = b.frontNeckPts; // CF → HPS
+  const cf = neck[0]!;
+  const hps = neck[neck.length - 1]!;
+  const drape = ctx.kids ? 60 : 110;
+  const rise = ctx.kids ? 25 : 40;
+  const foldY = hps.y - rise;
+  const reflect = (q: P) => P(q.x, 2 * foldY - q.y);
+  // Spread towards the fold: x grows with height above the seam.
+  const spread = (q: P) => {
+    const t = Math.max(0, Math.min(1, (cf.y - q.y) / Math.max(1, cf.y - foldY)));
+    return P(q.x + drape * t * (q.x / Math.max(1, hps.x)), q.y);
+  };
+  const o = new Outline(cf);
+  o.poly('neck', neck.slice(1));
+  const end = spread(P(hps.x, foldY));
+  o.line('shoulder', end);
+  o.line('shoulder_facing', reflect(hps));
+  o.poly('neck_facing', [...neck].reverse().slice(1).map(reflect));
+  const shape = o.close('cf');
+  return piece('cowl', 'Cowl drape', shape, {
+    cutQuantity: 1,
+    foldLine: { from: P(0, reflect(cf).y), to: cf },
+    // On the bias: 45° to the centre front.
+    grainline: { from: P(hps.x * 0.2, foldY + 40), to: P(hps.x * 0.2 + 60, foldY - 20) },
+    markings: [mark('fold', [P(0, foldY), end], 'fold (top edge of the cowl)')],
+    notes: [
+      'Cut 1 on the fold, on the bias; fold along the top and baste both layers into the neckline',
+      `Drape: ${drape} mm more at the fold than at the neckline; catch the ends in the shoulder seams`,
+    ],
+    inputs: { drape, rise },
+  });
 }

@@ -239,3 +239,91 @@ describe('sleeves (G3)', () => {
     expect(sleeve('flutter', 'short').notes!.join(' ')).toMatch(/bias/);
   });
 });
+
+describe('G3 part 2 (ADR-106)', () => {
+  it('princess seams replace the darts; the panels sew together; the waist still fits', () => {
+    for (const bodiceSeams of ['princess_shoulder', 'princess_armhole', 'corset'] as const) {
+      const spec = dress({ sleeve: bodiceSeams === 'corset' ? 'none' : 'short', bodiceSeams });
+      const ps = pieces(spec);
+      const centre = tpl(ps, 'bodice_front')!;
+      const side = tpl(ps, 'bodice_side_front')!;
+      expect(centre.name).toBe('Centre front');
+      expect(side.cutQuantity).toBe(2);
+      expect(centre.markings!.some((m) => m.kind === 'dart')).toBe(false);
+      expect(edgeLen(centre, 'princess')).toBeCloseTo(edgeLen(side, 'princess'), -1);
+      expect(bad(spec), bodiceSeams).toEqual([]);
+    }
+  });
+
+  it('from the shoulder the seam starts on the shoulder; from the armhole the shoulder stays whole', () => {
+    const sh = pieces(dress({ bodiceSeams: 'princess_shoulder' }));
+    expect(has(tpl(sh, 'bodice_side_front')!, 'shoulder')).toBe(true);
+    const ah = pieces(dress({ bodiceSeams: 'princess_armhole' }));
+    expect(has(tpl(ah, 'bodice_side_front')!, 'shoulder')).toBe(false);
+    expect(has(tpl(ah, 'bodice_side_front')!, 'armhole')).toBe(true);
+  });
+
+  it('corset: close fit, boning in every seam, lining, lacing with a modesty panel', () => {
+    const spec = dress({ neckline: 'strapless', bodiceSeams: 'corset', closure: 'lacing' });
+    const ps = pieces(spec);
+    expect(resolve(spec).ease.waist).toBe(0);
+    const boned = ps.filter((p) =>
+      (p.markings ?? []).some((m) => /^boning channel/.test(m.label ?? '')),
+    );
+    expect(boned.length).toBeGreaterThanOrEqual(4);
+    expect(ps.filter((p) => p.fabricRole === 'lining').length).toBeGreaterThanOrEqual(4);
+    expect(tpl(ps, 'modesty_panel')).toBeDefined();
+    const back = tpl(ps, 'bodice_back')!;
+    expect(back.cutQuantity).toBe(2);
+    expect(back.markings!.filter((m) => m.kind === 'drill').length).toBeGreaterThanOrEqual(4);
+  });
+
+  it('one-shoulder: whole front and back, the covered shoulder on the chosen side, side zip', () => {
+    const d = draftPattern(dress({ neckline: 'one_shoulder' }));
+    const ps = draftToState(null, d).patternPieces;
+    const front = tpl(ps, 'bodice_front')!;
+    const back = tpl(ps, 'bodice_back')!;
+    expect(front.cutQuantity).toBe(1);
+    expect(front.foldLine).toBeNull();
+    // Left shoulder: on the front at x > 0, on the back at x < 0.
+    const top = (p: PatternPiece) => p.outline.reduce((m, q) => (q.y < m.y ? q : m));
+    expect(top(front).x).toBeGreaterThan(0);
+    expect(top(back).x).toBeLessThan(0);
+    expect(d.notes.join(' ')).toMatch(/zip goes in the left side seam/);
+    expect(bad(dress({ neckline: 'one_shoulder', shoulderSide: 'right' }))).toEqual([]);
+    const right = pieces(dress({ neckline: 'one_shoulder', shoulderSide: 'right' }));
+    expect(top(tpl(right, 'bodice_front')!).x).toBeLessThan(0);
+  });
+
+  it('cowl: a bias drape, wider at its fold than at the neckline', () => {
+    const ps = pieces(dress({ neckline: 'cowl' }));
+    const cowl = tpl(ps, 'cowl')!;
+    expect(edgeLen(cowl, 'neck')).toBeGreaterThan(0);
+    expect(cowl.draft!.inputs!['drape']).toBe(110);
+    const g = cowl.grainline!;
+    expect(Math.abs(g.to.x - g.from.x)).toBeGreaterThan(30);
+    expect(tpl(ps, 'bodice_front')!.markings!.filter((m) => m.label === 'cowl drape')).toHaveLength(
+      3,
+    );
+  });
+
+  it('kimono: no sleeve piece, matching overarm and underarm seams', () => {
+    const spec = dress({ neckline: 'boat', sleeve: 'elbow', sleeveCut: 'kimono' });
+    const ps = pieces(spec);
+    expect(tpl(ps, 'sleeve')).toBeUndefined();
+    const f = tpl(ps, 'bodice_front')!;
+    expect(has(f, 'overarm') && has(f, 'underarm') && has(f, 'sleeve_hem')).toBe(true);
+    expect(bad(spec)).toEqual([]);
+  });
+
+  it('raglan: the shoulder wedge moves to the sleeve; seams and neckline still add up', () => {
+    const spec = dress({ sleeve: 'long', sleeveCut: 'raglan' });
+    const ps = pieces(spec);
+    const s = tpl(ps, 'sleeve')!;
+    expect(s.name).toBe('Raglan sleeve');
+    expect(has(s, 'neck_front') && has(s, 'shoulder_front')).toBe(true);
+    expect(has(tpl(ps, 'bodice_front')!, 'shoulder')).toBe(false);
+    expect(bad(spec)).toEqual([]);
+    expect(garmentFlat(ps, 'front').shapes.some((x) => x.role === 'sleeve')).toBe(true);
+  });
+});

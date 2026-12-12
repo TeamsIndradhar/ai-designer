@@ -84,6 +84,13 @@ export const RECIPES: Record<string, Recipe> = {
     root: 5,
     attach: [att('waist', ['bodice_back'], 'waist'), att('waist', ['back'], 'hem')],
   },
+  // G3 part 2: princess / corset side panels, placed on the centre panel's seam (flat.ts).
+  bodice_side_front: { role: 'body', views: F },
+  bodice_side_back: { role: 'body', views: B },
+  front_side: { role: 'body', views: F },
+  back_side: { role: 'body', views: B },
+  modesty_panel: { role: 'hidden', views: [] },
+  cowl: { role: 'hidden', views: [] },
   // G3: side gores of a six-gore skirt, placed on the centre gore's side seam (flat.ts).
   skirt_side_front: { role: 'body', views: F },
   skirt_side_back: { role: 'body', views: B },

@@ -65,8 +65,24 @@ export function waistedBodice(ctx: Ctx, naturalSkirt: number): WaistedBodice {
     });
     const front = rename(b.front);
     const back = rename(b.back);
+    const sideTpl = (t: string) =>
+      t === 'front_side' ? 'bodice_side_front' : t === 'back_side' ? 'bodice_side_back' : t;
+    const fs = b.frontSide
+      ? { ...rename(b.frontSide), template: sideTpl(b.frontSide.template) }
+      : null;
+    const bs = b.backSide
+      ? { ...rename(b.backSide), template: sideTpl(b.backSide.template) }
+      : null;
     return {
-      b: { ...b, front, back, frontWaist: len(front, 'waist'), backWaist: len(back, 'waist') },
+      b: {
+        ...b,
+        front,
+        back,
+        frontSide: fs,
+        backSide: bs,
+        frontWaist: len(front, 'waist') + (fs ? len(fs, 'waist') : 0),
+        backWaist: len(back, 'waist') + (bs ? len(bs, 'waist') : 0),
+      },
       skirtLength: Math.max(120, naturalSkirt - drop),
       basque: 0,
     };
@@ -77,14 +93,19 @@ export function waistedBodice(ctx: Ctx, naturalSkirt: number): WaistedBodice {
     const front = cutBodice(b.front, yF);
     const frontWaistY = Math.max(...b.front.outline.map((q) => q.y));
     const backWaistY = Math.max(...b.back.outline.map((q) => q.y));
-    const back = cutBodice(b.back, yF - (frontWaistY - backWaistY));
+    const yB = yF - (frontWaistY - backWaistY);
+    const back = cutBodice(b.back, yB);
+    const fs = b.frontSide ? cutBodice(b.frontSide, yF) : null;
+    const bs = b.backSide ? cutBodice(b.backSide, yB) : null;
     return {
       b: {
         ...b,
         front: front.piece,
         back: back.piece,
-        frontWaist: front.waist,
-        backWaist: back.waist,
+        frontSide: fs?.piece ?? null,
+        backSide: bs?.piece ?? null,
+        frontWaist: front.waist + (fs?.waist ?? 0),
+        backWaist: back.waist + (bs?.waist ?? 0),
         frontHemY: yF,
       },
       skirtLength: naturalSkirt + (backWaistY - (yF - (frontWaistY - backWaistY))),
@@ -93,6 +114,24 @@ export function waistedBodice(ctx: Ctx, naturalSkirt: number): WaistedBodice {
   }
   if (pos === 'basque') {
     const dip = ctx.kids ? 35 : 60;
+    if (b.frontSide) {
+      // Princess panels: the V runs across both, measured with the waist dart closed.
+      const xsOf = (p: DraftPiece) => {
+        const e = p.edges.find((x) => x.name === 'waist');
+        return e ? edgePoints(p.outline, e).map((q) => q.x) : [0];
+      };
+      const sideX = Math.max(...xsOf(b.frontSide));
+      const gap = Math.max(0, Math.min(...xsOf(b.frontSide)) - Math.max(...xsOf(b.front)));
+      return {
+        b: {
+          ...b,
+          front: dipWaist(b.front, 'waist', dip, true, sideX - gap),
+          frontSide: dipWaist(b.frontSide, 'waist', dip, true, sideX - gap, -gap),
+        },
+        skirtLength: naturalSkirt,
+        basque: dip,
+      };
+    }
     return {
       b: { ...b, front: dipWaist(b.front, 'waist', dip, true) },
       skirtLength: naturalSkirt,

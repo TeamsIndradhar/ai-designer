@@ -165,7 +165,7 @@ export function draftLinings(ctx: Ctx, pieces: DraftPiece[]): DraftPiece[] {
     markings: [],
     notches: p.notches,
     notes: [
-      p.template.includes('front')
+      p.template === 'front' || p.template === 'bodice_front'
         ? 'Cut in lining; trim the facing width off the front edge (+ seam allowance)'
         : p.template.includes('back')
           ? 'Cut in lining with a 20 mm ease pleat at CB'

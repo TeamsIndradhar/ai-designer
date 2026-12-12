@@ -45,6 +45,7 @@ import {
   draftSleevePlackets,
   sleeveSlit,
 } from './jacket.js';
+import { modestyPanel } from './princess.js';
 import { type Ctx, garmentName, lengthFor, resolve } from './resolve.js';
 import { draftSkirt, draftWaistband, waistOf } from './skirt.js';
 import { cutCapForTopLine, draftSleeve } from './sleeve.js';
@@ -204,6 +205,29 @@ function upper(
 ): { sleeve?: DraftPiece; underSleeve?: DraftPiece | undefined; neck: number } {
   const { style } = ctx;
   if (b.yoke) add('yoke', 'yoke', 'Yoke', [b.yoke]);
+  // G3 part 2: princess / corset side panels next to the centre panels.
+  // (Their own component: a garment has one front and one back body panel.)
+  if (b.frontSide) add('side_front', 'custom', 'Side front', [b.frontSide]);
+  if (b.backSide) add('side_back', 'custom', 'Side back', [b.backSide]);
+  if (style.bodiceSeams === 'corset') {
+    add(
+      'lining',
+      'lining',
+      'Corset lining',
+      draftLinings(ctx, [
+        front,
+        b.back,
+        ...(b.frontSide ? [b.frontSide] : []),
+        ...(b.backSide ? [b.backSide] : []),
+      ]).map((p) => ({
+        ...p,
+        markings: [],
+        notes: ['Cut in lining (coutil for a structured corset); boning channels sewn to it'],
+      })),
+    );
+    if (style.closure === 'lacing')
+      add('modesty_panel', 'custom', 'Modesty panel', [modestyPanel(maxY(b.back), ctx.kids)]);
+  }
   let sleevePiece: DraftPiece | undefined;
   let underSleevePiece: DraftPiece | undefined;
   // G3: a bodice cut along a top line (strapless, sweetheart, off-shoulder, halter) has no
@@ -224,6 +248,9 @@ function upper(
     sleevePiece = cutCapForTopLine(s.pieces[0]!, b.frontArmhole + b.backArmhole + 6);
     add('sleeves', 'sleeve', 'Sleeves', [sleevePiece], 'body', 'center');
   } else if (b.topLines) {
+    // One-shoulder: the covered armhole is bound (G3 part 2).
+    if (style.neckline === 'one_shoulder' && b.frontArmhole > 0)
+      add('armhole_finish', 'facing', 'Armhole binding', [draftArmholeBinding(ctx, b)]);
     const extra = draftTopLineExtras(ctx, b);
     if (extra.length)
       add(
@@ -232,10 +259,14 @@ function upper(
         style.neckline === 'halter' ? 'Halter ties' : 'Straps',
         extra,
       );
+  } else if (b.kimono) {
+    ctx.notes.push(
+      'Kimono sleeves: cut in one with the front and back; reinforce the underarm curve (or add a gusset for a close fit)',
+    );
   } else if (style.sleeve !== 'none') {
     // Rib cuffs replace the sleeve's own cuff.
     const sctx = style.ribbing ? { ...ctx, style: { ...style, cuff: 'none' as const } } : ctx;
-    const s = draftSleeve(sctx, { front: b.frontArmhole, back: b.backArmhole });
+    const s = draftSleeve(sctx, { front: b.frontArmhole, back: b.backArmhole }, b.raglan);
     const [sleeve, ...rest] = s.pieces;
     sleevePiece = sleeve!;
     const cuff = rest.find((p) => p.template === 'cuff' || p.template === 'sleeve_band');
@@ -299,6 +330,8 @@ function upper(
   const main = collar.find((p) => p.template !== 'collar_stand');
   if (main) add('collar', 'collar', main.name, [main]);
   if (stand) add('collar_stand', 'collar_stand', 'Collar stand', [stand], main ? 'collar' : 'body');
+  const cowl = neck.filter((p) => p.template === 'cowl');
+  if (cowl.length) add('cowl', 'collar', 'Cowl drape', cowl);
   const band = neck.filter((p) => p.template === 'neckband');
   if (band.length) add('neckband', 'neckline', 'Neckband', band);
   const facings = neck.filter((p) => p.template.startsWith('facing'));
@@ -586,6 +619,8 @@ function jacket(ctx: Ctx, add: Add) {
       draftLinings(ctx, [
         front,
         back,
+        ...(b.frontSide ? [b.frontSide] : []),
+        ...(b.backSide ? [b.backSide] : []),
         ...(u.sleeve ? [u.sleeve] : []),
         ...(u.underSleeve ? [u.underSleeve] : []),
       ]),
@@ -850,3 +885,6 @@ const edgePointsOf = (p: DraftPiece, e: { from: number; to: number }) => {
   for (let i = e.from; i !== e.to; i = (i + 1) % n) out.push(p.outline[(i + 1) % n]!);
   return out;
 };
+
+const maxY = (p: DraftPiece) =>
+  Math.max(...p.outline.map((q) => q.y)) - Math.min(...p.outline.map((q) => q.y));

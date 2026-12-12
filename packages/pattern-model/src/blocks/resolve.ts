@@ -57,20 +57,40 @@ export function resolve(input: PatternSpec | PatternSpecInput): Ctx {
         : 0;
   const knitCut = knit ? -30 : 0;
   const scale = kids ? 0.7 : 1;
-  const ease = {
-    bust: spec.ease.bust ?? Math.round((base.bust + extra + knitCut) * scale),
-    waist: spec.ease.waist ?? Math.round((base.waist + extra + knitCut) * scale),
-    hip: spec.ease.hip ?? Math.round((base.hip + knitCut) * scale),
-  };
+  // G3 part 2: a corset fits close (little ease at the bust, none at the waist).
+  const corset = style.bodiceSeams === 'corset';
+  const ease = corset
+    ? {
+        bust: spec.ease.bust ?? Math.round(20 * scale),
+        waist: spec.ease.waist ?? 0,
+        hip: spec.ease.hip ?? Math.round(base.hip * scale),
+      }
+    : {
+        bust: spec.ease.bust ?? Math.round((base.bust + extra + knitCut) * scale),
+        waist: spec.ease.waist ?? Math.round((base.waist + extra + knitCut) * scale),
+        hip: spec.ease.hip ?? Math.round((base.hip + knitCut) * scale),
+      };
+  const notes: string[] = [];
+  // G3 part 2: a one-shoulder bodice is cut whole — its zip goes in the side seam.
+  if (
+    style.neckline === 'one_shoulder' &&
+    (style.closure === 'back_zip' || style.closure === 'lacing')
+  ) {
+    notes.push('One-shoulder: the zip goes in the left side seam (the back is cut whole)');
+  }
   return {
     spec,
-    style,
+    style:
+      style.neckline === 'one_shoulder' &&
+      (style.closure === 'back_zip' || style.closure === 'lacing')
+        ? { ...style, closure: 'side_zip' }
+        : style,
     m,
     ease,
     women: spec.audience === 'women',
     kids,
     knit,
-    notes: [],
+    notes,
   };
 }
 

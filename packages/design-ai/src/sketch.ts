@@ -1,8 +1,11 @@
 import type { AiImageInput, AiProvider, AiUsage } from '@ai-designer/ai';
 import {
   BackPocketOptions,
+  BodiceSeamOptions,
   BreastedOptions,
   HemLineOptions,
+  ShoulderSideOptions,
+  SleeveCutOptions,
   SlitOptions,
   StrapOptions,
   TrainOptions,
@@ -438,6 +441,9 @@ const styleReadingSchema = z
     hemLine: lenient(HemLineOptions),
     train: lenient(TrainOptions),
     slit: lenient(SlitOptions),
+    bodiceSeams: lenient(BodiceSeamOptions),
+    sleeveCut: lenient(SleeveCutOptions),
+    shoulderSide: lenient(ShoulderSideOptions),
     ribbing: bool,
     peplum: bool,
     wrap: bool,
@@ -570,7 +576,22 @@ const UPPER = [
   opt(
     'neckline',
     NecklineOptions,
-    'when there is no collar. strapless = straight across under the arms; sweetheart = dips at centre front between two curves over the bust; off_shoulder = across the upper arms, shoulders bare; halter = ties or fastens behind the neck, shoulders and back bare; high_neck = stand-up band to the throat; plunge = V to near the waist; keyhole = round neck with a slit or opening at the front',
+    'when there is no collar. strapless = straight across under the arms; sweetheart = dips at centre front between two curves over the bust; off_shoulder = across the upper arms, shoulders bare; halter = ties or fastens behind the neck, shoulders and back bare; high_neck = stand-up band to the throat; plunge = V to near the waist; keyhole = round neck with a slit or opening at the front; one_shoulder = covers one shoulder only, diagonal across the chest; cowl = soft draped folds hanging at the front neck',
+  ),
+  opt(
+    'shoulderSide',
+    ShoulderSideOptions,
+    "one_shoulder only: the wearer's shoulder that is covered (in a front view the wearer's left is on the right of the picture)",
+  ),
+  opt(
+    'bodiceSeams',
+    BodiceSeamOptions,
+    'darts = darts or no shaping lines; princess_shoulder = curved seams from the shoulder over the bust to the waist; princess_armhole = curved seams from the armhole; corset = many vertical panels, boned, very fitted',
+  ),
+  opt(
+    'sleeveCut',
+    SleeveCutOptions,
+    'raglan = diagonal seam from the neck to the underarm; kimono = sleeve in one with the body, no armhole seam (dolman / batwing); set_in otherwise',
   ),
   opt(
     'straps',
@@ -592,7 +613,7 @@ const UPPER = [
   opt(
     'closure',
     ClosureOptions,
-    'buttons down the front = front_buttons; zip down the front = front_zip',
+    'buttons down the front = front_buttons; zip down the front = front_zip; lacing = laced up the back (corsets)',
   ),
   opt(
     'placket',
@@ -1271,14 +1292,19 @@ function fixStyle(
   if (family !== 'dress' && family !== 'skirt')
     for (const k of ['hemLine', 'train', 'slit']) delete style[k];
   if (!['strapless', 'sweetheart'].includes(String(style['neckline']))) delete style['straps'];
+  // G3 part 2: one-shoulder side only with that neckline; shaping and sleeve cut only where there
+  // is a bodice.
+  if (style['neckline'] !== 'one_shoulder') delete style['shoulderSide'];
+  if (bottoms) for (const k of ['bodiceSeams', 'sleeveCut']) delete style[k];
   if (
-    ['strapless', 'sweetheart', 'halter'].includes(String(style['neckline'])) &&
+    ['strapless', 'sweetheart', 'halter', 'one_shoulder'].includes(String(style['neckline'])) &&
     style['sleeve'] &&
     style['sleeve'] !== 'none'
   ) {
     style['sleeve'] = 'none';
     notes.push(`${label}: a ${String(style['neckline'])} top has no set-in sleeves — left off`);
   }
+  if (style['sleeve'] === 'none') delete style['sleeveCut'];
   if (bottoms)
     for (const k of [
       'neckline',

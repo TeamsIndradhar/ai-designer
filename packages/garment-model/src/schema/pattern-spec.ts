@@ -82,6 +82,10 @@ export const NecklineOptions = [
   'high_neck',
   'plunge',
   'keyhole',
+  // G3 part 2: one_shoulder = whole front and back cut diagonally from one shoulder to under the
+  // other arm (`shoulderSide`); cowl = deep scoop with a bias drape sewn into it.
+  'one_shoulder',
+  'cowl',
 ] as const;
 export const CollarOptions = ['none', 'peter_pan', 'shirt', 'mandarin', 'camp', 'notched'] as const;
 export const SleeveLengthOptions = [
@@ -115,6 +119,8 @@ export const ClosureOptions = [
   'fly_zip',
   'front_zip',
   'side_buttons',
+  // G3 part 2: lace-up back (corsets): eyelets either side of centre back + a modesty panel.
+  'lacing',
 ] as const;
 export const SkirtShapeOptions = [
   'straight',
@@ -193,6 +199,19 @@ export const WaistPositionOptions = ['natural', 'empire', 'dropped', 'basque'] a
 export const HemLineOptions = ['level', 'high_low'] as const;
 export const TrainOptions = ['none', 'sweep', 'court', 'chapel'] as const;
 export const SlitOptions = ['none', 'side', 'front', 'back'] as const;
+/**
+ * G3 part 2: how the bodice is shaped — darts, princess seams from the shoulder or the armhole,
+ * or a corset (princess panels front and back, boning in every seam, lined).
+ */
+export const BodiceSeamOptions = [
+  'darts',
+  'princess_shoulder',
+  'princess_armhole',
+  'corset',
+] as const;
+/** G3 part 2: how the sleeve joins — set-in, raglan (seam from neck to underarm), kimono (cut in one). */
+export const SleeveCutOptions = ['set_in', 'raglan', 'kimono'] as const;
+export const ShoulderSideOptions = ['left', 'right'] as const;
 export const RuffleOptions = ['hem', 'neckline', 'sleeve'] as const;
 
 export const patternStyleSchema = z.object({
@@ -281,6 +300,13 @@ export const patternStyleSchema = z.object({
   /** Skirts and dresses: a slit at the side, front or back, and how high it opens above the hem. */
   slit: z.enum(SlitOptions).optional(),
   slitHeightMm: z.number().min(50).max(1200).nullable().optional(),
+  // G3 part 2 (ADR-106), optional: absent = darts, set-in, left.
+  /** Bodice shaping: darts, princess seams (shoulder / armhole) or a boned corset. */
+  bodiceSeams: z.enum(BodiceSeamOptions).optional(),
+  /** Sleeve construction: set-in, raglan or kimono. */
+  sleeveCut: z.enum(SleeveCutOptions).optional(),
+  /** One-shoulder top line: the wearer's shoulder that is covered. */
+  shoulderSide: z.enum(ShoulderSideOptions).optional(),
 });
 export type PatternStyle = z.infer<typeof patternStyleSchema>;
 export type PatternStyleInput = z.input<typeof patternStyleSchema>;

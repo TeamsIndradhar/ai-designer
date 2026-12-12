@@ -1,6 +1,9 @@
 import {
   clamp,
   clipBelow,
+  segmentNames,
+  shapeFromSegments,
+  unfoldShape,
   edgePoints,
   lineThrough,
   cubicPts,
@@ -15,6 +18,8 @@ import {
   piece,
   quadPts,
 } from './geom.js';
+import { boningMarks, marksOn, splitPrincess } from './princess.js';
+import { sleeveLengthFor } from './resolve.js';
 import type { Ctx } from './resolve.js';
 
 /**
@@ -72,6 +77,27 @@ export interface BodiceResult {
   topLines: { front: (x: number) => number; back: (x: number) => number } | null;
   /** G3: full armhole (front + back) before the top line cut it (off-shoulder sleeves). */
   armholeBeforeTop: number;
+  /** G3 part 2: side panels of a princess / corset bodice (front and back are then the centre panels). */
+  frontSide: DraftPiece | null;
+  backSide: DraftPiece | null;
+  /** G3 part 2: kimono sleeves are part of the front and back (no armhole, no sleeve piece). */
+  kimono: boolean;
+  /** G3 part 2: raglan — the shoulder wedges cut from the front and back, for the sleeve. */
+  raglan: { front: RaglanWedge; back: RaglanWedge } | null;
+}
+
+/** A shoulder wedge cut off along the raglan line (bodice coordinates). */
+export interface RaglanWedge {
+  /** Raglan line, neck point → armhole point. */
+  raglan: P[];
+  /** Neckline from the raglan line to the neck point (HPS). */
+  neck: P[];
+  /** HPS → shoulder point. */
+  shoulder: P[];
+  /** Shoulder point → the raglan line's armhole point. */
+  armhole: P[];
+  /** Length of the armhole left on the bodice below the raglan point. */
+  rest: number;
 }
 
 export function draftBodice(ctx: Ctx, end: BodiceEnd): BodiceResult {
@@ -86,11 +112,14 @@ export function draftBodice(ctx: Ctx, end: BodiceEnd): BodiceResult {
   const collared = style.collar === 'shirt' || style.collar === 'mandarin' || highNeck;
   // G3 (ADR-105): top lines (strapless, sweetheart, off-shoulder, halter) are drafted on a round
   // neck and then cut along their top line; a plunge is a deep V; a keyhole a round neck + slit.
-  const TOP_LINES = ['sweetheart', 'strapless', 'off_shoulder', 'halter'] as const;
+  const TOP_LINES = ['sweetheart', 'strapless', 'off_shoulder', 'halter', 'one_shoulder'] as const;
   const topLine =
     (TOP_LINES as readonly string[]).includes(style.neckline) && !collared
       ? (style.neckline as (typeof TOP_LINES)[number])
       : null;
+  // One-shoulder: whole pieces (not on the fold), covered shoulder left unless said otherwise.
+  const whole = topLine === 'one_shoulder' && style.closure !== 'front_buttons';
+  const oneLeft = (style.shoulderSide ?? 'left') === 'left';
   type BaseNeck = 'round' | 'crew' | 'v_neck' | 'scoop' | 'square' | 'boat';
   const neckline: BaseNeck = collared
     ? 'round'
@@ -98,8 +127,12 @@ export function draftBodice(ctx: Ctx, end: BodiceEnd): BodiceResult {
       ? 'v_neck'
       : topLine || style.neckline === 'keyhole' || style.neckline === 'high_neck'
         ? 'round'
-        : (style.neckline as BaseNeck);
+        : style.neckline === 'cowl'
+          ? 'scoop'
+          : (style.neckline as BaseNeck);
   const loose = style.fit === 'relaxed' || style.fit === 'oversized';
+  // G3 part 2: princess seams and corsets (no yoke: a shirt yoke and princess seams do not mix).
+  const princess = !!style.bodiceSeams && style.bodiceSeams !== 'darts' && !style.yoke && !ctx.knit;
 
   // Neck.
   const baseNw = N / 5 - 2 + (collared ? 3 : 0);
@@ -123,7 +156,9 @@ export function draftBodice(ctx: Ctx, end: BodiceEnd): BodiceResult {
         ? Math.round(AD + (ctx.kids ? 50 : 90))
         : style.neckline === 'plunge'
           ? Math.round(m.back_length - (ctx.kids ? 50 : 80))
-          : fndDefault);
+          : style.neckline === 'cowl'
+            ? Math.round(AD * 0.85)
+            : fndDefault);
   const bnd = neckline === 'boat' ? 12 : neckline === 'scoop' ? 30 : 20;
 
   // Shoulder (dropped for relaxed / oversized fits).
@@ -156,14 +191,14 @@ export function draftBodice(ctx: Ctx, end: BodiceEnd): BodiceResult {
   // Waist and bust dart.
   const yWB = 20 + m.back_length;
   const bustDart =
-    ctx.women && style.darts && !ctx.knit && style.fit !== 'oversized'
+    ctx.women && (style.darts || princess) && !ctx.knit && style.fit !== 'oversized'
       ? clamp(m.front_length - yWB, 0, 45)
       : 0;
   const yWF = yWB + bustDart;
   const cfExtra = ctx.women && !bustDart ? clamp((m.front_length - yWB) * 0.5, 0, 20) : 0;
   const qwB = W / 4 - 5;
   const qwF = W / 4 + 5;
-  const shaped = style.darts && !loose && !ctx.knit;
+  const shaped = (style.darts || princess) && !loose && !ctx.knit;
   const exF = hbF - qwF;
   const exB = hbB - qwB;
   let dF = shaped ? clamp(exF * 0.55, 0, 40) : 0;
@@ -344,7 +379,7 @@ export function draftBodice(ctx: Ctx, end: BodiceEnd): BodiceResult {
     if (notched) fo.line('front_edge', P(-ext, yBreak)).poly('lapel', lapelEdge.slice(1));
   }
   let front = fo.close(notched ? 'gorge' : buttons ? 'front_edge' : 'cf');
-  const frontMarks = [];
+  const frontMarks: DraftPiece['markings'] = [];
   if (bustDart) {
     const top = P(hbF, yU);
     const dirTo = fSide.pts[0]!;
@@ -414,7 +449,11 @@ export function draftBodice(ctx: Ctx, end: BodiceEnd): BodiceResult {
 
   // ── back ──
   const bSide = sidePts(false);
-  const backZip = style.closure === 'back_zip';
+  // A lace-up back opens at centre back like a zip (G3 part 2). A one-shoulder back is whole
+  // (its zip goes in the side seam).
+  const backZip =
+    (style.closure === 'back_zip' || style.closure === 'lacing') &&
+    style.neckline !== 'one_shoulder';
   const yokeDepth = style.yoke ? (ctx.kids ? 50 : 75) : 0;
   const bo = new Outline(P(0, bnd));
   bo.poly('neck', neckB).line('shoulder', spB).poly('armhole', armholeB).poly('side', bSide.pts);
@@ -430,7 +469,7 @@ export function draftBodice(ctx: Ctx, end: BodiceEnd): BodiceResult {
   else bo.line(isWaist ? 'waist' : 'hem', P(0, bSide.hemY));
   if (isWaist && dB) bo.intake('waist', dB);
   let backFull = bo.close('cb');
-  const backMarks = [];
+  const backMarks: DraftPiece['markings'] = [];
   if (dB) {
     const cx = Math.min(abX * 0.62, hbB * 0.5);
     if (isWaist)
@@ -453,6 +492,34 @@ export function draftBodice(ctx: Ctx, end: BodiceEnd): BodiceResult {
       ),
     );
 
+  // ── G3 part 2: kimono sleeves cut in one with the front and back ──
+  const kimono = style.sleeveCut === 'kimono' && style.sleeve !== 'none' && !yokeDepth && !topLine;
+  if (kimono) {
+    // Front and back blocks differ: share the sleeve hem so both underarm seams are equal.
+    const ul = (sh: { outline: P[]; edges: { name: string; from: number; to: number }[] }) => {
+      const e = sh.edges.find((x) => x.name === 'underarm');
+      return e ? edgeLength(sh.outline, e) : 0;
+    };
+    // Scan for the share that balances them (not monotonic for short sleeves), then refine.
+    const gap = (v: number) =>
+      Math.abs(
+        ul(kimonoSleeve(ctx, front, spF, P(hbF, yU), -v)) -
+          ul(kimonoSleeve(ctx, backFull, spB, P(hbB, yU), v)),
+      );
+    let best = 0;
+    for (let v = -80; v <= 80; v += 2) if (gap(v) < gap(best)) best = v;
+    let lo = best - 2;
+    let hi = best + 2;
+    for (let k = 0; k < 20; k++) {
+      const a = lo + (hi - lo) / 3;
+      const b = hi - (hi - lo) / 3;
+      if (gap(a) < gap(b)) hi = b;
+      else lo = a;
+    }
+    const share = (lo + hi) / 2;
+    front = kimonoSleeve(ctx, front, spF, P(hbF, yU), -share);
+    backFull = kimonoSleeve(ctx, backFull, spB, P(hbB, yU), share);
+  }
   // ── G3 top lines: cut the front and back along the top line, keep what is below ──
   let topLines: { front: (x: number) => number; back: (x: number) => number } | null = null;
   let armholeBeforeTop = 0;
@@ -510,16 +577,36 @@ export function draftBodice(ctx: Ctx, end: BodiceEnd): BodiceResult {
         ]),
         back: lineThrough([P(0, yU + (ctx.kids ? 30 : 60)), P(hbB, yU + (ctx.kids ? 10 : 25))]),
       },
+      // One-shoulder (G3 part 2): whole front and back, cut from under one arm up to the other
+      // shoulder's neck point; the covered shoulder and its armhole stay. Front x > 0 is the
+      // wearer's left; back x > 0 the wearer's right.
+      one_shoulder: (() => {
+        const diag = (hb: number, s: 1 | -1) => {
+          const pts = [
+            P(-hb - 80, sideY),
+            ...quadPts(P(-hb - 80, sideY), P(-hb * 0.1, sideY * 0.5), P(nw * 0.85, -20), 14),
+            P(hb + 200, -20),
+          ];
+          const f = lineThrough(pts);
+          return (x: number) => f(s * x);
+        };
+        return { front: diag(hbF, oneLeft ? 1 : -1), back: diag(hbB, oneLeft ? -1 : 1) };
+      })(),
     }[topLine];
-    // The top line never leaves a sliver of armhole (only off-shoulder cuts across it).
+    // The top line never leaves a sliver of armhole (only off-shoulder cuts across it; a
+    // one-shoulder top keeps the covered armhole and clears the other one).
     if (topLine !== 'off_shoulder') {
       const under = (pts: P[]) => {
         const f = lineThrough(pts);
         const lo = Math.min(...pts.map((q) => q.x));
-        return (x: number) => (x < lo ? -Infinity : f(x) + 2);
+        const hi = Math.max(...pts.map((q) => q.x));
+        return (x: number) => (x < lo || x > hi ? -Infinity : f(x) + 2);
       };
-      const af = under(armholeF);
-      const ab = under(armholeB);
+      const flip = (pts: P[], s: number) => pts.map((q) => P(s * q.x, q.y));
+      const af =
+        topLine === 'one_shoulder' ? under(flip(armholeF, oneLeft ? -1 : 1)) : under(armholeF);
+      const ab =
+        topLine === 'one_shoulder' ? under(flip(armholeB, oneLeft ? 1 : -1)) : under(armholeB);
       const f0 = lines.front;
       const b0 = lines.back;
       lines.front = (x) => Math.max(f0(x), af(x));
@@ -527,6 +614,14 @@ export function draftBodice(ctx: Ctx, end: BodiceEnd): BodiceResult {
     }
     topLines = lines;
     armholeBeforeTop = elen0(front, 'armhole') + elen0(backFull, 'armhole');
+    if (topLine === 'one_shoulder') {
+      front = unfoldShape(front, 'cf', oneLeft ? 'original' : 'mirrored');
+      backFull = unfoldShape(backFull, 'cb', oneLeft ? 'mirrored' : 'original');
+      const mirror = (list: DraftPiece['markings']) =>
+        list.push(...list.map((mk) => ({ ...mk, points: mk.points.map((q: P) => P(-q.x, q.y)) })));
+      mirror(frontMarks);
+      mirror(backMarks);
+    }
     front = clipBelow(front, lines.front, 'top');
     backFull = clipBelow(backFull, lines.back, 'top');
     const below = (f: (x: number) => number) => (mk: { points: P[] }) =>
@@ -555,6 +650,18 @@ export function draftBodice(ctx: Ctx, end: BodiceEnd): BodiceResult {
       }
     }
   }
+  // G3 part 2: drape lines of a cowl in the neckline (drawn on the flat; the cowl is its own piece).
+  if (style.neckline === 'cowl' && !collared)
+    for (const f of [0.35, 0.62, 0.88])
+      frontMarks.push(
+        mark(
+          'line',
+          quadPts(P(nw * 0.92, fnd * 0.08 * f), P(nw * 0.5, fnd * f), P(0, fnd * f), 8).map(
+            (q, k) => (k === 0 ? P(nw * 0.92, fnd * 0.08 * f) : q),
+          ),
+          'cowl drape',
+        ),
+      );
   if (style.neckline === 'keyhole' && !collared)
     frontMarks.push(
       mark(
@@ -642,35 +749,119 @@ export function draftBodice(ctx: Ctx, end: BodiceEnd): BodiceResult {
     (ctx.spec.family === 'dress' || ctx.spec.family === 'jumpsuit' || ctx.spec.family === 'top');
   const frontName = bodiceNames ? 'Bodice front' : 'Front';
   const backName = bodiceNames ? 'Bodice back' : 'Back';
+  // ── G3 part 2: raglan — the shoulder wedge above the raglan line goes to the sleeve ──
+  const raglan =
+    style.sleeveCut === 'raglan' && style.sleeve !== 'none' && !yokeDepth && !topLine && !kimono
+      ? (() => {
+          const wedge = (sh: typeof front, neck: P[], arm: P[], sp: P, nAt: number) => {
+            // neck: CF → HPS; arm: shoulder point → underarm.
+            const N = neck[Math.round((neck.length - 1) * nAt)]!;
+            // The raglan point 80 % down the armhole by length (the sleeve cap uses the same).
+            const full = [sp, ...arm];
+            const total = full.reduce((a, q, k) => (k ? a + dist(q, full[k - 1]!) : 0), 0);
+            let run = 0;
+            let iR = arm.length - 1;
+            for (let k = 1; k < full.length; k++) {
+              run += dist(full[k]!, full[k - 1]!);
+              if (run >= total * 0.8) {
+                iR = k - 1;
+                break;
+              }
+            }
+            const R = arm[iR]!;
+            const line = [
+              N,
+              ...quadPts(N, P(N.x + (R.x - N.x) * 0.4, N.y + (R.y - N.y) * 0.62), R, 12),
+            ];
+            const f = lineThrough(line);
+            const top = (x: number) => (x < N.x || x > R.x ? -Infinity : f(x));
+            const body = clipBelow(sh, top, 'armhole');
+            const iN = neck.indexOf(N);
+            return {
+              body,
+              tri: {
+                raglan: line,
+                neck: neck.slice(iN),
+                shoulder: [neck[neck.length - 1]!, sp],
+                armhole: [sp, ...arm.slice(0, iR + 1)],
+                rest: arm.slice(iR).reduce((a, q, k, l) => (k ? a + dist(q, l[k - 1]!) : 0), 0),
+              },
+            };
+          };
+          const f = wedge(front, neckF, armholeF, spF, 0.62);
+          const b = wedge(backFull, neckBack, armholeB, spB, 0.5);
+          front = f.body;
+          backFull = b.body;
+          back = backFull;
+          return { front: f.tri, back: b.tri };
+        })()
+      : null;
+  const frontPiece = piece(isWaist ? 'bodice_front' : 'front', frontName, front, {
+    cutQuantity: opened ? 2 : 1,
+    mirrored: opened,
+    foldLine: opened || whole ? null : { from: P(0, fnd), to: P(0, isWaist ? yWF : hemF) },
+    grainline: grainF,
+    notches: raglan ? [] : [P(afX, afY)],
+    markings: frontMarks,
+    inputs: { bust: B, waist: W, armhole: frontArmhole },
+    notes: notched
+      ? ['Cut 2 (left and right fronts); separate front facing; lapel rolls back on the roll line']
+      : buttons && facing
+        ? ['Cut 2 (left and right fronts); fold the facing back along the fold line']
+        : opened
+          ? ['Cut 2 (left and right fronts)']
+          : [],
+  });
+  const backPiece = piece(isWaist ? 'bodice_back' : 'back', backName, back, {
+    cutQuantity: backZip ? 2 : 1,
+    mirrored: backZip,
+    foldLine:
+      backZip || whole ? null : { from: P(0, yokeDepth || bnd), to: P(0, isWaist ? yWB : hemB) },
+    grainline: grainB,
+    notches: raglan ? [] : [P(abX, abY - 6), P(abX, abY + 6)],
+    markings: backMarks,
+    inputs: { armhole: backArmhole },
+    notes: backZip ? ['Cut 2; centre back seam with zip'] : [],
+  });
+  // ── G3 part 2: princess seams / corset panels ──
+  const panels = princess
+    ? princessPanels(ctx, {
+        front: frontPiece,
+        back: backPiece,
+        isWaist,
+        from: style.bodiceSeams === 'princess_shoulder' ? 'shoulder' : 'armhole',
+        frontStart:
+          style.bodiceSeams === 'princess_shoulder' ? lerp(P(nw, 0), spF, 0.5) : P(afX, afY),
+        backStart:
+          style.bodiceSeams === 'princess_shoulder' ? lerp(P(nw, 0), spB, 0.5) : P(abX, abY),
+        bp: P(bp.x, bp.y),
+        dF,
+        dB,
+        yWF,
+        yWB,
+        backCx: Math.min(abX * 0.62, hbB * 0.5),
+        backApexY: yU + 10,
+        hemF: isWaist ? yWF : hemF,
+        hemB: isWaist ? yWB : hemB,
+        bustDart: bustDart
+          ? (() => {
+              const top = P(hbF, yU);
+              const dirTo = fSide.pts[0]!;
+              const yd = yU + 45;
+              const t1 = (yd - top.y) / Math.max(1, dirTo.y - top.y);
+              const t2 = (yd + bustDart - top.y) / Math.max(1, dirTo.y - top.y);
+              return { upper: lerp(top, dirTo, t1), lower: lerp(top, dirTo, t2) };
+            })()
+          : null,
+      })
+    : null;
   return {
-    front: piece(isWaist ? 'bodice_front' : 'front', frontName, front, {
-      cutQuantity: opened ? 2 : 1,
-      mirrored: opened,
-      foldLine: opened ? null : { from: P(0, fnd), to: P(0, isWaist ? yWF : hemF) },
-      grainline: grainF,
-      notches: [P(afX, afY)],
-      markings: frontMarks,
-      inputs: { bust: B, waist: W, armhole: frontArmhole },
-      notes: notched
-        ? [
-            'Cut 2 (left and right fronts); separate front facing; lapel rolls back on the roll line',
-          ]
-        : buttons && facing
-          ? ['Cut 2 (left and right fronts); fold the facing back along the fold line']
-          : opened
-            ? ['Cut 2 (left and right fronts)']
-            : [],
-    }),
-    back: piece(isWaist ? 'bodice_back' : 'back', backName, back, {
-      cutQuantity: backZip ? 2 : 1,
-      mirrored: backZip,
-      foldLine: backZip ? null : { from: P(0, yokeDepth || bnd), to: P(0, isWaist ? yWB : hemB) },
-      grainline: grainB,
-      notches: [P(abX, abY - 6), P(abX, abY + 6)],
-      markings: backMarks,
-      inputs: { armhole: backArmhole },
-      notes: backZip ? ['Cut 2; centre back seam with zip'] : [],
-    }),
+    front: panels ? panels.front : frontPiece,
+    back: panels ? panels.back : backPiece,
+    frontSide: panels?.frontSide ?? null,
+    backSide: panels?.backSide ?? null,
+    kimono,
+    raglan,
     yoke,
     frontArmhole,
     backArmhole,
@@ -727,4 +918,178 @@ function neckCurve(style: string, nw: number, depth: number): P[] {
     default:
       return [a, ...cubicPts(a, P(nw * 0.55, depth), P(nw, depth * 0.45), b, 12)];
   }
+}
+
+/** Centre and side panels of a princess / corset bodice (G3 part 2, ADR-106). */
+function princessPanels(
+  ctx: Ctx,
+  i: {
+    front: DraftPiece;
+    back: DraftPiece;
+    isWaist: boolean;
+    from: 'shoulder' | 'armhole';
+    frontStart: P;
+    backStart: P;
+    bp: P;
+    dF: number;
+    dB: number;
+    yWF: number;
+    yWB: number;
+    backCx: number;
+    backApexY: number;
+    hemF: number;
+    hemB: number;
+    bustDart: { upper: P; lower: P } | null;
+  },
+): { front: DraftPiece; back: DraftPiece; frontSide: DraftPiece; backSide: DraftPiece } {
+  const corset = ctx.style.bodiceSeams === 'corset';
+  const make = (src: DraftPiece, front: boolean): { centre: DraftPiece; side: DraftPiece } => {
+    const cx = front ? i.bp.x : i.backCx;
+    const apex = front ? i.bp : P(i.backCx, i.backApexY);
+    const r = splitPrincess({
+      shape: { outline: src.outline, edges: src.edges },
+      start: front ? i.frontStart : i.backStart,
+      from: i.from,
+      apex,
+      waist: { x: cx, width: front ? i.dF : i.dB, y: front ? i.yWF : i.yWB },
+      ...(i.isWaist
+        ? {}
+        : { below: { closeY: (front ? i.yWF : i.yWB) + 120, hemY: front ? i.hemF : i.hemB } }),
+      ...(front && i.bustDart ? { bustDart: i.bustDart } : {}),
+    });
+    const waistY = front ? i.yWF : i.yWB;
+    const centreEdges = ['princess', front ? 'cf' : 'cb'];
+    const base = front
+      ? i.isWaist
+        ? 'bodice_front'
+        : 'front'
+      : i.isWaist
+        ? 'bodice_back'
+        : 'back';
+    const sideTpl = front
+      ? i.isWaist
+        ? 'bodice_side_front'
+        : 'front_side'
+      : i.isWaist
+        ? 'bodice_side_back'
+        : 'back_side';
+    const xs = (sh: { outline: P[] }) => sh.outline.map((q) => q.x);
+    const ys = (sh: { outline: P[] }) => sh.outline.map((q) => q.y);
+    const midX = (sh: { outline: P[] }) => (Math.min(...xs(sh)) + Math.max(...xs(sh))) / 2;
+    const grain = (sh: { outline: P[] }) => ({
+      from: P(midX(sh), Math.min(...ys(sh)) + 40),
+      to: P(midX(sh), Math.max(...ys(sh)) - 40),
+    });
+    const centre: DraftPiece = {
+      ...src,
+      template: base,
+      name: front ? 'Centre front' : 'Centre back',
+      outline: r.centre.outline,
+      edges: r.centre.edges,
+      grainline: grain(r.centre),
+      notches: [apex],
+      markings: [
+        ...marksOn(r.centre, src.markings),
+        ...(corset ? boningMarks(r.centre, centreEdges, waistY) : []),
+      ],
+      notes: [
+        ...src.notes,
+        `Princess seam from the ${i.from}; notch = ${front ? 'bust point' : 'dart point'}`,
+      ],
+    };
+    const side = piece(sideTpl, front ? 'Side front' : 'Side back', r.side, {
+      cutQuantity: 2,
+      mirrored: true,
+      grainline: grain(r.side),
+      notches: [apex],
+      markings: corset ? boningMarks(r.side, ['princess', 'side'], waistY) : [],
+      notes: ['Cut 2 (pair)'],
+    });
+    return { centre, side };
+  };
+  const f = make(i.front, true);
+  const b = make(i.back, false);
+  if (ctx.style.closure === 'lacing') {
+    // Eyelets either side of centre back, 25 mm apart, 12 mm in.
+    const top = Math.min(...b.centre.outline.filter((q) => Math.abs(q.x) < 1).map((q) => q.y));
+    const bottom = i.isWaist ? i.yWB : i.yWB + 60;
+    const n = Math.max(4, Math.floor((bottom - top - 30) / 25) + 1);
+    for (let k = 0; k < n; k++)
+      b.centre.markings.push(
+        mark('drill', [P(12, top + 15 + k * 25)], k === 0 ? `${n} eyelets (lacing)` : null),
+      );
+    b.centre.notes.push('Lace-up back: face and bone centre back; eyelets as marked');
+  }
+  return { front: f.centre, back: b.centre, frontSide: f.side, backSide: b.side };
+}
+
+/**
+ * Kimono sleeve (G3 part 2, ADR-106): the armhole is replaced by a sleeve cut in one with the
+ * piece — the overarm line continues from the shoulder point 35° below the horizontal for the
+ * sleeve length, the sleeve hem is square to it, and the underarm curves back to the side seam
+ * 40 mm (kids 25) below the armpit for movement.
+ */
+function kimonoSleeve(
+  ctx: Ctx,
+  sh: { outline: P[]; edges: { name: string; from: number; to: number; intakeMm: number }[] },
+  sp: P,
+  under: P,
+  /** Extra hem width on this piece (the other piece gets the opposite). */
+  shift = 0,
+): { outline: P[]; edges: { name: string; from: number; to: number; intakeMm: number }[] } {
+  const e = sh.edges.find((x) => x.name === 'armhole');
+  if (!e) return sh;
+  const { m, style } = ctx;
+  const a = (35 * Math.PI) / 180;
+  const d = P(Math.cos(a), Math.sin(a));
+  const n = P(-Math.sin(a), Math.cos(a));
+  const L = sleeveLengthFor(ctx, 60);
+  const hem =
+    style.sleeve === 'long' || style.sleeve === 'three_quarter'
+      ? m.wrist + 90 + (style.sleeve === 'three_quarter' ? 40 : 0)
+      : style.sleeve === 'elbow'
+        ? m.upper_arm * 0.9 + 60
+        : m.upper_arm + 80;
+  const O = P(sp.x + d.x * L, sp.y + d.y * L);
+  const H = P(O.x + n.x * (hem / 2 + shift), O.y + n.y * (hem / 2 + shift));
+  const drop = ctx.kids ? 25 : 40;
+  const names = segmentNames(sh);
+  const N = sh.outline.length;
+  const pts: P[] = [];
+  const segs: string[] = [];
+  // Rebuild: copy the outline, replacing the armhole run by the kimono sleeve, and move the
+  // underarm point down the side seam.
+  for (let i = 0; i < N; i++) {
+    const inArm = e.from <= e.to ? i > e.from && i < e.to : i > e.from || i < e.to;
+    if (inArm) continue;
+    const q = sh.outline[i]!;
+    if (i === e.from) {
+      pts.push(q);
+      segs.push('overarm');
+      pts.push(O);
+      segs.push('sleeve_hem');
+      pts.push(H);
+      segs.push('underarm');
+      const low = P(under.x - 4, under.y + drop);
+      for (const c of quadPts(H, P(low.x + (H.x - low.x) * 0.25, low.y + 10), low, 10).slice(
+        0,
+        -1,
+      )) {
+        pts.push(c);
+        segs.push('underarm');
+      }
+      continue;
+    }
+    if (i === e.to) {
+      // The old underarm point slides down the side seam.
+      pts.push(P(under.x - 4, under.y + drop));
+      segs.push(names[i] ?? 'side');
+      continue;
+    }
+    pts.push(q);
+    segs.push(names[i] ?? 'edge');
+  }
+  const intake: Record<string, number> = {};
+  for (const x of sh.edges) intake[x.name] = (intake[x.name] ?? 0) + x.intakeMm;
+  return shapeFromSegments(pts, segs, intake);
 }

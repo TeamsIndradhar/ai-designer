@@ -298,13 +298,27 @@ function placeRoot(g: Group): void {
   g.place = (p) => p;
 }
 
-function attachTo(g: Group, a: Attach, parent: Group): boolean {
+/** Side pieces placed on a centre piece's seam: [side, centre, side's edge, centre's edge]. */
+const SIDE_PANELS = [
+  ['skirt_side_front', 'skirt_front', 'side_b', 'side'],
+  ['skirt_side_back', 'skirt_back', 'side_b', 'side'],
+  ['bodice_side_front', 'bodice_front', 'princess', 'princess'],
+  ['bodice_side_back', 'bodice_back', 'princess', 'princess'],
+  ['front_side', 'front', 'princess', 'princess'],
+  ['back_side', 'back', 'princess', 'princess'],
+] as const;
+
+function attachTo(g: Group, a: Attach, parent: Group, groups: Map<string, Group>): boolean {
   const mine = groupEdge(g, a.edge);
   const theirs = flatEdge(parent, a.toEdge);
   if (!mine || !theirs) return false;
   const w = maxX(mine.pts);
   const extra = openIntake(g, a.edge);
-  const target = Math.min(maxX(theirs), w - extra);
+  // A centre panel with a side panel is only part of the width the piece below joins.
+  const split = SIDE_PANELS.some(([side, centre]) => centre === parent.key && groups.has(side));
+  // (A whole piece, one-shoulder, may have its seam on the x < 0 side: measure from the centre.)
+  const theirsW = Math.max(...theirs.map((q) => Math.abs(q.x)));
+  const target = split ? w - extra : Math.min(theirsW, w - extra);
   const ease =
     w > 1 && target < w - 1 ? easeIn(g, mine.pts, Math.max(0.05, target / w)) : (p: Pt) => p;
   const centre = (pts: Pt[]) => pts.reduce((m, q) => (Math.abs(q.x) < Math.abs(m.x) ? q : m));
@@ -490,7 +504,7 @@ function draw(pieces: readonly PatternPiece[], view: FlatView, opts: FlatOptions
         if (g.place) continue;
         for (const a of recipeOf(g.key).attach ?? []) {
           const parent = a.to.map((t) => groups.get(t)).find((x) => x?.place);
-          if (parent && attachTo(g, a, parent)) {
+          if (parent && attachTo(g, a, parent, groups)) {
             order.push(g);
             changed = true;
             break;
@@ -501,15 +515,13 @@ function draw(pieces: readonly PatternPiece[], view: FlatView, opts: FlatOptions
   }
 
   // G3: side gores hang from the centre gore's side seam (a rigid turn + move, seam on seam).
-  for (const [k, to] of [
-    ['skirt_side_front', 'skirt_front'],
-    ['skirt_side_back', 'skirt_back'],
-  ] as const) {
+  // G3 part 2: princess / corset side panels hang from the centre panel's princess seam.
+  for (const [k, to, edgeMine, edgeTheirs] of SIDE_PANELS) {
     const g = groups.get(k);
     const parent = groups.get(to);
     if (!g || g.place || !parent?.place) continue;
-    const theirs = flatEdge(parent, 'side');
-    const mine = groupEdge(g, 'side_b');
+    const theirs = flatEdge(parent, edgeTheirs);
+    const mine = groupEdge(g, edgeMine);
     if (!theirs || !mine || theirs.length < 2 || mine.pts.length < 2) continue;
     const byY = (pts: Pt[]) => {
       const a = pts[0]!;
@@ -1513,6 +1525,9 @@ function markingLines(part: Prepared, w: Warp): (Omit<FlatLine, 'over'> & { solo
       pts.every((q) => Math.abs(q.x - part.clipAt!) < 1)
     ) {
       // The fold of a grown-on facing is the front edge itself.
+    } else if (m.kind === 'line' && /drape/i.test(m.label ?? '') && pts.length >= 2) {
+      // G3 part 2: cowl drape folds in the neckline.
+      out.push({ kind: 'fold', points: pts.map(w) });
     } else if (m.kind === 'line' && /keyhole|slit/i.test(m.label ?? '') && pts.length >= 2) {
       // G3: keyhole and skirt slits show as an opening line (a front slit on one side only).
       out.push({
