@@ -128,6 +128,25 @@ export function techPackV2Html(
     ${specsNote ? `<p class="specs"><strong>Specifications</strong>${esc(specsNote)}</p>` : ''}
   </section>`);
 
+  // ── design brief (doc 14): intent, how each element is made and worn, open questions ──
+  const br = doc.brief ?? null;
+  if (br && br.elements.length)
+    sections.push(
+      section(
+        'Design intent & construction',
+        `${br.concept ? `<p class="brief-concept" data-brief><strong>${esc(br.label)}</strong> — ${esc(br.concept)}</p>` : ''}${br.silhouette ? `<p class="muted">${esc(br.silhouette)}</p>` : ''}${br.intent.length ? `<ul>${br.intent.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+        <table class="data compact brief"><thead><tr><th>Element</th><th>Made as</th><th>Placement &amp; drape</th><th>Material</th></tr></thead><tbody>${br.elements
+          .map(
+            (e) =>
+              `<tr><td><strong>${esc(e.name)}</strong><span class="type">${esc(e.kind)}</span>${e.size ? `<span class="muted"> ${esc(e.size)}</span>` : ''}</td><td>${esc(e.treatment)}</td><td>${esc(e.placement)}${e.instructions.length ? `<ol>${e.instructions.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>` : ''}</td><td>${esc(e.material)}</td></tr>`,
+          )
+          .join('')}</tbody></table>
+        ${br.answers.length ? `<p><strong>Designer's answers</strong></p><ul>${br.answers.map((a) => `<li>${esc(a.question)} — <strong>${esc(a.answer)}</strong></li>`).join('')}</ul>` : ''}
+        ${br.open.length ? `<p><strong>Open questions</strong></p><ul class="open">${br.open.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+        <p class="fine">From the AI design reading, reviewed by the designer. Draped textiles are cut as flat lengths (sizes are estimates — check) and draped as described; free-form pieces are traced from the design and must be checked.</p>`,
+      ),
+    );
+
   // ── size chart (S6): every body measurement, the garment per size, the base size's body ──
   if (sz && (sz.pom.length || sz.body.length)) {
     const base = sz.sizes.indexOf(sz.baseSize);

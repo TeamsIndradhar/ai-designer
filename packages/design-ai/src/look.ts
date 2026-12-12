@@ -1,6 +1,7 @@
 import type { GarmentDesignState, PatternPiece } from '@ai-designer/garment-model';
 import { pieceDimensions, sewingOrder } from '@ai-designer/pattern-model';
 
+import { briefLookLines } from './brief-pieces.js';
 import { patternSection } from './techpack-pattern.js';
 import { surfaceLines, trimLines } from './techpack-surface.js';
 
@@ -253,6 +254,7 @@ export function lookPrompt(view: LookView, input: LookPromptInput): string {
         : 'Show the garment that is made by cutting and sewing these pattern pieces, as it looks when worn.',
     'The patterns are the only source: there is no sketch or photo. The designer has edited them, so draw what the pieces make — do not fall back on a typical garment of this kind.',
     lookPatternFacts(state, single),
+    single ? null : briefLookLines(state),
     `Pattern pieces (seam line sizes):\n${lookPieceList(state, pieces)}`,
     edited.length
       ? `Edited by hand — their changed shape must be visible in the garment: ${edited.join(', ')}.`

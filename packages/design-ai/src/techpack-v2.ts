@@ -14,6 +14,7 @@ import {
   trimStripPieces,
 } from '@ai-designer/pattern-model';
 
+import { techPackBrief } from './brief-pieces.js';
 import type { TechPackSizing } from './techpack-sizes.js';
 import { buildTechPack, type TechPackDocument, type TechPackInput } from './techpack.js';
 
@@ -525,5 +526,6 @@ export function buildDocumentV2(input: TechPackInput, opts: TechPackV2Options): 
       : {}),
     company: opts.company ?? null,
     specifications: state.materialChoice?.notes ?? null,
+    brief: techPackBrief(state),
   };
 }

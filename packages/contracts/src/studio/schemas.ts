@@ -33,6 +33,21 @@ export const AnalysisModes = ['images', 'sketch', 'photo', 'fabric'] as const;
 export const analysisModeSchema = z.enum(AnalysisModes);
 export type AnalysisMode = z.infer<typeof analysisModeSchema>;
 
+/**
+ * The designer's configuration at the start (owner request 2026-12-01): what kind of design it is
+ * and the designer's own instructions, given to the AI reading. Mirrors `designConfigSchema` in
+ * `@ai-designer/design-ai`.
+ */
+export const analysisConfigSchema = z.object({
+  complexity: z.enum(['auto', 'simple', 'specialized']).default('auto'),
+  pieces: z.enum(['auto', 'one_piece', 'separates']).default('auto'),
+  coverage: z.enum(['auto', 'upper', 'lower', 'full']).default('auto'),
+  construction: z.enum(['auto', 'stitched', 'draped', 'mixed']).default('auto'),
+  layers: z.enum(['auto', 'single', 'layered']).default('auto'),
+  prompt: z.string().trim().max(2000).default(''),
+});
+export type AnalysisConfig = z.infer<typeof analysisConfigSchema>;
+
 export const createAnalysisRequestSchema = z.object({
   inputs: z
     .array(z.object({ assetId: z.uuid(), role: analysisInputRoleSchema.default('auto') }))
@@ -51,6 +66,7 @@ export const createAnalysisRequestSchema = z.object({
   mode: analysisModeSchema.default('images'),
   /** Size chart entry for sketch mode (e.g. `M`, `6y`); default per audience. */
   size: z.string().trim().min(1).max(20).optional(),
+  config: analysisConfigSchema.optional(),
 });
 export type CreateAnalysisRequest = z.input<typeof createAnalysisRequestSchema>;
 
@@ -71,6 +87,7 @@ export const analysisSchema = z.object({
   audience: z.string().nullable(),
   mode: analysisModeSchema,
   size: z.string().nullable(),
+  config: analysisConfigSchema.nullable().default(null),
   provider: aiProviderNameSchema,
   /** `AnalysisResult` from `@ai-designer/design-ai` (decomposition, details, matches…). */
   result: z.record(z.string(), z.unknown()).nullable(),
@@ -105,6 +122,18 @@ export const createDesignFromAnalysisRequestSchema = z.object({
   saveToLibrary: z.boolean().default(true),
   /** Sketch mode: the pattern spec the user reviewed (validated by the API, ADR-058). */
   patternSpec: z.record(z.string(), z.unknown()).optional(),
+  /**
+   * Sketch mode (doc 14): the design brief the user reviewed — the design reading, answers to its
+   * questions and the treatment per element. Kept with the design (`metadata.brief`).
+   */
+  brief: z
+    .object({
+      version: z.literal(1),
+      reading: z.record(z.string(), z.unknown()),
+      answers: z.record(z.string().max(60), z.string().max(500)).default({}),
+      treatments: z.record(z.string().max(60), z.enum(['draft', 'free_form', 'note'])).default({}),
+    })
+    .optional(),
 });
 export type CreateDesignFromAnalysisRequest = z.input<typeof createDesignFromAnalysisRequestSchema>;
 

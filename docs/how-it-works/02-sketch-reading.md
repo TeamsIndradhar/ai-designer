@@ -25,6 +25,39 @@ flowchart TB
   M --> S[Pattern spec<br/>main garment + set garments]
 ```
 
+## Configuration at the start (ADR-104)
+
+On the start page, step 2 has a **Configuration** tab: kind of design (simple / specialized),
+pieces (one piece / separate garments), body coverage (upper / lower / full), construction
+(stitched / draped / mixed), layers, and the designer's own **instructions**. They are added to every
+prompt below as facts and highest-priority instructions, and the hard ones are applied to the
+result: a **one-piece** design is always one garment (a dress, or a jumpsuit / romper when the lower
+part is trousers or shorts), never a top + skirt set; upper- or lower-only keeps only those
+garments; a **simple** design skips the design reading.
+
+## Pass 0 — the design reading (`design_reading`, doc 14, ADR-101)
+
+Before anything is drafted, the AI reads the **whole design** the way a senior designer would, from
+the **original images** (a photo is read itself; the line sketch redrawn from it is only an extra,
+simplified view). It returns the look (wearer, silhouette, symmetry, occasion, the concept) and every
+element as a tree from the body outwards — **sewn garments**, **draped textiles** (a saree, a
+dupatta), **panels and overlays** (cape, train, tulle layers), **structures** (corsetry, boning,
+cages), **attachments** and **surface work** — each with its layer, relations (over / under /
+attached to / wraps around / tucked into), techniques, material (weight, drape, sheen,
+transparency, colour), placement, estimates and a traced outline, plus what is not visible and the
+**questions** to ask the designer. A second call checks the reading against the images.
+
+The sewn garments it matches to a pattern block (shirt, blouse, skirt, trousers…) are drafted as
+below; the classic classification (pass 1) only runs when the reading names none. Nothing else is
+lost: the whole reading is the design's **brief** — reviewed on the review page (names, kinds,
+"draft / free-form piece / note" per element, answers) and shown in the editor's **Brief** tab.
+Each element chosen as **free-form** becomes its own editable piece in its own tab (doc 14, part
+3): a **draped textile** is a flat length (its estimated length × width, e.g. a saree 550 × 115 cm)
+with the drape instructions on the piece — where it goes, the pleats, what it is tucked into or
+layered over; anything else (a cape, a panel) is traced from its outline on the image and scaled to
+the body, marked "check". The tech pack shows the brief in **Design intent & construction**, and the
+preview look is told how the draped parts are worn.
+
 ## Pass 1 — classify (`sketch_classify`)
 
 **Instruction to the model (summary):** _You are a senior pattern maker classifying a fashion

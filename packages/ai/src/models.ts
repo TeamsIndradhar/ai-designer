@@ -48,6 +48,8 @@ export const TASK_OPERATION: Record<AiTask, AiOperation> = {
   sketch_reading: 'image_analysis',
   sketch_classify: 'image_analysis',
   sketch_details: 'image_analysis',
+  design_reading: 'image_analysis',
+  design_reading_check: 'image_analysis',
   pattern_interpretation: 'pattern_interpretation',
   fabric_analysis: 'image_analysis',
   techpack_text: 'techpack_documentation',

@@ -15,6 +15,9 @@ export type AiTask =
   | 'sketch_reading'
   | 'sketch_classify'
   | 'sketch_details'
+  /** Design reading of complex looks and its consistency check (doc 14, ADR-101). */
+  | 'design_reading'
+  | 'design_reading_check'
   | 'pattern_interpretation'
   | 'fabric_analysis'
   | 'techpack_text'

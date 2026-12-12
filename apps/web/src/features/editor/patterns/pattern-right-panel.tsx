@@ -13,6 +13,7 @@ import { MessagesPanel, useOpenMessageCount } from '../messages/messages-panel';
 import { HistoryPanel } from '../revisions/history-panel';
 import { useEditor } from '../store-context';
 
+import { BriefPanel } from './brief-panel';
 import { ConfigurationPanel } from './configuration-panel';
 import { type PatternSideTab, usePatternSideTab } from './library-store';
 import { MaterialsPanel } from './materials-panel';
@@ -32,6 +33,7 @@ import { SketchPanel } from './sketch-panel';
 export const usePatternRightTab = usePatternSideTab;
 const TABS: readonly { id: PatternSideTab; label: string; testId?: string }[] = [
   { id: 'pieces', label: 'Pieces' },
+  { id: 'brief', label: 'Brief' },
   { id: 'measure', label: 'Measure', testId: 'tab-measure' },
   { id: 'sizes', label: 'Sizes' },
   { id: 'style', label: 'Style' },
@@ -116,6 +118,8 @@ export function PatternRightContent() {
           render={(tab) =>
             tab === 'pieces' ? (
               <PatternPieceList />
+            ) : tab === 'brief' ? (
+              <BriefPanel />
             ) : tab === 'library' ? (
               <PatternLibraryPanel />
             ) : tab === 'sketch' ? (

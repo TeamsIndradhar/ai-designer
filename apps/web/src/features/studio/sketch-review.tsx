@@ -1,7 +1,7 @@
 'use client';
 
 import type { Analysis } from '@ai-designer/contracts';
-import type { SketchAnalysis } from '@ai-designer/design-ai';
+import { briefOf, type DesignBrief, type SketchAnalysis } from '@ai-designer/design-ai';
 import { type PatternSpec, patternSpecSchema } from '@ai-designer/garment-model';
 import { draftPattern, draftToState, seamChecks } from '@ai-designer/pattern-model';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -26,6 +26,7 @@ import { useFlag } from '@/lib/flags';
 import { queryKeys } from '@/lib/query/keys';
 
 import { studioApi } from './api';
+import { DesignReadingReview } from './design-reading-review';
 
 /**
  * Sketch → pattern review (ADR-058): what the AI read from the sketch, the options it set (changeable
@@ -60,6 +61,10 @@ export function SketchReview({
   const showPreview = useFlag('studioComponents');
   const [spec, setSpec] = useState<PatternSpec>(() => patternSpecSchema.parse(result.spec));
   const [name, setName] = useState(result.reading.label);
+  // Doc 14: the full design reading, reviewed here and kept with the design as its brief.
+  const [brief, setBrief] = useState<DesignBrief | null>(() =>
+    result.designReading ? briefOf(result.designReading) : null,
+  );
   const [unit, setUnit] = useState<Unit>('cm');
   const key = useRef(newIdempotencyKey());
   const marks = useMemo(() => sketchHighlights(result), [result]);
@@ -75,7 +80,18 @@ export function SketchReview({
       studioApi.createDesign(
         active.id,
         analysis.id,
-        { name: name.trim(), patternSpec: spec as unknown as Record<string, unknown> },
+        {
+          name: name.trim(),
+          patternSpec: spec as unknown as Record<string, unknown>,
+          ...(brief
+            ? {
+                brief: {
+                  ...brief,
+                  reading: brief.reading as unknown as Record<string, unknown>,
+                },
+              }
+            : {}),
+        },
         key.current,
       ),
     onSuccess: async (out) => {
@@ -214,6 +230,7 @@ export function SketchReview({
           </section>
         </aside>
         <div className="flex min-w-0 flex-col gap-4">
+          {brief ? <DesignReadingReview brief={brief} onChange={setBrief} /> : null}
           <section
             className="flex flex-col gap-3 rounded-lg border p-3"
             aria-label="Pattern options"

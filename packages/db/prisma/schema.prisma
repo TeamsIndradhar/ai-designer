@@ -939,6 +939,8 @@ model DesignAnalysis {
   mode           String       @default("images")
   /// Size chart entry for sketch mode (e.g. M, 6y)
   size           String?
+  /// Designer's configuration at the start (kind of design, pieces, coverage, instructions).
+  config         Json?
   /// gemini | openai | fake (chosen when created)
   provider       String
   jobId          String?      @map("job_id") @db.Uuid

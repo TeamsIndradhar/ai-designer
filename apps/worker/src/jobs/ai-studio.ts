@@ -50,6 +50,8 @@ import {
   DEFAULT_PRESENTATION,
   type Presentation,
   readSketch,
+  designConfigSchema,
+  notesWithConfig,
   patternDescription,
   designToSketchPrompt,
   type FabricAudience,
@@ -545,6 +547,9 @@ export function designAnalysisHandler(deps: AiStudioDeps): JobHandler {
         ...aiRun(deps, ctx, row.organizationId, { type: 'design_analysis', id: row.id }),
         stage,
       });
+      // The designer's configuration at the start (kind of design, pieces, instructions).
+      const config = row.config ? designConfigSchema.parse(row.config) : null;
+      const configNotes = notesWithConfig(row.notes, config);
       // ADR-066: a photo or a fabric first becomes a line sketch; the sketch is then read as usual.
       const toPng = (data: Uint8Array) =>
         sharp(Buffer.from(data)).flatten({ background: '#ffffff' }).png().toBuffer();
@@ -588,7 +593,7 @@ export function designAnalysisHandler(deps: AiStudioDeps): JobHandler {
           task: 'image_line_sketch',
           prompt: photoToSketchPrompt({
             garmentHint: row.garmentHint,
-            notes: row.notes,
+            notes: configNotes,
             views: images.length,
           }),
           referenceImages: images.map((i, n) => ({
@@ -601,15 +606,21 @@ export function designAnalysisHandler(deps: AiStudioDeps): JobHandler {
         const sketchAssetId = await keep(png, 'line-sketch');
         const sketch = await readSketch(
           {
-            images: [asImage(png, 'line sketch'), ...images.map((i) => i.image)],
+            // Doc 14: the original photo is what is read; the redrawn sketch only helps.
+            images: [...images.map((i) => i.image), asImage(png, 'line sketch')],
             labels: [
-              'line sketch',
-              ...images.map((_, n) => `photo ${n + 1} of the same garment (details only)`),
+              ...images.map((_, n) =>
+                n === 0
+                  ? 'garment photo (the design to read)'
+                  : `photo ${n + 1} of the same design`,
+              ),
+              'line sketch redrawn from the photo by AI (a simplification: for construction lines only)',
             ],
             garmentHint: row.garmentHint,
             audience: audienceOf(row.audience),
             size: row.size,
             notes: row.notes,
+            config,
           },
           { provider, progress: stage },
         );
@@ -625,7 +636,7 @@ export function designAnalysisHandler(deps: AiStudioDeps): JobHandler {
             {
               images: images.map((i) => i.image),
               audience: audienceOf(row.audience) as FabricAudience | null,
-              notes: row.notes,
+              notes: configNotes,
             },
             { provider, progress: stage },
           );
@@ -671,12 +682,16 @@ export function designAnalysisHandler(deps: AiStudioDeps): JobHandler {
         await steps.next('Reading the sketch');
         const sketch = await readSketch(
           {
-            images: [asImage(png, 'line sketch'), asImage(designPng, 'design picture')],
-            labels: ['line sketch', 'design picture of the same garment (details only)'],
+            images: [asImage(designPng, 'design picture'), asImage(png, 'line sketch')],
+            labels: [
+              'design picture in the fabric (the design to read)',
+              'line sketch redrawn by AI (a simplification: for construction lines only)',
+            ],
             garmentHint: `${s.title} (${s.garmentType.replaceAll('_', ' ')})`,
             audience: s.audience,
             size: row.size,
             notes: s.styleDetails.length ? `Details: ${s.styleDetails.join('; ')}` : row.notes,
+            config,
           },
           { provider, progress: stage },
         );
@@ -702,6 +717,7 @@ export function designAnalysisHandler(deps: AiStudioDeps): JobHandler {
             audience,
             size: row.size,
             notes: row.notes,
+            config,
           },
           { provider, progress: stage },
         );

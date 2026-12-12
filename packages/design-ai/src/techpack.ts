@@ -24,6 +24,7 @@ import {
 } from '@ai-designer/pattern-model';
 
 import type { TechPackText } from './analysis-schema.js';
+import { drapedPieceIds, type TechPackBrief } from './brief-pieces.js';
 import { ATTRIBUTE_PROPERTY } from './library-match.js';
 import { type BomBySize, bomBySize } from './techpack-bom.js';
 import { type PatternSection, patternSection } from './techpack-pattern.js';
@@ -183,6 +184,8 @@ export interface TechPackDocument {
   specifications?: string | null;
   /** Organization name and logo on page 1 (S6). */
   company?: { name: string; logoAssetId: string | null } | null;
+  /** Design brief (doc 14): intent, how each element is made and worn, open questions. */
+  brief?: TechPackBrief | null;
 }
 
 export interface ArtifactName {
@@ -358,6 +361,10 @@ export function buildTechPack(input: TechPackInput): TechPackDocument {
   // Trims cut from the fabric (ADR-084) are cut like pieces: in the layout, the list and the sheet.
   const strips = trimStripPieces(pieces, state.trims);
   const cutPieces = [...pieces, ...strips.map((x) => x.piece)];
+  const draped = drapedPieceIds(state);
+  const sewnPieces = cutPieces.filter(
+    (p) => !draped.has((p as { pieceId?: string }).pieceId ?? ''),
+  );
   const markers: Marker[] = pattern && pieces.length ? buildMarkers(cutPieces) : [];
   if (pattern) {
     measurements.length = 0;
@@ -735,7 +742,8 @@ export function buildTechPack(input: TechPackInput): TechPackDocument {
             }),
           }
         : null,
-      ...(cutPieces.length ? { overview: overviewFor(cutPieces, state.trims ?? []) } : {}),
+      // Draped textiles (doc 14) are flat lengths of metres: listed, not drawn at the shared scale.
+      ...(sewnPieces.length ? { overview: overviewFor(sewnPieces, state.trims ?? []) } : {}),
       pieces: patternRows,
       markers: markers.map((m) => ({
         fabricRole: m.fabricRole,

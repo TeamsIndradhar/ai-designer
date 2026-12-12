@@ -8,6 +8,7 @@ import { createTabStore } from '../components/panel-tabs';
  * part library ADR-077, the sketch marks ADR-082) and the right one, as one set of tabs.
  */
 export type PatternSideTab =
+  | 'brief'
   | 'pieces'
   | 'measure'
   | 'sizes'

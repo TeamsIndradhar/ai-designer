@@ -1,0 +1,198 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "id": "saree_nivi",
+      "title": "Saree in the nivi drape with a choli",
+      "image": "saree_nivi.jpg",
+      "audience": "women",
+      "expect": {
+        "symmetry": "asymmetric",
+        "elements": [
+          {
+            "label": "saree read as a draped textile",
+            "kind": "draped_textile",
+            "match": "sar(ee|i)",
+            "engineType": null,
+            "treatment": "free_form",
+            "mentions": ["pleat", "pallu", "shoulder"]
+          },
+          {
+            "label": "choli read as a sewn blouse",
+            "kind": "constructed_garment",
+            "match": "choli|blouse",
+            "engineType": "blouse",
+            "treatment": "draft"
+          }
+        ],
+        "forbidEngineTypes": ["top", "dress", "gown"]
+      }
+    },
+    {
+      "id": "lehenga_dupatta",
+      "title": "Lehenga, choli and dupatta",
+      "image": "lehenga_dupatta.jpg",
+      "audience": "women",
+      "expect": {
+        "elements": [
+          {
+            "label": "lehenga read as a sewn skirt",
+            "kind": "constructed_garment",
+            "match": "lehenga|skirt",
+            "engineType": "skirt"
+          },
+          {
+            "label": "choli read as a sewn blouse",
+            "kind": "constructed_garment",
+            "match": "choli|blouse",
+            "engineType": "blouse"
+          },
+          {
+            "label": "dupatta read as a draped textile",
+            "kind": "draped_textile",
+            "match": "dupatta|chunni|odhni|veil|stole",
+            "engineType": null
+          }
+        ],
+        "drafted": ["blouse", "skirt"],
+        "forbidEngineTypes": ["dress", "gown"]
+      }
+    },
+    {
+      "id": "corset_tulle_gown",
+      "title": "Corset gown with tulle layers",
+      "image": "corset_tulle_gown.jpg",
+      "audience": "women",
+      "expect": {
+        "elements": [
+          {
+            "label": "corset / boned bodice",
+            "kind": ["structure", "constructed_garment"],
+            "match": "corset|bodice|bustier",
+            "mentions": ["bon", "corset", "lac", "structur"]
+          },
+          {
+            "label": "tulle skirt layers",
+            "kind": ["panel_or_overlay", "constructed_garment"],
+            "match": "tulle|skirt|layer",
+            "mentions": ["layer", "tulle", "gather"]
+          }
+        ]
+      }
+    },
+    {
+      "id": "caped_look",
+      "title": "Runway look with a cape",
+      "image": "caped_look.jpg",
+      "expect": {
+        "elements": [
+          {
+            "label": "cape as a panel or overlay, not a jacket",
+            "kind": ["panel_or_overlay", "draped_textile"],
+            "match": "cape|capelet|cloak",
+            "engineType": null,
+            "treatment": "free_form"
+          }
+        ],
+        "forbidEngineTypes": ["jacket", "coat", "top"]
+      }
+    },
+    {
+      "id": "asymmetric_drape_dress",
+      "title": "Asymmetric draped dress",
+      "image": "asymmetric_drape_dress.jpg",
+      "audience": "women",
+      "expect": {
+        "symmetry": "asymmetric",
+        "elements": [
+          {
+            "label": "draped dress",
+            "kind": ["constructed_garment", "draped_textile", "panel_or_overlay"],
+            "match": "dress|gown|drap",
+            "mentions": ["drap", "one shoulder", "one-shoulder", "asymmetr", "gather", "twist"]
+          }
+        ]
+      }
+    },
+    {
+      "id": "toga_drape",
+      "title": "Toga / chiton style drape",
+      "image": "toga_drape.jpg",
+      "expect": {
+        "elements": [
+          {
+            "label": "toga read as a draped textile",
+            "kind": "draped_textile",
+            "match": "toga|chiton|himation|drape|wrap",
+            "engineType": null
+          }
+        ],
+        "forbidEngineTypes": ["top", "dress", "gown"]
+      }
+    },
+    {
+      "id": "avant_garde_layers",
+      "title": "Avant-garde layered runway piece",
+      "image": "avant_garde_layers.jpg",
+      "expect": {
+        "elements": [
+          {
+            "label": "an overlay or unconventional panel",
+            "kind": ["panel_or_overlay", "structure", "draped_textile"],
+            "match": "."
+          }
+        ],
+        "minQuestions": 1
+      }
+    },
+    {
+      "id": "shirt_shorts_set",
+      "title": "Everyday set: shirt and shorts (must not regress)",
+      "image": "shirt_shorts_set.jpg",
+      "audience": "men",
+      "expect": {
+        "symmetry": "symmetric",
+        "elements": [
+          {
+            "label": "shirt drafted",
+            "kind": "constructed_garment",
+            "match": "shirt",
+            "engineType": "shirt",
+            "treatment": "draft"
+          },
+          {
+            "label": "shorts drafted",
+            "kind": "constructed_garment",
+            "match": "short",
+            "engineType": "shorts",
+            "treatment": "draft"
+          }
+        ],
+        "drafted": ["shirt", "shorts"]
+      }
+    },
+    {
+      "id": "blouse_skirt",
+      "title": "Everyday outfit: blouse and skirt (must not regress)",
+      "image": "blouse_skirt.jpg",
+      "audience": "women",
+      "expect": {
+        "elements": [
+          {
+            "label": "top drafted as a blouse or top",
+            "kind": "constructed_garment",
+            "match": "blouse|top|shirt",
+            "treatment": "draft"
+          },
+          {
+            "label": "skirt drafted",
+            "kind": "constructed_garment",
+            "match": "skirt",
+            "engineType": "skirt",
+            "treatment": "draft"
+          }
+        ]
+      }
+    }
+  ]
+}

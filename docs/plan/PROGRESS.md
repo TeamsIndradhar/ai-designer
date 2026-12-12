@@ -135,6 +135,41 @@ _(date — iteration — what changed — why — ADR link)_
 
 _Newest first. One entry per session. Keep entries short but sufficient for another machine to resume._
 
+### 2026-12-01 — Owner: wrong patterns from correct line sketches (ADR-105) — DONE
+
+- Checked the owner's 5 designs of the day in his app (built-in browser): gown → waist seam + gathered skirt instead of a column; sherwani 665 mm instead of ~920 mm; capelet / ruching / pleated inset as traced or 2 m rectangle pieces; halter jumpsuit as round neck + mandarin collar.
+- Fix: checklist prompt per garment carries its design reading + consistency rules; reading lengths (top / jacket, dress skirt, trousers outseam, sleeve) applied; drapes / insets on a garment default to notes. Tests: `sketch-reading-guided.test.ts` (built from those readings).
+- Open: halter / one-shoulder / off-shoulder / cowl necklines need new engine blocks.
+- No migration. **Owner actions:** `pnpm build`, restart `pnpm dev`; re-run the designs (existing designs keep their patterns).
+
+### 2026-12-01 — Owner: configuration at the start of an AI design (ADR-104) — DONE
+
+- Problem: a one-piece western dress that looks like a top + skirt was split into two garments. The start page now has a **Configuration** tab (kind, pieces, body coverage, construction, layers, designer instructions); the answers go into every reading prompt and are enforced (one piece → one dress / jumpsuit / romper; upper / lower only; simple skips the design reading).
+- Migration `20261201120000_analysis_config` (`design_analyses.config`). Tests: `design-config.test.ts`; e2e `design-reading.spec.ts` (one piece over a set).
+- **Owner actions:** `pnpm db:migrate`, `pnpm build`, restart `pnpm dev` (make sure the worker starts — `worker ready`).
+
+### 2026-12-01 — Component 1: design reading, part 4 — evaluation harness (doc 14, ADR-103) — PARTLY DONE
+
+- `tests/eval/reading/` (cases.json with 9 looks, README, images/), scorer `design-ai/src/reading-eval.ts` + `reading-eval.test.ts` (fake provider), runner `pnpm eval:reading` (`infra/scripts/eval-reading.mjs`).
+- Owner chose freely licensed Wikimedia pictures, but commons.wikimedia.org / upload.wikimedia.org are refused by the network allow-list (cloud and the owner's VM). **Owner action:** allow those two domains (claude.ai Settings › Capabilities) or put the pictures in `tests/eval/reading/images/`.
+- **Next step:** collect the pictures, run `pnpm eval:reading -- --provider gemini`, tune `READING_SYSTEM` / `readingPrompt` against the failures.
+
+### 2026-12-01 — Component 1: design reading, part 3 — draped and free-form pieces (doc 14, ADR-102) — DONE
+
+- `design-ai/src/brief-pieces.ts`: free-form elements → own garment group + `inferred` piece (draped textile = flat length + drape instructions as notes; others traced from the outline and scaled); `brief.pieces` maps element → piece; applied by the API when the design is created. Redraft keeps them (`draftToState`).
+- Tech pack: "Design intent & construction" section; draped lengths left out of the scaled overview (still in the cutting list). Look prompt: intent + how the draped / free-form parts are worn. Brief tab shows each element's piece.
+- Tests: `reading.test.ts` (+2: saree length / notes / redraft / tech pack / look; traced cape); e2e `design-reading.spec.ts` checks the saree piece.
+- No migration. **Owner actions:** `pnpm build`, restart `pnpm dev`.
+- **Next step:** part 4 (evaluation set of complex looks; prompt tuning against the real models).
+
+### 2026-12-01 — Component 1: design reading for complex fashion, parts 1–2 (doc 14, ADR-101) — DONE
+
+- Owner: the AI input component must read complex, unconventional designs (draped, layered, asymmetric, structural, mixed materials) and keep the designer's intent, without forcing them into standard garments. Plan and answers in doc 14 (first build = reading + review; photos read directly; unmatched elements → free-form pieces in part 3; we collect the evaluation images).
+- Built: `design-ai/src/reading.ts` (schema, prompts, check pass, `normalizeReading`, `classificationFromReading`, `briefOf`), `readSketch` reads the design first; AI tasks `design_reading` / `design_reading_check`; fake reading (saree from the hint or notes); worker reads the original photo / design picture first; contracts `createDesignFromAnalysis.brief`; API keeps it in `metadata.brief`; web `DesignReadingReview` on the review page, editor **Brief** tab.
+- Tests: `reading.test.ts` (saree end to end, classic set unchanged, tolerance); e2e `design-reading.spec.ts`.
+- No migration. **Owner actions:** `pnpm build`, restart `pnpm dev`. Real models: every analysis now makes 2 extra calls (reading + check) — the classic classification call is skipped when the reading names the garments.
+- **Next step:** part 3 (draped textile and free-form pieces; tech pack and look use the brief), then part 4 (evaluation set).
+
 ### 2026-11-28 — Owner: size chart garment values for every body row; tech pack with / without cost — DONE
 
 - Size chart: each body measurement now has its garment value per size (body + the draft's ease for bust / waist / hip; the other points follow the body the pattern is drafted on; height none) when no finished measurement matches (`techpack-sizes.ts` `body[].garment`).

@@ -166,11 +166,16 @@ export function draftToState(
       );
     }
   }
-  // Pieces drawn or cut by hand (no template) stay with their part while it exists.
-  if (!opts.redraftEdited) {
+  // Pieces drawn or cut by hand (no template) stay with their part while it exists, and so do the
+  // free-form pieces made from the design reading (doc 14: `inferred`, no template).
+  {
     const partIds = new Set(components.map((c) => c.componentId));
     for (const p of prevPieces)
-      if (p.source === 'user' && !p.draft && partIds.has(p.componentId)) {
+      if (
+        !p.draft &&
+        partIds.has(p.componentId) &&
+        ((p.source === 'user' && !opts.redraftEdited) || p.source === 'inferred')
+      ) {
         pieces.push(grade(p));
         kept.push(p.name);
       }

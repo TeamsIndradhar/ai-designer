@@ -27,6 +27,7 @@ pnpm-debug.log*
 playwright-report/
 test-results/
 blob-report/
+tests/eval/reading/results/
 
 # Local infra data / dumps
 infra/**/data/

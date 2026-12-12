@@ -1,6 +1,6 @@
 'use client';
 
-import type { Asset } from '@ai-designer/contracts';
+import type { AnalysisConfig, Asset } from '@ai-designer/contracts';
 import type { PatternAudience } from '@ai-designer/garment-model';
 import { sizesFor } from '@ai-designer/pattern-model';
 import { useMutation, useQuery } from '@tanstack/react-query';
@@ -13,6 +13,7 @@ import { PageHeader } from '@/components/shell/page-header';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { SimpleSelect } from '@/components/ui/select';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { AssetThumbnail } from '@/features/assets/asset-thumbnail';
 import { UploadDropzone } from '@/features/assets/upload-dropzone';
 import { newIdempotencyKey } from '@/features/designs/api';
@@ -23,6 +24,7 @@ import { cn } from '@/lib/utils';
 
 import { studioApi } from './api';
 import { BlockStart } from './block-start';
+import { configToSend, DEFAULT_CONFIG, DesignConfigPanel } from './design-config-panel';
 import { WizardStart } from './design-wizard';
 import { LibraryStart } from './library-start';
 
@@ -169,6 +171,8 @@ export function NewAnalysisPage({ projectId }: { projectId: string }) {
   const [audience, setAudience] = useState('auto');
   const [size, setSize] = useState('auto');
   const [notes, setNotes] = useState('');
+  const [config, setConfig] = useState<AnalysisConfig>(DEFAULT_CONFIG);
+  const [tab, setTab] = useState('basics');
   const [provider, setProvider] = useState('');
   const [blankOpen, setBlankOpen] = useState(false);
   const [alt, setAlt] = useState<null | 'blocks' | 'library' | 'wizard'>(null);
@@ -195,6 +199,7 @@ export function NewAnalysisPage({ projectId }: { projectId: string }) {
           ...(audience !== 'auto' ? { audience: audience as 'women' } : {}),
           ...(size !== 'auto' && audience !== 'auto' && mode !== 'fabric' ? { size } : {}),
           ...(notes.trim() ? { notes: notes.trim() } : {}),
+          ...(configToSend(config) ? { config: configToSend(config) } : {}),
           ...(chosen ? { provider: chosen as 'gemini' | 'openai' | 'fake' } : {}),
         },
         key.current,
@@ -311,89 +316,103 @@ export function NewAnalysisPage({ projectId }: { projectId: string }) {
             <h2 className="text-sm font-semibold">
               {mode === 'fabric' ? '2. Who is it for?' : '2. A little context (optional)'}
             </h2>
-            {mode === 'fabric' ? (
-              <div
-                className="flex flex-wrap gap-1.5"
-                role="radiogroup"
-                aria-label="Who is it for"
-                data-testid="fabric-audience"
-              >
-                {SKETCH_AUDIENCES.map((o) => (
-                  <Button
-                    key={o.value}
-                    type="button"
-                    size="sm"
-                    role="radio"
-                    aria-checked={audience === o.value}
-                    variant={audience === o.value ? 'default' : 'outline'}
-                    className="h-8 text-xs"
-                    onClick={() => setAudience(o.value)}
-                    data-testid={`fabric-for-${o.value}`}
+            <Tabs value={tab} onValueChange={setTab} className="gap-4">
+              <TabsList>
+                <TabsTrigger value="basics">Basics</TabsTrigger>
+                <TabsTrigger value="config" data-testid="config-tab">
+                  Configuration
+                  {configToSend(config) ? <span className="ml-1 text-primary">•</span> : null}
+                </TabsTrigger>
+              </TabsList>
+              <TabsContent value="config">
+                <DesignConfigPanel value={config} onChange={setConfig} />
+              </TabsContent>
+              <TabsContent value="basics" className="flex flex-col gap-4">
+                {mode === 'fabric' ? (
+                  <div
+                    className="flex flex-wrap gap-1.5"
+                    role="radiogroup"
+                    aria-label="Who is it for"
+                    data-testid="fabric-audience"
                   >
-                    {o.value === 'auto' ? 'Let AI decide' : o.label}
-                  </Button>
-                ))}
-                <p className="w-full text-[12px] text-muted-foreground">
-                  {audience === 'auto'
-                    ? 'AI decides who this fabric suits best and suggests garments for them.'
-                    : `AI suggests garments for ${SKETCH_AUDIENCES.find((o) => o.value === audience)?.label.toLowerCase()} that suit this fabric.`}
-                </p>
-              </div>
-            ) : null}
-            <div className={cn('flex flex-col gap-1.5', mode === 'fabric' && 'hidden')}>
-              <Label htmlFor="garment-hint">Garment</Label>
-              <SimpleSelect
-                id="garment-hint"
-                value={garment}
-                onValueChange={setGarment}
-                options={SKETCH_GARMENTS}
-              />
-            </div>
-            <div className={cn('grid grid-cols-2 gap-2', mode === 'fabric' && 'hidden')}>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="audience">For</Label>
-                <SimpleSelect
-                  id="audience"
-                  value={audience}
-                  onValueChange={(v) => {
-                    setAudience(v);
-                    setSize('auto');
-                  }}
-                  options={SKETCH_AUDIENCES}
-                />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="size">Size</Label>
-                <SimpleSelect
-                  id="size"
-                  value={size}
-                  onValueChange={setSize}
-                  disabled={audience === 'auto'}
-                  options={[
-                    {
-                      value: 'auto',
-                      label: audience === 'auto' ? 'After the reading' : 'Standard',
-                    },
-                    ...sizes.map((s) => ({ value: s, label: s })),
-                  ]}
-                />
-              </div>
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="notes">Notes</Label>
-              <textarea
-                id="notes"
-                value={notes}
-                onChange={(e) => setNotes(e.target.value.slice(0, 1000))}
-                rows={3}
-                placeholder={
-                  mode === 'fabric'
-                    ? 'e.g. summer party, school uniform, relaxed fit'
-                    : 'e.g. back zip, lined bodice, knee length'
-                }
-                className="rounded-md border bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              />
-            </div>
+                    {SKETCH_AUDIENCES.map((o) => (
+                      <Button
+                        key={o.value}
+                        type="button"
+                        size="sm"
+                        role="radio"
+                        aria-checked={audience === o.value}
+                        variant={audience === o.value ? 'default' : 'outline'}
+                        className="h-8 text-xs"
+                        onClick={() => setAudience(o.value)}
+                        data-testid={`fabric-for-${o.value}`}
+                      >
+                        {o.value === 'auto' ? 'Let AI decide' : o.label}
+                      </Button>
+                    ))}
+                    <p className="w-full text-[12px] text-muted-foreground">
+                      {audience === 'auto'
+                        ? 'AI decides who this fabric suits best and suggests garments for them.'
+                        : `AI suggests garments for ${SKETCH_AUDIENCES.find((o) => o.value === audience)?.label.toLowerCase()} that suit this fabric.`}
+                    </p>
+                  </div>
+                ) : null}
+                <div className={cn('flex flex-col gap-1.5', mode === 'fabric' && 'hidden')}>
+                  <Label htmlFor="garment-hint">Garment</Label>
+                  <SimpleSelect
+                    id="garment-hint"
+                    value={garment}
+                    onValueChange={setGarment}
+                    options={SKETCH_GARMENTS}
+                  />
+                </div>
+                <div className={cn('grid grid-cols-2 gap-2', mode === 'fabric' && 'hidden')}>
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="audience">For</Label>
+                    <SimpleSelect
+                      id="audience"
+                      value={audience}
+                      onValueChange={(v) => {
+                        setAudience(v);
+                        setSize('auto');
+                      }}
+                      options={SKETCH_AUDIENCES}
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="size">Size</Label>
+                    <SimpleSelect
+                      id="size"
+                      value={size}
+                      onValueChange={setSize}
+                      disabled={audience === 'auto'}
+                      options={[
+                        {
+                          value: 'auto',
+                          label: audience === 'auto' ? 'After the reading' : 'Standard',
+                        },
+                        ...sizes.map((s) => ({ value: s, label: s })),
+                      ]}
+                    />
+                  </div>
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="notes">Notes</Label>
+                  <textarea
+                    id="notes"
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value.slice(0, 1000))}
+                    rows={3}
+                    placeholder={
+                      mode === 'fabric'
+                        ? 'e.g. summer party, school uniform, relaxed fit'
+                        : 'e.g. back zip, lined bodice, knee length'
+                    }
+                    className="rounded-md border bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  />
+                </div>
+              </TabsContent>
+            </Tabs>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="provider">AI provider</Label>
               <SimpleSelect

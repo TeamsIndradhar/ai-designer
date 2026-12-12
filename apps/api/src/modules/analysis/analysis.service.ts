@@ -11,6 +11,10 @@ import {
 import { newId, nextDisplayId, Prisma } from '@ai-designer/db';
 import {
   type AnalysisResult,
+  briefOf,
+  designReadingSchema,
+  normalizeReading,
+  withBriefPieces,
   buildDesignState,
   type ComponentDecision,
   type FabricChoice,
@@ -200,6 +204,7 @@ export class AnalysisService implements OnModuleInit {
           audience: body.audience ?? null,
           mode: body.mode,
           size: body.size ?? null,
+          ...(body.config ? { config: body.config as unknown as Prisma.InputJsonValue } : {}),
           provider,
           createdBy: ctx.userId,
         },
@@ -595,12 +600,24 @@ export class AnalysisService implements OnModuleInit {
           i.fileName ?? (uploadRole === 'fabric' ? 'Fabric' : n === 0 ? 'Sketch' : `View ${n + 1}`),
       })),
     ];
-    const state = patternDesignState(draft, { createdFrom: 'ai', sources });
+    let state = patternDesignState(draft, { createdFrom: 'ai', sources });
     state.metadata = {
       garmentLabel: result.reading?.label ?? draft.rootName,
       analysisId: row.id,
       sketchDetails: result.reading?.details ?? [],
     };
+    // Doc 14: the whole design reading (reviewed) is kept as the design's brief.
+    const given = body.brief ?? (result.designReading ? briefOf(result.designReading) : null);
+    if (given) {
+      // Part 3: elements chosen as free-form become editable pieces (draped textiles as flat
+      // lengths with their drape instructions); the brief records which piece each one became.
+      const reading = normalizeReading(designReadingSchema.parse(given.reading));
+      const made = withBriefPieces(state, { ...given, version: 1, reading });
+      state = made.state;
+      state.metadata['brief'] = JSON.parse(
+        JSON.stringify(made.brief),
+      ) as (typeof state.metadata)[string];
+    }
     const issues = validateDesignState(state).findings.filter((f) => f.outcome === 'error');
     if (issues.length)
       throw new AppError(
@@ -734,6 +751,7 @@ export class AnalysisService implements OnModuleInit {
         ? row.mode
         : 'images') as Analysis['mode'],
       size: row.size,
+      config: (row.config as Analysis['config']) ?? null,
       provider: row.provider as Analysis['provider'],
       result: (row.result as Record<string, unknown> | null) ?? null,
       crops: (row.crops as Record<string, string>) ?? {},

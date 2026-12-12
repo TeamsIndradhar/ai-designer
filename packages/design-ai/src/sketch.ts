@@ -35,6 +35,19 @@ import {
 } from '@ai-designer/pattern-model';
 import { z } from 'zod';
 
+import {
+  applyDesignConfig,
+  configInstructions,
+  type DesignConfig,
+  notesWithConfig,
+} from './design-config.js';
+import {
+  classificationFromReading,
+  type DesignReading,
+  readDesign,
+  type ReadingElement,
+} from './reading.js';
+
 /**
  * Component 1 (ADR-058, two passes since ADR-061): read a garment sketch the way a pattern maker
  * would. **Pass 1 — classify**: who wears it (male/female, adult/child, age), which body sections it
@@ -482,17 +495,23 @@ function checklist(type: SketchGarmentType): string[] {
   }
 }
 
-export function detailsPrompt(c: SketchClassification): string {
+export function detailsPrompt(
+  c: SketchClassification,
+  readings: readonly (ReadingElement | undefined)[] = [],
+): string {
   const who = `${c.gender === 'unisex' ? '' : `${c.gender} `}${c.ageGroup}${c.ageYears ? ` (about ${c.ageYears} years)` : ''}`;
   const parts = c.garments.map((g, i) =>
     [
-      `Garment ${i} — ${g.type} (${g.section}): "${g.label}". Checklist:`,
+      `Garment ${i} — ${g.type} (${g.section}): "${g.label}".`,
+      ...readingLines(readings[i]),
+      'Checklist:',
       ...checklist(g.type),
     ].join('\n'),
   );
   return [
     `The sketch shows an outfit for a ${who}: ${c.label}.`,
-    'Answer the checklist of every garment below from what the sketch shows.',
+    'Answer the checklist of every garment below from what the images show.',
+    ...(readings.some(Boolean) ? READING_RULES : []),
     '',
     ...parts,
     '',
@@ -537,6 +556,8 @@ export interface SketchReadingSummary {
 
 export interface SketchAnalysis {
   mode: 'sketch';
+  /** The full design reading (doc 14): kept as the design's brief; absent on older analyses. */
+  designReading?: DesignReading;
   reading: SketchReadingSummary;
   classification: SketchClassification;
   garments: SketchGarmentReading[];
@@ -560,6 +581,8 @@ export async function readSketch(
     notes?: string | null;
     /** Labels per image (default: sketch, view 2…) — e.g. a photo given for details only. */
     labels?: readonly string[];
+    /** The designer's configuration at the start (kind of design, pieces, instructions). */
+    config?: DesignConfig | null;
   },
   deps: {
     provider: AiProvider;
@@ -571,27 +594,57 @@ export async function readSketch(
     ...i,
     label: input.labels?.[n] ?? (n === 0 ? 'sketch' : `view ${n + 1}`),
   }));
-  await deps.progress?.('Identifying the garments');
-  const c = await deps.provider.generateStructured({
-    task: 'sketch_classify',
-    system: SKETCH_CLASSIFY_SYSTEM,
-    prompt: classifyPrompt({
-      garmentHint: input.garmentHint ?? null,
-      audience: input.audience ?? null,
-      notes: input.notes ?? null,
-    }),
-    images,
-    schema: sketchClassificationSchema,
-    shapeHint: SKETCH_CLASSIFY_SHAPE,
-    temperature: 0.1,
-  });
-  await deps.recordUsage?.(c.usage, 'succeeded');
-  const classification = orderGarments(c.data);
+  const config = input.config ?? null;
+  const notes = notesWithConfig(input.notes, config);
+  // Doc 14: the whole design is read first (any design, nothing forced into a standard garment);
+  // the constructed garments it names are drafted. Without one, the classic classification runs.
+  // A design the designer calls simple skips the reading (2 calls fewer).
+  const designReading =
+    config?.complexity === 'simple'
+      ? undefined
+      : await readDesign(
+          {
+            images,
+            garmentHint: input.garmentHint ?? null,
+            audience: input.audience ?? null,
+            notes,
+          },
+          deps,
+        );
+  let fromReading = designReading ? classificationFromReading(designReading) : null;
+  if (!fromReading) {
+    await deps.progress?.('Identifying the garments');
+    const c = await deps.provider.generateStructured({
+      task: 'sketch_classify',
+      system: SKETCH_CLASSIFY_SYSTEM,
+      prompt: classifyPrompt({
+        garmentHint: input.garmentHint ?? null,
+        audience: input.audience ?? null,
+        notes,
+      }),
+      images,
+      schema: sketchClassificationSchema,
+      shapeHint: SKETCH_CLASSIFY_SHAPE,
+      temperature: 0.1,
+    });
+    await deps.recordUsage?.(c.usage, 'succeeded');
+    fromReading = c.data;
+  }
+  const classification = orderGarments(applyDesignConfig(fromReading, config));
+  // The reading of each drafted garment (by name, else by pattern block) guides its checklist and
+  // gives its measured lengths.
+  const readings = classification.garments.map((g) =>
+    designReading?.elements.find(
+      (e) => e.kind === 'constructed_garment' && (e.name === g.label || e.engineType === g.type),
+    ),
+  );
   await deps.progress?.('Reading the construction details');
   const d = await deps.provider.generateStructured({
     task: 'sketch_details',
     system: SKETCH_DETAILS_SYSTEM,
-    prompt: detailsPrompt(classification),
+    prompt: [detailsPrompt(classification, readings), configInstructions(config)]
+      .filter(Boolean)
+      .join('\n\n'),
     images,
     schema: sketchDetailsSchema,
     shapeHint: SKETCH_DETAILS_SHAPE,
@@ -599,18 +652,47 @@ export async function readSketch(
   });
   await deps.recordUsage?.(d.usage, 'succeeded');
   await deps.progress?.('Preparing the patterns');
-  const out = specFromSketch(classification, d.data, {
-    audience: input.audience ?? null,
-    size: input.size ?? null,
-  });
+  const out = specFromSketch(
+    classification,
+    d.data,
+    { audience: input.audience ?? null, size: input.size ?? null },
+    readings,
+  );
   return {
     mode: 'sketch',
+    ...(designReading ? { designReading } : {}),
     classification,
     ...out,
     provider: deps.provider.name,
     models: deps.provider.models,
   };
 }
+
+/** What the design reading says about a garment, for its checklist. */
+function readingLines(e: ReadingElement | undefined): string[] {
+  if (!e) return [];
+  const mm = Object.entries(e.measurementsMm)
+    .map(([k, v]) => `${k.replaceAll('_', ' ')} ${Math.round(v)} mm`)
+    .join(', ');
+  return [
+    `Designer reading of this garment: ${e.type ? `${e.type}. ` : ''}${e.description}`,
+    e.techniques.length ? `Construction: ${e.techniques.join('; ')}` : '',
+    e.details.length ? `Details: ${e.details.join('; ')}` : '',
+    e.placement ? `Placement: ${e.placement}` : '',
+    mm ? `Estimated measurements: ${mm}` : '',
+  ].filter(Boolean);
+}
+
+const READING_RULES = [
+  'Each garment comes with the designer reading of it (made from the original images): answer the',
+  'checklist CONSISTENTLY with it. Rules: a column, sheath, bodycon or shift with no horizontal seam at',
+  'the waist → waistSeam false and skirt straight or pencil (a slight flare at the hem is still',
+  'straight / pencil, not gathered or a_line). Use gathered only when the skirt itself is gathered into',
+  'a waist seam. Ruching, drapes, capelets and overlays sewn ON a garment do not change its base',
+  'shape — answer for the base garment and list them in details. Sleeveless, halter or cut-away',
+  'armholes → sleeve none. A stand collar → mandarin. Pleats at the trouser waist → pleats single or',
+  'double. Never pick an option the reading contradicts.',
+];
 
 /** Upper garments first, then full, then lower (the first becomes the spec's main garment). */
 function orderGarments(c: SketchClassification): SketchClassification {
@@ -749,6 +831,7 @@ export function specFromSketch(
   c: SketchClassification,
   details: SketchDetails,
   input: { audience: PatternAudience | null; size: string | null },
+  readings: readonly (ReadingElement | undefined)[] = [],
 ): Omit<SketchAnalysis, 'mode' | 'classification' | 'provider' | 'models'> {
   const notes: string[] = [];
   const kidsFromReading = c.ageGroup === 'child';
@@ -819,7 +902,17 @@ export function specFromSketch(
         }
       }
     }
+    // Lengths the design reading measured on the original images win over drawn proportions.
+    const est = readingLengths(family, readings[i], m);
+    for (const [k, v] of Object.entries(est)) {
+      if (k === 'sleeveLengthMm' && (!style['sleeve'] || style['sleeve'] === 'none')) continue;
+      style[k] = v;
+      if (!read.includes(k)) read.push(k);
+    }
+    if (Object.keys(est).length)
+      notes.push(`${g.label} — lengths from the design reading (estimates, check them)`);
     if (
+      !read.includes('sleeveLengthMm') &&
       !read.includes('sleeve') &&
       p.sleeveToShoulder &&
       style['sleeve'] &&
@@ -873,6 +966,54 @@ export function specFromSketch(
     unsure,
     notes,
   };
+}
+
+/**
+ * Finished lengths from the reading's estimates (mm): tops / jackets from the neck point, dress
+ * skirts from the waist (total − nape-to-waist), trousers by the outseam, sleeves from the shoulder.
+ */
+function readingLengths(
+  family: PatternFamily,
+  e: ReadingElement | undefined,
+  m: Partial<Record<string, number>>,
+): { lengthMm?: number; sleeveLengthMm?: number } {
+  if (!e) return {};
+  const mm = e.measurementsMm;
+  const pick = (re: RegExp) => {
+    const vals = Object.entries(mm)
+      .filter(([k]) => re.test(k))
+      .map(([, v]) => v)
+      .filter((v) => v > 0);
+    return vals.length ? Math.max(...vals) : undefined;
+  };
+  const out: { lengthMm?: number; sleeveLengthMm?: number } = {};
+  // The garment's own length; with only per-side lengths (asymmetric hems) the shorter one — the
+  // longer drop is added by hand.
+  const sides = Object.entries(mm)
+    .filter(([k, v]) => /^length_/.test(k) && v > 0)
+    .map(([, v]) => v);
+  const total =
+    pick(/^(total|full|garment|centre_front|center_front)_length$|^length$/) ??
+    (sides.length ? Math.min(...sides) : undefined);
+  if ((family === 'top' || family === 'jacket') && total && total > 150 && total < 1500)
+    out.lengthMm = Math.round(total);
+  if (family === 'dress' && total) {
+    // A floor-length or trained skirt is drafted to the floor (a train is added by hand).
+    const skirt = Math.min(
+      Math.round(total - ((m['back_length'] ?? 410) + 20)),
+      m['waist_to_floor'] ?? 1040,
+    );
+    if (skirt > 150) out.lengthMm = skirt;
+  }
+  if (family === 'trousers') {
+    const outseam = pick(/^outseam/);
+    if (outseam && outseam > 150 && outseam < (m['waist_to_floor'] ?? 1040) + 40)
+      out.lengthMm = Math.round(outseam);
+  }
+  const sleeve = pick(/^sleeve_length/);
+  if (sleeve && sleeve > 60 && sleeve < 900 && family !== 'trousers' && family !== 'skirt')
+    out.sleeveLengthMm = Math.round(sleeve);
+  return out;
 }
 
 function uniqueKey(base: string, used: Set<string>): string {

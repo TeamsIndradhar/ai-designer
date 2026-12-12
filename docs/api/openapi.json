@@ -5938,6 +5938,80 @@
                         "null"
                       ]
                     },
+                    "config": {
+                      "default": null,
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "complexity": {
+                              "default": "auto",
+                              "type": "string",
+                              "enum": [
+                                "auto",
+                                "simple",
+                                "specialized"
+                              ]
+                            },
+                            "pieces": {
+                              "default": "auto",
+                              "type": "string",
+                              "enum": [
+                                "auto",
+                                "one_piece",
+                                "separates"
+                              ]
+                            },
+                            "coverage": {
+                              "default": "auto",
+                              "type": "string",
+                              "enum": [
+                                "auto",
+                                "upper",
+                                "lower",
+                                "full"
+                              ]
+                            },
+                            "construction": {
+                              "default": "auto",
+                              "type": "string",
+                              "enum": [
+                                "auto",
+                                "stitched",
+                                "draped",
+                                "mixed"
+                              ]
+                            },
+                            "layers": {
+                              "default": "auto",
+                              "type": "string",
+                              "enum": [
+                                "auto",
+                                "single",
+                                "layered"
+                              ]
+                            },
+                            "prompt": {
+                              "default": "",
+                              "type": "string",
+                              "maxLength": 2000
+                            }
+                          },
+                          "required": [
+                            "complexity",
+                            "pieces",
+                            "coverage",
+                            "construction",
+                            "layers",
+                            "prompt"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "provider": {
                       "type": "string",
                       "enum": [
@@ -6039,6 +6113,7 @@
                     "audience",
                     "mode",
                     "size",
+                    "config",
                     "provider",
                     "result",
                     "crops",
@@ -6590,6 +6665,54 @@
                       "type": "string"
                     },
                     "additionalProperties": {}
+                  },
+                  "brief": {
+                    "type": "object",
+                    "properties": {
+                      "version": {
+                        "type": "number",
+                        "const": 1
+                      },
+                      "reading": {
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string"
+                        },
+                        "additionalProperties": {}
+                      },
+                      "answers": {
+                        "default": {},
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string",
+                          "maxLength": 60
+                        },
+                        "additionalProperties": {
+                          "type": "string",
+                          "maxLength": 500
+                        }
+                      },
+                      "treatments": {
+                        "default": {},
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string",
+                          "maxLength": 60
+                        },
+                        "additionalProperties": {
+                          "type": "string",
+                          "enum": [
+                            "draft",
+                            "free_form",
+                            "note"
+                          ]
+                        }
+                      }
+                    },
+                    "required": [
+                      "version",
+                      "reading"
+                    ]
                   }
                 },
                 "required": [
@@ -7012,6 +7135,80 @@
                         "null"
                       ]
                     },
+                    "config": {
+                      "default": null,
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "complexity": {
+                              "default": "auto",
+                              "type": "string",
+                              "enum": [
+                                "auto",
+                                "simple",
+                                "specialized"
+                              ]
+                            },
+                            "pieces": {
+                              "default": "auto",
+                              "type": "string",
+                              "enum": [
+                                "auto",
+                                "one_piece",
+                                "separates"
+                              ]
+                            },
+                            "coverage": {
+                              "default": "auto",
+                              "type": "string",
+                              "enum": [
+                                "auto",
+                                "upper",
+                                "lower",
+                                "full"
+                              ]
+                            },
+                            "construction": {
+                              "default": "auto",
+                              "type": "string",
+                              "enum": [
+                                "auto",
+                                "stitched",
+                                "draped",
+                                "mixed"
+                              ]
+                            },
+                            "layers": {
+                              "default": "auto",
+                              "type": "string",
+                              "enum": [
+                                "auto",
+                                "single",
+                                "layered"
+                              ]
+                            },
+                            "prompt": {
+                              "default": "",
+                              "type": "string",
+                              "maxLength": 2000
+                            }
+                          },
+                          "required": [
+                            "complexity",
+                            "pieces",
+                            "coverage",
+                            "construction",
+                            "layers",
+                            "prompt"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "provider": {
                       "type": "string",
                       "enum": [
@@ -7113,6 +7310,7 @@
                     "audience",
                     "mode",
                     "size",
+                    "config",
                     "provider",
                     "result",
                     "crops",
@@ -7350,6 +7548,80 @@
                         "null"
                       ]
                     },
+                    "config": {
+                      "default": null,
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "complexity": {
+                              "default": "auto",
+                              "type": "string",
+                              "enum": [
+                                "auto",
+                                "simple",
+                                "specialized"
+                              ]
+                            },
+                            "pieces": {
+                              "default": "auto",
+                              "type": "string",
+                              "enum": [
+                                "auto",
+                                "one_piece",
+                                "separates"
+                              ]
+                            },
+                            "coverage": {
+                              "default": "auto",
+                              "type": "string",
+                              "enum": [
+                                "auto",
+                                "upper",
+                                "lower",
+                                "full"
+                              ]
+                            },
+                            "construction": {
+                              "default": "auto",
+                              "type": "string",
+                              "enum": [
+                                "auto",
+                                "stitched",
+                                "draped",
+                                "mixed"
+                              ]
+                            },
+                            "layers": {
+                              "default": "auto",
+                              "type": "string",
+                              "enum": [
+                                "auto",
+                                "single",
+                                "layered"
+                              ]
+                            },
+                            "prompt": {
+                              "default": "",
+                              "type": "string",
+                              "maxLength": 2000
+                            }
+                          },
+                          "required": [
+                            "complexity",
+                            "pieces",
+                            "coverage",
+                            "construction",
+                            "layers",
+                            "prompt"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "provider": {
                       "type": "string",
                       "enum": [
@@ -7451,6 +7723,7 @@
                     "audience",
                     "mode",
                     "size",
+                    "config",
                     "provider",
                     "result",
                     "crops",
@@ -37468,6 +37741,63 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 20
+                  },
+                  "config": {
+                    "type": "object",
+                    "properties": {
+                      "complexity": {
+                        "default": "auto",
+                        "type": "string",
+                        "enum": [
+                          "auto",
+                          "simple",
+                          "specialized"
+                        ]
+                      },
+                      "pieces": {
+                        "default": "auto",
+                        "type": "string",
+                        "enum": [
+                          "auto",
+                          "one_piece",
+                          "separates"
+                        ]
+                      },
+                      "coverage": {
+                        "default": "auto",
+                        "type": "string",
+                        "enum": [
+                          "auto",
+                          "upper",
+                          "lower",
+                          "full"
+                        ]
+                      },
+                      "construction": {
+                        "default": "auto",
+                        "type": "string",
+                        "enum": [
+                          "auto",
+                          "stitched",
+                          "draped",
+                          "mixed"
+                        ]
+                      },
+                      "layers": {
+                        "default": "auto",
+                        "type": "string",
+                        "enum": [
+                          "auto",
+                          "single",
+                          "layered"
+                        ]
+                      },
+                      "prompt": {
+                        "default": "",
+                        "type": "string",
+                        "maxLength": 2000
+                      }
+                    }
                   }
                 },
                 "required": [
@@ -37582,6 +37912,80 @@
                         "null"
                       ]
                     },
+                    "config": {
+                      "default": null,
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "complexity": {
+                              "default": "auto",
+                              "type": "string",
+                              "enum": [
+                                "auto",
+                                "simple",
+                                "specialized"
+                              ]
+                            },
+                            "pieces": {
+                              "default": "auto",
+                              "type": "string",
+                              "enum": [
+                                "auto",
+                                "one_piece",
+                                "separates"
+                              ]
+                            },
+                            "coverage": {
+                              "default": "auto",
+                              "type": "string",
+                              "enum": [
+                                "auto",
+                                "upper",
+                                "lower",
+                                "full"
+                              ]
+                            },
+                            "construction": {
+                              "default": "auto",
+                              "type": "string",
+                              "enum": [
+                                "auto",
+                                "stitched",
+                                "draped",
+                                "mixed"
+                              ]
+                            },
+                            "layers": {
+                              "default": "auto",
+                              "type": "string",
+                              "enum": [
+                                "auto",
+                                "single",
+                                "layered"
+                              ]
+                            },
+                            "prompt": {
+                              "default": "",
+                              "type": "string",
+                              "maxLength": 2000
+                            }
+                          },
+                          "required": [
+                            "complexity",
+                            "pieces",
+                            "coverage",
+                            "construction",
+                            "layers",
+                            "prompt"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "provider": {
                       "type": "string",
                       "enum": [
@@ -37683,6 +38087,7 @@
                     "audience",
                     "mode",
                     "size",
+                    "config",
                     "provider",
                     "result",
                     "crops",

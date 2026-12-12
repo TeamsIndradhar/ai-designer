@@ -398,6 +398,10 @@ export const fakeResponders: Partial<Record<AiTask, FakeResponder>> = {
     };
   },
   sketch_classify: (req) => fakeClassify(req.prompt),
+  design_reading: (req) => fakeReading(req.prompt),
+  // The check returns the reading it was given (a real model corrects it).
+  design_reading_check: (req) =>
+    JSON.parse(req.prompt.slice(req.prompt.indexOf('Current reading:') + 16).trim()) as object,
   fabric_suggest: (req) => fakeFabricSuggestions(req.prompt),
   pattern_edit: (req) => fakePatternEdit(req.prompt),
   sketch_details: (req) => fakeDetails(req.prompt),
@@ -443,6 +447,140 @@ export const fakeResponders: Partial<Record<AiTask, FakeResponder>> = {
 };
 
 // ── sketch reading fakes (ADR-061) ───────────────────────────────────────────
+
+/**
+ * Fake design reading (doc 14): a saree look when the hint says so (blouse and petticoat drafted,
+ * the saree a draped textile); otherwise the classic fake classification as constructed garments,
+ * so the sketch flows read exactly as before.
+ */
+function fakeReading(prompt: string) {
+  const hint = (/The designer says it is: (.*)\.$/m.exec(prompt)?.[1] ?? '').toLowerCase();
+  const forWho = (/It is for: (.*)\.$/m.exec(prompt)?.[1] ?? '').toLowerCase();
+  const material = (description: string, color: string) => ({
+    fabricKey: 'fabric_a',
+    description,
+    weight: 'light',
+    drape: 'fluid',
+    sheen: 'satin',
+    transparency: 'opaque',
+    color,
+  });
+  const notes = (/^Designer notes: (.*)$/m.exec(prompt)?.[1] ?? '').toLowerCase();
+  if (/saree|sari\b/.test(`${hint} ${notes}`))
+    return {
+      look: {
+        label: 'Nivi-drape saree with choli',
+        gender: 'female',
+        ageGroup: 'adult',
+        ageYears: null,
+        silhouette: 'column with a diagonal drape over the left shoulder',
+        symmetry: 'asymmetric',
+        occasion: 'festive',
+        concept: 'A classic nivi drape: the pleated pallu across the body is the focal point.',
+        description: 'Fake reading for tests.',
+        views: ['front'],
+        confidence: 0.8,
+      },
+      elements: [
+        {
+          key: 'choli',
+          name: 'Choli',
+          kind: 'constructed_garment',
+          type: 'cropped blouse',
+          engineType: 'blouse',
+          engineFit: 0.7,
+          layer: 0,
+          description: 'Fitted cropped blouse with short sleeves.',
+          techniques: ['bust darts'],
+          material: material('raw silk', '#8a1c2b'),
+          placement: 'shoulders to under the bust',
+          measurementsMm: { length: 380 },
+          hidden: ['back closure'],
+          confidence: 0.8,
+        },
+        {
+          key: 'petticoat',
+          name: 'Petticoat',
+          kind: 'constructed_garment',
+          type: 'underskirt',
+          engineType: 'skirt',
+          engineFit: 0.6,
+          layer: 1,
+          description: 'Plain floor-length underskirt with a drawstring waist.',
+          placement: 'waist to floor',
+          confidence: 0.6,
+        },
+        {
+          key: 'saree',
+          name: 'Saree',
+          kind: 'draped_textile',
+          type: 'saree, nivi drape',
+          layer: 2,
+          relations: [
+            { kind: 'tucked_into', target: 'petticoat', note: 'pleats at centre front' },
+            { kind: 'layered_over', target: 'choli', note: 'pallu over the left shoulder' },
+          ],
+          side: 'both',
+          description: 'Six-yard saree wrapped once at the waist, pleated at centre front.',
+          techniques: ['7 knife pleats at centre front', 'pallu pleated over the left shoulder'],
+          material: material('silk with a zari border', '#8a1c2b'),
+          placement: 'waist wrap, pleats at centre front, pallu over the left shoulder',
+          measurementsMm: { fabric_length: 5500, fabric_width: 1150 },
+          region: { imageIndex: 0, x: 0.2, y: 0.18, width: 0.6, height: 0.8 },
+          outline: [
+            { x: 0.55, y: 0 },
+            { x: 1, y: 0.4, smooth: true },
+            { x: 0.9, y: 1 },
+            { x: 0.1, y: 1 },
+            { x: 0.2, y: 0.35, smooth: true },
+          ],
+          hidden: ['the pallu at the back'],
+          confidence: 0.75,
+        },
+      ],
+      fabrics: [{ key: 'fabric_a', name: 'Red silk with zari border', description: 'Fake.' }],
+      intent: ['The diagonal line of the pallu is the focal point'],
+      questions: [
+        {
+          key: 'pallu_back',
+          question: 'How long should the pallu fall at the back?',
+          elementKey: 'saree',
+          options: ['to the knee', 'to the hem'],
+        },
+      ],
+      missing: ['Exact body measurements', 'Fabric composition'],
+    };
+  const c = fakeClassify(`The user says it is: ${hint}.\nIt is for: ${forWho}.`);
+  return {
+    look: {
+      label: c.label,
+      gender: c.gender,
+      ageGroup: c.ageGroup,
+      ageYears: c.ageYears,
+      silhouette: '',
+      symmetry: 'symmetric',
+      occasion: '',
+      concept: '',
+      description: c.description,
+      views: c.views,
+      confidence: c.confidence,
+    },
+    elements: c.garments.map((g, i) => ({
+      key: `garment_${i + 1}`,
+      name: g.label,
+      kind: 'constructed_garment',
+      type: g.type.replaceAll('_', ' '),
+      engineType: g.type,
+      engineFit: 0.85,
+      layer: 0,
+      confidence: g.confidence,
+    })),
+    fabrics: [],
+    intent: [],
+    questions: [],
+    missing: [],
+  };
+}
 
 function fakeClassify(prompt: string) {
   const hint = (/The user says it is: (.*)\.$/m.exec(prompt)?.[1] ?? '').toLowerCase();
