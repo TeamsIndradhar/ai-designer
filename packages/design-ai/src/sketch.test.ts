@@ -5,6 +5,9 @@ import { describe, expect, it } from 'vitest';
 
 import { fakeResponders } from './fake-responders.js';
 import {
+  classifySketch,
+  detailsPrompt,
+  isDesignSheet,
   readSketch,
   sketchClassificationSchema,
   sketchDetailsSchema,
@@ -208,5 +211,161 @@ describe('sketch → pattern (ADR-058)', () => {
       size: '6y',
       style: { length: 'above_knee' },
     });
+  });
+});
+
+describe('reading designer inputs (G2, ADR-103)', () => {
+  const provider = () => new FakeProvider(fakeResponders);
+
+  it('returns structured leftovers: feature, where and how to make it', async () => {
+    const r = await readSketch({ images: [png], audience: 'girls' }, { provider: provider() });
+    expect(r.garments[0]!.unsupported).toEqual([
+      { feature: 'Bow at the back waist', where: 'centre back waist', suggestion: 'trim' },
+    ]);
+    expect(r.reading.unsupported).toEqual([
+      expect.objectContaining({ feature: 'Bow at the back waist', garment: expect.any(String) }),
+    ]);
+    // Older readers still see the feature names.
+    expect(r.reading.details).toEqual(['Bow at the back waist']);
+    expect(r.reading.figure).toBe('realistic');
+  });
+
+  it('parses leftovers tolerantly and keeps free-text details from older answers', () => {
+    const d = sketchDetailsSchema.parse({
+      garments: [
+        {
+          index: 0,
+          details: ['Embroidered hem'],
+          unsupported: [
+            'Train',
+            { feature: 'Asymmetric hem', where: 'hem', suggestion: 'Reshape hem' },
+            { feature: 'Cape', suggestion: 'origami' },
+            { where: 'nowhere' },
+          ],
+        },
+      ],
+    });
+    expect(d.garments[0]!.unsupported).toEqual([
+      { feature: 'Train', where: '', suggestion: 'by_hand' },
+      { feature: 'Asymmetric hem', where: 'hem', suggestion: 'reshape_hem' },
+      { feature: 'Cape', where: '', suggestion: 'by_hand' },
+    ]);
+    const c = sketchClassificationSchema.parse({
+      gender: 'female',
+      garments: [{ type: 'gown', section: 'full', label: 'Gown' }],
+      label: 'Gown',
+    });
+    const out = specFromSketch(c, d, { audience: null, size: null });
+    expect(out.garments[0]!.details).toEqual([
+      'Train',
+      'Asymmetric hem',
+      'Cape',
+      'Embroidered hem',
+    ]);
+    expect(out.notes.join(' ')).toMatch(/not drafted \(add by hand\): Train; Asymmetric hem/);
+  });
+
+  it('does not read age from a dress form, croquis or stylised figure', async () => {
+    const r = await readSketch(
+      { images: [png], garmentHint: 'gown on a dress form' },
+      { provider: provider() },
+    );
+    expect(r.classification).toMatchObject({ figure: 'dress_form', ageGroup: 'child' });
+    expect(r.spec.audience).toBe('women');
+    expect(r.notes.join(' ')).toMatch(/dress form.*read as adult/i);
+    // A realistic figure keeps the age reading; the user's choice always wins.
+    const kid = await readSketch({ images: [png] }, { provider: provider() });
+    expect(kid.spec).toMatchObject({ audience: 'girls', size: '8y' });
+    const chosen = await readSketch(
+      { images: [png], garmentHint: 'chibi dress', audience: 'girls' },
+      { provider: provider() },
+    );
+    expect(chosen.spec.audience).toBe('girls');
+    expect(chosen.notes.join(' ')).not.toMatch(/read as adult/);
+  });
+
+  it('keeps children for child-only garment types on any figure', () => {
+    const c = sketchClassificationSchema.parse({
+      gender: 'female',
+      ageGroup: 'child',
+      ageYears: 6,
+      figure: 'flat drawing',
+      garments: [{ type: 'frock', section: 'full', label: 'Frock' }],
+      label: 'Frock',
+    });
+    expect(c.figure).toBe('flat');
+    const { spec } = specFromSketch(c, sketchDetailsSchema.parse({}), {
+      audience: null,
+      size: null,
+    });
+    expect(spec).toMatchObject({ audience: 'girls', size: '6y' });
+  });
+
+  it('finds the designs of a design sheet, then reads one cropped design', async () => {
+    const c = await classifySketch(
+      { images: [png], garmentHint: 'design sheet' },
+      { provider: provider() },
+    );
+    expect(isDesignSheet(c)).toBe(true);
+    expect(c.designs.map((d) => d.label)).toEqual([
+      'Strapless mini',
+      'Halter midi',
+      'One-shoulder gown',
+    ]);
+    expect(c.designs[1]!.box).toEqual({ x: 0.35, y: 0.05, w: 0.3, h: 0.9 });
+    const one = await readSketch(
+      { images: [png], garmentHint: 'design sheet', design: 'Halter midi' },
+      { provider: provider() },
+    );
+    expect(one.classification.designs).toEqual([]);
+    expect(one.reading.design).toBe('Halter midi');
+    // A single design is not a sheet; pass 1 can be reused for pass 2.
+    const single = await classifySketch({ images: [png] }, { provider: provider() });
+    expect(isDesignSheet(single)).toBe(false);
+    const tasks: string[] = [];
+    const counting = new FakeProvider({
+      ...fakeResponders,
+      sketch_classify: (req) => {
+        tasks.push('classify');
+        return fakeResponders['sketch_classify']!(req);
+      },
+    });
+    const r = await readSketch({ images: [png], classification: single }, { provider: counting });
+    expect(r.spec.family).toBe('dress');
+    expect(tasks).toEqual([]);
+  });
+
+  it('parses figure words and bad boxes leniently', () => {
+    const c = sketchClassificationSchema.parse({
+      gender: 'female',
+      garments: [{ type: 'dress', section: 'full' }],
+      label: 'x',
+      figure: 'Headless mannequin',
+      designs: [{ label: 'A', box: { x: 0.1, y: 0.1, w: 5, h: 0.5 } }, { label: 'B' }],
+      textNotes: ['Silk satin', ''],
+    });
+    expect(c.figure).toBe('dress_form');
+    expect(c.designs).toEqual([
+      { label: 'A', box: null },
+      { label: 'B', box: null },
+    ]);
+    expect(c.textNotes).toEqual([]);
+    // Older stored classifications (no G2 fields) read as before.
+    const old = sketchClassificationSchema.parse({ gender: 'male', garments: [], label: 'x' });
+    expect(old).toMatchObject({ figure: 'realistic', designs: [], textNotes: [] });
+  });
+
+  it('passes text read from the image and the chosen design to the checklist', () => {
+    const c = sketchClassificationSchema.parse({
+      gender: 'male',
+      garments: [{ type: 'blazer', section: 'upper', label: 'Blazer' }],
+      label: 'Blazer',
+      textNotes: ['Linen blazer — unlined'],
+    });
+    const p = detailsPrompt(c, 'Look 3');
+    expect(p).toContain('"Linen blazer — unlined"');
+    expect(p).toContain('answer only for the design "Look 3"');
+    expect(p).toMatch(/suggestion is one of: style_line/);
+    expect(p).toMatch(/^Garment 0 — blazer \(/m);
   });
 });

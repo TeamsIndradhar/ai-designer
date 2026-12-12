@@ -5,6 +5,8 @@ import {
   analysisSchema,
   type ChooseFabricSuggestionRequest,
   chooseFabricSuggestionRequestSchema,
+  type ChooseSketchDesignRequest,
+  chooseSketchDesignRequestSchema,
   type CreateAnalysisRequest,
   createAnalysisRequestSchema,
   type CreateDesignFromAnalysisRequest,
@@ -99,6 +101,18 @@ export const studioApi = {
     apiRequest(`${org(orgId)}/analyses/${encodeURIComponent(analysisId)}/fabric-choice`, {
       method: 'POST',
       body: chooseFabricSuggestionRequestSchema.parse(body),
+      schema: analysisSchema,
+      idempotencyKey,
+    }),
+  chooseSketchDesign: (
+    orgId: string,
+    analysisId: string,
+    body: ChooseSketchDesignRequest,
+    idempotencyKey: string,
+  ) =>
+    apiRequest(`${org(orgId)}/analyses/${encodeURIComponent(analysisId)}/design-choice`, {
+      method: 'POST',
+      body: chooseSketchDesignRequestSchema.parse(body),
       schema: analysisSchema,
       idempotencyKey,
     }),

@@ -452,7 +452,25 @@ function fakeClassify(prompt: string) {
     ageGroup: /girl|boy/.test(forWho) ? 'child' : /wom|\bm[ae]n\b/.test(forWho) ? 'adult' : age,
     ageYears: years,
   });
-  const base = { views: ['front'], confidence: 0.8, description: 'Fake reading for tests.' };
+  const base = {
+    views: ['front'],
+    confidence: 0.8,
+    description: 'Fake reading for tests.',
+    figure: /dress form|mannequin/.test(hint)
+      ? 'dress_form'
+      : /chibi|anime/.test(hint)
+        ? 'stylised'
+        : 'realistic',
+    designs: [] as { label: string; box: { x: number; y: number; w: number; h: number } }[],
+    textNotes: /note/.test(hint) ? ['Linen — unlined'] : [],
+  };
+  // G2: a design sheet (unless the image was already cut to one design).
+  if (/sheet|line-?up|collage/.test(hint) && !/cut from a design sheet/.test(prompt))
+    base.designs = [
+      { label: 'Strapless mini', box: { x: 0.02, y: 0.05, w: 0.3, h: 0.9 } },
+      { label: 'Halter midi', box: { x: 0.35, y: 0.05, w: 0.3, h: 0.9 } },
+      { label: 'One-shoulder gown', box: { x: 0.68, y: 0.05, w: 0.3, h: 0.9 } },
+    ];
   if (/set|co-?ord|shirt and shorts|half pant/.test(hint))
     return {
       ...base,
@@ -502,7 +520,7 @@ function fakeDetails(prompt: string) {
     {
       style: Record<string, unknown>;
       unsure?: string[];
-      details?: string[];
+      unsupported?: { feature: string; where: string; suggestion: string }[];
       proportions?: Record<string, number | null>;
     }
   > = {
@@ -591,7 +609,9 @@ function fakeDetails(prompt: string) {
         pockets: 'none',
       },
       unsure: ['closure'],
-      details: ['Bow at the back waist'],
+      unsupported: [
+        { feature: 'Bow at the back waist', where: 'centre back waist', suggestion: 'trim' },
+      ],
       proportions: { skirtToBodice: 1.5 },
     },
   };
@@ -602,7 +622,7 @@ function fakeDetails(prompt: string) {
         index: g.index,
         style: s.style,
         unsure: s.unsure ?? [],
-        details: s.details ?? [],
+        unsupported: s.unsupported ?? [],
         proportions: s.proportions ?? {},
       };
     }),

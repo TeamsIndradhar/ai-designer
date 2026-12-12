@@ -238,6 +238,8 @@ export interface SampleScore {
   features: Record<string, FeatureOutcome>;
   /** The image holds several designs. */
   sheet: boolean;
+  /** G2: designs the reading found (0 or 1 = a single design). */
+  designsRead: number;
   error?: string;
 }
 
@@ -310,6 +312,7 @@ export function scoreSketchReading(exp: EvalExpectation, a: SketchAnalysis): Sam
     },
     features,
     sheet: exp.designs > 1,
+    designsRead: a.classification.designs?.length ?? 0,
   };
 }
 
@@ -330,6 +333,7 @@ export function failedScore(exp: EvalExpectation, error: string): SampleScore {
     },
     features: Object.fromEntries(exp.features.map((f) => [f, 'missing' as const])),
     sheet: exp.designs > 1,
+    designsRead: 0,
     error,
   };
 }
@@ -340,6 +344,8 @@ export interface ScorecardRow {
   failed: number;
   audienceOk: number;
   garmentCountOk: number;
+  /** G2: design sheet recognised as a sheet, single design as single. */
+  sheetOk: number;
   /** Matched nearest families ÷ expected nearest families. */
   familyRecall: number;
   features: Record<FeatureOutcome, number>;
@@ -365,6 +371,7 @@ function row(tier: EvalTier | 'all', scores: readonly SampleScore[]): ScorecardR
     failed: scores.filter((s) => s.error).length,
     audienceOk: scores.filter((s) => s.audience.ok).length,
     garmentCountOk: scores.filter((s) => s.garments.ok).length,
+    sheetOk: scores.filter((s) => !s.error && s.sheet === s.designsRead > 1).length,
     familyRecall: near ? matched / near : 0,
     features,
   };
@@ -385,15 +392,15 @@ const pct = (n: number, d: number) => (d ? `${Math.round((100 * n) / d)} %` : '�
 /** The scorecard as a Markdown table (for the run summary and the plan file). */
 export function scorecardMarkdown(scores: readonly SampleScore[]): string {
   const head =
-    '| Tier | Samples | Failed | Audience right | Garment count right | Family recall | Features: option · flagged · described · missing |\n' +
-    '| ---- | ------- | ------ | -------------- | ------------------- | ------------- | ------------------------------------------------ |';
+    '| Tier | Samples | Failed | Audience right | Garment count right | Sheet / single right | Family recall | Features: option · flagged · described · missing |\n' +
+    '| ---- | ------- | ------ | -------------- | ------------------- | -------------------- | ------------- | ------------------------------------------------ |';
   const lines = scorecard(scores).map((r) => {
     const total = Object.values(r.features).reduce((x, y) => x + y, 0);
     const f = r.features;
     return `| ${r.tier} | ${r.samples} | ${r.failed} | ${pct(r.audienceOk, r.samples - r.failed)} | ${pct(
       r.garmentCountOk,
       r.samples - r.failed,
-    )} | ${r.samples > r.failed ? `${Math.round(100 * r.familyRecall)} %` : '—'} | ${pct(f.option, total)} · ${pct(
+    )} | ${pct(r.sheetOk, r.samples - r.failed)} | ${r.samples > r.failed ? `${Math.round(100 * r.familyRecall)} %` : '—'} | ${pct(f.option, total)} · ${pct(
       f.flagged,
       total,
     )} · ${pct(f.described, total)} · ${pct(f.missing, total)} |`;

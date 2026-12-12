@@ -1,7 +1,11 @@
 'use client';
 
 import type { Analysis } from '@ai-designer/contracts';
-import type { SketchAnalysis } from '@ai-designer/design-ai';
+import {
+  FIGURE_LABEL,
+  type SketchAnalysis,
+  UNSUPPORTED_SUGGESTION_LABEL,
+} from '@ai-designer/design-ai';
 import { type PatternSpec, patternSpecSchema } from '@ai-designer/garment-model';
 import { draftPattern, draftToState, seamChecks } from '@ai-designer/pattern-model';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -101,7 +105,18 @@ export function SketchReview({
         : n === 0
           ? 'Sketch'
           : `View ${n + 1}`;
+  // G2: a design picked from a design sheet shows its crop (what was read) first.
+  const cropAssetId = (result as { sheet?: { cropAssetId?: string | null } }).sheet?.cropAssetId;
   const figures = [
+    ...(cropAssetId
+      ? [
+          {
+            assetId: cropAssetId,
+            label: 'Design cut from your sheet (this was read)',
+            testId: 'sheet-crop',
+          },
+        ]
+      : []),
     ...(made?.sketchAssetId
       ? [
           {
@@ -164,6 +179,18 @@ export function SketchReview({
                     ? `child${result.classification.ageYears ? ` (about ${Math.round(result.classification.ageYears)} years)` : ''}`
                     : 'adult'}
                 </dd>
+                {reading.figure ? (
+                  <>
+                    <dt className="text-muted-foreground">Drawn as</dt>
+                    <dd data-testid="sketch-figure">{FIGURE_LABEL[reading.figure]}</dd>
+                  </>
+                ) : null}
+                {reading.design ? (
+                  <>
+                    <dt className="text-muted-foreground">Design</dt>
+                    <dd data-testid="sketch-design">{reading.design} (from your design sheet)</dd>
+                  </>
+                ) : null}
                 <dt className="text-muted-foreground">Covers</dt>
                 <dd>
                   {(result.classification.sections.length
@@ -191,12 +218,48 @@ export function SketchReview({
               </span>
             </div>
             {reading.description ? <p>{reading.description}</p> : null}
-            {reading.details.length ? (
+            {reading.unsupported?.length ? (
+              <div
+                className="rounded-md border border-status-needs-review/60 bg-status-needs-review/5 p-2 text-[12px]"
+                data-testid="sketch-unsupported"
+              >
+                <div className="font-medium">
+                  Not in the pattern yet · {reading.unsupported.length}
+                </div>
+                <p className="text-muted-foreground">
+                  The options below cannot draft these. Add them in the pattern editor.
+                </p>
+                <ul className="mt-1 flex flex-col gap-1">
+                  {reading.unsupported.map((u, i) => (
+                    <li key={`${u.garment}-${u.feature}-${i}`}>
+                      <span className="font-medium">{u.feature}</span>
+                      {u.where ? <span className="text-muted-foreground"> · {u.where}</span> : null}
+                      {(result.garments?.length ?? 0) > 1 ? (
+                        <span className="text-muted-foreground"> · {u.garment}</span>
+                      ) : null}
+                      <div className="text-muted-foreground">
+                        {UNSUPPORTED_SUGGESTION_LABEL[u.suggestion] ?? u.suggestion}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : reading.details.length ? (
               <div className="rounded-md border border-status-needs-review/50 p-2 text-[12px]">
                 <div className="font-medium">Not in the pattern (add by hand)</div>
                 <ul className="list-disc pl-4">
                   {reading.details.map((d) => (
                     <li key={d}>{d}</li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+            {reading.textNotes?.length ? (
+              <div className="text-[12px]" data-testid="sketch-text-notes">
+                <div className="font-medium">Written on the sketch</div>
+                <ul className="list-disc pl-4">
+                  {reading.textNotes.map((t) => (
+                    <li key={t}>“{t}”</li>
                   ))}
                 </ul>
               </div>

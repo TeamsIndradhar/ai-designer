@@ -3,6 +3,7 @@ import {
   analysisParamsSchema,
   analysisSchema,
   chooseFabricSuggestionRequestSchema,
+  chooseSketchDesignRequestSchema,
   createAnalysisRequestSchema,
   createDesignFromAnalysisRequestSchema,
   createDesignFromAnalysisResponseSchema,
@@ -148,6 +149,34 @@ export class AnalysesController {
     @Body() body: z.output<typeof chooseFabricSuggestionRequestSchema>,
   ) {
     return this.analyses.chooseFabricSuggestion(authzContext(req), analysisId, body);
+  }
+
+  @Post('design-choice')
+  @Idempotent()
+  @RequirePermission('design.generate', { resource: ANALYSIS })
+  @Endpoint({
+    summary:
+      'From a design sheet (ADR-103): read the chosen design — its part of the image is cut out and read like any sketch',
+    tags: ['ai-studio'],
+    params: analysisParamsSchema,
+    body: chooseSketchDesignRequestSchema,
+    response: analysisSchema,
+    successStatus: 201,
+    errors: [
+      'NOT_FOUND',
+      'PERMISSION_DENIED',
+      'VALIDATION_FAILED',
+      'INVALID_STATE_TRANSITION',
+      'UNSUPPORTED_CAPABILITY',
+      'QUOTA_EXCEEDED',
+    ],
+  })
+  chooseSketchDesign(
+    @Req() req: Request,
+    @Param('analysisId') analysisId: string,
+    @Body() body: z.output<typeof chooseSketchDesignRequestSchema>,
+  ) {
+    return this.analyses.chooseSketchDesign(authzContext(req), analysisId, body);
   }
 }
 

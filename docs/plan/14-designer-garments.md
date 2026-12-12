@@ -1,8 +1,8 @@
 # Designer garments — round 3 (G1–G7): beyond simple tops and bottoms
 
 **Start phrase:** "Continue designer garments" → read `CLAUDE.md`, `PROGRESS.md` (latest session
-entry) and this file, then build the next request whose status is not done (G2 as of 2026-12-12),
-following the "Handoff for the next session" section below.
+entry) and this file, then build the next request whose status is not done (G7 as of 2026-12-12),
+following the "Handoff for the next session" section below. Next after G2: **G7** (men's tailoring).
 
 Received 2026-12-12. **Goal (owner):** the platform works well for garments with a clear upper and
 lower part (shirt + trousers, blouse + skirt). Make it useful for **fashion designers**: Western
@@ -55,8 +55,8 @@ full of accessories (bags, shoes, perfume, jewellery); two exact duplicates
 
 | #   | Request                                                                                        | Size | Unlocks        | Status   |
 | --- | ---------------------------------------------------------------------------------------------- | ---- | -------------- | -------- |
-| G1  | Test set + evaluation harness: catalog, expected readings, scorecard per tier                  | S    | measuring all  | proposed |
-| G2  | Reading designer inputs: design sheets, dress forms, art styles, back views, notes             | M    | all tiers      | proposed |
+| G1  | Test set + evaluation harness: catalog, expected readings, scorecard per tier                  | S    | measuring all  | done     |
+| G2  | Reading designer inputs: design sheets, dress forms, art styles, back views, notes             | M    | all tiers      | done     |
 | G3  | Western dress & gown vocabulary (necklines, corset, princess, mermaid, ball gown, train, slit) | L    | tier B (women) | proposed |
 | G4  | Indian ethnic families (kurta/anarkali, choli, lehenga, bottoms, sherwani, dupatta, saree)     | L    | tier I         | proposed |
 | G5  | **Style recipes** (ADR): replayable, body-anchored pattern changes; AI may output them         | XL   | tier C         | proposed |
@@ -94,7 +94,7 @@ D stays "approximate pattern + needs a toile".
 | -------- | ---------------- | --- | --- | --- | --- | --- | --- | ----- |
 | baseline | _pending_        |     |     |     |     |     |     |       |
 
-### G2 — Reading designer inputs (levers A and B, `design-ai/src/sketch.ts`)
+### G2 — Reading designer inputs (levers A and B, `design-ai/src/sketch.ts`) — ✅ built (ADR-103)
 
 - **Design sheets:** pass 1 returns `designs[]` with a bounding box each when the image holds more
   than one design; the review page asks the user to pick one (crop) before pass 2. Collages of
@@ -194,32 +194,25 @@ D stays "approximate pattern + needs a toile".
 5. **Evaluation runs:** the organisation's configured routing (`.env`: Gemini flash first) for the
    baseline; no separate budget was named — the harness prints the call count and needs `--yes`.
 
-## Handoff for the next session (2026-12-12)
+## Handoff for the next session (2026-12-12, after G2)
 
-- **Uncommitted work in the owner's folder** (git cannot delete lock files from a remote session):
-  G1 files, docs, the 198 sample images, and the deletion of `samples/sketches/01-*` (owner's).
-  If still uncommitted, commit as `feat(G1): designer-garment test set and sketch evaluation
-  (ADR-101)`. `Claude outputs/repo-sync.tgz` is a temporary copy — delete it, never commit it.
-- **Remote session setup:** package the folder without `node_modules`, `.next`, `.turbo`, `dist`,
-  `logs` into a tarball, stage it, unpack in the cloud workspace, `pnpm install --frozen-lockfile`;
-  export `TURBO_TELEMETRY_DISABLED=1 PRISMA_SCHEMA_ENGINE_BINARY=/bin/true` before `pnpm verify`
-  (otherwise `@ai-designer/db#typecheck` fails on the blocked Prisma download). Copy back only the
-  changed source files (existing files: stage first, commit with `expectedMtimeMs`).
-- **G2 build notes** (all in `packages/design-ai/src/sketch.ts` unless named):
-  1. Pass 1 schema `sketchClassificationSchema`: add `figure` (realistic · croquis · dress_form ·
-     flat · stylised · photo), `designs` (count + optional boxes `{x,y,w,h}` in 0–1), `views`
-     already exists; `notes` (text read from the image). Update `SKETCH_CLASSIFY_SYSTEM`,
-     `classifyPrompt`, `SKETCH_CLASSIFY_SHAPE` and `fake-responders.ts`.
-  2. `specFromSketch`: estimate a child's age only when `figure` is realistic or photo; otherwise
-     adult unless the user chose an audience (add a note).
-  3. Prompt rules: ignore accessories (bags, shoes, jewellery, hats, phones, perfume); use back
-     views and callouts as extra views; add read notes to the details prompt.
-  4. Pass 2: replace free `details` with structured `unsupported[]` `{ feature, where, suggestion }`
-     (keep `details` for older analyses — the review page reads both shapes); the review page
-     (`apps/web`, sketch review / AI studio) shows them prominently; design sheets ask the user to
-     pick one design (crop the image to its box) before pass 2.
-  5. Tests with the fake provider; then the owner reruns `pnpm eval:sketches --yes --tier S` and
-     the dress-form / chibi samples (`man-sketch/23,48,53`, `women-sketch/8,9,16`) to compare.
-  6. Record ADR-103, update `docs/how-it-works/02-sketch-reading.md`, PROGRESS session log.
+- **G2 is built** (ADR-103) and committed in the owner's folder. Owner to try: upload a design sheet
+  (e.g. `samples/women-sketch/women (3).jpg`) as a sketch → pick a design → review page; and a dress
+  form sample (`women-sketch/8`) → read as adult with a note. Then rerun the scorecard:
+  `pnpm eval:sketches --yes --tier S` and `--ids man-sketch/23,man-sketch/48,man-sketch/53,women-sketch/8,women-sketch/9,women-sketch/16`.
+  The baseline (G1) is still pending — run it first if possible, so the two can be compared.
+- **Remote session setup:** in the owner's folder `git archive --format=tar.gz -o "Claude outputs/repo-sync.tgz" HEAD`,
+  stage it, unpack in the cloud workspace, `pnpm install --frozen-lockfile`; export
+  `TURBO_TELEMETRY_DISABLED=1 PRISMA_SCHEMA_ENGINE_BINARY=/bin/true`; run
+  `npx turbo run lint typecheck test --concurrency=1 --continue` (full parallel `pnpm verify` times out
+  on two cores). Copy back only changed files (tar of `git diff --name-only` + new files), unpack in
+  the owner's folder, commit there, delete the tarballs. Deleting in the owner's folder needs the
+  owner's permission prompt (git lock files).
+- **Not yet covered by an integration test:** the `design-choice` route and the worker's sheet path
+  (needs compose infra); unit tests cover the reading, the parsing and the crop rectangle.
+- **Next: G7** — men's tailoring (`waistcoat` family, double-breasted, shawl/peak lapels, overcoat
+  with two-piece sleeve, harem / extra-wide trousers). Start from `pattern-model` families
+  (`PatternFamilies`, `pattern-spec.ts` options) and `design-ai/src/sketch.ts` checklists; add each
+  option to the G1 feature list's `option` predicate so the scorecard shows it as drafted.
 - **Open with the owner:** source for the Indian size chart values (G4); baseline scorecard
   results (G1 "Results").

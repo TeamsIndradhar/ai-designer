@@ -7,7 +7,7 @@
 | Field                 | Value                                                                                                           |
 | --------------------- | --------------------------------------------------------------------------------------------------------------- |
 | **Current iteration** | **Designer garments G1–G7** ([`14-designer-garments.md`](14-designer-garments.md)); R4 part 2 waits; I22 paused |
-| Status                | `in_progress` — G1 built (ADR-101), baseline run by the owner; next **G2** (reading designer inputs)            |
+| Status                | `in_progress` — G1 + G2 built (ADR-101, ADR-103); baseline run by the owner; next **G7** (men's tailoring)      |
 | Branch                | `main`                                                                                                          |
 | Last updated          | 2026-11-02 (AI studio demo track, ADR-056)                                                                      |
 | Blockers              | None. Owner input welcome on ADR-008, ADR-009, ADR-010, ADR-011; please confirm ADR-021 (SeaweedFS).            |
@@ -134,6 +134,18 @@ _(date — iteration — what changed — why — ADR link)_
 ## Session log
 
 _Newest first. One entry per session. Keep entries short but sufficient for another machine to resume._
+
+### 2026-12-12 — G2 reading designer inputs (ADR-103) — G2 BUILT
+
+- Committed the pending G1 work in the owner's folder first (`feat(G1): …`).
+- `design-ai/src/sketch.ts`: pass 1 adds `figure`, `designs[]` (with boxes), `textNotes[]`; prompts ignore accessories, use back views / callouts as extra views, judge age from proportions only on realistic figures and photos; new `classifySketch` (pass 1 alone), `isDesignSheet`, `SketchSheet`; `readSketch` takes `classification` (skip pass 1) and `design` (crop of a sheet). Pass 2 returns `unsupported[] { feature, where, suggestion }` (suggestions = G5 recipe steps, layer, trim, artwork, by hand); old free-text `details` still parse.
+- `specFromSketch`: adult (with a note) for croquis / dress forms / flats / stylised figures unless the user chose girls or boys or the type is child-only.
+- Worker (`ai-studio.ts`, sketch mode): a sheet stops after pass 1 (`mode: 'sketch_sheet'`); after the choice the box is cut from the full-resolution upload (`cropDesign`, `designCropRect`), stored, and read. API: `POST /orgs/:orgId/analyses/:id/design-choice` (contracts `chooseSketchDesignRequestSchema`); OpenAPI regenerated.
+- Web: `sketch-sheet.tsx` (sheet with numbered boxes + list, "Read this design", retry after a failure); review page shows "Not in the pattern yet" with where + how, text read from the sketch, "Drawn as", the chosen design and its crop.
+- Evaluation: scorecard adds "Sheet / single right".
+- Tests: design-ai 50 (7 new for G2), worker crop rectangle 2; lint + typecheck + tests green (run with `--concurrency=1`).
+- **Owner actions:** `pnpm install` not needed (no new packages). `pnpm dev`, upload a design sheet as a sketch, pick a design; upload a dress-form sketch. Then `pnpm eval:sketches --yes --tier S` (and the baseline if not done yet) and paste the scorecards into doc 14 "Results".
+- **Next:** G7 — men's tailoring gaps (doc 14). Start phrase: **"Continue designer garments"**.
 
 ### 2026-12-12 — Owner: designer garments plan (doc 14) and G1 test set + evaluation (ADR-101) — G1 BUILT
 

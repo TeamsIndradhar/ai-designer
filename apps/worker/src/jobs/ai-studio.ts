@@ -50,6 +50,10 @@ import {
   DEFAULT_PRESENTATION,
   type Presentation,
   readSketch,
+  classifySketch,
+  isDesignSheet,
+  type SketchDesign,
+  type SketchSheet,
   patternDescription,
   designToSketchPrompt,
   type FabricAudience,
@@ -424,6 +428,59 @@ export async function loadImage(
 }
 
 /**
+ * G2 (ADR-103): one design of a design sheet, cut from the full-resolution upload (box in 0–1 of
+ * the image, with a small margin), as a PNG no larger than the provider input edge.
+ */
+export async function cropDesign(
+  deps: AiStudioDeps,
+  organizationId: string,
+  assetId: string,
+  box: NonNullable<SketchDesign['box']>,
+): Promise<Buffer | null> {
+  const asset = await deps.assets.prisma.asset.findFirst({
+    where: { id: assetId, organizationId, deletedAt: null, status: 'ready' },
+  });
+  if (!asset || asset.mediaType === 'image/svg+xml' || asset.mediaType === 'application/pdf')
+    return null;
+  const raw = await deps.assets.storage.getObject(asset.bucket, asset.storageKey);
+  const { data, info } = await sharp(raw, { limitInputPixels: deps.assets.maxPixels })
+    .rotate()
+    .toBuffer({ resolveWithObject: true });
+  const r = designCropRect(box, info.width, info.height);
+  if (!r) return null;
+  return sharp(data)
+    .extract(r)
+    .resize({
+      width: MAX_INPUT_EDGE,
+      height: MAX_INPUT_EDGE,
+      fit: 'inside',
+      withoutEnlargement: true,
+    })
+    .flatten({ background: '#ffffff' })
+    .png()
+    .toBuffer();
+}
+
+/** Pixel rectangle of a design box (0–1) with a 3 % margin, clamped to the image. */
+export function designCropRect(
+  box: { x: number; y: number; w: number; h: number },
+  width: number,
+  height: number,
+): { left: number; top: number; width: number; height: number } | null {
+  const m = 0.03;
+  const x0 = Math.max(0, box.x - m);
+  const y0 = Math.max(0, box.y - m);
+  const x1 = Math.min(1, box.x + box.w + m);
+  const y1 = Math.min(1, box.y + box.h + m);
+  if (box.w * width < 16 || box.h * height < 16) return null;
+  const left = Math.round(x0 * width);
+  const top = Math.round(y0 * height);
+  const w = Math.min(width - left, Math.round((x1 - x0) * width));
+  const h = Math.min(height - top, Math.round((y1 - y0) * height));
+  return { left, top, width: w, height: h };
+}
+
+/**
  * Fabric / print pictures of the colours (ADR-079): as AI reference images, and as small data URIs
  * the coloured flats draw with. Missing or unreadable pictures are skipped (colour and print stay).
  */
@@ -694,14 +751,71 @@ export function designAnalysisHandler(deps: AiStudioDeps): JobHandler {
         const audience = ['women', 'men', 'girls', 'boys'].includes(row.audience ?? '')
           ? (row.audience as PatternAudience)
           : null;
+        const imageSizes = loaded.map((l) => (l ? { width: l.width, height: l.height } : null));
+        const base = {
+          garmentHint: row.garmentHint,
+          audience,
+          size: row.size,
+          notes: row.notes,
+        };
+        // G2 (ADR-103): a design sheet stops after pass 1 — the user picks one design, then the
+        // same analysis runs again on the crop of that design.
+        const prev = row.result as (SketchSheet & { chosen?: number | null }) | null;
+        const chosen =
+          prev?.mode === 'sketch_sheet' && typeof prev.chosen === 'number'
+            ? (prev.designs[prev.chosen] ?? null)
+            : null;
         await steps.next('Reading the sketch');
+        let readImages = images.map((i) => i.image);
+        let classification = undefined as Awaited<ReturnType<typeof classifySketch>> | undefined;
+        let sheet: object | undefined;
+        if (prev && chosen) {
+          let cropAssetId: string | null = null;
+          if (chosen.box && inputs[0]) {
+            const png = await cropDesign(deps, row.organizationId, inputs[0].assetId, chosen.box);
+            if (png) {
+              cropAssetId = await keep(png, `design-${prev.chosen! + 1}`);
+              readImages = [asImage(png, 'sketch'), ...readImages.slice(1)];
+            }
+          }
+          sheet = { designs: prev.designs, chosen: prev.chosen, cropAssetId };
+        } else {
+          classification = await classifySketch(
+            { images: readImages, ...base },
+            { provider, progress: stage },
+          );
+          if (isDesignSheet(classification)) {
+            const result: SketchSheet = {
+              mode: 'sketch_sheet',
+              classification,
+              designs: classification.designs,
+              provider: provider.name,
+              models: provider.models,
+            };
+            await prisma.designAnalysis.update({
+              where: { id: row.id },
+              data: {
+                status: 'succeeded',
+                stage: null,
+                result: JSON.parse(
+                  JSON.stringify({
+                    ...result,
+                    imageSizes,
+                    processing: { chains: provider.chains, history: provider.history },
+                  }),
+                ) as object,
+                completedAt: new Date(),
+              },
+            });
+            return { designs: classification.designs.length };
+          }
+        }
         const sketch = await readSketch(
           {
-            images: images.map((i) => i.image),
-            garmentHint: row.garmentHint,
-            audience,
-            size: row.size,
-            notes: row.notes,
+            images: readImages,
+            ...base,
+            design: chosen?.label ?? null,
+            ...(classification ? { classification } : {}),
           },
           { provider, progress: stage },
         );
@@ -713,7 +827,8 @@ export function designAnalysisHandler(deps: AiStudioDeps): JobHandler {
             result: JSON.parse(
               JSON.stringify({
                 ...sketch,
-                imageSizes: loaded.map((l) => (l ? { width: l.width, height: l.height } : null)),
+                imageSizes,
+                ...(sheet ? { sheet } : {}),
                 processing: { chains: provider.chains, history: provider.history },
               }),
             ) as object,

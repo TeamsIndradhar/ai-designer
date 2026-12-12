@@ -22,7 +22,8 @@ the upper checklist (A), nothing in B, a raglan block that reshapes bodice armho
 
 **Component 1 — reading**
 
-- The AI can only answer with the options that exist; anything else becomes "details: add by hand".
+- The AI can only answer with the options that exist; anything else becomes an "unsupported" entry
+  (feature, where on the garment, suggested tool or recipe step — ADR-103), shown on the review page.
 - Lengths are read as options (knee, midi…) or rough ratios; the drawing is not measured precisely.
 - One outfit per analysis; no back-view reasoning beyond the "unsure" guesses.
 - Accuracy depends on the model; tests use the fake provider, so real-model quality is only checked

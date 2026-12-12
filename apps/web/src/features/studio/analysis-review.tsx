@@ -34,6 +34,7 @@ import { studioApi } from './api';
 import { FabricSuggestionsReview } from './fabric-suggestions';
 import { ROLE_OPTIONS } from './new-analysis';
 import { SketchReview } from './sketch-review';
+import { SketchSheetReview } from './sketch-sheet';
 
 const human = (s: string) => s.replaceAll('_', ' ');
 
@@ -162,6 +163,9 @@ export function AnalysisReviewPage({
   // From a fabric: a failed design attempt keeps the suggestions — pick again.
   if (a.status === 'failed' && a.mode === 'fabric' && kind === 'fabric_suggestions')
     return <FabricSuggestionsReview analysis={a} back={back} failed={a.error?.message ?? null} />;
+  // From a design sheet (G2): a failed reading of the chosen design keeps the designs — pick again.
+  if (a.status === 'failed' && a.mode === 'sketch' && kind === 'sketch_sheet')
+    return <SketchSheetReview analysis={a} back={back} failed={a.error?.message ?? null} />;
   if (a.status === 'failed' || a.status === 'cancelled')
     return (
       <div className="flex flex-col">
@@ -194,6 +198,8 @@ export function AnalysisReviewPage({
 
   if (a.mode === 'fabric' && kind === 'fabric_suggestions')
     return <FabricSuggestionsReview analysis={a} back={back} />;
+  if (a.mode === 'sketch' && kind === 'sketch_sheet')
+    return <SketchSheetReview analysis={a} back={back} />;
   if (a.mode === 'sketch' || a.mode === 'photo' || a.mode === 'fabric')
     return <SketchReview projectId={projectId} analysis={a} back={back} />;
   return <Review projectId={projectId} analysis={a} back={back} />;

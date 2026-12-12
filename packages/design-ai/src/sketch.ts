@@ -162,6 +162,29 @@ const garmentType = z
 
 // ── pass 1: classification ───────────────────────────────────────────────────
 
+/** How the wearer is drawn (G2, ADR-103). */
+export const SKETCH_FIGURES = [
+  'realistic',
+  'croquis',
+  'dress_form',
+  'flat',
+  'stylised',
+  'photo',
+] as const;
+export type SketchFigure = (typeof SKETCH_FIGURES)[number];
+
+export const FIGURE_LABEL: Record<SketchFigure, string> = {
+  realistic: 'Realistic figure',
+  croquis: 'Fashion croquis',
+  dress_form: 'Dress form',
+  flat: 'Flat drawing',
+  stylised: 'Stylised figure',
+  photo: 'Photo',
+};
+
+/** Figures whose proportions tell the wearer's age. */
+const AGE_FROM_PROPORTIONS: readonly SketchFigure[] = ['realistic', 'photo'];
+
 export const sketchClassificationSchema = z.object({
   gender: z
     .string()
@@ -217,8 +240,59 @@ export const sketchClassificationSchema = z.object({
   views: z.array(z.string().max(20)).max(6).catch([]).default([]),
   confidence: z.coerce.number().min(0).max(1).catch(0.6).default(0.6),
   description: z.string().max(1500).catch('').default(''),
+  /**
+   * G2 (ADR-103): how the wearer is drawn. Age comes from head-to-body ratio only for `realistic`
+   * figures and photos. Missing in analyses stored before G2 → `realistic` (the old behaviour).
+   */
+  figure: z
+    .string()
+    .transform(slug)
+    .transform((s): SketchFigure =>
+      (SKETCH_FIGURES as readonly string[]).includes(s)
+        ? (s as SketchFigure)
+        : /croqui|fashion/.test(s)
+          ? 'croquis'
+          : /form|mannequin|headless|stand/.test(s)
+            ? 'dress_form'
+            : /flat|technical/.test(s)
+              ? 'flat'
+              : /chibi|anime|cartoon|styli[sz]/.test(s)
+                ? 'stylised'
+                : /photo/.test(s)
+                  ? 'photo'
+                  : 'realistic',
+    )
+    .catch('realistic')
+    .default('realistic'),
+  /**
+   * G2: separate designs in the image (a design sheet or a product collage). Empty or one entry =
+   * a single design. `box` is in 0–1 of the image (x, y = top left), null when unclear.
+   */
+  designs: z
+    .array(
+      z.object({
+        label: z.string().trim().min(1).max(120).catch('Design'),
+        box: z
+          .object({
+            x: z.coerce.number().min(0).max(1),
+            y: z.coerce.number().min(0).max(1),
+            w: z.coerce.number().min(0.02).max(1),
+            h: z.coerce.number().min(0.02).max(1),
+          })
+          .nullable()
+          .catch(null)
+          .default(null),
+      }),
+    )
+    .max(30)
+    .catch([])
+    .default([]),
+  /** G2: text written on the image (callouts, handwritten notes), as read. */
+  textNotes: z.array(z.string().trim().min(1).max(200)).max(12).catch([]).default([]),
 });
 export type SketchClassification = z.infer<typeof sketchClassificationSchema>;
+
+export type SketchDesign = SketchClassification['designs'][number];
 
 export const SKETCH_CLASSIFY_SYSTEM = [
   'You are a senior pattern maker classifying a fashion sketch before drafting patterns.',
@@ -227,22 +301,40 @@ export const SKETCH_CLASSIFY_SYSTEM = [
   '(shoulders to waist/hip), lower (waist down) or full (one garment covering both, like a dress,',
   'jumpsuit or dungarees); (3) every SEPARATE garment drawn. A shirt drawn above a pair of shorts is',
   'two garments (a set), not a dress. A dress is one continuous garment from the shoulders down.',
-  'Never invent garments that are not drawn.',
+  'Never invent garments that are not drawn. Accessories are never garments: ignore bags, shoes,',
+  'jewellery, hats, belts sold separately, phones, perfume and other props.',
+  'Designer inputs vary: fashion croquis with long legs, headless dress forms, flat technical',
+  'drawings, stylised (chibi/anime) figures with big heads, photos, and design sheets that show',
+  'several different designs side by side. Back views and close-up callouts of the same design are',
+  'extra views of it, not other designs or garments.',
 ].join(' ');
 
 export function classifyPrompt(input: {
   garmentHint?: string | null;
   audience?: string | null;
   notes?: string | null;
+  /** G2: the image was cropped to one design of a design sheet. */
+  design?: string | null;
 }): string {
   return [
     'Classify the sketch(es). Images after the first may show other views of the same outfit.',
+    input.design
+      ? `The image is cut from a design sheet: read only the design "${input.design}" — ignore parts of neighbouring designs at the edges, and return no designs list.`
+      : '',
     input.garmentHint ? `The user says it is: ${input.garmentHint}.` : '',
     input.audience ? `It is for: ${input.audience}.` : '',
     input.notes ? `User notes: ${input.notes}` : '',
     '',
     'Return:',
-    '- gender: male | female | unisex;  ageGroup: adult | child;  ageYears (children only, else null);',
+    `- figure: how the wearer is drawn, one of ${SKETCH_FIGURES.join(', ')} (croquis = fashion figure with elongated legs; dress_form = mannequin or headless body; flat = garment drawn flat without a body; stylised = chibi, anime or cartoon proportions);`,
+    '- gender: male | female | unisex;  ageGroup: adult | child;  ageYears (children only, else null).',
+    '  Judge age from head-to-body proportions ONLY for a realistic figure or a photo; for croquis,',
+    '  dress forms, flats and stylised figures answer adult unless the garment itself is clearly for a child;',
+    '- designs: when the image shows two or more DIFFERENT designs (a design sheet, line-up or product collage),',
+    '  one entry per design, left to right then top to bottom, each { label, box: { x, y, w, h } } with the box',
+    '  in fractions 0–1 of the image (x, y = top-left corner); otherwise an empty list. When there are several',
+    '  designs, the garments below describe only the first design;',
+    '- textNotes: any text written on the image (callouts, handwritten notes, fabric names), word for word; else [];',
     '- sections: the body sections drawn, from upper | lower | full;',
     `- garments: one entry per separate garment, each { type, section, label, confidence }, type one of: ${SKETCH_GARMENT_TYPES.join(', ')};`,
     '  section: upper (tops, shirts, jackets), lower (trousers, shorts, skirts), full (dresses, jumpsuits, rompers, dungarees);',
@@ -264,7 +356,8 @@ export const SKETCH_CLASSIFY_SHAPE = `{
     { "type": "shirt", "section": "upper", "label": "Short-sleeve shirt", "confidence": 0.9 },
     { "type": "shorts", "section": "lower", "label": "Shorts with belt loops", "confidence": 0.85 }
   ],
-  "label": "Boys' shirt and shorts set", "views": ["front"], "confidence": 0.85, "description": "…"
+  "label": "Boys' shirt and shorts set", "views": ["front"], "confidence": 0.85, "description": "…",
+  "figure": "realistic", "designs": [], "textNotes": ["Cotton poplin"]
 }`;
 
 // ── pass 2: per-garment checklist ────────────────────────────────────────────
@@ -319,6 +412,71 @@ const styleReadingSchema = z
   .partial()
   .catch({});
 
+/**
+ * How a feature outside the options can be made (G2, ADR-103): the style-recipe steps planned in G5
+ * (they map to the editor's construction tools, ADR-068/070), a layer (G6), a trim or artwork, or
+ * plain hand work.
+ */
+export const UNSUPPORTED_SUGGESTIONS = [
+  'style_line',
+  'move_dart',
+  'add_fullness',
+  'unfold',
+  'reshape_hem',
+  'reshape_neckline',
+  'add_panel',
+  'add_extension',
+  'add_layer',
+  'trim',
+  'artwork',
+  'by_hand',
+] as const;
+export type UnsupportedSuggestion = (typeof UNSUPPORTED_SUGGESTIONS)[number];
+
+/** What each suggestion means, for prompts and the review page. */
+export const UNSUPPORTED_SUGGESTION_LABEL: Record<UnsupportedSuggestion, string> = {
+  style_line: 'Cut a piece along a new style line',
+  move_dart: 'Move a dart into a seam or line',
+  add_fullness: 'Slash and spread for fullness (gathers, flare, drape)',
+  unfold: 'Unfold the piece — left and right differ (asymmetry)',
+  reshape_hem: 'Reshape the hem',
+  reshape_neckline: 'Reshape the neckline or top edge',
+  add_panel: 'Add a panel sewn along a line (ruffle, godet, overlay)',
+  add_extension: 'Add an extension (tab, wrap, slit facing)',
+  add_layer: 'Add a layer (lining, tulle, overskirt, cape)',
+  trim: 'Trim or applied piece (bow, lace, piping)',
+  artwork: 'Artwork (print, embroidery) — not a pattern change',
+  by_hand: 'Make by hand in the pattern editor',
+};
+
+export const unsupportedFeatureSchema = z.object({
+  feature: z.string().trim().min(1).max(160),
+  where: z.string().trim().max(120).catch('').default(''),
+  suggestion: z
+    .string()
+    .transform(slug)
+    .transform((s): UnsupportedSuggestion =>
+      (UNSUPPORTED_SUGGESTIONS as readonly string[]).includes(s)
+        ? (s as UnsupportedSuggestion)
+        : 'by_hand',
+    )
+    .catch('by_hand')
+    .default('by_hand'),
+});
+export type UnsupportedFeature = z.infer<typeof unsupportedFeatureSchema>;
+
+/** Tolerant list: a plain string is a feature; items that do not parse are dropped. */
+const unsupportedList = z
+  .array(z.unknown())
+  .catch([])
+  .default([])
+  .transform((items) =>
+    items
+      .map((i) => unsupportedFeatureSchema.safeParse(typeof i === 'string' ? { feature: i } : i))
+      .flatMap((r) => (r.success ? [r.data] : []))
+      .slice(0, 20),
+  );
+
 export const sketchDetailsSchema = z.object({
   garments: z
     .array(
@@ -338,8 +496,10 @@ export const sketchDetailsSchema = z.object({
           .partial()
           .catch({})
           .default({}),
-        /** Details no option covers (embroidery, bows, prints…). */
+        /** Details no option covers — free text (analyses before G2; still accepted). */
         details: z.array(z.string().max(200)).max(20).catch([]).default([]),
+        /** G2: features no option covers, with where they are and how to make them. */
+        unsupported: unsupportedList,
       }),
     )
     .catch([])
@@ -354,7 +514,10 @@ export const SKETCH_DETAILS_SYSTEM = [
   'waistbands, belt loops, pocket openings, zips and buttons. Choose only from the allowed values.',
   'When a detail is not visible (e.g. the back), give the most likely value for that garment type',
   'and list its key in "unsure". Count things you can see (buttons, belt loops) — for belt loops',
-  'the front shows about half of them. Never invent measurements.',
+  'the front shows about half of them. Never invent measurements. Back views and close-up callouts',
+  'in the image are extra views of the same garment: use them. Ignore accessories (bags, shoes,',
+  'jewellery, hats, phones, perfume). Anything the checklist cannot express goes in "unsupported",',
+  'never silently dropped.',
 ].join(' ');
 
 const opt = (name: string, values: readonly string[], cue = '') =>
@@ -482,7 +645,7 @@ function checklist(type: SketchGarmentType): string[] {
   }
 }
 
-export function detailsPrompt(c: SketchClassification): string {
+export function detailsPrompt(c: SketchClassification, design?: string | null): string {
   const who = `${c.gender === 'unisex' ? '' : `${c.gender} `}${c.ageGroup}${c.ageYears ? ` (about ${c.ageYears} years)` : ''}`;
   const parts = c.garments.map((g, i) =>
     [
@@ -492,21 +655,34 @@ export function detailsPrompt(c: SketchClassification): string {
   );
   return [
     `The sketch shows an outfit for a ${who}: ${c.label}.`,
+    design
+      ? `The image is cut from a design sheet: answer only for the design "${design}".`
+      : c.designs.length > 1
+        ? `The image holds ${c.designs.length} designs: answer only for the first, "${c.designs[0]!.label}".`
+        : null,
+    c.textNotes.length
+      ? `Text written on the image: ${c.textNotes.map((t) => `"${t}"`).join('; ')}.`
+      : null,
     'Answer the checklist of every garment below from what the sketch shows.',
     '',
     ...parts,
     '',
-    'Return { "garments": [{ "index", "style": { key: value … }, "unsure": [keys], "proportions": { … }, "details": [] }], "uncertain": [] }.',
+    'Return { "garments": [{ "index", "style": { key: value … }, "unsure": [keys], "proportions": { … }, "unsupported": [] }], "uncertain": [] }.',
     'proportions (ratios measured on the drawing, null if unclear): lengthToShoulder (tops/dresses: neck point → hem ÷ shoulder width),',
     'skirtToBodice (dresses), sleeveToShoulder, lengthToHip (bottoms: waist → hem ÷ hip width).',
-    'details: design details no option covers (bows, embroidery, prints, contrast stitching).',
-  ].join('\n');
+    'unsupported: every design feature the checklist values cannot express (a sweetheart or one-shoulder top line, corset',
+    'boning, an asymmetric hem, a cascade ruffle, a cape, a train, a slit, ruching, bows, embroidery, prints…), each',
+    '{ "feature": short name, "where": where on the garment ("left shoulder", "centre front hem"), "suggestion": how to make it }.',
+    `suggestion is one of: ${UNSUPPORTED_SUGGESTIONS.map((k) => `${k} (${UNSUPPORTED_SUGGESTION_LABEL[k]})`).join('; ')}.`,
+  ]
+    .filter((l) => l !== null)
+    .join('\n');
 }
 
 export const SKETCH_DETAILS_SHAPE = `{
   "garments": [
-    { "index": 0, "style": { "topType": "shirt", "fit": "regular", "collar": "shirt", "sleeve": "short", "cuff": "none", "closure": "front_buttons", "placket": "separate", "buttons": 6, "hemShape": "straight", "pockets": "none", "darts": false }, "unsure": ["yoke"], "proportions": { "lengthToShoulder": 1.9 }, "details": [] },
-    { "index": 1, "style": { "length": "above_knee", "leg": "straight", "waistband": true, "waistbandType": "fitted", "beltLoops": 6, "closure": "fly_zip", "pockets": "slant", "backPockets": "patch", "backPocketCount": 2, "pleats": "none", "turnUps": false }, "unsure": ["backPockets", "pockets"], "proportions": { "lengthToHip": 1.3 }, "details": [] }
+    { "index": 0, "style": { "topType": "shirt", "fit": "regular", "collar": "shirt", "sleeve": "short", "cuff": "none", "closure": "front_buttons", "placket": "separate", "buttons": 6, "hemShape": "straight", "pockets": "none", "darts": false }, "unsure": ["yoke"], "proportions": { "lengthToShoulder": 1.9 }, "unsupported": [{ "feature": "Contrast piping on the collar", "where": "collar edge", "suggestion": "trim" }] },
+    { "index": 1, "style": { "length": "above_knee", "leg": "straight", "waistband": true, "waistbandType": "fitted", "beltLoops": 6, "closure": "fly_zip", "pockets": "slant", "backPockets": "patch", "backPocketCount": 2, "pleats": "none", "turnUps": false }, "unsure": ["backPockets", "pockets"], "proportions": { "lengthToHip": 1.3 }, "unsupported": [] }
   ],
   "uncertain": ["Back view not shown"]
 }`;
@@ -521,7 +697,10 @@ export interface SketchGarmentReading {
   family: PatternFamily;
   label: string;
   confidence: number;
+  /** Feature names no option covers (kept for older readers; same as `unsupported[].feature`). */
   details: string[];
+  /** G2: features no option covers, with where and how (empty in analyses before G2). */
+  unsupported: UnsupportedFeature[];
 }
 
 /** Display summary of the reading (kept for the review page and design metadata). */
@@ -533,6 +712,31 @@ export interface SketchReadingSummary {
   description: string;
   details: string[];
   uncertain: string[];
+  /** G2 (absent before): every unsupported feature, with the garment it belongs to. */
+  unsupported?: (UnsupportedFeature & { garment: string })[];
+  /** G2: how the wearer is drawn. */
+  figure?: SketchFigure;
+  /** G2: text read from the image. */
+  textNotes?: string[];
+  /** G2: the design read, when the image was a design sheet. */
+  design?: string | null;
+}
+
+/**
+ * G2: pass 1 found several designs in one image (a design sheet or collage). Nothing is drafted:
+ * the user picks one, the image is cropped to its box and read again (ADR-103).
+ */
+export interface SketchSheet {
+  mode: 'sketch_sheet';
+  classification: SketchClassification;
+  designs: SketchDesign[];
+  provider: string;
+  models: { text: string; image: string };
+}
+
+/** True when pass 1 found more than one design (G2). */
+export function isDesignSheet(c: SketchClassification): boolean {
+  return c.designs.length > 1;
 }
 
 export interface SketchAnalysis {
@@ -551,26 +755,34 @@ export interface SketchAnalysis {
   models: { text: string; image: string };
 }
 
-export async function readSketch(
-  input: {
-    images: readonly AiImageInput[];
-    garmentHint?: string | null;
-    audience?: PatternAudience | null;
-    size?: string | null;
-    notes?: string | null;
-    /** Labels per image (default: sketch, view 2…) — e.g. a photo given for details only. */
-    labels?: readonly string[];
-  },
-  deps: {
-    provider: AiProvider;
-    recordUsage?(u: AiUsage, outcome: 'succeeded' | 'failed'): Promise<void>;
-    progress?(stage: string): Promise<void>;
-  },
-): Promise<SketchAnalysis> {
-  const images = input.images.map((i, n) => ({
+type SketchInput = {
+  images: readonly AiImageInput[];
+  garmentHint?: string | null;
+  audience?: PatternAudience | null;
+  size?: string | null;
+  notes?: string | null;
+  /** Labels per image (default: sketch, view 2…) — e.g. a photo given for details only. */
+  labels?: readonly string[];
+  /** G2: the images were cropped to this design of a design sheet. */
+  design?: string | null;
+};
+type SketchDeps = {
+  provider: AiProvider;
+  recordUsage?(u: AiUsage, outcome: 'succeeded' | 'failed'): Promise<void>;
+  progress?(stage: string): Promise<void>;
+};
+
+const labelled = (input: SketchInput) =>
+  input.images.map((i, n) => ({
     ...i,
     label: input.labels?.[n] ?? (n === 0 ? 'sketch' : `view ${n + 1}`),
   }));
+
+/** Pass 1 alone: who, which garments, how it is drawn, and whether it is a design sheet (G2). */
+export async function classifySketch(
+  input: SketchInput,
+  deps: SketchDeps,
+): Promise<SketchClassification> {
   await deps.progress?.('Identifying the garments');
   const c = await deps.provider.generateStructured({
     task: 'sketch_classify',
@@ -579,19 +791,35 @@ export async function readSketch(
       garmentHint: input.garmentHint ?? null,
       audience: input.audience ?? null,
       notes: input.notes ?? null,
+      design: input.design ?? null,
     }),
-    images,
+    images: labelled(input),
     schema: sketchClassificationSchema,
     shapeHint: SKETCH_CLASSIFY_SHAPE,
     temperature: 0.1,
   });
   await deps.recordUsage?.(c.usage, 'succeeded');
-  const classification = orderGarments(c.data);
+  const out = orderGarments(c.data);
+  // A cropped design is one design, whatever the model says about the edges.
+  return input.design ? { ...out, designs: [] } : out;
+}
+
+/**
+ * Both passes. Pass `classification` when pass 1 already ran (`classifySketch`) to skip it. A
+ * design sheet read whole describes its first design (the evaluation harness does that); the
+ * studio asks the user to pick one first.
+ */
+export async function readSketch(
+  input: SketchInput & { classification?: SketchClassification },
+  deps: SketchDeps,
+): Promise<SketchAnalysis> {
+  const images = labelled(input);
+  const classification = input.classification ?? (await classifySketch(input, deps));
   await deps.progress?.('Reading the construction details');
   const d = await deps.provider.generateStructured({
     task: 'sketch_details',
     system: SKETCH_DETAILS_SYSTEM,
-    prompt: detailsPrompt(classification),
+    prompt: detailsPrompt(classification, input.design ?? null),
     images,
     schema: sketchDetailsSchema,
     shapeHint: SKETCH_DETAILS_SHAPE,
@@ -603,6 +831,7 @@ export async function readSketch(
     audience: input.audience ?? null,
     size: input.size ?? null,
   });
+  if (input.design) out.reading.design = input.design;
   return {
     mode: 'sketch',
     classification,
@@ -751,7 +980,15 @@ export function specFromSketch(
   input: { audience: PatternAudience | null; size: string | null },
 ): Omit<SketchAnalysis, 'mode' | 'classification' | 'provider' | 'models'> {
   const notes: string[] = [];
-  const kidsFromReading = c.ageGroup === 'child';
+  // G2: only a realistic figure or a photo shows age through proportions. Croquis, dress forms,
+  // flats and stylised figures are adult unless the garment type is made only for children.
+  const childOnlyType = c.garments.some((g) => g.type === 'frock' || g.type === 'shortalls');
+  const ageFromFigure = AGE_FROM_PROPORTIONS.includes(c.figure) || childOnlyType;
+  const kidsFromReading = c.ageGroup === 'child' && ageFromFigure;
+  if (c.ageGroup === 'child' && !ageFromFigure && !input.audience)
+    notes.push(
+      `The drawing is a ${FIGURE_LABEL[c.figure].toLowerCase()}, so its proportions do not show the wearer's age — read as adult. Choose girls or boys if it is for children`,
+    );
   const readAudience: PatternAudience = kidsFromReading
     ? c.gender === 'female'
       ? 'girls'
@@ -768,7 +1005,7 @@ export function specFromSketch(
   const size =
     input.size && sizesFor(audience).includes(input.size)
       ? input.size
-      : kids && c.ageYears
+      : kids && c.ageYears && kidsFromReading
         ? kidsSizeForAge(c.ageYears)
         : DEFAULT_SIZE[audience];
   const m = measurementsFor(audience, size);
@@ -833,6 +1070,21 @@ export function specFromSketch(
     }
     fromSketch[key] = read;
     unsure[key] = [...new Set(d?.unsure ?? [])].filter((k) => read.includes(k));
+    // G2: structured leftovers; free-text details (older answers) become "by hand" entries.
+    const seen = new Set<string>();
+    const leftovers: UnsupportedFeature[] = [
+      ...(d?.unsupported ?? []),
+      ...(d?.details ?? []).map((feature) => ({
+        feature,
+        where: '',
+        suggestion: 'by_hand' as const,
+      })),
+    ].filter((u) => {
+      const k = u.feature.toLowerCase();
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
     garments.push({
       key,
       type: g.type,
@@ -840,11 +1092,14 @@ export function specFromSketch(
       family,
       label: g.label,
       confidence: g.confidence,
-      details: d?.details ?? [],
+      details: leftovers.map((u) => u.feature),
+      unsupported: leftovers,
     });
     specs.push({ key, family, style: style as PatternStyleInput });
-    if (d?.details.length)
-      notes.push(`${g.label} — not drafted (add by hand): ${d.details.join('; ')}`);
+    if (leftovers.length)
+      notes.push(
+        `${g.label} — not drafted (add by hand): ${leftovers.map((u) => u.feature).join('; ')}`,
+      );
   });
   const [main, ...rest] = specs;
   const spec = patternSpecSchema.parse({
@@ -866,6 +1121,10 @@ export function specFromSketch(
       description: c.description,
       details: garments.flatMap((g) => g.details),
       uncertain: details.uncertain,
+      unsupported: garments.flatMap((g) => g.unsupported.map((u) => ({ ...u, garment: g.label }))),
+      figure: c.figure,
+      textNotes: c.textNotes,
+      design: null,
     },
     garments,
     spec,

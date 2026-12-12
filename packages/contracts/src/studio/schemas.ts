@@ -95,6 +95,14 @@ export const chooseFabricSuggestionRequestSchema = z.object({
 });
 export type ChooseFabricSuggestionRequest = z.input<typeof chooseFabricSuggestionRequestSchema>;
 
+/** G2 (ADR-103): pick one design of a design sheet; the analysis reads its crop. */
+export const chooseSketchDesignRequestSchema = z.object({
+  /** Index in the analysis' `result.designs`. */
+  design: z.number().int().min(0).max(29),
+  provider: aiProviderNameSchema.optional(),
+});
+export type ChooseSketchDesignRequest = z.input<typeof chooseSketchDesignRequestSchema>;
+
 export const createDesignFromAnalysisRequestSchema = z.object({
   name: z.string().trim().min(1, { message: 'Enter a name' }).max(120),
   /** component key → what to use: AI result, the matched library entry, or leave it out. */

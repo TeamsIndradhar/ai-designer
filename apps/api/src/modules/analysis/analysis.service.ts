@@ -2,6 +2,7 @@ import {
   type AiActivity,
   type Analysis,
   type chooseFabricSuggestionRequestSchema,
+  type chooseSketchDesignRequestSchema,
   type createAnalysisRequestSchema,
   type createBlockDesignRequestSchema,
   type createDesignFromAnalysisRequestSchema,
@@ -19,6 +20,7 @@ import {
   libraryCategoryOf,
   normalizedAttributes,
   type SketchAnalysis,
+  type SketchSheet,
   type SourceImage,
 } from '@ai-designer/design-ai';
 import {
@@ -295,8 +297,14 @@ export class AnalysisService implements OnModuleInit {
         status: row.status,
       });
     if (row.mode === 'sketch' || row.mode === 'photo' || row.mode === 'fabric') {
-      if ((row.result as { mode?: string }).mode !== 'sketch')
-        throw new AppError('INVALID_STATE_TRANSITION', 'Choose a garment for the fabric first');
+      const kind = (row.result as { mode?: string }).mode;
+      if (kind !== 'sketch')
+        throw new AppError(
+          'INVALID_STATE_TRANSITION',
+          kind === 'sketch_sheet'
+            ? 'Choose one design of the sheet first'
+            : 'Choose a garment for the fabric first',
+        );
       return this.createPatternDesign(ctx, row, body);
     }
     const result = row.result as unknown as AnalysisResult;
@@ -703,6 +711,80 @@ export class AnalysisService implements OnModuleInit {
             suggestions: result.suggestions,
             provider: result.provider,
             chosen: body.suggestion,
+          } as unknown as Prisma.InputJsonValue,
+        },
+      });
+    });
+    return this.view(updated);
+  }
+
+  /**
+   * From a design sheet (G2, ADR-103): the first reading found several designs in one image and
+   * stopped. The user picked one; the same analysis runs again in the worker on the crop of that
+   * design (pass 1 + pass 2). A failed attempt keeps the designs, so the user can pick again.
+   */
+  async chooseSketchDesign(
+    ctx: AuthzContext,
+    analysisId: string,
+    body: z.output<typeof chooseSketchDesignRequestSchema>,
+  ): Promise<Analysis> {
+    const row = await this.find(ctx, analysisId);
+    const result = row.result as unknown as (SketchSheet & { chosen?: number }) | null;
+    if (
+      row.mode !== 'sketch' ||
+      row.designId ||
+      result?.mode !== 'sketch_sheet' ||
+      !result.designs?.length ||
+      (row.status !== 'succeeded' && row.status !== 'failed')
+    )
+      throw new AppError('INVALID_STATE_TRANSITION', 'There are no designs to choose');
+    const design = result.designs[body.design];
+    if (!design)
+      throw new AppError('VALIDATION_FAILED', 'Choose one of the designs', {
+        issues: [{ path: 'design', message: 'No such design', code: 'out_of_range' }],
+      });
+    await this.projects.requireWorkable(ctx.organizationId, row.projectId);
+    // The two sketch reading passes on the crop.
+    const provider = await this.ai.preflight(ctx, body.provider ?? (row.provider as never), 2, [
+      'image_analysis',
+    ]);
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const job = await this.jobs.create(
+        {
+          kind: JobKinds.designAnalysis,
+          payload: { analysisId: row.id },
+          maxAttempts: 2,
+          subject: { type: 'design_analysis', id: row.id },
+        },
+        tx,
+      );
+      await this.audit.record(
+        {
+          eventType: 'analysis.design_choice',
+          action: 'design.generate',
+          outcome: 'success',
+          resourceType: 'analysis',
+          resourceId: row.id,
+          metadata: { design: body.design, label: design.label, provider },
+        },
+        tx,
+      );
+      return tx.designAnalysis.update({
+        where: { id: row.id },
+        data: {
+          status: 'queued',
+          stage: 'Waiting for the designer',
+          provider,
+          error: Prisma.DbNull,
+          completedAt: null,
+          jobId: job.id,
+          result: {
+            mode: 'sketch_sheet',
+            classification: result.classification,
+            designs: result.designs,
+            provider: result.provider,
+            models: result.models,
+            chosen: body.design,
           } as unknown as Prisma.InputJsonValue,
         },
       });
