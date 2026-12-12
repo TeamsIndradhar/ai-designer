@@ -175,7 +175,7 @@ describe('sketch → pattern (ADR-058)', () => {
             collar: 'shirt',
             closure: 'back zip',
             sleeve: 'LONG',
-            neckline: 'sweetheart',
+            neckline: 'cowl',
             beltLoops: 'many',
           },
         },
@@ -434,5 +434,74 @@ describe("men's tailoring in the reading (G7, ADR-104)", () => {
     expect(p).toMatch(/- lapel: notched \| peak \| shawl/);
     expect(p).toMatch(/- breasted: single \| double/);
     expect(p).toMatch(/two_piece = tailored/);
+  });
+});
+
+describe('Western dresses and gowns in the reading (G3, ADR-105)', () => {
+  const classify = (garments: { type: string; section: string; label: string }[]) =>
+    sketchClassificationSchema.parse({ gender: 'female', garments, label: 'Gown' });
+
+  it('reads top lines, waist positions, gown skirts, hems and sleeves into the spec', () => {
+    const c = classify([{ type: 'gown', section: 'full', label: 'Mermaid gown' }]);
+    const d = sketchDetailsSchema.parse({
+      garments: [
+        {
+          index: 0,
+          style: {
+            neckline: 'Sweetheart',
+            straps: 'spaghetti',
+            waistPosition: 'basque',
+            skirt: 'mermaid',
+            train: 'court',
+            slit: 'front',
+            hemLine: 'level',
+            sleeveStyle: 'cape',
+          },
+        },
+      ],
+    });
+    const { spec } = specFromSketch(c, d, { audience: null, size: null });
+    expect(spec.style).toMatchObject({
+      neckline: 'sweetheart',
+      straps: 'spaghetti',
+      waistPosition: 'basque',
+      skirt: 'mermaid',
+      train: 'court',
+      slit: 'front',
+      length: 'floor',
+    });
+  });
+
+  it('drops options that do not apply and sleeves on a strapless top', () => {
+    const c = classify([
+      { type: 'top', section: 'upper', label: 'Halter top' },
+      { type: 'skirt', section: 'lower', label: 'Skirt' },
+    ]);
+    const d = sketchDetailsSchema.parse({
+      garments: [
+        {
+          index: 0,
+          style: { neckline: 'halter', sleeve: 'short', train: 'sweep', straps: 'wide' },
+        },
+        { index: 1, style: { hemLine: 'high_low', waistPosition: 'empire' } },
+      ],
+    });
+    const { spec, notes } = specFromSketch(c, d, { audience: null, size: null });
+    expect(spec.style).toMatchObject({ neckline: 'halter', sleeve: 'none' });
+    expect(spec.style.train).toBeUndefined();
+    expect(spec.style.straps).toBeUndefined();
+    expect(spec.garments[0]!.style).toMatchObject({ hemLine: 'high_low' });
+    expect(spec.garments[0]!.style.waistPosition).toBeUndefined();
+    expect(notes.join(' ')).toMatch(/halter top has no set-in sleeves/);
+  });
+
+  it('asks about the new options with visual cues', () => {
+    const c = classify([{ type: 'dress', section: 'full', label: 'Dress' }]);
+    const p = detailsPrompt(c);
+    expect(p).toMatch(/sweetheart = dips at centre front/);
+    expect(p).toMatch(/- waistPosition: natural \| empire \| dropped \| basque/);
+    expect(p).toMatch(/mermaid = fitted to the knee/);
+    expect(p).toMatch(/- train: none \| sweep \| court \| chapel/);
+    expect(p).toMatch(/bell = fitted to the elbow/);
   });
 });

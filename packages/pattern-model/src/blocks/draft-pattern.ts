@@ -29,12 +29,14 @@ import {
   wrapFront,
 } from './extras.js';
 import { type DraftPiece, edgeLength, mark, P, roundPiece } from './geom.js';
+import { dipWaist, shapeHems, slitMarks, waistedBodice } from './gown.js';
 import {
   draftBackBelt,
   draftButtonPlacket,
   draftFrontFacing,
   draftJacketWelts,
   draftSideAdjusters,
+  draftTopLineExtras,
   jacketWeltMarks,
   draftHood,
   draftKangaroo,
@@ -45,7 +47,7 @@ import {
 } from './jacket.js';
 import { type Ctx, garmentName, lengthFor, resolve } from './resolve.js';
 import { draftSkirt, draftWaistband, waistOf } from './skirt.js';
-import { draftSleeve } from './sleeve.js';
+import { cutCapForTopLine, draftSleeve } from './sleeve.js';
 import { draftTrousers, type TrouserOptions } from './trousers.js';
 
 /**
@@ -204,7 +206,33 @@ function upper(
   if (b.yoke) add('yoke', 'yoke', 'Yoke', [b.yoke]);
   let sleevePiece: DraftPiece | undefined;
   let underSleevePiece: DraftPiece | undefined;
-  if (style.sleeve !== 'none') {
+  // G3: a bodice cut along a top line (strapless, sweetheart, off-shoulder, halter) has no
+  // armhole for a set-in sleeve.
+  const offShoulderSleeves =
+    !!b.topLines && style.neckline === 'off_shoulder' && style.sleeve !== 'none';
+  if (b.topLines && style.sleeve !== 'none' && !offShoulderSleeves)
+    ctx.notes.push(
+      `${style.neckline.replace('_', '-')} top: sleeves left off (add a frill or straps instead)`,
+    );
+  if (offShoulderSleeves) {
+    // G3: sleeves drafted to the whole armhole, the cap cut along the top line.
+    const full = b.armholeBeforeTop;
+    const s = draftSleeve(
+      { ...ctx, style: { ...style, cuff: 'none' } },
+      { front: full * 0.48, back: full * 0.52 },
+    );
+    sleevePiece = cutCapForTopLine(s.pieces[0]!, b.frontArmhole + b.backArmhole + 6);
+    add('sleeves', 'sleeve', 'Sleeves', [sleevePiece], 'body', 'center');
+  } else if (b.topLines) {
+    const extra = draftTopLineExtras(ctx, b);
+    if (extra.length)
+      add(
+        style.neckline === 'halter' ? 'halter_ties' : 'straps',
+        'custom',
+        style.neckline === 'halter' ? 'Halter ties' : 'Straps',
+        extra,
+      );
+  } else if (style.sleeve !== 'none') {
     // Rib cuffs replace the sleeve's own cuff.
     const sctx = style.ribbing ? { ...ctx, style: { ...style, cuff: 'none' as const } } : ctx;
     const s = draftSleeve(sctx, { front: b.frontArmhole, back: b.backArmhole });
@@ -382,18 +410,22 @@ function dress(ctx0: Ctx, add: Add) {
       sleeve: len(u.sleeve, 'hem'),
     });
   } else if (style.waistSeam) {
-    const b = draftBodice(ctx, { kind: 'waist' });
+    // G3: natural, empire, dropped or basque waist; the hem stays where the length option puts it.
+    const wb = waistedBodice(ctx, lengthFor(ctx, 'skirt'));
+    const b = wb.b;
     const front = style.wrap ? wrapFront(ctx, b.front, overlap) : b.front;
     add('front', 'front_body_panel', 'Bodice front', [withMarks(front, chestPocketMarks(ctx, b))]);
     add('back', 'back_body_panel', 'Bodice back', [b.back]);
     const u = upper(ctx, add, b, front);
     const waistFull = 2 * (b.frontWaist + b.backWaist);
-    const L = lengthFor(ctx, 'skirt');
+    const L = wb.skirtLength;
+    const sctx: Ctx =
+      L === lengthFor(ctx, 'skirt') ? ctx : { ...ctx, style: { ...style, lengthMm: L } };
     let skirtPieces: DraftPiece[];
-    if (style.skirt === 'tiered') skirtPieces = draftTiers(ctx, waistFull, L);
-    else if (style.skirt === 'pleated') skirtPieces = draftPleatedSkirt(ctx, waistFull, L);
+    if (style.skirt === 'tiered') skirtPieces = draftTiers(sctx, waistFull, L);
+    else if (style.skirt === 'pleated') skirtPieces = draftPleatedSkirt(sctx, waistFull, L);
     else
-      skirtPieces = draftSkirt(ctx, {
+      skirtPieces = draftSkirt(sctx, {
         frontWaist: b.frontWaist,
         backWaist: b.backWaist,
         forDress: true,
@@ -403,6 +435,8 @@ function dress(ctx0: Ctx, add: Add) {
       skirtPieces = skirtPieces.map((p) =>
         p.template === 'skirt_front' ? wrapFront(ctx, p, overlap) : p,
       );
+    if (wb.basque) skirtPieces = basqueSkirt(skirtPieces, wb.basque);
+    skirtPieces = slitMarks(ctx, shapeHems(ctx, skirtPieces, L), L);
     add('skirt', 'skirt_panel', style.skirt === 'tiered' ? 'Tiered skirt' : 'Skirt', skirtPieces);
     if (style.wrap) add('ties', 'custom', 'Ties', [draftTies(ctx, waistFull)]);
     ruffleParts(ctx, add, {
@@ -571,6 +605,8 @@ function skirt(ctx0: Ctx, add: Add) {
     const overlap = Math.round(waistFull / 6);
     pieces = pieces.map((p) => (p.template === 'skirt_front' ? wrapFront(ctx, p, overlap) : p));
   }
+  // G3: high-low hem, train, slit.
+  pieces = slitMarks(ctx, shapeHems(ctx, pieces, L), L);
   const patch = style.pockets === 'patch' ? draftFrontPatchPockets(ctx) : null;
   if (patch)
     placePatchOnFront(
@@ -783,3 +819,34 @@ function dungarees(ctx: Ctx, add: Add) {
 }
 
 export { draftWaistband, waistOf };
+
+/**
+ * Basque skirt (G3): the skirt top dips with the bodice at centre front. A gored skirt's side
+ * front gore dips by where it sits across the half front.
+ */
+function basqueSkirt(pieces: DraftPiece[], dip: number): DraftPiece[] {
+  const front = pieces.find((p) => p.template === 'skirt_front');
+  const waistW = (p: DraftPiece | undefined) => {
+    const e = p?.edges.find((x) => x.name === 'waist');
+    return e ? Math.max(...edgePointsOf(p!, e).map((q) => Math.abs(q.x))) : 0;
+  };
+  const cw = waistW(front);
+  const side = pieces.find((p) => p.template === 'skirt_side_front');
+  const half = cw + 2 * waistW(side);
+  return pieces.map((p) => {
+    if (p.template === 'skirt_front') return dipWaist(p, 'waist', dip * 1, false, half);
+    if (p.template === 'skirt_side_front') {
+      // The side gore's waist runs from 1/3 to all of the half front.
+      const sw = waistW(p);
+      return dipWaist(p, 'waist', dip, false, half, cw + sw);
+    }
+    return p;
+  });
+}
+
+const edgePointsOf = (p: DraftPiece, e: { from: number; to: number }) => {
+  const n = p.outline.length;
+  const out = [p.outline[e.from]!];
+  for (let i = e.from; i !== e.to; i = (i + 1) % n) out.push(p.outline[(i + 1) % n]!);
+  return out;
+};

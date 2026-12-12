@@ -62,7 +62,27 @@ export const bodyMeasurementsSchema = z.partialRecord(
 export type BodyMeasurements = Partial<Record<BodyMeasurementKey, number>>;
 
 export const FitOptions = ['fitted', 'regular', 'relaxed', 'oversized'] as const;
-export const NecklineOptions = ['round', 'crew', 'v_neck', 'scoop', 'square', 'boat'] as const;
+/**
+ * Necklines and top lines. G3 (ADR-105): `sweetheart` and `strapless` cut the bodice straight
+ * across below the arms (strapless unless `straps`); `off_shoulder` runs across the upper arms;
+ * `halter` ties at the neck with a low back; `high_neck` adds a stand-up band; `plunge` is a V to
+ * near the waist; `keyhole` a round neck with a slit at centre front.
+ */
+export const NecklineOptions = [
+  'round',
+  'crew',
+  'v_neck',
+  'scoop',
+  'square',
+  'boat',
+  'sweetheart',
+  'strapless',
+  'off_shoulder',
+  'halter',
+  'high_neck',
+  'plunge',
+  'keyhole',
+] as const;
 export const CollarOptions = ['none', 'peter_pan', 'shirt', 'mandarin', 'camp', 'notched'] as const;
 export const SleeveLengthOptions = [
   'none',
@@ -80,6 +100,11 @@ export const SleeveStyleOptions = [
   'bishop',
   'flared',
   'two_piece',
+  // G3: flutter = short circular frill; bell = wide from the elbow; cape = a draped panel from the
+  // shoulder (no underarm seam).
+  'flutter',
+  'bell',
+  'cape',
 ] as const;
 export const CuffOptions = ['none', 'band', 'shirt'] as const;
 export const ClosureOptions = [
@@ -101,6 +126,12 @@ export const SkirtShapeOptions = [
   'circle',
   'tiered',
   'pleated',
+  // G3: six gores, fitted then flaring — from the hip (gored, ball gown) or lower (trumpet,
+  // mermaid).
+  'gored',
+  'trumpet',
+  'mermaid',
+  'ball_gown',
 ] as const;
 export const LengthOptions = [
   'crop',
@@ -155,6 +186,13 @@ export const JacketTypeOptions = [
 /** Lapel shape of a lapel collar (`collar: 'notched'`, G7). */
 export const LapelOptions = ['notched', 'peak', 'shawl'] as const;
 export const BreastedOptions = ['single', 'double'] as const;
+/** G3: straps for strapless / sweetheart top lines. */
+export const StrapOptions = ['none', 'spaghetti', 'wide'] as const;
+/** G3: where a dress bodice meets the skirt. `basque` = a V dipping at centre front. */
+export const WaistPositionOptions = ['natural', 'empire', 'dropped', 'basque'] as const;
+export const HemLineOptions = ['level', 'high_low'] as const;
+export const TrainOptions = ['none', 'sweep', 'court', 'chapel'] as const;
+export const SlitOptions = ['none', 'side', 'front', 'back'] as const;
 export const RuffleOptions = ['hem', 'neckline', 'sleeve'] as const;
 
 export const patternStyleSchema = z.object({
@@ -231,6 +269,18 @@ export const patternStyleSchema = z.object({
   backBelt: z.boolean().optional(),
   /** Tailored trousers: side adjusters (tab + buckle) at the waistband instead of belt loops. */
   sideAdjusters: z.boolean().optional(),
+  // G3 (ADR-105), optional like G7: absent = none / natural / level.
+  /** Strapless and sweetheart top lines: none, spaghetti or wide straps. */
+  straps: z.enum(StrapOptions).optional(),
+  /** Dresses with a waist seam: natural, empire (under the bust), dropped (hip) or basque (V). */
+  waistPosition: z.enum(WaistPositionOptions).optional(),
+  /** Skirts and dresses: level hem or high-low (short front, long back). */
+  hemLine: z.enum(HemLineOptions).optional(),
+  /** Skirts and dresses: a train at the back (sweep 30 cm, court 60 cm, chapel 110 cm). */
+  train: z.enum(TrainOptions).optional(),
+  /** Skirts and dresses: a slit at the side, front or back, and how high it opens above the hem. */
+  slit: z.enum(SlitOptions).optional(),
+  slitHeightMm: z.number().min(50).max(1200).nullable().optional(),
 });
 export type PatternStyle = z.infer<typeof patternStyleSchema>;
 export type PatternStyleInput = z.input<typeof patternStyleSchema>;

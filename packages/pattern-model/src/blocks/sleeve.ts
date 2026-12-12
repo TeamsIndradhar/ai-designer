@@ -1,6 +1,7 @@
 import {
   type Shape,
   clamp,
+  clipBelow,
   cubicPts,
   type DraftPiece,
   edgeLength,
@@ -33,6 +34,10 @@ const CAP_RATIO = {
   flared: 0.24,
   // G7: a tailored sleeve has a high cap.
   two_piece: 0.31,
+  // G3: flutter and cape sleeves have a low cap (they stand away from the arm); bell is set in.
+  flutter: 0.18,
+  bell: 0.28,
+  cape: 0.16,
 } as const;
 
 export function capEaseRange(ctx: Ctx): [number, number] {
@@ -86,6 +91,18 @@ export function draftSleeve(ctx: Ctx, armhole: { front: number; back: number }):
     case 'fitted':
       hemHalf = hw + (Math.max(wristHalf, hw * 0.55) - hw) * t;
       break;
+    case 'flutter':
+      // G3: a short sleeve flaring into a frill (cut on the bias for soft folds).
+      hemHalf = hw * 1.9;
+      break;
+    case 'cape':
+      // G3: a panel hanging from the shoulder, open under the arm.
+      hemHalf = hw * 2.1;
+      break;
+    case 'bell':
+      // G3: fitted to the elbow, then wide (the elbow point is added to the outline below).
+      hemHalf = hw * 1.7;
+      break;
     case 'two_piece':
       // Tailored: tapers to a jacket cuff a little wider than a fitted sleeve (over a shirt cuff).
       hemHalf = hw + (Math.max(wristHalf + 25, hw * 0.62) - hw) * t;
@@ -105,12 +122,19 @@ export function draftSleeve(ctx: Ctx, armhole: { front: number; back: number }):
   if (style.fit === 'oversized' || style.fit === 'relaxed')
     hemHalf = Math.max(hemHalf, hw * 0.85 * (1 - 0.2 * t));
 
+  // G3: a bell sleeve narrows to the elbow first; a cape sleeve's underarm edges stay open.
+  const bell = style.sleeveStyle === 'bell' && L > CH + 200;
+  const cape = style.sleeveStyle === 'cape';
+  const elbowY = CH + (L - CH) * 0.45;
+  const elbowHalf = Math.max(wristHalf + 20, hw * 0.8);
   const o = new Outline(P(0, CH));
-  o.poly('cap', capPts.back)
-    .poly('cap', capPts.front)
-    .line('underarm_front', P(hw + hemHalf, L));
+  o.poly('cap', capPts.back).poly('cap', capPts.front);
+  if (bell) o.line('underarm_front', P(hw + elbowHalf, elbowY));
+  o.line(cape ? 'open_front' : 'underarm_front', P(hw + hemHalf, L));
   o.line('hem', P(hw - hemHalf, L));
-  const shape = o.close('underarm_back');
+  if (bell) o.line('underarm_back', P(hw - elbowHalf, elbowY));
+  const shape = o.close(cape ? 'open_back' : 'underarm_back');
+
   const capLength = edgeLength(
     shape.outline,
     shape.edges.find((e) => e.name === 'cap')!,
@@ -120,6 +144,12 @@ export function draftSleeve(ctx: Ctx, armhole: { front: number; back: number }):
   const pieces: DraftPiece[] = [];
   const markings = [];
   const notes: string[] = [];
+  if (cape)
+    notes.push(
+      'Cape sleeve: hem the front and back edges and leave them open under the arm; sew the cap between the notches, bind the rest of the armhole',
+    );
+  if (style.sleeveStyle === 'flutter')
+    notes.push('Flutter sleeve: cut on the bias, narrow rolled hem');
   const gatherCap = style.sleeveStyle === 'puff';
   if (gatherCap) {
     markings.push(mark('gather', [capPts.back[3]!, P(hw, 0), capPts.front[8]!], 'gather the cap'));
@@ -309,5 +339,49 @@ export function twoPieceSleeve(
     under,
     elbowTop: [P(hb.x + (Bk.x - hb.x) * 0.5, elbowY), P(hf.x + (Fr.x - hf.x) * 0.5, elbowY)],
     underGrain: [P(hemB.x, CH + 40), P(hemB.x, L - 30)],
+  };
+}
+
+/**
+ * Off-shoulder sleeve (G3, ADR-105): the sleeve drafted to the whole armhole, its cap then cut
+ * straight across so the cap left equals the armhole left below the bodice top line (+ a little
+ * ease). The cut is the sleeve's part of the top line (elastic casing).
+ */
+export function cutCapForTopLine(sleeve: DraftPiece, targetCap: number): DraftPiece {
+  const capOf = (sh: { outline: P[]; edges: { name: string; from: number; to: number }[] }) =>
+    sh.edges.filter((e) => e.name === 'cap').reduce((s, e) => s + edgeLength(sh.outline, e), 0);
+  const ys = sleeve.outline.map((q) => q.y);
+  let lo = Math.min(...ys);
+  let hi = Math.max(...ys);
+  for (let i = 0; i < 40; i++) {
+    const mid = (lo + hi) / 2;
+    const cap = capOf(clipBelow(sleeve, () => mid, 'top'));
+    if (cap > targetCap) lo = mid;
+    else hi = mid;
+  }
+  const y = (lo + hi) / 2;
+  const shape = clipBelow(sleeve, () => y, 'top');
+  const top = shape.edges.find((e) => e.name === 'top');
+  return {
+    ...sleeve,
+    outline: shape.outline,
+    edges: shape.edges,
+    notches: sleeve.notches.filter((q) => q.y > y),
+    markings: [
+      ...sleeve.markings.filter((m) => m.points.every((q) => q.y > y)),
+      ...(top
+        ? [
+            mark(
+              'line',
+              [shape.outline[top.from]!, shape.outline[top.to]!],
+              'elastic (top edge casing)',
+            ),
+          ]
+        : []),
+    ],
+    notes: [
+      ...sleeve.notes,
+      'Off-shoulder: the top edge continues the bodice top line; one elastic casing all round',
+    ],
   };
 }

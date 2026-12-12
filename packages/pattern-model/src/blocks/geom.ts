@@ -340,3 +340,100 @@ export function rect(
     .line(names[2], P(0, h))
     .close(names[3]);
 }
+
+/**
+ * Cuts a shape along a top line y = `top(x)` (G3, ADR-105) and keeps the part below it (y ≥ top).
+ * The new edge follows the line and is named `cutName`; other edges keep their names and intakes.
+ * Used for strapless, sweetheart, off-shoulder and halter bodices and for top-line facings.
+ */
+export function clipBelow(shape: Shape, top: (x: number) => number, cutName: string): Shape {
+  const names = segmentNames(shape);
+  const intake: Record<string, number> = {};
+  for (const e of shape.edges) intake[e.name] = (intake[e.name] ?? 0) + e.intakeMm;
+  const n = shape.outline.length;
+  const inside = (p: P) => p.y >= top(p.x) - 1e-6;
+  const g = (a: P, b: P, t: number) => {
+    const q = lerp(a, b, t);
+    return q.y - top(q.x);
+  };
+  const cross = (a: P, b: P) => {
+    let lo = 0;
+    let hi = 1;
+    const sa = g(a, b, 0) >= 0;
+    for (let k = 0; k < 40; k++) {
+      const mid = (lo + hi) / 2;
+      if (g(a, b, mid) >= 0 === sa) lo = mid;
+      else hi = mid;
+    }
+    return lerp(a, b, (lo + hi) / 2);
+  };
+  // The line between two crossing points, sampled every ~8 mm.
+  const along = (from: P, to: P) => {
+    const steps = Math.max(1, Math.ceil(Math.abs(to.x - from.x) / 8));
+    const out: P[] = [];
+    for (let i = 1; i < steps; i++) {
+      const x = from.x + ((to.x - from.x) * i) / steps;
+      out.push(P(x, top(x)));
+    }
+    return out;
+  };
+  // Start from a kept point so every exit is followed by an entry.
+  const start = shape.outline.findIndex(inside);
+  if (start < 0) return { outline: [], edges: [] };
+  const pts: P[] = [];
+  const segs: string[] = [];
+  let exitAt: P | null = null;
+  for (let k = 0; k < n; k++) {
+    const i = (start + k) % n;
+    const a = shape.outline[i]!;
+    const b = shape.outline[(i + 1) % n]!;
+    const name = names[i] ?? 'edge';
+    const ia = inside(a);
+    const ib = inside(b);
+    if (ia) {
+      pts.push(a);
+      segs.push(name);
+    }
+    if (ia && !ib) {
+      exitAt = cross(a, b);
+      pts.push(exitAt);
+      segs.push(cutName);
+    } else if (!ia && ib) {
+      const entry = cross(a, b);
+      for (const q of exitAt ? along(exitAt, entry) : []) {
+        pts.push(q);
+        segs.push(cutName);
+      }
+      pts.push(entry);
+      segs.push(name);
+      exitAt = null;
+    }
+  }
+  // Drop near-duplicate points (keeping the name of the segment that starts there).
+  const outPts: P[] = [];
+  const outSegs: string[] = [];
+  for (let i = 0; i < pts.length; i++) {
+    if (outPts.length && dist(outPts[outPts.length - 1]!, pts[i]!) < 0.05) {
+      outSegs[outSegs.length - 1] = segs[i]!;
+      continue;
+    }
+    outPts.push(pts[i]!);
+    outSegs.push(segs[i]!);
+  }
+  return shapeFromSegments(outPts, outSegs, intake);
+}
+
+/** A top line through points (x ascending), linear between them and flat beyond the ends. */
+export function lineThrough(pts: readonly P[]): (x: number) => number {
+  const s = [...pts].sort((a, b) => a.x - b.x);
+  return (x) => {
+    if (x <= s[0]!.x) return s[0]!.y;
+    for (let i = 1; i < s.length; i++)
+      if (x <= s[i]!.x) {
+        const a = s[i - 1]!;
+        const b = s[i]!;
+        return a.y + ((b.y - a.y) * (x - a.x)) / Math.max(1e-9, b.x - a.x);
+      }
+    return s[s.length - 1]!.y;
+  };
+}

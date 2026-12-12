@@ -1,8 +1,8 @@
 # Designer garments — round 3 (G1–G7): beyond simple tops and bottoms
 
 **Start phrase:** "Continue designer garments" → read `CLAUDE.md`, `PROGRESS.md` (latest session
-entry) and this file, then build the next request whose status is not done (G3 as of 2026-12-12),
-following the "Handoff for the next session" section below. Next: **G3** (Western dress & gown vocabulary).
+entry) and this file, then build the next request whose status is not done (G3 part 2 as of 2026-12-12),
+following the "Handoff for the next session" section below. Next: **G3 part 2** (princess / corset, one-shoulder, cowl, raglan / kimono).
 
 Received 2026-12-12. **Goal (owner):** the platform works well for garments with a clear upper and
 lower part (shirt + trousers, blouse + skirt). Make it useful for **fashion designers**: Western
@@ -53,15 +53,15 @@ full of accessories (bags, shoes, perfume, jewellery); two exact duplicates
 
 ## Requests and build order
 
-| #   | Request                                                                                        | Size | Unlocks        | Status   |
-| --- | ---------------------------------------------------------------------------------------------- | ---- | -------------- | -------- |
-| G1  | Test set + evaluation harness: catalog, expected readings, scorecard per tier                  | S    | measuring all  | done     |
-| G2  | Reading designer inputs: design sheets, dress forms, art styles, back views, notes             | M    | all tiers      | done     |
-| G3  | Western dress & gown vocabulary (necklines, corset, princess, mermaid, ball gown, train, slit) | L    | tier B (women) | proposed |
-| G4  | Indian ethnic families (kurta/anarkali, choli, lehenga, bottoms, sherwani, dupatta, saree)     | L    | tier I         | proposed |
-| G5  | **Style recipes** (ADR): replayable, body-anchored pattern changes; AI may output them         | XL   | tier C         | proposed |
-| G6  | Layers, overlays and drapes (lining, tulle, overskirt, cape, ruching, sculptural trims)        | L    | tier C/D       | proposed |
-| G7  | Men's tailoring gaps (waistcoat, double-breasted, shawl/peak lapel, overcoat, harem pants)     | M    | tier B (men)   | done     |
+| #   | Request                                                                                        | Size | Unlocks        | Status                   |
+| --- | ---------------------------------------------------------------------------------------------- | ---- | -------------- | ------------------------ |
+| G1  | Test set + evaluation harness: catalog, expected readings, scorecard per tier                  | S    | measuring all  | done                     |
+| G2  | Reading designer inputs: design sheets, dress forms, art styles, back views, notes             | M    | all tiers      | done                     |
+| G3  | Western dress & gown vocabulary (necklines, corset, princess, mermaid, ball gown, train, slit) | L    | tier B (women) | part 1 done; part 2 next |
+| G4  | Indian ethnic families (kurta/anarkali, choli, lehenga, bottoms, sherwani, dupatta, saree)     | L    | tier I         | proposed                 |
+| G5  | **Style recipes** (ADR): replayable, body-anchored pattern changes; AI may output them         | XL   | tier C         | proposed                 |
+| G6  | Layers, overlays and drapes (lining, tulle, overskirt, cape, ruching, sculptural trims)        | L    | tier C/D       | proposed                 |
+| G7  | Men's tailoring gaps (waistcoat, double-breasted, shawl/peak lapel, overcoat, harem pants)     | M    | tier B (men)   | done                     |
 
 Order (owner, 2026-12-12): **G1 → G2 → G7 → G3 → G4 → G5 → G6.**
 Projected coverage of the test set: today ≈ 20 % (A); after G3+G4+G7 ≈ 60 % (A+B+I); after G5 ≈ 80 %;
@@ -109,7 +109,13 @@ D stays "approximate pattern + needs a toile".
 - **Honest leftovers:** `details` becomes structured `unsupported[]` = { feature, where on the
   garment, suggested tool or recipe step } and is shown prominently on the review page.
 
-### G3 — Western dress and gown vocabulary (levers C → A → B → D)
+### G3 — Western dress and gown vocabulary (levers C → A → B → D) — part 1 ✅ built (ADR-105)
+
+**Part 1 (built):** sweetheart, strapless, off-shoulder, halter, high neck, plunge, keyhole; straps; waist
+natural / empire / dropped / basque; gored, trumpet, mermaid, ball gown (+ petticoat, horsehair braid);
+high-low, train, slit; bell, flutter, cape sleeves; BOM notions. **Part 2 (next):** princess seams (from
+shoulder or armhole), corset bodice (panels + boning channels + lining, lacing or back zip), one-shoulder
+(left / right, the front unfolded), cowl (bias), raglan and kimono sleeves.
 
 - Necklines / top lines: `sweetheart`, `strapless_straight`, `off_shoulder`, `halter`,
   `one_shoulder` (left/right), `high_neck`, `plunge`, `cowl` (simple, bias), `keyhole`.
@@ -196,25 +202,23 @@ Built as jacket kinds (`waistcoat`, `overcoat`) instead of a new family — see 
 5. **Evaluation runs:** the organisation's configured routing (`.env`: Gemini flash first) for the
    baseline; no separate budget was named — the harness prints the call count and needs `--yes`.
 
-## Handoff for the next session (2026-12-12, after G7)
+## Handoff for the next session (2026-12-12, after G3 part 1)
 
-- **G7 is built** (ADR-104), committed in the owner's folder. Owner to try: _Start from blocks →
-  Suit with waistcoat_; in a blazer change Lapel to Peak / Shawl and Fastening to Double-breasted;
-  Sleeve style → Two-piece; trousers Leg → Harem / Extra wide, Side adjusters. Then rerun
-  `pnpm eval:sketches --yes --folder man-sketch` and `--folder man-outfit` (baseline still pending).
-- **Remote session setup:** as before — in the owner's folder
-  `git archive --format=tar.gz -o "Claude outputs/repo-sync.tgz" HEAD`, stage, unpack in the cloud
-  workspace, `pnpm install --frozen-lockfile`, `TURBO_TELEMETRY_DISABLED=1
-PRISMA_SCHEMA_ENGINE_BINARY=/bin/true npx turbo run lint typecheck test --concurrency=1 --continue`.
-  Copy back a tar of the changed files, unpack and commit in the owner's folder, delete the tarballs
-  (deleting needs the owner's permission prompt).
-- **Known simplifications (G7):** no elbow dart / sleeve pitch on two-piece sleeves; shawl collar
-  is a separate collar meeting the lapel at a hidden 12 mm gorge, not cut in one with the front;
-  back belt and side adjusters are not drawn on the flats (pieces and marks only).
-- **Next: G3** — Western dress & gown vocabulary (necklines/top lines, corset + princess bodice,
-  waist positions, mermaid / ball gown / gored skirts, train, slit, high-low; cap / flutter / cape /
-  bell sleeves). Start from `garment-model/src/schema/pattern-spec.ts` (follow ADR-104: new fields
-  optional), `pattern-model/src/blocks/bodice.ts` + `skirt.ts`, flats, then `design-ai` checklists
-  and `sketch-eval.ts` option predicates.
+- **G3 part 1 is built** (ADR-105), committed in the owner's folder. Owner to try: a dress with
+  Neckline → Sweetheart + Straps → Spaghetti, Skirt → Mermaid, Train → Court; Strapless + Ball gown +
+  Waist position → Basque (see the tech pack BOM: tulle, horsehair braid, boning); Off-shoulder with
+  short sleeves; a skirt with Hem line → High-low. Then rerun `pnpm eval:sketches --yes --folder
+women-sketch` (baseline still pending).
+- **Remote session setup:** unchanged (see the G7 notes in PROGRESS): `git archive` → stage → unpack →
+  `pnpm install --frozen-lockfile` → `npx turbo run lint typecheck test --concurrency=1 --continue`.
+- **G3 part 2 notes:** princess seams = move the bust dart into the shoulder / armhole
+  (`cad/construct.ts` `moveDart` works on `Piece`; or draft the seam line through the dart legs and
+  split with a polyline — a `splitAlong(shape, polyline)` helper next to `geom.clipBelow`); corset =
+  princess front + side front + back panels, boning channel marks (`boning …` labels → BOM), lining
+  copies, lacing / zip at CB; one-shoulder needs a whole (unfolded) front — check how flats draw a
+  piece that is neither halved nor mirrored (`emit`, `part.half`); cowl = deep front drop + bias
+  grain + self facing; raglan / kimono change the bodice armhole and the sleeve together.
+- **Known simplifications (part 1):** flats draw bell sleeves without the elbow shape; mermaid hems
+  show small corners at the gore seams; off-shoulder sleeve tops are drawn from the cap's crown.
 - **Open with the owner:** source for the Indian size chart values (G4); baseline scorecard
   results (G1 "Results").

@@ -35,7 +35,8 @@ the upper checklist (A), nothing in B, a raglan block that reshapes bodice armho
 - Size charts are approximate European charts, one base size; no grading to a size range.
 - Blocks are standard flat-pattern drafts: good starting patterns, not fitted production patterns
   (status stays _provisional_ until a pattern maker confirms).
-- Not drafted yet: raglan / kimono / dolman sleeves, princess seams, godets, set-in waistband
+- Not drafted yet: raglan / kimono / dolman sleeves, princess seams and corset bodices,
+  one-shoulder and cowl necklines (G3 part 2), godets, set-in waistband
   facings for faced waists, jeans back yoke, lapel roll shaping (no elbow dart or pitch
   adjustment on two-piece sleeves), linings with ease details, stretch reductions for knits beyond simple ease.
 - Some details are simplified: pocket bags are standard shapes; the slant pocket bag is not traced

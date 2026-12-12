@@ -96,38 +96,63 @@ const legged = (f: PatternFamily) => f === 'trousers' || f === 'jumpsuit' || f =
  * description.
  */
 export const EVAL_FEATURES: Record<string, { words: RegExp; option?: StylePredicate }> = {
-  sweetheart: { words: /sweetheart/i },
-  strapless: { words: /strapless|bandeau|bustier|tube/i },
-  off_shoulder: { words: /off[- ]?(the[- ])?shoulder|bardot/i },
-  halter: { words: /halter/i },
+  // G3 (ADR-105): top lines, waist positions, gown skirts, hems, sleeves.
+  sweetheart: { words: /sweetheart/i, option: (s) => s.neckline === 'sweetheart' },
+  strapless: {
+    words: /strapless|bandeau|bustier|tube/i,
+    option: (s) =>
+      ['strapless', 'sweetheart'].includes(s.neckline) && (s.straps ?? 'none') === 'none',
+  },
+  off_shoulder: {
+    words: /off[- ]?(the[- ])?shoulder|bardot/i,
+    option: (s) => s.neckline === 'off_shoulder',
+  },
+  halter: { words: /halter/i, option: (s) => s.neckline === 'halter' },
   one_shoulder: { words: /one[- ]?shoulder|single[- ]shoulder|asymmetric(al)? (neck|shoulder)/i },
-  high_neck: { words: /high[- ]?neck|turtle ?neck|mock[- ]?neck|funnel/i },
+  high_neck: {
+    words: /high[- ]?neck|turtle ?neck|mock[- ]?neck|funnel/i,
+    option: (s) => s.neckline === 'high_neck',
+  },
   square_neck: { words: /square/i, option: (s) => s.neckline === 'square' },
-  v_neck: { words: /v[- ]?neck|plunge|deep v/i, option: (s) => s.neckline === 'v_neck' },
+  v_neck: {
+    words: /v[- ]?neck|plunge|deep v/i,
+    option: (s) => s.neckline === 'v_neck' || s.neckline === 'plunge',
+  },
   cowl: { words: /cowl/i },
-  cutout: { words: /cut[- ]?out|keyhole/i },
+  cutout: { words: /cut[- ]?out|keyhole/i, option: (s) => s.neckline === 'keyhole' },
   corset: { words: /corset|bustier|bon(ing|ed)/i },
   princess_seams: { words: /princess/i },
-  empire: { words: /empire/i },
-  v_waist: { words: /(v|point(ed)?|basque)[- ]waist/i },
+  empire: { words: /empire/i, option: (s, f) => f === 'dress' && s.waistPosition === 'empire' },
+  v_waist: {
+    words: /(v|point(ed)?|basque)[- ]waist/i,
+    option: (s, f) => f === 'dress' && s.waistPosition === 'basque',
+  },
   peplum: { words: /peplum/i, option: (s) => s.peplum },
-  mermaid: { words: /mermaid|trumpet|fishtail/i },
+  mermaid: {
+    words: /mermaid|trumpet|fishtail/i,
+    option: (s, f) => skirted(f) && ['mermaid', 'trumpet'].includes(s.skirt),
+  },
   ball_gown: {
     words: /ball[- ]?gown|full (gathered |circle )?skirt|voluminous/i,
     option: (s, f) =>
       skirted(f) &&
-      ['gathered', 'circle', 'half_circle', 'tiered', 'pleated'].includes(s.skirt) &&
-      ['floor', 'ankle'].includes(s.length),
+      (s.skirt === 'ball_gown' ||
+        (['gathered', 'circle', 'half_circle', 'tiered', 'pleated', 'gored'].includes(s.skirt) &&
+          ['floor', 'ankle'].includes(s.length))),
   },
   a_line: {
     words: /a[- ]line|flared skirt|fit[- ]and[- ]flare/i,
-    option: (s, f) => skirted(f) && ['a_line', 'flared', 'half_circle', 'circle'].includes(s.skirt),
+    option: (s, f) =>
+      skirted(f) && ['a_line', 'flared', 'half_circle', 'circle', 'gored'].includes(s.skirt),
   },
   tiered: { words: /tier/i, option: (s, f) => skirted(f) && s.skirt === 'tiered' },
-  train: { words: /train/i },
-  slit: { words: /slit/i },
-  side_slits: { words: /slit/i },
-  high_low: { words: /high[- ]?low|asymmetric(al)? hem|dipped hem/i },
+  train: { words: /train/i, option: (s, f) => skirted(f) && (s.train ?? 'none') !== 'none' },
+  slit: { words: /slit/i, option: (s, f) => skirted(f) && (s.slit ?? 'none') !== 'none' },
+  side_slits: { words: /slit/i, option: (s, f) => skirted(f) && s.slit === 'side' },
+  high_low: {
+    words: /high[- ]?low|asymmetric(al)? hem|dipped hem/i,
+    option: (s, f) => skirted(f) && s.hemLine === 'high_low',
+  },
   asymmetric: { words: /asymmetr/i },
   wrap: { words: /wrap/i, option: (s) => s.wrap },
   drape: { words: /drap|swag|sash|twist/i },
@@ -136,10 +161,16 @@ export const EVAL_FEATURES: Record<string, { words: RegExp; option?: StylePredic
   ruffles: { words: /ruffle|frill|flounce/i, option: (s) => s.ruffles.length > 0 },
   overskirt: { words: /overskirt|over[- ]?skirt|overlay|open[- ]front skirt/i },
   cape: { words: /cape|cloak/i },
-  cape_sleeve: { words: /cape[- ]sleeve|flutter|draped sleeve/i },
+  cape_sleeve: {
+    words: /cape[- ]sleeve|flutter|draped sleeve/i,
+    option: (s) => s.sleeveStyle === 'cape' || s.sleeveStyle === 'flutter',
+  },
   puff_sleeve: { words: /puff/i, option: (s) => s.sleeveStyle === 'puff' },
   bishop_sleeve: { words: /bishop|balloon sleeve/i, option: (s) => s.sleeveStyle === 'bishop' },
-  bell_sleeve: { words: /bell|flared sleeve/i, option: (s) => s.sleeveStyle === 'flared' },
+  bell_sleeve: {
+    words: /bell|flared sleeve/i,
+    option: (s) => s.sleeveStyle === 'flared' || s.sleeveStyle === 'bell',
+  },
   sheer_sleeve: { words: /sheer|organza|tulle|chiffon/i },
   sleeveless: { words: /sleeveless/i, option: (s) => s.sleeve === 'none' },
   long_sleeve: { words: /long[- ]sleeve/i, option: (s) => s.sleeve === 'long' },

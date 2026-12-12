@@ -211,7 +211,13 @@ function garmentChecks(
     'waist_front',
     'Bodice ↔ skirt (front waist)',
     [{ template: 'bodice_front', edge: 'waist' }],
-    [{ template: 'skirt_front', edge: 'waist' }],
+    [
+      { template: 'skirt_front', edge: 'waist' },
+      // G3: a gored skirt's half front is the centre gore half + one side gore.
+      ...(byTemplate.has('skirt_side_front')
+        ? [{ template: 'skirt_side_front', edge: 'waist' }]
+        : []),
+    ],
     [-6, 6],
     'Bodice and skirt waists must match once darts and gathers are sewn.',
   );
@@ -219,10 +225,33 @@ function garmentChecks(
     'waist_back',
     'Bodice ↔ skirt (back waist)',
     [{ template: 'bodice_back', edge: 'waist' }],
-    [{ template: 'skirt_back', edge: 'waist' }],
+    [
+      { template: 'skirt_back', edge: 'waist' },
+      ...(byTemplate.has('skirt_side_back')
+        ? [{ template: 'skirt_side_back', edge: 'waist' }]
+        : []),
+    ],
     [-6, 6],
     'Bodice and skirt waists must match once darts and gathers are sewn.',
   );
+  if (byTemplate.has('skirt_side_front')) {
+    check(
+      'gore_front',
+      'Gore seams (centre front ↔ side front gore)',
+      [{ template: 'skirt_front', edge: 'side' }],
+      [{ template: 'skirt_side_front', edge: 'side_b' }],
+      [-3, 3],
+      'Neighbouring gores are sewn edge to edge.',
+    );
+    check(
+      'gore_side',
+      'Side seams (side front ↔ side back gore)',
+      [{ template: 'skirt_side_front', edge: 'side' }],
+      [{ template: 'skirt_side_back', edge: 'side' }],
+      [-3, 3],
+      'The side seam joins the front and back side gores.',
+    );
+  }
   if (byTemplate.has('bodice_front') && byTemplate.has('trouser_front')) {
     check(
       'waist_legs',
@@ -240,7 +269,8 @@ function garmentChecks(
       'The legs join the bodice at the waist.',
     );
   }
-  if (!byTemplate.has('bodice_front'))
+  // (A gored skirt's side seam is between the side gores: checked as gore_side.)
+  if (!byTemplate.has('bodice_front') && !byTemplate.has('skirt_side_front'))
     check(
       'skirt_side',
       'Skirt side seams (front ↔ back)',
@@ -272,6 +302,12 @@ function garmentChecks(
         : [
             { template: 'skirt_front', edge: 'waist', factor: 2 },
             { template: 'skirt_back', edge: 'waist', factor: 2 },
+            ...(byTemplate.has('skirt_side_front')
+              ? [
+                  { template: 'skirt_side_front', edge: 'waist', factor: 2 },
+                  { template: 'skirt_side_back', edge: 'waist', factor: 2 },
+                ]
+              : []),
           ],
       [{ template: 'waistband', edge: 'long' }],
       !st || opens ? [25, 50] : [-6, 6],
@@ -319,14 +355,16 @@ function garmentChecks(
       'Front and back side seams must match.',
     );
   }
+  // G3: a bodice cut along a top line is faced along it.
+  const topFaced = (byTemplate.get('facing_front')?.edges ?? []).some((e) => e.name === 'top');
   if (byTemplate.has('facing_front'))
     check(
       'facing',
-      'Neckline ↔ front facing',
-      [{ template: F, edge: 'neck' }],
-      [{ template: 'facing_front', edge: 'neck' }],
+      topFaced ? 'Top line ↔ front top facing' : 'Neckline ↔ front facing',
+      [{ template: F, edge: topFaced ? 'top' : 'neck' }],
+      [{ template: 'facing_front', edge: topFaced ? 'top' : 'neck' }],
       [-2, 2],
-      'The facing follows the neckline.',
+      topFaced ? 'The top facing follows the top line.' : 'The facing follows the neckline.',
     );
   return out;
 }

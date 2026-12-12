@@ -2,6 +2,11 @@ import type { AiImageInput, AiProvider, AiUsage } from '@ai-designer/ai';
 import {
   BackPocketOptions,
   BreastedOptions,
+  HemLineOptions,
+  SlitOptions,
+  StrapOptions,
+  TrainOptions,
+  WaistPositionOptions,
   ClosureOptions,
   CollarOptions,
   CuffOptions,
@@ -428,6 +433,11 @@ const styleReadingSchema = z
     breasted: lenient(BreastedOptions),
     backBelt: bool,
     sideAdjusters: bool,
+    straps: lenient(StrapOptions),
+    waistPosition: lenient(WaistPositionOptions),
+    hemLine: lenient(HemLineOptions),
+    train: lenient(TrainOptions),
+    slit: lenient(SlitOptions),
     ribbing: bool,
     peplum: bool,
     wrap: bool,
@@ -557,7 +567,16 @@ const opt = (name: string, values: readonly string[], cue = '') =>
 
 const UPPER = [
   opt('fit', FitOptions),
-  opt('neckline', NecklineOptions, 'when there is no collar'),
+  opt(
+    'neckline',
+    NecklineOptions,
+    'when there is no collar. strapless = straight across under the arms; sweetheart = dips at centre front between two curves over the bust; off_shoulder = across the upper arms, shoulders bare; halter = ties or fastens behind the neck, shoulders and back bare; high_neck = stand-up band to the throat; plunge = V to near the waist; keyhole = round neck with a slit or opening at the front',
+  ),
+  opt(
+    'straps',
+    StrapOptions,
+    'strapless / sweetheart tops: spaghetti = thin cords; wide = 2–4 cm straps',
+  ),
   opt(
     'collar',
     CollarOptions,
@@ -567,7 +586,7 @@ const UPPER = [
   opt(
     'sleeveStyle',
     SleeveStyleOptions,
-    'puff = gathered; flared = widening; two_piece = tailored jacket or coat sleeve with a seam at the back of the arm; straight otherwise',
+    'puff = gathered; flared = widening; bell = fitted to the elbow then very wide; flutter = short loose frill; cape = panel falling from the shoulder, open under the arm; two_piece = tailored jacket or coat sleeve with a seam at the back of the arm; straight otherwise',
   ),
   opt('cuff', CuffOptions, 'shirt = buttoned cuff; band = narrow band; none = hemmed'),
   opt(
@@ -594,6 +613,17 @@ const UPPER = [
   ),
   '  - pocketCount: 1 | 2 (chest pockets); darts: true | false',
 ];
+/** G3: hem line, train and slit (dresses and skirts). */
+const HEMS = [
+  opt('hemLine', HemLineOptions, 'high_low = clearly shorter at the front than at the back'),
+  opt(
+    'train',
+    TrainOptions,
+    'fabric trailing on the floor behind: sweep = short, court = about 60 cm, chapel = long',
+  ),
+  opt('slit', SlitOptions, 'an opening up from the hem'),
+];
+
 const BOTTOM = [
   opt('fit', FitOptions),
   opt(
@@ -670,10 +700,16 @@ function checklist(type: SketchGarmentType): string[] {
         ...UPPER,
         '  - waistSeam: true when bodice and skirt are joined at the waist; yoke: true for a frock yoke across the chest with the skirt gathered below it',
         opt(
+          'waistPosition',
+          WaistPositionOptions,
+          'empire = seam just under the bust; dropped = seam at the low hip; basque = waist seam dipping to a V at centre front; natural otherwise',
+        ),
+        opt(
           'skirt',
           SkirtShapeOptions,
-          'gathered = soft folds at the waist; a_line = smooth flare; circle = deep waves; tiered = horizontal tiers; pleated = knife pleats',
+          'gathered = soft folds at the waist; a_line = smooth flare; circle = deep waves; tiered = horizontal tiers; pleated = knife pleats; gored = panels with vertical seams flaring from the hip; trumpet = fitted over the hips, flaring from mid-thigh; mermaid = fitted to the knee, flaring below; ball_gown = very full floor-length skirt (petticoat)',
         ),
+        ...HEMS,
         '  - tiers: number of tiers (tiered only)',
         opt('length', ['mini', 'above_knee', 'knee', 'midi', 'ankle', 'floor']),
         opt('pockets', ['none', 'side_seam', 'patch']),
@@ -683,6 +719,7 @@ function checklist(type: SketchGarmentType): string[] {
     case 'skirt':
       return [
         opt('skirt', SkirtShapeOptions),
+        ...HEMS,
         '  - tiers: number (tiered only)',
         opt('length', ['mini', 'above_knee', 'knee', 'midi', 'ankle', 'floor']),
         '  - waistband: true | false',
@@ -1228,6 +1265,20 @@ function fixStyle(
   const bottoms = family === 'trousers' || family === 'skirt';
   if (family !== 'top') delete style['topType'];
   if (family !== 'jacket') delete style['jacketType'];
+  // G3: waist positions belong to dresses, hems / trains / slits to dresses and skirts, straps
+  // to strapless and sweetheart tops.
+  if (family !== 'dress') delete style['waistPosition'];
+  if (family !== 'dress' && family !== 'skirt')
+    for (const k of ['hemLine', 'train', 'slit']) delete style[k];
+  if (!['strapless', 'sweetheart'].includes(String(style['neckline']))) delete style['straps'];
+  if (
+    ['strapless', 'sweetheart', 'halter'].includes(String(style['neckline'])) &&
+    style['sleeve'] &&
+    style['sleeve'] !== 'none'
+  ) {
+    style['sleeve'] = 'none';
+    notes.push(`${label}: a ${String(style['neckline'])} top has no set-in sleeves — left off`);
+  }
   if (bottoms)
     for (const k of [
       'neckline',

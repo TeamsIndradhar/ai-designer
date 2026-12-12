@@ -302,3 +302,53 @@ export function draftSideAdjusters(ctx: Ctx): DraftPiece {
     },
   );
 }
+
+/**
+ * Straps for strapless / sweetheart tops and ties for a halter (G3, ADR-105). Strap length runs
+ * from the front top line over the shoulder to the back top line (+ 40 mm to adjust); spaghetti
+ * straps are bias tubes, wide straps folded strips.
+ */
+export function draftTopLineExtras(ctx: Ctx, b: BodiceResult): DraftPiece[] {
+  const t = b.topLines;
+  if (!t) return [];
+  const st = ctx.style;
+  if (st.neckline === 'halter') {
+    const L = ctx.kids ? 300 : 450;
+    const w = ctx.kids ? 20 : 25;
+    return [
+      piece('halter_tie', 'Halter tie', rect(L, w * 2 + 10, ['long', 'end', 'long_b', 'end_b']), {
+        cutQuantity: 2,
+        foldLine: { from: P(0, w + 5), to: P(L, w + 5) },
+        grainline: { from: P(20, w), to: P(L - 20, w) },
+        notes: ['Cut 2; fold, stitch and turn; sewn into the top corners, tied behind the neck'],
+        inputs: { length: L },
+      }),
+    ];
+  }
+  if (!st.straps || st.straps === 'none') return [];
+  const xf = Math.max(30, (ctx.m.bust_span / 2) * 0.9);
+  const xb = Math.max(30, (ctx.m.across_back / 2) * 0.6);
+  const L = Math.round(t.front(xf) + t.back(xb) + (ctx.kids ? 20 : 40));
+  const spaghetti = st.straps === 'spaghetti';
+  const w = spaghetti ? (ctx.kids ? 25 : 30) : ctx.kids ? 50 : 70;
+  return [
+    piece(
+      'dress_strap',
+      spaghetti ? 'Spaghetti strap' : 'Strap',
+      rect(L, w, ['long', 'end', 'long_b', 'end_b']),
+      {
+        cutQuantity: 2,
+        grainline: spaghetti
+          ? { from: P(20, w * 0.2), to: P(20 + w * 0.6, w * 0.8) }
+          : { from: P(20, w / 2), to: P(L - 20, w / 2) },
+        notes: [
+          spaghetti
+            ? 'Cut 2 on the bias; sew into a tube and turn (finished about 6 mm)'
+            : 'Cut 2; fold in half lengthwise, stitch and turn (finished about 30 mm)',
+          'Length includes 40 mm to adjust at the fitting',
+        ],
+        inputs: { length: L },
+      },
+    ),
+  ];
+}

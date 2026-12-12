@@ -1,6 +1,11 @@
 import {
   BackPocketOptions,
   BreastedOptions,
+  HemLineOptions,
+  SlitOptions,
+  StrapOptions,
+  TrainOptions,
+  WaistPositionOptions,
   ClosureOptions,
   CollarOptions,
   CuffOptions,
@@ -117,7 +122,7 @@ const KEYS: Record<PartId, (family: string) => string[]> = {
         ? ['jacketType', 'collar', 'lapel', 'closure', 'breasted', 'pockets', 'hemShape', 'fit']
         : f === 'top'
           ? ['topType', 'neckline', 'collar', 'closure', 'fit', 'hemShape', 'darts', 'pockets']
-          : ['neckline', 'collar', 'closure', 'fit', 'darts', 'pockets'],
+          : ['neckline', 'straps', 'collar', 'closure', 'fit', 'darts', 'pockets', 'waistPosition'],
   back: (f) =>
     f === 'top'
       ? ['yoke', 'backPleat', 'hemShape', 'fit']
@@ -125,7 +130,7 @@ const KEYS: Record<PartId, (family: string) => string[]> = {
         ? ['hood', 'backBelt', 'fit']
         : ['closure', 'fit'],
   yoke: () => ['yoke', 'backPleat'],
-  skirt: () => ['skirt', 'length', 'pockets'],
+  skirt: () => ['skirt', 'length', 'hemLine', 'train', 'slit', 'pockets'],
   legs: () => ['leg', 'length', 'fit', 'pockets', 'backPockets', 'pleats', 'turnUps'],
   waistband: () => ['waistbandType', 'beltLoops', 'sideAdjusters'],
   pocket: (f) => (f === 'trousers' || f === 'dungarees' ? ['pockets', 'backPockets'] : ['pockets']),
@@ -174,6 +179,11 @@ const OPTIONS: Record<string, readonly (string | boolean | number)[]> = {
   breasted: BreastedOptions,
   backBelt: [true, false],
   sideAdjusters: [true, false],
+  straps: StrapOptions,
+  waistPosition: WaistPositionOptions,
+  hemLine: HemLineOptions,
+  train: TrainOptions,
+  slit: SlitOptions,
 };
 
 export const KEY_LABELS: Record<string, string> = {
@@ -205,6 +215,11 @@ export const KEY_LABELS: Record<string, string> = {
   breasted: 'Fastening',
   backBelt: 'Back belt',
   sideAdjusters: 'Side adjusters',
+  straps: 'Straps',
+  waistPosition: 'Waist',
+  hemLine: 'Hem line',
+  train: 'Train',
+  slit: 'Slit',
 };
 
 const VALUE_LABELS: Record<string, string> = {
@@ -225,6 +240,34 @@ const VALUE_LABELS: Record<string, string> = {
   extra_wide: 'Extra wide',
   welt: 'Welt',
   pointed: 'Pointed (waistcoat)',
+  sweetheart: 'Sweetheart',
+  strapless: 'Strapless',
+  off_shoulder: 'Off-shoulder',
+  halter: 'Halter',
+  high_neck: 'High neck',
+  plunge: 'Plunge',
+  keyhole: 'Keyhole',
+  spaghetti: 'Spaghetti',
+  wide: 'Wide',
+  natural: 'Natural',
+  empire: 'Empire',
+  dropped: 'Dropped',
+  basque: 'Basque (V)',
+  level: 'Level',
+  high_low: 'High-low',
+  sweep: 'Sweep train',
+  court: 'Court train',
+  chapel: 'Chapel train',
+  side: 'Side',
+  front: 'Front',
+  back: 'Back',
+  gored: 'Gored (6 panels)',
+  trumpet: 'Trumpet',
+  mermaid: 'Mermaid',
+  ball_gown: 'Ball gown',
+  flutter: 'Flutter',
+  bell: 'Bell',
+  cape: 'Cape',
   shirt_jacket: 'Shirt jacket',
   v_neck: 'V-neck',
   back_zip: 'Back zip',

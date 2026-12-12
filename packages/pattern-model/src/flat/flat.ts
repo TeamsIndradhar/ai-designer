@@ -500,6 +500,84 @@ function draw(pieces: readonly PatternPiece[], view: FlatView, opts: FlatOptions
     }
   }
 
+  // G3: side gores hang from the centre gore's side seam (a rigid turn + move, seam on seam).
+  for (const [k, to] of [
+    ['skirt_side_front', 'skirt_front'],
+    ['skirt_side_back', 'skirt_back'],
+  ] as const) {
+    const g = groups.get(k);
+    const parent = groups.get(to);
+    if (!g || g.place || !parent?.place) continue;
+    const theirs = flatEdge(parent, 'side');
+    const mine = groupEdge(g, 'side_b');
+    if (!theirs || !mine || theirs.length < 2 || mine.pts.length < 2) continue;
+    const byY = (pts: Pt[]) => {
+      const a = pts[0]!;
+      const b = pts[pts.length - 1]!;
+      return a.y <= b.y ? [a, b] : [b, a];
+    };
+    const [a0, a1] = byY(theirs);
+    const [m0, m1] = byY(mine.pts);
+    const ang = Math.atan2(a1!.y - a0!.y, a1!.x - a0!.x) - Math.atan2(m1!.y - m0!.y, m1!.x - m0!.x);
+    const c = Math.cos(ang);
+    const sn = Math.sin(ang);
+    const rigid = (p: Pt): Pt => {
+      const x = p.x - m0!.x;
+      const y = p.y - m0!.y;
+      return { x: a0!.x + x * c - y * sn, y: a0!.y + x * sn + y * c };
+    };
+    // Both seams curve outwards: bend the gore so its seam lies on the centre gore's seam,
+    // fully at the seam and fading to nothing at the gore's other side.
+    const seamMine = (
+      mine.pts[0]!.y <= mine.pts[mine.pts.length - 1]!.y ? mine.pts : [...mine.pts].reverse()
+    ).map(rigid);
+    const seamTheirs =
+      theirs[0]!.y <= theirs[theirs.length - 1]!.y ? theirs : [...theirs].reverse();
+    const atFrac = (pts: Pt[], f: number): Pt => {
+      const L = polyLength(pts);
+      let d = f * L;
+      for (let i = 1; i < pts.length; i++) {
+        const sl = dist(pts[i - 1]!, pts[i]!);
+        if (d <= sl || i === pts.length - 1) {
+          const t = sl > 0 ? Math.min(1, d / sl) : 0;
+          return add(pts[i - 1]!, mul(sub(pts[i]!, pts[i - 1]!), t));
+        }
+        d -= sl;
+      }
+      return pts[pts.length - 1]!;
+    };
+    const span = Math.max(
+      1,
+      ...g.parts.flatMap((pt) => pt.outline.map((q) => dist(rigid(pt.darts(q)), seamMine[0]!))),
+    );
+    // Nearest point of my (rigidly placed) seam and its fraction along the seam.
+    const nearest = (q: Pt): { at: Pt; f: number } => {
+      const total = polyLength(seamMine);
+      let best = { at: seamMine[0]!, f: 0, d: Infinity };
+      let run = 0;
+      for (let i = 1; i < seamMine.length; i++) {
+        const a = seamMine[i - 1]!;
+        const b = seamMine[i]!;
+        const ab = sub(b, a);
+        const L2 = dot(ab, ab) || 1;
+        const t = Math.max(0, Math.min(1, dot(sub(q, a), ab) / L2));
+        const at = add(a, mul(ab, t));
+        const d = dist(q, at);
+        if (d < best.d) best = { at, f: (run + t * Math.sqrt(L2)) / Math.max(1, total), d };
+        run += Math.sqrt(L2);
+      }
+      return best;
+    };
+    g.place = (p) => {
+      const q = rigid(p);
+      const n = nearest(q);
+      const d = sub(atFrac(seamTheirs, n.f), n.at);
+      const s = Math.min(1, dist(q, n.at) / (span * 0.6));
+      return add(q, mul(d, 1 - s));
+    };
+    order.push(g);
+  }
+
   const right = opts.overlap === 'right';
   const sideUp = (side: 'left' | 'right') => (view === 'front') === (side === 'left');
   const emit = (g: Group, part: Prepared, poly: Pt[], role: FlatRole) => {
@@ -802,6 +880,30 @@ function draw(pieces: readonly PatternPiece[], view: FlatView, opts: FlatOptions
       shapes.push(...emit(g, { ...g.parts[0]!, half: true, fold: false }, poly, 'band'));
       lines.push({ kind: 'stitch', points: closeRing(inset(poly, 3)), over: shapes.length });
       drawn.add(strapP.pieceId);
+    }
+  }
+  // G3: dress straps from the top line of a strapless / sweetheart bodice up over the shoulder.
+  const dressStrap = pieceOf('dress_strap');
+  const topG = order.find((g) => groupEdge(g, 'top'));
+  if (dressStrap && topG?.place) {
+    const top = flatEdge(topG, 'top');
+    if (top?.length) {
+      const xs = top.map((q) => q.x);
+      const x0 = Math.min(...xs) + (Math.max(...xs) - Math.min(...xs)) * 0.42;
+      const at = top.reduce((m, q) => (Math.abs(q.x - x0) < Math.abs(m.x - x0) ? q : m));
+      const ys = dressStrap.outline.map((q) => q.y);
+      const cut = Math.max(...ys) - Math.min(...ys);
+      const w = cut <= 35 ? 6 : 30;
+      const ground = topG.place({ x: 0, y: 0 }).y + 10;
+      const poly = [
+        { x: at.x - w / 2, y: at.y + 2 },
+        { x: at.x + w / 2, y: at.y + 2 },
+        { x: at.x + w / 2 + 12, y: ground },
+        { x: at.x - w / 2 + 12, y: ground },
+      ];
+      const g = groups.get('dress_strap')!;
+      shapes.push(...emit(g, { ...g.parts[0]!, half: true, fold: false }, poly, 'band'));
+      drawn.add(dressStrap.pieceId);
     }
   }
   // Wrap ties hanging from the side of the waist.
@@ -1360,8 +1462,8 @@ function pocketShape(p: PatternPiece, a: Pt, b: Pt): Pt[] {
   return vis.map((q) => add(a, add(mul(u, (q.x - x0) * s), mul(v, (q.y - top) * s))));
 }
 
-function markingLines(part: Prepared, w: Warp): Omit<FlatLine, 'over'>[] {
-  const out: Omit<FlatLine, 'over'>[] = [];
+function markingLines(part: Prepared, w: Warp): (Omit<FlatLine, 'over'> & { solo?: boolean })[] {
+  const out: (Omit<FlatLine, 'over'> & { solo?: boolean })[] = [];
   const sample = (a: Pt, b: Pt, n = 8) =>
     Array.from({ length: n + 1 }, (_, i) => w(add(a, mul(sub(b, a), i / n))));
   for (const m of part.piece.markings ?? []) {
@@ -1411,6 +1513,13 @@ function markingLines(part: Prepared, w: Warp): Omit<FlatLine, 'over'>[] {
       pts.every((q) => Math.abs(q.x - part.clipAt!) < 1)
     ) {
       // The fold of a grown-on facing is the front edge itself.
+    } else if (m.kind === 'line' && /keyhole|slit/i.test(m.label ?? '') && pts.length >= 2) {
+      // G3: keyhole and skirt slits show as an opening line (a front slit on one side only).
+      out.push({
+        kind: 'seam',
+        points: pts.map(w),
+        ...(/left front only/.test(m.label ?? '') ? { solo: true } : {}),
+      });
     } else if (m.kind === 'line' && /crease/i.test(m.label ?? '') && pts.length >= 2) {
       out.push({ kind: 'fold', points: pts.map(w) });
     }

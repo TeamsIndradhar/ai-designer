@@ -51,6 +51,8 @@ interface SizeMaterials {
   buttons: number;
   buttonSize: string | null;
   zips: { label: string; lengthMm: number }[];
+  /** G3: notions drawn as labelled lines (horsehair braid, elastic, boning), total length each. */
+  notions: Map<string, number>;
 }
 
 function materials(
@@ -72,6 +74,7 @@ function materials(
     zips: marks
       .filter((x) => x.m.kind === 'zip')
       .map((x) => ({ label: x.m.label ?? 'Zip', lengthMm: len(x.m.points) })),
+    notions: notionLengths(pieces),
   };
 }
 
@@ -221,6 +224,19 @@ export function bomBySize(
       notes: 'Length from the zip marking in each size; type and colour not specified',
     }),
   );
+  // G3: notions marked on the pattern (per piece × pieces cut).
+  for (const [name] of base.notions)
+    rows.push({
+      item: name[0]!.toUpperCase() + name.slice(1),
+      type: 'trim',
+      placement: 'As marked on the pattern',
+      perSize: each((m) => {
+        const v = m.notions.get(name);
+        return v ? `${((v * 1.05) / 1000).toFixed(2)} m` : '—';
+      }),
+      status: 'estimate',
+      notes: NOTION_NOTES[name] ?? 'Length from the pattern markings + 5 %',
+    });
   rows.push(
     {
       item: 'Main label',
@@ -257,4 +273,26 @@ export function bomBySize(
       'Fabric from a cutting layout of one garment per size; a production marker with several sizes uses less.',
     ],
   };
+}
+
+/** Notions drawn on the pattern as labelled lines (G3, ADR-105). */
+const NOTIONS = ['horsehair braid', 'elastic', 'boning'] as const;
+const NOTION_NOTES: Record<string, string> = {
+  'horsehair braid': 'Stiffens the hem of a full skirt; width to be chosen (25–50 mm usual)',
+  elastic: 'In the top-edge casing; cut 10–15 % shorter than marked so it grips',
+  boning: 'Spiral steel or synthetic boning in channels; lengths from the markings',
+};
+
+function notionLengths(pieces: readonly PatternPiece[]): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const p of pieces)
+    for (const m of p.markings ?? []) {
+      if (m.kind !== 'line') continue;
+      const name = NOTIONS.find((n) => (m.label ?? '').toLowerCase().startsWith(n));
+      if (!name) continue;
+      // A piece cut on the fold is drawn as a half: its line runs on both halves.
+      const n = Math.max(1, p.cutQuantity ?? 1) * (p.foldLine ? 2 : 1);
+      out.set(name, (out.get(name) ?? 0) + len(m.points) * n);
+    }
+  return out;
 }

@@ -84,6 +84,11 @@ export const RECIPES: Record<string, Recipe> = {
     root: 5,
     attach: [att('waist', ['bodice_back'], 'waist'), att('waist', ['back'], 'hem')],
   },
+  // G3: side gores of a six-gore skirt, placed on the centre gore's side seam (flat.ts).
+  skirt_side_front: { role: 'body', views: F },
+  skirt_side_back: { role: 'body', views: B },
+  petticoat_tier_1: { role: 'hidden', views: [] },
+  petticoat_tier_2: { role: 'hidden', views: [] },
   tier_1: {
     role: 'body',
     views: FB,
@@ -150,6 +155,9 @@ export const RECIPES: Record<string, Recipe> = {
   jacket_welt: { role: 'pocket', views: F },
   back_belt: { role: 'hidden', views: [] },
   side_adjuster: { role: 'hidden', views: [] },
+  // G3: straps over the shoulders (drawn in flat.ts); halter ties sit behind the neck.
+  dress_strap: { role: 'strap', views: FB },
+  halter_tie: { role: 'hidden', views: [] },
   ankle_band: { role: 'hidden', views: [] },
   cargo_pocket: { role: 'pocket', views: FB },
   cargo_flap: { role: 'flap', views: FB },

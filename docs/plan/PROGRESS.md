@@ -135,6 +135,17 @@ _(date — iteration — what changed — why — ADR link)_
 
 _Newest first. One entry per session. Keep entries short but sufficient for another machine to resume._
 
+### 2026-12-12 — G3 part 1: Western dresses and gowns (ADR-105) — PART 1 BUILT
+
+- G3 split in two (ADR-105): part 1 now, part 2 (princess / corset, one-shoulder, cowl, raglan / kimono) next.
+- Spec: necklines sweetheart, strapless, off_shoulder, halter, high_neck, plunge, keyhole; skirts gored, trumpet, mermaid, ball_gown; sleeves bell, flutter, cape; optional `straps`, `waistPosition`, `hemLine`, `train`, `slit`, `slitHeightMm`.
+- Engine: `geom.clipBelow` / `lineThrough` (top lines), top facings, straps / halter ties, off-shoulder sleeves cut along the top line (`cutCapForTopLine`), high-neck band; `gown.ts` (empire / dropped / basque, high-low + trains with smooth profiles, slits, `reshapeEdge`); six-gore skirts + tulle petticoat + horsehair braid (`skirt.ts`); new seam checks (gores, top facing), skirt waists sum the gores; flats: dress straps, side gores placed on the centre gore's seam (rigid + fading bend), keyhole / slit lines.
+- BOM: notions from labelled lines (horsehair braid, elastic, boning) per size.
+- Reading: checklist cues and answers for all of the above; strapless / sweetheart / halter drop sleeves; scorecard options for 20 features.
+- Web: editor options (Neckline values, Straps, Waist position, gown skirts, Hem line, Train, Slit, sleeve styles).
+- Tests: pattern-model 243 (new `gown.test.ts` + 8 matrix cases through seam checks and flats), design-ai 58 (new `techpack-bom.test.ts`); all lint/typecheck/test tasks green. Flats checked by eye.
+- **Next:** G3 part 2 (doc 14 handoff). Start phrase: **"Continue designer garments"**.
+
 ### 2026-12-12 — G7 men's tailoring (ADR-104) — G7 BUILT
 
 - Spec (`garment-model`): jacket kinds `waistcoat`, `overcoat`; optional `lapel` (notched/peak/shawl), `breasted` (single/double), `backBelt`, `sideAdjusters`; values `two_piece` sleeve, `harem` / `extra_wide` leg, `welt` pockets, `pointed` hem.

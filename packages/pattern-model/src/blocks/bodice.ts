@@ -1,5 +1,8 @@
 import {
   clamp,
+  clipBelow,
+  edgePoints,
+  lineThrough,
   cubicPts,
   dart,
   type DraftPiece,
@@ -65,6 +68,10 @@ export interface BodiceResult {
   frontHemY: number;
   shoulder: number;
   underarmY: number;
+  /** G3: the top lines a strapless / sweetheart / off-shoulder / halter bodice was cut along. */
+  topLines: { front: (x: number) => number; back: (x: number) => number } | null;
+  /** G3: full armhole (front + back) before the top line cut it (off-shoulder sleeves). */
+  armholeBeforeTop: number;
 }
 
 export function draftBodice(ctx: Ctx, end: BodiceEnd): BodiceResult {
@@ -74,8 +81,24 @@ export function draftBodice(ctx: Ctx, end: BodiceEnd): BodiceResult {
   const H = m.hip + ease.hip;
   const N = m.neck;
   const AD = m.armhole_depth;
-  const collared = style.collar === 'shirt' || style.collar === 'mandarin';
-  const neckline = collared ? 'round' : style.neckline;
+  // G3: a high neck is drafted as a close round neck with a stand-up band (collar.ts).
+  const highNeck = style.neckline === 'high_neck' && style.collar === 'none';
+  const collared = style.collar === 'shirt' || style.collar === 'mandarin' || highNeck;
+  // G3 (ADR-105): top lines (strapless, sweetheart, off-shoulder, halter) are drafted on a round
+  // neck and then cut along their top line; a plunge is a deep V; a keyhole a round neck + slit.
+  const TOP_LINES = ['sweetheart', 'strapless', 'off_shoulder', 'halter'] as const;
+  const topLine =
+    (TOP_LINES as readonly string[]).includes(style.neckline) && !collared
+      ? (style.neckline as (typeof TOP_LINES)[number])
+      : null;
+  type BaseNeck = 'round' | 'crew' | 'v_neck' | 'scoop' | 'square' | 'boat';
+  const neckline: BaseNeck = collared
+    ? 'round'
+    : style.neckline === 'plunge'
+      ? 'v_neck'
+      : topLine || style.neckline === 'keyhole' || style.neckline === 'high_neck'
+        ? 'round'
+        : (style.neckline as BaseNeck);
   const loose = style.fit === 'relaxed' || style.fit === 'oversized';
 
   // Neck.
@@ -98,7 +121,9 @@ export function draftBodice(ctx: Ctx, end: BodiceEnd): BodiceResult {
       ? N / 5 + 5
       : waistcoat && neckline === 'v_neck'
         ? Math.round(AD + (ctx.kids ? 50 : 90))
-        : fndDefault);
+        : style.neckline === 'plunge'
+          ? Math.round(m.back_length - (ctx.kids ? 50 : 80))
+          : fndDefault);
   const bnd = neckline === 'boat' ? 12 : neckline === 'scoop' ? 30 : 20;
 
   // Shoulder (dropped for relaxed / oversized fits).
@@ -318,7 +343,7 @@ export function draftBodice(ctx: Ctx, end: BodiceEnd): BodiceResult {
     if (facing) fo.line('facing', P(-ext - facing, yEnd));
     if (notched) fo.line('front_edge', P(-ext, yBreak)).poly('lapel', lapelEdge.slice(1));
   }
-  const front = fo.close(notched ? 'gorge' : buttons ? 'front_edge' : 'cf');
+  let front = fo.close(notched ? 'gorge' : buttons ? 'front_edge' : 'cf');
   const frontMarks = [];
   if (bustDart) {
     const top = P(hbF, yU);
@@ -404,7 +429,7 @@ export function draftBodice(ctx: Ctx, end: BodiceEnd): BodiceResult {
     );
   else bo.line(isWaist ? 'waist' : 'hem', P(0, bSide.hemY));
   if (isWaist && dB) bo.intake('waist', dB);
-  const backFull = bo.close('cb');
+  let backFull = bo.close('cb');
   const backMarks = [];
   if (dB) {
     const cx = Math.min(abX * 0.62, hbB * 0.5);
@@ -425,6 +450,117 @@ export function draftBodice(ctx: Ctx, end: BodiceEnd): BodiceResult {
         'zip',
         [P(0, bnd + 10), P(0, isWaist ? yWB : Math.min(yWB + 180, bSide.hemY - 80))],
         'invisible zip',
+      ),
+    );
+
+  // ── G3 top lines: cut the front and back along the top line, keep what is below ──
+  let topLines: { front: (x: number) => number; back: (x: number) => number } | null = null;
+  let armholeBeforeTop = 0;
+  const elen0 = (
+    sh: { outline: P[]; edges: { name: string; from: number; to: number }[] },
+    name: string,
+  ) => {
+    const e = sh.edges.find((x) => x.name === name);
+    return e ? edgeLength(sh.outline, e) : 0;
+  };
+  if (topLine) {
+    // Just below the arm, so no armhole is left at the side.
+    const sideY = yU + (ctx.kids ? 5 : 12);
+    const midF = dropF + (yU - dropF) * 0.45;
+    const midB = dropB + (yU - dropB) * 0.45;
+    const lines = {
+      strapless: {
+        front: lineThrough([P(0, Math.min(bp.y - (ctx.kids ? 30 : 55), sideY)), P(hbF, sideY)]),
+        back: lineThrough([P(0, yU - 5), P(hbB, sideY)]),
+      },
+      sweetheart: {
+        front: lineThrough([
+          P(0, bp.y - (ctx.kids ? 15 : 25)),
+          ...quadPts(
+            P(0, bp.y - (ctx.kids ? 15 : 25)),
+            P(bp.x * 0.15, bp.y - (ctx.kids ? 55 : 80)),
+            P(bp.x, bp.y - (ctx.kids ? 60 : 85)),
+            8,
+          ),
+          ...quadPts(
+            P(bp.x, bp.y - (ctx.kids ? 60 : 85)),
+            P(bp.x + (hbF - bp.x) * 0.5, bp.y - (ctx.kids ? 58 : 80)),
+            P(hbF, sideY),
+            8,
+          ),
+        ]),
+        back: lineThrough([P(0, yU - 5), P(hbB, sideY)]),
+      },
+      off_shoulder: {
+        // Level across the upper arms, dipping a little at the centre.
+        front: lineThrough([P(0, midF + (ctx.kids ? 10 : 20)), P(afX, midF), P(hbF + 60, midF)]),
+        back: lineThrough([P(0, midB + (ctx.kids ? 5 : 10)), P(abX, midB), P(hbB + 60, midB)]),
+      },
+      halter: {
+        // Curving in from the neck to below the arm (clear of the armhole).
+        front: lineThrough([
+          P(0, -20),
+          P(nw * 0.8, -20),
+          ...quadPts(
+            P(nw * 0.8, -20),
+            P(nw * 0.9, yU * 0.7),
+            P(hbF, yU + (ctx.kids ? 10 : 25)),
+            12,
+          ),
+        ]),
+        back: lineThrough([P(0, yU + (ctx.kids ? 30 : 60)), P(hbB, yU + (ctx.kids ? 10 : 25))]),
+      },
+    }[topLine];
+    // The top line never leaves a sliver of armhole (only off-shoulder cuts across it).
+    if (topLine !== 'off_shoulder') {
+      const under = (pts: P[]) => {
+        const f = lineThrough(pts);
+        const lo = Math.min(...pts.map((q) => q.x));
+        return (x: number) => (x < lo ? -Infinity : f(x) + 2);
+      };
+      const af = under(armholeF);
+      const ab = under(armholeB);
+      const f0 = lines.front;
+      const b0 = lines.back;
+      lines.front = (x) => Math.max(f0(x), af(x));
+      lines.back = (x) => Math.max(b0(x), ab(x));
+    }
+    topLines = lines;
+    armholeBeforeTop = elen0(front, 'armhole') + elen0(backFull, 'armhole');
+    front = clipBelow(front, lines.front, 'top');
+    backFull = clipBelow(backFull, lines.back, 'top');
+    const below = (f: (x: number) => number) => (mk: { points: P[] }) =>
+      mk.points.every((q) => q.y >= f(q.x) - 1);
+    const keepF = frontMarks.filter(below(lines.front));
+    frontMarks.length = 0;
+    frontMarks.push(...keepF);
+    const keepB = backMarks.filter(below(lines.back));
+    backMarks.length = 0;
+    backMarks.push(...keepB);
+    if (topLine === 'off_shoulder')
+      for (const [shape, list] of [
+        [front, frontMarks],
+        [backFull, backMarks],
+      ] as const) {
+        const e = shape.edges.find((x) => x.name === 'top');
+        if (e) list.push(mark('line', edgePoints(shape.outline, e), 'elastic (top edge casing)'));
+      }
+    if (topLine === 'strapless' || topLine === 'sweetheart') {
+      const side = front.edges.find((x) => x.name === 'side');
+      if (side) {
+        const a = front.outline[side.from]!;
+        frontMarks.push(
+          mark('line', [a, P(a.x - 5, Math.min(yWF, a.y + 160))], 'boning (side seam)'),
+        );
+      }
+    }
+  }
+  if (style.neckline === 'keyhole' && !collared)
+    frontMarks.push(
+      mark(
+        'line',
+        [P(0, fnd), P(0, fnd + (ctx.kids ? 50 : 80))],
+        'keyhole slit (faced; button and loop at the neck)',
       ),
     );
 
@@ -472,30 +608,20 @@ export function draftBodice(ctx: Ctx, end: BodiceEnd): BodiceResult {
     }
   }
 
-  const frontArmhole = edgeLength(
-    front.outline,
-    front.edges.find((e) => e.name === 'armhole')!,
-  );
-  const backArmhole =
-    edgeLength(
-      back.outline,
-      back.edges.find((e) => e.name === 'armhole')!,
-    ) +
-    (yoke
-      ? edgeLength(
-          yoke.outline,
-          yoke.edges.find((e) => e.name === 'armhole')!,
-        )
-      : 0);
-  // (For a notched lapel the front neck runs from the gorge to the neck point.)
-  const frontNeck = edgeLength(
-    front.outline,
-    front.edges.find((e) => e.name === 'neck')!,
-  );
-  const backNeck = edgeLength(
-    backFull.outline,
-    backFull.edges.find((e) => e.name === 'neck')!,
-  );
+  // Edge lengths (0 when a top line has cut the edge away, G3).
+  const elen = (
+    sh: { outline: P[]; edges: { name: string; from: number; to: number }[] },
+    name: string,
+  ) => {
+    const e = sh.edges.find((x) => x.name === name);
+    return e ? edgeLength(sh.outline, e) : 0;
+  };
+  const frontArmhole = elen(front, 'armhole');
+  const backArmhole = elen(back, 'armhole') + (yoke ? elen(yoke, 'armhole') : 0);
+  // (For a notched lapel the front neck runs from the gorge to the neck point. With a top line
+  // the "neck" is the top line, G3.)
+  const frontNeck = topLine ? elen(front, 'top') : elen(front, 'neck');
+  const backNeck = topLine ? elen(backFull, 'top') : elen(backFull, 'neck');
   const frontWaistLen = isWaist
     ? edgeLength(
         front.outline,
@@ -575,6 +701,8 @@ export function draftBodice(ctx: Ctx, end: BodiceEnd): BodiceResult {
     frontHemY: isWaist ? yWF : hemF,
     shoulder: dist(P(nw, 0), spF),
     underarmY: yU,
+    topLines,
+    armholeBeforeTop,
   };
 }
 

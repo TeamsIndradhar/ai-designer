@@ -82,7 +82,9 @@ The user's hint, audience and notes are added when given. The model returns:
 Unknown words are mapped by aliases and keywords: _pants → trousers, half pants / bermuda → shorts,
 overalls → dungarees, playsuit → romper, tee → t_shirt, kurta / tunic → top, cardigan → jacket;
 gilet → waistcoat; topcoat / trench / peacoat → overcoat; suit jacket / tuxedo → blazer; harem → harem_pants (G7)_.
-Jackets are also asked: lapel (notched · peak · shawl), breasted (single · double), back belt; trousers:
+Dresses and tops are also asked (G3): neckline / top line (sweetheart, strapless, off-shoulder, halter,
+high neck, plunge, keyhole) with straps, waist position, gown skirts (gored, trumpet, mermaid, ball gown),
+hem line, train and slit, and bell / flutter / cape sleeves. Jackets are also asked: lapel (notched · peak · shawl), breasted (single · double), back belt; trousers:
 side adjusters; the sleeve style includes two_piece and the leg harem / extra_wide.
 
 ## Pass 2 — the checklist (`sketch_details`)
