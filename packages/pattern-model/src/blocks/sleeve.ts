@@ -1,4 +1,5 @@
 import {
+  type Shape,
   clamp,
   cubicPts,
   type DraftPiece,
@@ -24,7 +25,15 @@ export interface SleeveResult {
   hemLength: number;
 }
 
-const CAP_RATIO = { fitted: 0.3, straight: 0.26, puff: 0.32, bishop: 0.26, flared: 0.24 } as const;
+const CAP_RATIO = {
+  fitted: 0.3,
+  straight: 0.26,
+  puff: 0.32,
+  bishop: 0.26,
+  flared: 0.24,
+  // G7: a tailored sleeve has a high cap.
+  two_piece: 0.31,
+} as const;
 
 export function capEaseRange(ctx: Ctx): [number, number] {
   const { style } = ctx;
@@ -32,7 +41,7 @@ export function capEaseRange(ctx: Ctx): [number, number] {
   if (ctx.knit) return [-12, 15];
   if (style.fit === 'oversized') return [-8, 20];
   if (style.fit === 'relaxed') return [0, 28];
-  return style.sleeveStyle === 'fitted' ? [12, 45] : [5, 38];
+  return style.sleeveStyle === 'fitted' || style.sleeveStyle === 'two_piece' ? [12, 45] : [5, 38];
 }
 
 export function draftSleeve(ctx: Ctx, armhole: { front: number; back: number }): SleeveResult {
@@ -76,6 +85,10 @@ export function draftSleeve(ctx: Ctx, armhole: { front: number; back: number }):
   switch (style.sleeveStyle) {
     case 'fitted':
       hemHalf = hw + (Math.max(wristHalf, hw * 0.55) - hw) * t;
+      break;
+    case 'two_piece':
+      // Tailored: tapers to a jacket cuff a little wider than a fitted sleeve (over a shirt cuff).
+      hemHalf = hw + (Math.max(wristHalf + 25, hw * 0.62) - hw) * t;
       break;
     case 'puff':
       hemHalf = hw * 1.15;
@@ -188,6 +201,39 @@ export function draftSleeve(ctx: Ctx, armhole: { front: number; back: number }):
       ),
     );
   }
+  if (style.sleeveStyle === 'two_piece') {
+    const two = twoPieceSleeve(ctx, {
+      capBack: capPts.back,
+      capFront: capPts.front,
+      hw,
+      hemHalf,
+      CH,
+      L,
+    });
+    pieces.unshift(
+      piece('sleeve', 'Top sleeve', two.top, {
+        cutQuantity: 2,
+        mirrored: true,
+        grainline: { from: P(hw, CH + 20), to: P(hw, L - 30) },
+        notches: [P(hw, 0), capPts.front[6]!, capPts.back[6]!],
+        markings: [...markings, mark('line', [two.elbowTop[0], two.elbowTop[1]], 'elbow line')],
+        notes: [
+          ...notes,
+          'Two-piece sleeve: cut 2 (pair) top sleeves; sew to the under sleeve along the front and back seams',
+          'Ease the back seam of the top sleeve at the elbow; check the pitch on the toile',
+        ],
+        inputs: { capHeight: CH, bicep: hw * 2, length: L, capEase: capLength - AH },
+      }),
+      piece('under_sleeve', 'Under sleeve', two.under, {
+        cutQuantity: 2,
+        mirrored: true,
+        grainline: { from: two.underGrain[0], to: two.underGrain[1] },
+        notes: ['Cut 2 (pair) under sleeves'],
+        inputs: { length: L },
+      }),
+    );
+    return { pieces, capLength, hemLength };
+  }
   pieces.unshift(
     piece('sleeve', 'Sleeve', shape, {
       cutQuantity: 2,
@@ -200,4 +246,68 @@ export function draftSleeve(ctx: Ctx, armhole: { front: number; back: number }):
     }),
   );
   return { pieces, capLength, hemLength };
+}
+
+/**
+ * Two-piece tailored sleeve (G7, ADR-104), split from the one-piece draft: the back seam runs from
+ * the back cap (a little below the crown) to the back of the hem, the front seam from the front cap
+ * to the front of the hem. The top sleeve keeps the crown; the under sleeve is the two side strips
+ * joined along the old underarm line (the front strip turned to meet the back one), so the cap
+ * length and the hem width are unchanged. Edge names on the top sleeve stay `cap`, `hem`,
+ * `underarm_front` (front seam) and `underarm_back` (back seam) so checks and flats read it like a
+ * sleeve; the under sleeve has `cap`, `hem`, `front_seam`, `back_seam`.
+ */
+export function twoPieceSleeve(
+  ctx: Ctx,
+  g: { capBack: P[]; capFront: P[]; hw: number; hemHalf: number; CH: number; L: number },
+): { top: Shape; under: Shape; elbowTop: [P, P]; underGrain: [P, P] } {
+  const { capBack, capFront, hw, hemHalf, CH, L } = g;
+  const start = P(0, CH);
+  // Cap points: back from the underarm (0, CH) up to the crown; front from the crown down.
+  const back = [start, ...capBack];
+  const front = [capFront[0] ?? P(hw, 0), ...capFront];
+  const bi = Math.max(1, Math.round(back.length * 0.35));
+  const fi = Math.min(front.length - 2, Math.round(front.length * 0.7));
+  const Bk = back[bi]!;
+  const Fr = front[fi]!;
+  const hb = P(hw - hemHalf * 0.5, L);
+  const hf = P(hw + hemHalf * 0.6, L);
+  const hemB = P(hw - hemHalf, L);
+  const hemF = P(hw + hemHalf, L);
+
+  const to = new Outline(Bk);
+  to.poly('cap', back.slice(bi + 1));
+  to.poly('cap', front.slice(1, fi + 1));
+  to.line('underarm_front', hf);
+  to.line('hem', hb);
+  const top = to.close('underarm_back');
+
+  // Front strip turned about the underarm point so its underarm line meets the back one.
+  const vB = P(hemB.x - start.x, hemB.y - start.y);
+  const corner = P(2 * hw, CH);
+  const vF = P(hemF.x - corner.x, hemF.y - corner.y);
+  const rot = Math.atan2(vB.y, vB.x) - Math.atan2(vF.y, vF.x);
+  const c = Math.cos(rot);
+  const sn = Math.sin(rot);
+  const T = (q: P) => {
+    const x = q.x - corner.x;
+    const y = q.y - corner.y;
+    return P(start.x + x * c - y * sn, start.y + x * sn + y * c);
+  };
+  const uo = new Outline(Bk);
+  uo.line('back_seam', hb);
+  uo.line('hem', hemB);
+  uo.line('hem', T(hf));
+  uo.line('front_seam', T(Fr));
+  uo.poly('cap', front.slice(fi + 1).map(T));
+  uo.poly('cap', back.slice(1, bi));
+  const under = uo.close('cap');
+  const elbowY = CH + (L - CH) * 0.5;
+  void ctx;
+  return {
+    top,
+    under,
+    elbowTop: [P(hb.x + (Bk.x - hb.x) * 0.5, elbowY), P(hf.x + (Fr.x - hf.x) * 0.5, elbowY)],
+    underGrain: [P(hemB.x, CH + 40), P(hemB.x, L - 30)],
+  };
 }

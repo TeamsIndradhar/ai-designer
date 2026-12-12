@@ -36,8 +36,8 @@ the upper checklist (A), nothing in B, a raglan block that reshapes bodice armho
 - Blocks are standard flat-pattern drafts: good starting patterns, not fitted production patterns
   (status stays _provisional_ until a pattern maker confirms).
 - Not drafted yet: raglan / kimono / dolman sleeves, princess seams, godets, set-in waistband
-  facings for faced waists, jeans back yoke, coat-length jackets with two-piece sleeves, lapel roll
-  shaping, linings with ease details, stretch reductions for knits beyond simple ease.
+  facings for faced waists, jeans back yoke, lapel roll shaping (no elbow dart or pitch
+  adjustment on two-piece sleeves), linings with ease details, stretch reductions for knits beyond simple ease.
 - Some details are simplified: pocket bags are standard shapes; the slant pocket bag is not traced
   from the leg; lining pieces are copies with notes; turn-ups are an allowance, not a shaped hem.
 

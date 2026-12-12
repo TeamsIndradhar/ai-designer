@@ -135,6 +135,15 @@ _(date — iteration — what changed — why — ADR link)_
 
 _Newest first. One entry per session. Keep entries short but sufficient for another machine to resume._
 
+### 2026-12-12 — G7 men's tailoring (ADR-104) — G7 BUILT
+
+- Spec (`garment-model`): jacket kinds `waistcoat`, `overcoat`; optional `lapel` (notched/peak/shawl), `breasted` (single/double), `backBelt`, `sideAdjusters`; values `two_piece` sleeve, `harem` / `extra_wide` leg, `welt` pockets, `pointed` hem.
+- Engine (`pattern-model`): waistcoat (deep V, points, lining back, lined armholes, back belt), overcoat (below knee, +140 mm ease), hip welt pockets, double-breasted fronts (75 mm overlap, two button columns, wider facing), peak and shawl lapels (width square to the roll line), two-piece sleeve (top + under, seam checks), harem legs + ankle bands, extra-wide legs, side adjusters. Flats: welts drawn, under sleeve counted in the sleeve width, harem hem gathered, waistcoat back drawn. Part library options and labels.
+- Reading (`design-ai`): types `waistcoat`, `overcoat`, `harem_pants` + aliases (gilet, trench, peacoat, tuxedo…); `coat` drafts an overcoat; checklist questions and cues; scorecard options for peak / shawl / double-breasted / harem / extra-wide.
+- Web: editor options (Lapel, Fastening, Back belt, Side adjusters, new values), blocks Waistcoat + Overcoat + set "Suit with waistcoat", sketch hints Waistcoat / Coat.
+- Tests: pattern-model 211 (new `tailoring.test.ts` + 5 matrix cases through seam checks and flats), design-ai 53; all 65 lint/typecheck/test tasks green. Flats checked by eye (waistcoat, peak / double-breasted / shawl blazers, overcoat, harem, extra wide).
+- **Next:** G3 — Western dress & gown vocabulary (doc 14). Start phrase: **"Continue designer garments"**.
+
 ### 2026-12-12 — G2 reading designer inputs (ADR-103) — G2 BUILT
 
 - Committed the pending G1 work in the owner's folder first (`feat(G1): …`).

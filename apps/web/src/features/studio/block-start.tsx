@@ -56,7 +56,7 @@ export const BLOCKS: Block[] = [
   { key: 'shorts', label: 'Shorts', family: 'trousers', style: { length: 'shorts' } },
   {
     key: 'blazer',
-    label: 'Blazer / coat',
+    label: 'Blazer',
     family: 'jacket',
     style: {
       jacketType: 'blazer',
@@ -64,6 +64,43 @@ export const BLOCKS: Block[] = [
       closure: 'front_buttons',
       sleeve: 'long',
       lining: true,
+    },
+  },
+  // G7 (ADR-104): men's tailoring.
+  {
+    key: 'waistcoat',
+    label: 'Waistcoat',
+    family: 'jacket',
+    style: {
+      jacketType: 'waistcoat',
+      collar: 'none',
+      neckline: 'v_neck',
+      sleeve: 'none',
+      cuff: 'none',
+      closure: 'front_buttons',
+      lining: true,
+      pockets: 'welt',
+      pocketCount: 2,
+      hemShape: 'pointed',
+      fit: 'fitted',
+      buttons: 5,
+    },
+  },
+  {
+    key: 'overcoat',
+    label: 'Overcoat',
+    family: 'jacket',
+    style: {
+      jacketType: 'overcoat',
+      collar: 'notched',
+      closure: 'front_buttons',
+      lining: true,
+      cuff: 'none',
+      sleeve: 'long',
+      sleeveStyle: 'two_piece',
+      hemShape: 'straight',
+      pockets: 'welt',
+      pocketCount: 2,
     },
   },
   {
@@ -79,6 +116,10 @@ export const BLOCKS: Block[] = [
 const SETS: { label: string; blocks: string[] }[] = [
   { label: 'Shirt + trousers', blocks: ['shirt', 'trousers'] },
   { label: 'Three-piece suit (shirt, blazer, trousers)', blocks: ['shirt', 'blazer', 'trousers'] },
+  {
+    label: 'Suit with waistcoat (blazer, waistcoat, trousers)',
+    blocks: ['blazer', 'waistcoat', 'trousers'],
+  },
   { label: 'Top + shorts', blocks: ['tshirt', 'shorts'] },
   { label: 'Blouse + skirt', blocks: ['blouse', 'skirt'] },
 ];

@@ -225,7 +225,7 @@ export function solve(f: (x: number) => number, target: number, lo: number, hi: 
   return (a + b) / 2;
 }
 
-type Shape = { outline: P[]; edges: PatternEdge[] };
+export type Shape = { outline: P[]; edges: PatternEdge[] };
 
 /** Edge name of every outline segment i → i+1 (null when unnamed). */
 export function segmentNames(shape: Shape): (string | null)[] {

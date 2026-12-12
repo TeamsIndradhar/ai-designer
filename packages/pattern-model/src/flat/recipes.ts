@@ -117,6 +117,8 @@ export const RECIPES: Record<string, Recipe> = {
   },
   // Sleeves and what finishes them.
   sleeve: { role: 'sleeve', views: FB },
+  // G7: the under sleeve of a two-piece sleeve is drawn as part of the sleeve (its width).
+  under_sleeve: { role: 'hidden', views: [] },
   cuff: { role: 'cuff', views: FB },
   sleeve_band: { role: 'cuff', views: FB },
   rib_cuff: { role: 'cuff', views: FB },
@@ -144,6 +146,11 @@ export const RECIPES: Record<string, Recipe> = {
   bib_pocket: { role: 'pocket', views: F },
   back_pocket: { role: 'pocket', views: B },
   welt: { role: 'pocket', views: B },
+  // G7: hip welts on tailored fronts (waistcoats, blazers, overcoats).
+  jacket_welt: { role: 'pocket', views: F },
+  back_belt: { role: 'hidden', views: [] },
+  side_adjuster: { role: 'hidden', views: [] },
+  ankle_band: { role: 'hidden', views: [] },
   cargo_pocket: { role: 'pocket', views: FB },
   cargo_flap: { role: 'flap', views: FB },
   belt_loops: { role: 'band', views: FB },

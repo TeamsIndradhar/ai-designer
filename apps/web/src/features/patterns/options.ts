@@ -44,6 +44,8 @@ type Field = {
   families: readonly PatternFamily[];
   /** Hide unless this predicate holds (e.g. cuff only with sleeves). */
   when?: (s: PatternStyle) => boolean;
+  /** Shown when the option is absent (options added later, e.g. G7 lapel). */
+  fallback?: string;
 };
 
 const ALL: readonly PatternFamily[] = [
@@ -76,6 +78,8 @@ export const STYLE_FIELDS: readonly Field[] = [
       hoodie: 'Hoodie',
       bomber: 'Bomber',
       sweatshirt: 'Sweatshirt',
+      waistcoat: 'Waistcoat',
+      overcoat: 'Overcoat',
     },
   },
   {
@@ -112,6 +116,22 @@ export const STYLE_FIELDS: readonly Field[] = [
     },
     when: (s) => !s.hood,
   },
+  {
+    key: 'lapel',
+    label: 'Lapel',
+    families: ['jacket', 'top', 'dress'],
+    options: { notched: 'Notched', peak: 'Peak', shawl: 'Shawl' },
+    fallback: 'notched',
+    when: (s) => s.collar === 'notched',
+  },
+  {
+    key: 'breasted',
+    label: 'Fastening',
+    families: ['jacket'],
+    options: { single: 'Single-breasted', double: 'Double-breasted' },
+    fallback: 'single',
+    when: (s) => s.closure === 'front_buttons',
+  },
   { key: 'hood', label: 'Hood', families: ['jacket', 'top'], kind: 'boolean' },
   {
     key: 'sleeve',
@@ -136,6 +156,7 @@ export const STYLE_FIELDS: readonly Field[] = [
       puff: 'Puff',
       bishop: 'Bishop',
       flared: 'Flared',
+      two_piece: 'Two-piece (tailored)',
     },
     when: (s) => s.sleeve !== 'none',
   },
@@ -170,7 +191,12 @@ export const STYLE_FIELDS: readonly Field[] = [
     key: 'hemShape',
     label: 'Hem',
     families: ['top', 'jacket'],
-    options: { auto: 'Automatic', straight: 'Straight', curved: 'Curved (shirt-tail)' },
+    options: {
+      auto: 'Automatic',
+      straight: 'Straight',
+      curved: 'Curved (shirt-tail)',
+      pointed: 'Pointed (waistcoat)',
+    },
   },
   {
     key: 'waistSeam',
@@ -208,7 +234,14 @@ export const STYLE_FIELDS: readonly Field[] = [
     key: 'leg',
     label: 'Leg',
     families: LEGS,
-    options: { straight: 'Straight', slim: 'Slim', wide: 'Wide', tapered: 'Tapered' },
+    options: {
+      straight: 'Straight',
+      slim: 'Slim',
+      wide: 'Wide',
+      tapered: 'Tapered',
+      extra_wide: 'Extra wide',
+      harem: 'Harem (gathered ankle)',
+    },
   },
   {
     key: 'length',
@@ -254,16 +287,17 @@ export const STYLE_FIELDS: readonly Field[] = [
       slant: 'Slant pockets',
       scoop: 'Scoop (jeans) pockets',
       kangaroo: 'Kangaroo pocket',
+      welt: 'Welt pockets',
     },
   },
   {
     key: 'pocketCount',
-    label: 'Chest pockets',
+    label: 'Pocket count',
     families: ['top', 'jacket'],
     kind: 'count',
     min: 1,
     max: 2,
-    when: (s) => s.pockets === 'patch',
+    when: (s) => s.pockets === 'patch' || s.pockets === 'welt',
   },
   {
     key: 'backPockets',
@@ -326,6 +360,20 @@ export const STYLE_FIELDS: readonly Field[] = [
     when: (s) => s.waistband,
   },
   { key: 'beltLoops', label: 'Belt loops', families: BOTTOMS, kind: 'count', min: 0, max: 10 },
+  {
+    key: 'sideAdjusters',
+    label: 'Side adjusters',
+    families: ['trousers'],
+    kind: 'boolean',
+    when: (s) => s.waistband,
+  },
+  {
+    key: 'backBelt',
+    label: 'Back belt',
+    families: ['jacket'],
+    kind: 'boolean',
+    when: (s) => s.jacketType === 'waistcoat',
+  },
   { key: 'lining', label: 'Lining', families: ['jacket', 'skirt', 'dress'], kind: 'boolean' },
   { key: 'ribbing', label: 'Rib bands', families: ['jacket'], kind: 'boolean' },
   { key: 'peplum', label: 'Peplum', families: ['top'], kind: 'boolean' },

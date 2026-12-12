@@ -1,12 +1,14 @@
 import type { AiImageInput, AiProvider, AiUsage } from '@ai-designer/ai';
 import {
   BackPocketOptions,
+  BreastedOptions,
   ClosureOptions,
   CollarOptions,
   CuffOptions,
   FitOptions,
   HemShapeOptions,
   JacketTypeOptions,
+  LapelOptions,
   LegShapeOptions,
   LengthOptions,
   NecklineOptions,
@@ -95,6 +97,8 @@ export const SKETCH_GARMENT_TYPES = [
   'blazer',
   'bomber',
   'coat',
+  'waistcoat',
+  'overcoat',
   'dress',
   'frock',
   'gown',
@@ -109,6 +113,7 @@ export const SKETCH_GARMENT_TYPES = [
   'joggers',
   'leggings',
   'shorts',
+  'harem_pants',
 ] as const;
 export type SketchGarmentType = (typeof SKETCH_GARMENT_TYPES)[number];
 
@@ -131,6 +136,23 @@ const ALIASES: Record<string, SketchGarmentType> = {
   camisole: 'tank_top',
   kurta: 'top',
   tunic: 'top',
+  // G7 (ADR-104): men's tailoring words.
+  gilet: 'waistcoat',
+  vest_coat: 'waistcoat',
+  suit_vest: 'waistcoat',
+  topcoat: 'overcoat',
+  greatcoat: 'overcoat',
+  peacoat: 'overcoat',
+  pea_coat: 'overcoat',
+  trench_coat: 'overcoat',
+  trench: 'overcoat',
+  suit_jacket: 'blazer',
+  sport_coat: 'blazer',
+  tuxedo: 'blazer',
+  dinner_jacket: 'blazer',
+  harem: 'harem_pants',
+  harem_trousers: 'harem_pants',
+  afghani_pants: 'harem_pants',
 };
 
 const garmentType = z
@@ -140,23 +162,29 @@ const garmentType = z
     (SKETCH_GARMENT_TYPES as readonly string[]).includes(s)
       ? (s as SketchGarmentType)
       : (ALIASES[s] ??
-        (/short/.test(s)
-          ? 'shorts'
-          : /jean/.test(s)
-            ? 'jeans'
-            : /trouser|pant/.test(s)
-              ? 'trousers'
-              : /skirt/.test(s)
-                ? 'skirt'
-                : /dress|gown/.test(s)
-                  ? 'dress'
-                  : /hood/.test(s)
-                    ? 'hoodie'
-                    : /jacket|coat/.test(s)
-                      ? 'jacket'
-                      : /shirt/.test(s)
-                        ? 'shirt'
-                        : 'top')),
+        (/waistcoat|gilet/.test(s)
+          ? 'waistcoat'
+          : /overcoat|topcoat|trench|pea_?coat|greatcoat/.test(s)
+            ? 'overcoat'
+            : /harem/.test(s)
+              ? 'harem_pants'
+              : /short/.test(s)
+                ? 'shorts'
+                : /jean/.test(s)
+                  ? 'jeans'
+                  : /trouser|pant/.test(s)
+                    ? 'trousers'
+                    : /skirt/.test(s)
+                      ? 'skirt'
+                      : /dress|gown/.test(s)
+                        ? 'dress'
+                        : /hood/.test(s)
+                          ? 'hoodie'
+                          : /jacket|coat/.test(s)
+                            ? 'jacket'
+                            : /shirt/.test(s)
+                              ? 'shirt'
+                              : 'top')),
   )
   .catch('top');
 
@@ -396,6 +424,10 @@ const styleReadingSchema = z
     turnUps: bool,
     hood: bool,
     lining: bool,
+    lapel: lenient(LapelOptions),
+    breasted: lenient(BreastedOptions),
+    backBelt: bool,
+    sideAdjusters: bool,
     ribbing: bool,
     peplum: bool,
     wrap: bool,
@@ -532,7 +564,11 @@ const UPPER = [
     'shirt = pointed collar on a stand; mandarin = band only; camp = flat open collar without stand; notched = lapel with a notch (blazers); peter_pan = flat rounded',
   ),
   opt('sleeve', SleeveLengthOptions),
-  opt('sleeveStyle', SleeveStyleOptions, 'puff = gathered; flared = widening; straight otherwise'),
+  opt(
+    'sleeveStyle',
+    SleeveStyleOptions,
+    'puff = gathered; flared = widening; two_piece = tailored jacket or coat sleeve with a seam at the back of the arm; straight otherwise',
+  ),
   opt('cuff', CuffOptions, 'shirt = buttoned cuff; band = narrow band; none = hemmed'),
   opt(
     'closure',
@@ -545,9 +581,17 @@ const UPPER = [
     'separate = a visible strip with two stitch lines along the buttons; hidden = buttons not visible; grown_on = no visible strip',
   ),
   '  - buttons: count down the front (null if none)',
-  opt('hemShape', HemShapeOptions, 'curved = shirt-tail; straight = level hem'),
+  opt(
+    'hemShape',
+    HemShapeOptions,
+    'curved = shirt-tail; pointed = waistcoat points dropping to centre front; straight = level hem',
+  ),
   '  - yoke (shirts: seam across the upper back / shoulders): true | false; backPleat: true | false',
-  opt('pockets', PocketOptions, 'tops: patch = chest pocket, kangaroo = hoodie front pocket'),
+  opt(
+    'pockets',
+    PocketOptions,
+    'tops: patch = chest pocket, kangaroo = hoodie front pocket; welt = slit pockets with a narrow lip (tailored jackets, waistcoats, coats)',
+  ),
   '  - pocketCount: 1 | 2 (chest pockets); darts: true | false',
 ];
 const BOTTOM = [
@@ -557,7 +601,12 @@ const BOTTOM = [
     ['shorts', 'above_knee', 'knee', 'cropped', 'full'],
     'shorts = mid-thigh; above_knee = just above the knee (half pants); full = to the ankle',
   ),
-  opt('leg', LegShapeOptions),
+  opt(
+    'leg',
+    LegShapeOptions,
+    'harem = very full, low crotch, gathered at the ankle; extra_wide = very wide straight to the floor (palazzo-like); wide = wide leg',
+  ),
+  '  - sideAdjusters: true when there are buckled tabs at the sides of the waistband instead of belt loops',
   '  - waistband: true when a separate band is sewn at the waist (a horizontal strip with its own stitch lines)',
   opt(
     'waistbandType',
@@ -597,9 +646,24 @@ function checklist(type: SketchGarmentType): string[] {
       ];
     case 'jacket':
       return [
-        opt('jacketType', JacketTypeOptions),
+        opt(
+          'jacketType',
+          JacketTypeOptions,
+          'waistcoat = sleeveless, V front with buttons; overcoat = long coat to the knee or below',
+        ),
         ...UPPER,
         '  - hood: true | false; lining: true | false; ribbing (knit bands at hem and cuffs): true | false',
+        opt(
+          'lapel',
+          LapelOptions,
+          'with collar notched: notched = V-shaped notch between collar and lapel; peak = lapel points up past the collar; shawl = one smooth rounded collar and lapel, no notch',
+        ),
+        opt(
+          'breasted',
+          BreastedOptions,
+          'double = wide overlap with two columns of buttons; single = one column',
+        ),
+        '  - backBelt (waistcoats): true when a strap with a buckle crosses the back waist',
       ];
     case 'dress':
       return [
@@ -866,6 +930,8 @@ export function familyOf(type: SketchGarmentType): PatternFamily {
     case 'blazer':
     case 'bomber':
     case 'coat':
+    case 'waistcoat':
+    case 'overcoat':
       return 'jacket';
     case 'dress':
     case 'frock':
@@ -909,7 +975,19 @@ function presetFor(type: SketchGarmentType, kids: boolean): PatternStyleInput {
     case 'jacket':
       return jacketDefaults('shirt_jacket');
     case 'coat':
-      return { ...jacketDefaults('blazer'), lengthMm: null };
+    case 'overcoat':
+      // G7: a coat is drafted as an overcoat (below the knee, two-piece sleeves).
+      return { ...jacketDefaults('overcoat'), lengthMm: null };
+    case 'waistcoat':
+      return jacketDefaults('waistcoat');
+    case 'harem_pants':
+      return {
+        leg: 'harem',
+        waistbandType: 'elastic',
+        closure: 'none',
+        beltLoops: 0,
+        pockets: 'side_seam',
+      };
     case 'frock':
       return { yoke: true, skirt: 'gathered', darts: false };
     case 'gown':

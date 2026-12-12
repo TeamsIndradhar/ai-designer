@@ -67,20 +67,23 @@ The user's hint, audience and notes are added when given. The model returns:
 
 **Garment types** the model may name, and the engine family each maps to:
 
-| Types                                                          | Family    | Preset applied before the checklist answers                                                                                                                               |
-| -------------------------------------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| shirt                                                          | top       | shirt type, shirt collar, front buttons, no darts                                                                                                                         |
-| t_shirt, polo                                                  | top       | knit T-shirt (polo: collar + 3 buttons)                                                                                                                                   |
-| blouse, top, tank_top                                          | top       | blouse (tank: sleeveless)                                                                                                                                                 |
-| hoodie, sweatshirt, jacket, shirt_jacket, blazer, bomber, coat | jacket    | jacket kind defaults (blazer: notched lapel + lining; hoodie: hood, ribs, kangaroo…)                                                                                      |
-| dress, gown, frock                                             | dress     | frock: yoke + gathered skirt; gown: floor length                                                                                                                          |
-| jumpsuit, romper                                               | jumpsuit  | romper: shorts length                                                                                                                                                     |
-| dungarees, shortalls                                           | dungarees | shortalls: shorts length                                                                                                                                                  |
-| skirt                                                          | skirt     | —                                                                                                                                                                         |
-| trousers, jeans, chinos, joggers, leggings, shorts             | trousers  | jeans: scoop + back patch pockets, 5 loops, fly; chinos: slant + welt; joggers: drawstring, tapered; leggings: elastic, slim; shorts: above knee (kids) / shorts (adults) |
+| Types                                                                               | Family    | Preset applied before the checklist answers                                                                                                                                                                       |
+| ----------------------------------------------------------------------------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| shirt                                                                               | top       | shirt type, shirt collar, front buttons, no darts                                                                                                                                                                 |
+| t_shirt, polo                                                                       | top       | knit T-shirt (polo: collar + 3 buttons)                                                                                                                                                                           |
+| blouse, top, tank_top                                                               | top       | blouse (tank: sleeveless)                                                                                                                                                                                         |
+| hoodie, sweatshirt, jacket, shirt_jacket, blazer, bomber, coat, waistcoat, overcoat | jacket    | jacket kind defaults (blazer: notched lapel + lining; hoodie: hood, ribs, kangaroo…; waistcoat: V, welts, points, lining back; coat / overcoat: below the knee, two-piece sleeves)                                |
+| dress, gown, frock                                                                  | dress     | frock: yoke + gathered skirt; gown: floor length                                                                                                                                                                  |
+| jumpsuit, romper                                                                    | jumpsuit  | romper: shorts length                                                                                                                                                                                             |
+| dungarees, shortalls                                                                | dungarees | shortalls: shorts length                                                                                                                                                                                          |
+| skirt                                                                               | skirt     | —                                                                                                                                                                                                                 |
+| trousers, jeans, chinos, joggers, leggings, shorts, harem_pants                     | trousers  | jeans: scoop + back patch pockets, 5 loops, fly; chinos: slant + welt; joggers: drawstring, tapered; leggings: elastic, slim; shorts: above knee (kids) / shorts (adults); harem_pants: harem leg + elastic waist |
 
 Unknown words are mapped by aliases and keywords: _pants → trousers, half pants / bermuda → shorts,
-overalls → dungarees, playsuit → romper, tee → t_shirt, kurta / tunic → top, cardigan → jacket_.
+overalls → dungarees, playsuit → romper, tee → t_shirt, kurta / tunic → top, cardigan → jacket;
+gilet → waistcoat; topcoat / trench / peacoat → overcoat; suit jacket / tuxedo → blazer; harem → harem_pants (G7)_.
+Jackets are also asked: lapel (notched · peak · shawl), breasted (single · double), back belt; trousers:
+side adjusters; the sleeve style includes two_piece and the leg harem / extra_wide.
 
 ## Pass 2 — the checklist (`sketch_details`)
 

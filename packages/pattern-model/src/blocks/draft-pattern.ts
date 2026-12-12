@@ -30,8 +30,12 @@ import {
 } from './extras.js';
 import { type DraftPiece, edgeLength, mark, P, roundPiece } from './geom.js';
 import {
+  draftBackBelt,
   draftButtonPlacket,
   draftFrontFacing,
+  draftJacketWelts,
+  draftSideAdjusters,
+  jacketWeltMarks,
   draftHood,
   draftKangaroo,
   draftLinings,
@@ -195,10 +199,11 @@ function upper(
   add: Add,
   b: ReturnType<typeof draftBodice>,
   front: DraftPiece,
-): { sleeve?: DraftPiece; neck: number } {
+): { sleeve?: DraftPiece; underSleeve?: DraftPiece | undefined; neck: number } {
   const { style } = ctx;
   if (b.yoke) add('yoke', 'yoke', 'Yoke', [b.yoke]);
   let sleevePiece: DraftPiece | undefined;
+  let underSleevePiece: DraftPiece | undefined;
   if (style.sleeve !== 'none') {
     // Rib cuffs replace the sleeve's own cuff.
     const sctx = style.ribbing ? { ...ctx, style: { ...style, cuff: 'none' as const } } : ctx;
@@ -226,7 +231,17 @@ function upper(
         };
       }
     }
-    add('sleeves', 'sleeve', 'Sleeves', [sleevePiece], 'body', 'center');
+    // G7: a two-piece sleeve is the top sleeve + the under sleeve, one part.
+    const underSleeve = rest.find((p) => p.template === 'under_sleeve');
+    if (underSleeve) underSleevePiece = underSleeve;
+    add(
+      'sleeves',
+      'sleeve',
+      'Sleeves',
+      underSleeve ? [sleevePiece, underSleeve] : [sleevePiece],
+      'body',
+      'center',
+    );
     if (cuff)
       add(
         'cuffs',
@@ -245,8 +260,10 @@ function upper(
         'sleeves',
         'center',
       );
-  } else if (!style.ribbing)
+  } else if (!style.ribbing && !(ctx.spec.family === 'jacket' && style.lining))
     add('armhole_finish', 'facing', 'Armhole binding', [draftArmholeBinding(ctx, b)]);
+  else if (style.sleeve === 'none' && style.lining)
+    ctx.notes.push('Sleeveless and lined: the armholes are finished by bagging out the lining');
   if (style.hood) add('hood', 'hood', 'Hood', draftHood(ctx, b));
   const neck = draftNeckFinish(ctx, b);
   const collar = neck.filter((p) => ['collar', 'collar_stand', 'collar_band'].includes(p.template));
@@ -275,7 +292,11 @@ function upper(
   }
   if (style.pockets === 'kangaroo')
     add('pockets', 'pocket', 'Kangaroo pocket', [draftKangaroo(ctx)]);
-  return { sleeve: sleevePiece, neck: 2 * (b.frontNeck + b.backNeck) };
+  return {
+    sleeve: sleevePiece,
+    underSleeve: underSleevePiece,
+    neck: 2 * (b.frontNeck + b.backNeck),
+  };
 }
 
 /** Placement of chest pockets on the front (left chest; both sides when two). */
@@ -301,7 +322,7 @@ function hemCurveFor(ctx: Ctx): number {
   const h = ctx.style.hemShape;
   const shirt = ctx.spec.family === 'top' && ctx.style.topType === 'shirt';
   const curve = ctx.kids ? 30 : 45;
-  return h === 'curved' ? curve : h === 'straight' ? 0 : shirt ? curve : 0;
+  return h === 'curved' ? curve : h === 'straight' || h === 'pointed' ? 0 : shirt ? curve : 0;
 }
 
 /** Style tweaks for a wrap front: deep V to the waist, no other opening. */
@@ -463,10 +484,13 @@ function top(ctx0: Ctx, add: Add) {
 
 function jacket(ctx: Ctx, add: Add) {
   const { style } = ctx;
+  const waistcoat = style.jacketType === 'waistcoat';
   const b = draftBodice(ctx, {
     kind: 'length',
     lengthMm: lengthFor(ctx, 'top') - (style.ribbing ? (ctx.kids ? 45 : 65) : 0),
     hemCurve: hemCurveFor(ctx),
+    // G7: waistcoat points.
+    point: style.hemShape === 'pointed' ? (ctx.kids ? 35 : 60) : 0,
   });
   const kangarooMark =
     style.pockets === 'kangaroo'
@@ -481,10 +505,36 @@ function jacket(ctx: Ctx, add: Add) {
           ),
         ]
       : [];
-  const front = withMarks(b.front, [...chestPocketMarks(ctx, b), ...kangarooMark]);
+  const weltMarks = style.pockets === 'welt' ? jacketWeltMarks(ctx, b) : [];
+  const front = withMarks(b.front, [...chestPocketMarks(ctx, b), ...kangarooMark, ...weltMarks]);
   add('front', 'front_body_panel', 'Front', [front]);
-  add('back', 'back_body_panel', 'Back', [b.back]);
+  // G7: a waistcoat back is traditionally cut in lining fabric, with a back belt.
+  const back =
+    waistcoat && style.lining
+      ? {
+          ...b.back,
+          fabricRole: 'lining' as const,
+          notes: [...b.back.notes, 'Waistcoat back: cut in lining fabric (or self fabric)'],
+          markings: style.backBelt
+            ? [
+                ...b.back.markings,
+                mark(
+                  'placement',
+                  [
+                    P(0, 20 + ctx.m.back_length),
+                    P((ctx.m.waist + ctx.ease.waist) / 4, 20 + ctx.m.back_length),
+                  ],
+                  'back belt',
+                ),
+              ]
+            : b.back.markings,
+        }
+      : b.back;
+  add('back', 'back_body_panel', 'Back', [back]);
   const u = upper(ctx, add, b, front);
+  if (style.pockets === 'welt') add('pockets', 'pocket', 'Hip welt pockets', draftJacketWelts(ctx));
+  if (waistcoat && style.backBelt)
+    add('back_belt', 'custom', 'Back belt', [draftBackBelt(ctx, b)], 'back');
   if (style.ribbing)
     add(
       'ribs',
@@ -499,7 +549,12 @@ function jacket(ctx: Ctx, add: Add) {
       'lining',
       'lining',
       'Lining',
-      draftLinings(ctx, [front, b.back, ...(u.sleeve ? [u.sleeve] : [])]),
+      draftLinings(ctx, [
+        front,
+        back,
+        ...(u.sleeve ? [u.sleeve] : []),
+        ...(u.underSleeve ? [u.underSleeve] : []),
+      ]),
     );
 }
 
@@ -581,6 +636,8 @@ function legs(ctx: Ctx, add: Add, opts: TrouserOptions = {}) {
     'body',
     'center',
   );
+  const ankle = t.pieces.filter((p) => p.template === 'ankle_band');
+  if (ankle.length) add('ankle_bands', 'hem', 'Ankle bands', ankle);
   const fly = t.pieces.filter((p) => p.template.startsWith('fly'));
   if (fly.length) add('fly', 'facing', 'Fly', fly);
   if (t.pocketPieces.length)
@@ -609,8 +666,17 @@ function trousers(ctx: Ctx, add: Add) {
       'Waistband',
       draftBottomWaistband(ctx, t.waist, { frontWaist: t.frontWaist, backWaist: t.backWaist }),
     );
-    const loops = draftBeltLoops(ctx);
-    if (loops) add('belt_loops', 'belt_loop', 'Belt loops', [loops], 'waistband');
+    // G7: side adjusters replace belt loops on tailored trousers.
+    if (ctx.style.sideAdjusters) {
+      add('side_adjusters', 'custom', 'Side adjusters', [draftSideAdjusters(ctx)], 'waistband');
+      if (ctx.style.beltLoops)
+        ctx.notes.push(
+          'Side adjusters: belt loops left off (the trousers are worn without a belt)',
+        );
+    } else {
+      const loops = draftBeltLoops(ctx);
+      if (loops) add('belt_loops', 'belt_loop', 'Belt loops', [loops], 'waistband');
+    }
   } else ctx.notes.push('No waistband: finish the waist with a facing');
 }
 

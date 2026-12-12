@@ -154,19 +154,32 @@ export const EVAL_FEATURES: Record<string, { words: RegExp; option?: StylePredic
   smocking: { words: /smock|shirr/i },
   wide_leg: {
     words: /wide[- ]leg|palazzo|sharara|wide trousers/i,
-    option: (s, f) => legged(f) && s.leg === 'wide',
+    option: (s, f) => legged(f) && (s.leg === 'wide' || s.leg === 'extra_wide'),
   },
   flare_leg: { words: /flare|bell[- ]bottom|bootcut/i },
   cargo: { words: /cargo/i, option: (s) => s.cargoPockets },
-  harem: { words: /harem|dhoti|balloon|jodhpur|patiala/i },
+  harem: {
+    words: /harem|dhoti|balloon|jodhpur|patiala/i,
+    option: (s, f) => legged(f) && s.leg === 'harem',
+  },
   shorts_len: {
     words: /shorts/i,
     option: (s, f) => legged(f) && ['shorts', 'above_knee'].includes(s.length),
   },
   notched_lapel: { words: /notch|lapel/i, option: (s) => s.collar === 'notched' },
-  peak_lapel: { words: /peak(ed)? lapel/i },
-  shawl_collar: { words: /shawl/i },
-  double_breasted: { words: /double[- ]?breasted/i },
+  // G7 (ADR-104): lapel shapes and fastening.
+  peak_lapel: {
+    words: /peak(ed)? lapel/i,
+    option: (s) => s.collar === 'notched' && s.lapel === 'peak',
+  },
+  shawl_collar: {
+    words: /shawl/i,
+    option: (s) => s.collar === 'notched' && s.lapel === 'shawl',
+  },
+  double_breasted: {
+    words: /double[- ]?breasted/i,
+    option: (s) => s.closure === 'front_buttons' && s.breasted === 'double',
+  },
   mandarin_collar: {
     words: /mandarin|band collar|nehru|stand collar/i,
     option: (s) => s.collar === 'mandarin',

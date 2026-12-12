@@ -1,8 +1,8 @@
 # Designer garments — round 3 (G1–G7): beyond simple tops and bottoms
 
 **Start phrase:** "Continue designer garments" → read `CLAUDE.md`, `PROGRESS.md` (latest session
-entry) and this file, then build the next request whose status is not done (G7 as of 2026-12-12),
-following the "Handoff for the next session" section below. Next after G2: **G7** (men's tailoring).
+entry) and this file, then build the next request whose status is not done (G3 as of 2026-12-12),
+following the "Handoff for the next session" section below. Next: **G3** (Western dress & gown vocabulary).
 
 Received 2026-12-12. **Goal (owner):** the platform works well for garments with a clear upper and
 lower part (shirt + trousers, blouse + skirt). Make it useful for **fashion designers**: Western
@@ -61,7 +61,7 @@ full of accessories (bags, shoes, perfume, jewellery); two exact duplicates
 | G4  | Indian ethnic families (kurta/anarkali, choli, lehenga, bottoms, sherwani, dupatta, saree)     | L    | tier I         | proposed |
 | G5  | **Style recipes** (ADR): replayable, body-anchored pattern changes; AI may output them         | XL   | tier C         | proposed |
 | G6  | Layers, overlays and drapes (lining, tulle, overskirt, cape, ruching, sculptural trims)        | L    | tier C/D       | proposed |
-| G7  | Men's tailoring gaps (waistcoat, double-breasted, shawl/peak lapel, overcoat, harem pants)     | M    | tier B (men)   | proposed |
+| G7  | Men's tailoring gaps (waistcoat, double-breasted, shawl/peak lapel, overcoat, harem pants)     | M    | tier B (men)   | done     |
 
 Order (owner, 2026-12-12): **G1 → G2 → G7 → G3 → G4 → G5 → G6.**
 Projected coverage of the test set: today ≈ 20 % (A); after G3+G4+G7 ≈ 60 % (A+B+I); after G5 ≈ 80 %;
@@ -176,7 +176,9 @@ D stays "approximate pattern + needs a toile".
 - **Sculptural trims** (giant bows, petals, rosettes, 3D flowers): trim components with an
   approximate piece set and placement; always `needs_review`.
 
-### G7 — Men's tailoring gaps
+### G7 — Men's tailoring gaps — ✅ built (ADR-104)
+
+Built as jacket kinds (`waistcoat`, `overcoat`) instead of a new family — see ADR-104.
 
 - `waistcoat` family (single/double-breasted, V depth, welt pockets, back belt, lining back).
 - Jackets: `double_breasted`, lapels `shawl` / `peak` / `notched`, `overcoat` length with two-piece
@@ -194,25 +196,25 @@ D stays "approximate pattern + needs a toile".
 5. **Evaluation runs:** the organisation's configured routing (`.env`: Gemini flash first) for the
    baseline; no separate budget was named — the harness prints the call count and needs `--yes`.
 
-## Handoff for the next session (2026-12-12, after G2)
+## Handoff for the next session (2026-12-12, after G7)
 
-- **G2 is built** (ADR-103) and committed in the owner's folder. Owner to try: upload a design sheet
-  (e.g. `samples/women-sketch/women (3).jpg`) as a sketch → pick a design → review page; and a dress
-  form sample (`women-sketch/8`) → read as adult with a note. Then rerun the scorecard:
-  `pnpm eval:sketches --yes --tier S` and `--ids man-sketch/23,man-sketch/48,man-sketch/53,women-sketch/8,women-sketch/9,women-sketch/16`.
-  The baseline (G1) is still pending — run it first if possible, so the two can be compared.
-- **Remote session setup:** in the owner's folder `git archive --format=tar.gz -o "Claude outputs/repo-sync.tgz" HEAD`,
-  stage it, unpack in the cloud workspace, `pnpm install --frozen-lockfile`; export
-  `TURBO_TELEMETRY_DISABLED=1 PRISMA_SCHEMA_ENGINE_BINARY=/bin/true`; run
-  `npx turbo run lint typecheck test --concurrency=1 --continue` (full parallel `pnpm verify` times out
-  on two cores). Copy back only changed files (tar of `git diff --name-only` + new files), unpack in
-  the owner's folder, commit there, delete the tarballs. Deleting in the owner's folder needs the
-  owner's permission prompt (git lock files).
-- **Not yet covered by an integration test:** the `design-choice` route and the worker's sheet path
-  (needs compose infra); unit tests cover the reading, the parsing and the crop rectangle.
-- **Next: G7** — men's tailoring (`waistcoat` family, double-breasted, shawl/peak lapels, overcoat
-  with two-piece sleeve, harem / extra-wide trousers). Start from `pattern-model` families
-  (`PatternFamilies`, `pattern-spec.ts` options) and `design-ai/src/sketch.ts` checklists; add each
-  option to the G1 feature list's `option` predicate so the scorecard shows it as drafted.
+- **G7 is built** (ADR-104), committed in the owner's folder. Owner to try: _Start from blocks →
+  Suit with waistcoat_; in a blazer change Lapel to Peak / Shawl and Fastening to Double-breasted;
+  Sleeve style → Two-piece; trousers Leg → Harem / Extra wide, Side adjusters. Then rerun
+  `pnpm eval:sketches --yes --folder man-sketch` and `--folder man-outfit` (baseline still pending).
+- **Remote session setup:** as before — in the owner's folder
+  `git archive --format=tar.gz -o "Claude outputs/repo-sync.tgz" HEAD`, stage, unpack in the cloud
+  workspace, `pnpm install --frozen-lockfile`, `TURBO_TELEMETRY_DISABLED=1
+PRISMA_SCHEMA_ENGINE_BINARY=/bin/true npx turbo run lint typecheck test --concurrency=1 --continue`.
+  Copy back a tar of the changed files, unpack and commit in the owner's folder, delete the tarballs
+  (deleting needs the owner's permission prompt).
+- **Known simplifications (G7):** no elbow dart / sleeve pitch on two-piece sleeves; shawl collar
+  is a separate collar meeting the lapel at a hidden 12 mm gorge, not cut in one with the front;
+  back belt and side adjusters are not drawn on the flats (pieces and marks only).
+- **Next: G3** — Western dress & gown vocabulary (necklines/top lines, corset + princess bodice,
+  waist positions, mermaid / ball gown / gored skirts, train, slit, high-low; cap / flutter / cape /
+  bell sleeves). Start from `garment-model/src/schema/pattern-spec.ts` (follow ADR-104: new fields
+  optional), `pattern-model/src/blocks/bodice.ts` + `skirt.ts`, flats, then `design-ai` checklists
+  and `sketch-eval.ts` option predicates.
 - **Open with the owner:** source for the Indian size chart values (G4); baseline scorecard
   results (G1 "Results").

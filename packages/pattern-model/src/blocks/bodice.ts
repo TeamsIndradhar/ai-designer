@@ -30,6 +30,8 @@ export interface BodiceEnd {
   flare?: number;
   /** Shirt-tail hem: the side seam is this much shorter than centre front/back. */
   hemCurve?: number;
+  /** Waistcoat points (G7): the front hem drops this much from the side seam to centre front. */
+  point?: number;
 }
 
 export interface BodiceResult {
@@ -50,8 +52,15 @@ export interface BodiceResult {
   backNeckPts: P[];
   /** Button extension beyond CF (0 = none). */
   extension: number;
-  /** Notched lapel geometry (gorge → lapel point → break), for the facing and top collar. */
-  lapel: { gorge: P; point: P; breakY: number } | null;
+  /** Lapel geometry (gorge → lapel point → break), for the facing and top collar. `shape`: the
+   * lapel edge from the break to the gorge as drawn (peak / shawl, G7); absent = straight. */
+  lapel: {
+    gorge: P;
+    point: P;
+    breakY: number;
+    kind: 'notched' | 'peak' | 'shawl';
+    edge: P[];
+  } | null;
   /** Front hem / waist y at CF and the facing width a separate facing needs. */
   frontHemY: number;
   shoulder: number;
@@ -81,7 +90,15 @@ export function draftBodice(ctx: Ctx, end: BodiceEnd): BodiceResult {
     square: AD * 0.55,
     boat: 30,
   }[neckline];
-  const fnd = style.neckDepthMm ?? (collared ? N / 5 + 5 : fndDefault);
+  // G7: a waistcoat's V opens to just above the waist (the first button).
+  const waistcoat = ctx.spec.family === 'jacket' && style.jacketType === 'waistcoat';
+  const fnd =
+    style.neckDepthMm ??
+    (collared
+      ? N / 5 + 5
+      : waistcoat && neckline === 'v_neck'
+        ? Math.round(AD + (ctx.kids ? 50 : 90))
+        : fndDefault);
   const bnd = neckline === 'boat' ? 12 : neckline === 'scoop' ? 30 : 20;
 
   // Shoulder (dropped for relaxed / oversized fits).
@@ -173,15 +190,22 @@ export function draftBodice(ctx: Ctx, end: BodiceEnd): BodiceResult {
   const buttons = style.closure === 'front_buttons';
   const zip = style.closure === 'front_zip';
   const notched = buttons && style.collar === 'notched';
+  const lapelKind = style.lapel ?? 'notched';
   const jacket = ctx.spec.family === 'jacket';
+  // G7: double-breasted fronts overlap far past CF; the buttons sit in two columns.
+  const double = buttons && style.breasted === 'double';
   const ext = buttons
-    ? notched
+    ? double
       ? ctx.kids
-        ? 18
-        : 22
-      : (style.topType === 'shirt' && ctx.spec.family === 'top') || jacket
-        ? 18
-        : 15
+        ? 50
+        : 75
+      : notched
+        ? ctx.kids
+          ? 18
+          : 22
+        : (style.topType === 'shirt' && ctx.spec.family === 'top') || jacket
+          ? 18
+          : 15
     : 0;
   const baseFacing = ctx.kids ? 45 : 60;
   const facing =
@@ -215,9 +239,11 @@ export function draftBodice(ctx: Ctx, end: BodiceEnd): BodiceResult {
     .line('shoulder', spF)
     .poly('armhole', armholeF)
     .poly('side', fSide.pts, bustDart);
-  const hemF = fSide.hemY + (hemCurve ? hemCurve : 0) + cfExtra;
+  const point = end.kind === 'length' ? (end.point ?? 0) : 0;
+  const hemF = fSide.hemY + (hemCurve ? hemCurve : 0) + cfExtra + point;
   const isWaist = end.kind === 'waist';
-  if (hemCurve || cfExtra)
+  if (point) fo.line('hem', P(0, hemF));
+  else if (hemCurve || cfExtra)
     fo.cubic(
       isWaist ? 'waist' : 'hem',
       P(fSide.hemX * 0.6, fSide.hemY + (hemF - fSide.hemY) * 0.9),
@@ -227,14 +253,70 @@ export function draftBodice(ctx: Ctx, end: BodiceEnd): BodiceResult {
     );
   else fo.line(isWaist ? 'waist' : 'hem', P(0, fSide.hemY));
   if (isWaist && dF) fo.intake('waist', dF);
-  const yBreak = yU + (ctx.kids ? 10 : 25);
+  // Double-breasted jackets button higher (the lapel breaks just below the bust line).
+  const yBreak = yU + (ctx.kids ? 10 : 25) - (double ? (ctx.kids ? 20 : 40) : 0);
   const lapelW = ctx.kids ? 45 : 65;
+  // Lapel width is measured square to the roll line (G7): the classic notched lapel sets it; a
+  // double-breasted or peak lapel is a little wider, whatever the overlap.
+  const rollTo = P(nw * 0.85, 0);
+  const perp = (a: P, b: P, q: P) => {
+    const ux = b.x - a.x;
+    const uy = b.y - a.y;
+    return ((q.x - a.x) * uy - (q.y - a.y) * ux) / Math.hypot(ux, uy);
+  };
+  const extSingle = ctx.kids ? 18 : 22;
+  const breakSingle = yU + (ctx.kids ? 10 : 25);
+  const refWidth = perp(P(-extSingle, breakSingle), rollTo, P(-extSingle - lapelW, gorge.y + 10));
+  const width =
+    refWidth + (double ? (ctx.kids ? 6 : 12) : 0) + (lapelKind === 'peak' ? (ctx.kids ? 4 : 8) : 0);
+  // Lapel point: notched sits just under the gorge; peak points up past it (G7).
+  // The lapel point keeps the single-breasted geometry relative to the gorge, measured in the roll
+  // line's own frame (along it, square to it): a double-breasted front turns the roll line, and
+  // the lapel turns with it instead of being stretched. A peak lapel is the notch point carried up
+  // along the roll line; double-breasted and peak lapels are a little wider.
+  const frame = (from: P) => {
+    const ux = rollTo.x - from.x;
+    const uy = rollTo.y - from.y;
+    const L = Math.hypot(ux, uy);
+    const u = P(ux / L, uy / L);
+    return { u, n: P(u.y, -u.x) };
+  };
+  const ref = frame(P(-extSingle, breakSingle));
+  const own = frame(P(-ext, yBreak));
+  const peakRise = lapelKind === 'peak' ? (ctx.kids ? 24 : 40) : 0;
+  const refTip = P(-extSingle - lapelW + ref.u.x * peakRise, gorge.y + 10 + ref.u.y * peakRise);
+  const dx = refTip.x - gorge.x;
+  const dy = refTip.y - gorge.y;
+  const along = dx * ref.u.x + dy * ref.u.y;
+  const across = dx * ref.n.x + dy * ref.n.y + (width - refWidth);
+  const lapelPoint = P(
+    gorge.x + own.u.x * along + own.n.x * across,
+    gorge.y + own.u.y * along + own.n.y * across,
+  );
+  // Shawl (G7): one smooth curve from the break round to the gorge, no notch (a short gorge seam
+  // is kept, hidden under the roll). Widest a little above the middle.
+  const shawlEdge = (() => {
+    if (lapelKind !== 'shawl') return null;
+    const a = P(-ext, yBreak);
+    const g = P(gorge.x - (ctx.kids ? 8 : 12), gorge.y);
+    const ux = g.x - a.x;
+    const uy = g.y - a.y;
+    const L = Math.hypot(ux, uy);
+    const n = P(uy / L, -ux / L); // outer side (up and away from the body)
+    const pts: P[] = [];
+    for (let i = 0; i <= 16; i++) {
+      const t = i / 16;
+      const w = width * 0.8 * Math.sin(Math.PI * t ** 0.85);
+      pts.push(P(a.x + ux * t + n.x * w, a.y + uy * t + n.y * w));
+    }
+    return pts;
+  })();
+  const lapelEdge = shawlEdge ?? [P(-ext, yBreak), lapelPoint];
   if (buttons) {
     const yEnd = isWaist ? fSide.hemY : hemF;
     fo.line(isWaist ? 'waist_ext' : 'hem_ext', P(-ext, yEnd));
     if (facing) fo.line('facing', P(-ext - facing, yEnd));
-    if (notched)
-      fo.line('front_edge', P(-ext, yBreak)).line('lapel', P(-ext - lapelW, gorge.y + 10));
+    if (notched) fo.line('front_edge', P(-ext, yBreak)).poly('lapel', lapelEdge.slice(1));
   }
   const front = fo.close(notched ? 'gorge' : buttons ? 'front_edge' : 'cf');
   const frontMarks = [];
@@ -265,14 +347,19 @@ export function draftBodice(ctx: Ctx, end: BodiceEnd): BodiceResult {
   }
   if (zip)
     frontMarks.push(mark('zip', [P(0, fnd + 5), P(0, (isWaist ? yWF : hemF) - 10)], 'front zip'));
+  // Double-breasted buttons: pairs either side of CF (the outer column is the one that fastens).
+  const buttonAt = (y: number, label: string | null) =>
+    double
+      ? [mark('button', [P(-ext * 0.75, y)], label), mark('button', [P(ext * 0.75, y)], null)]
+      : [mark('button', [P(0, y)], label)];
   if (buttons && notched) {
-    const n = style.buttons ?? (ctx.kids ? 2 : 2);
-    for (let i = 0; i < n; i++)
+    const n = style.buttons ?? (double ? 6 : 2);
+    const rows = double ? Math.max(1, Math.ceil(n / 2)) : n;
+    for (let i = 0; i < rows; i++)
       frontMarks.push(
-        mark(
-          'button',
-          [P(0, yBreak + 10 + i * (ctx.kids ? 70 : 100))],
-          i === 0 ? `${n} buttons` : null,
+        ...buttonAt(
+          yBreak + 10 + i * (ctx.kids ? 70 : double ? 110 : 100),
+          i === 0 ? (double ? `${n} buttons (double-breasted)` : `${n} buttons`) : null,
         ),
       );
     frontMarks.push(
@@ -284,9 +371,15 @@ export function draftBodice(ctx: Ctx, end: BodiceEnd): BodiceResult {
       ? yWF - 25
       : Math.min(hemF - 120, ctx.spec.family === 'dress' ? hemF - 150 : hemF - 90);
     const count = style.buttons ?? Math.max(3, Math.round((yEnd - yStart) / 95) + 1);
-    for (let i = 0; i < count; i++) {
-      const y = yStart + ((yEnd - yStart) * i) / Math.max(1, count - 1);
-      frontMarks.push(mark('button', [P(0, y)], i === 0 ? `${count} buttons` : null));
+    const rows = double ? Math.max(1, Math.ceil(count / 2)) : count;
+    for (let i = 0; i < rows; i++) {
+      const y = yStart + ((yEnd - yStart) * i) / Math.max(1, rows - 1);
+      frontMarks.push(
+        ...buttonAt(
+          y,
+          i === 0 ? (double ? `${count} buttons (double-breasted)` : `${count} buttons`) : null,
+        ),
+      );
     }
     if (facing)
       frontMarks.push(
@@ -470,7 +563,15 @@ export function draftBodice(ctx: Ctx, end: BodiceEnd): BodiceResult {
     frontNeckPts: notched ? neckF.slice(gorgeAt) : neckF,
     backNeckPts: neckBack,
     extension: ext,
-    lapel: notched ? { gorge, point: P(-ext - lapelW, gorge.y + 10), breakY: yBreak } : null,
+    lapel: notched
+      ? {
+          gorge,
+          point: lapelEdge[lapelEdge.length - 1]!,
+          breakY: yBreak,
+          kind: lapelKind,
+          edge: lapelEdge,
+        }
+      : null,
     frontHemY: isWaist ? yWF : hemF,
     shoulder: dist(P(nw, 0), spF),
     underarmY: yU,

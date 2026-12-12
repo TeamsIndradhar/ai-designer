@@ -341,6 +341,8 @@ function buildSleeve(
   view: FlatView,
   fixed?: number,
   cuff?: PatternPiece,
+  /** G7: the under sleeve of a two-piece sleeve (its hem adds to the width). */
+  underSleeve?: PatternPiece,
 ): SleeveBuild | null {
   const cap = edgeOf(sleeve, 'cap');
   const hem = edgeOf(sleeve, 'hem');
@@ -351,7 +353,9 @@ function buildSleeve(
   const hemPts = edgePoints(sleeve, hem);
   const hemMid = mul(add(hemPts[0]!, hemPts[hemPts.length - 1]!), 0.5);
   const length = dist(crown, hemMid);
-  let hemHalf = Math.max(20, (polyLength(hemPts) - hem.intakeMm) / 2);
+  const underHem = underSleeve ? edgeOf(underSleeve, 'hem') : null;
+  const underHemLen = underSleeve && underHem ? polyLength(edgePoints(underSleeve, underHem)) : 0;
+  let hemHalf = Math.max(20, (polyLength(hemPts) - hem.intakeMm + underHemLen) / 2);
   // A rib cuff or band pulls the hem in to its own length.
   if (cuff) {
     const xs = cuff.outline.map((q) => q.x);
@@ -458,7 +462,8 @@ function draw(pieces: readonly PatternPiece[], view: FlatView, opts: FlatOptions
     if (!key) continue;
     const r = recipeOf(key);
     if (!r.views.includes(view)) continue;
-    if (p.fabricRole === 'lining' || p.fabricRole === 'interfacing') continue;
+    // (A waistcoat back cut in lining fabric is still the outside of the garment, G7.)
+    if ((p.fabricRole === 'lining' && key !== 'back') || p.fabricRole === 'interfacing') continue;
     if (!groups.has(key)) groups.set(key, { key, parts: [], place: null });
     groups.get(key)!.parts.push(prepare(p));
   }
@@ -845,7 +850,15 @@ function draw(pieces: readonly PatternPiece[], view: FlatView, opts: FlatOptions
     const right = sleeveParts.find((p) => p.piece.side === 'right');
     const split = left && right;
     const onRight = split ? (view === 'front' ? left : right) : sleeve;
-    const s = buildSleeve(onRight.piece, chain, view, opts.sleeveAngle, cuff?.parts[0]?.piece);
+    const underSleeve = pieces.find((p) => templateKey(p) === 'under_sleeve');
+    const s = buildSleeve(
+      onRight.piece,
+      chain,
+      view,
+      opts.sleeveAngle,
+      cuff?.parts[0]?.piece,
+      underSleeve,
+    );
     if (s) {
       sleeveAngle = s.angle;
       sleeveHem = { hem: s.hem, dir: s.dir };
@@ -854,7 +867,7 @@ function draw(pieces: readonly PatternPiece[], view: FlatView, opts: FlatOptions
         const b =
           part === onRight
             ? s
-            : buildSleeve(part.piece, chain, view, s.angle, cuff?.parts[0]?.piece);
+            : buildSleeve(part.piece, chain, view, s.angle, cuff?.parts[0]?.piece, underSleeve);
         if (!b) return;
         // The hem as drawn on the pattern (a V, a curve, a scallop), not just its length.
         const poly = withSleeveHem(part.piece, b);
@@ -914,7 +927,7 @@ function draw(pieces: readonly PatternPiece[], view: FlatView, opts: FlatOptions
         // The first two points are the pocket's top edge (a patch mark may go round the pocket).
         const a = w(m.points[0]!);
         const b = w(m.points[1]!);
-        const welt = pick.g.key === 'welt';
+        const welt = pick.g.key === 'welt' || pick.g.key === 'jacket_welt';
         let poly = welt ? weltShape(pick.p.piece, a, b) : pocketShape(pick.p.piece, a, b);
         // A pocket on the side seam (cargo) is seen from the front only up to the leg's edge.
         if (g === legG && legs) {
@@ -1445,7 +1458,8 @@ export function garmentFlats(
   for (const p of pieces) {
     if (drawn.has(p.pieceId)) continue;
     const key = templateKey(p);
-    if (p.fabricRole === 'lining' || p.fabricRole === 'interfacing') continue;
+    // (A waistcoat back cut in lining fabric is still the outside of the garment, G7.)
+    if ((p.fabricRole === 'lining' && key !== 'back') || p.fabricRole === 'interfacing') continue;
     if (!key) {
       notDrawn.push({ pieceId: p.pieceId, name: p.name, reason: 'unknown' });
       continue;

@@ -18,25 +18,39 @@ export function draftNeckFinish(ctx: Ctx, b: BodiceResult): DraftPiece[] {
     const lift = 10;
     const co = new Outline(P(0, depth));
     co.quad('neck', P(half * 0.6, depth), P(half, depth - lift), 10);
+    // G7: a peak lapel takes a shorter, higher collar end; a shawl collar runs on into the
+    // lapel with no notch.
+    const lapel = camp ? null : (b.lapel?.kind ?? 'notched');
     const point = camp
       ? P(half + (ctx.kids ? 18 : 30), -4)
-      : P(half + (ctx.kids ? 10 : 18), depth * 0.25);
+      : lapel === 'shawl'
+        ? P(half + (ctx.kids ? 4 : 8), 0)
+        : lapel === 'peak'
+          ? P(half + (ctx.kids ? 6 : 10), depth * 0.45)
+          : P(half + (ctx.kids ? 10 : 18), depth * 0.25);
     co.line('front', point);
-    if (!camp) co.line('front', P(half - (ctx.kids ? 4 : 6), -2));
+    if (!camp && lapel !== 'shawl') co.line('front', P(half - (ctx.kids ? 4 : 6), -2));
     co.quad('outer', P(half * 0.55, -2), P(0, 0), 12);
     out.push(
-      piece('collar', camp ? 'Camp collar' : 'Top collar', co.close('cb'), {
-        cutQuantity: 2,
-        foldLine: { from: P(0, 0), to: P(0, depth) },
-        grainline: { from: P(half * 0.2, depth * 0.45), to: P(half * 0.8, depth * 0.45) },
-        notches: [P(b.backNeck, depth - lift * (b.backNeck / half) ** 2)],
-        notes: [
-          camp
-            ? 'Cut 2 (upper and under collar) + 1 interfacing; ends at CF'
-            : 'Cut 2 (top collar + under collar) + interfacing; meets the lapel at the gorge',
-        ],
-        inputs: { neckline: half, depth },
-      }),
+      piece(
+        'collar',
+        camp ? 'Camp collar' : lapel === 'shawl' ? 'Shawl collar' : 'Top collar',
+        co.close('cb'),
+        {
+          cutQuantity: 2,
+          foldLine: { from: P(0, 0), to: P(0, depth) },
+          grainline: { from: P(half * 0.2, depth * 0.45), to: P(half * 0.8, depth * 0.45) },
+          notches: [P(b.backNeck, depth - lift * (b.backNeck / half) ** 2)],
+          notes: [
+            camp
+              ? 'Cut 2 (upper and under collar) + 1 interfacing; ends at CF'
+              : lapel === 'shawl'
+                ? 'Cut 2 (top collar + under collar) + interfacing; runs on into the lapel (shawl) — the short gorge seam is hidden under the roll'
+                : 'Cut 2 (top collar + under collar) + interfacing; meets the lapel at the gorge',
+          ],
+          inputs: { neckline: half, depth },
+        },
+      ),
     );
     out.push(backNeckFacing(ctx, b));
     return out;

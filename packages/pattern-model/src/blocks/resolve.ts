@@ -44,9 +44,16 @@ export function resolve(input: PatternSpec | PatternSpecInput): Ctx {
     spec.family === 'top' && style.topType === 'shirt'
       ? 30
       : spec.family === 'jacket'
-        ? { shirt_jacket: 60, blazer: 50, hoodie: 90, bomber: 110, sweatshirt: 80 }[
-            style.jacketType
-          ]
+        ? {
+            shirt_jacket: 60,
+            blazer: 50,
+            hoodie: 90,
+            bomber: 110,
+            sweatshirt: 80,
+            // G7: a waistcoat fits close over a shirt; an overcoat goes over a jacket.
+            waistcoat: 10,
+            overcoat: 140,
+          }[style.jacketType]
         : 0;
   const knitCut = knit ? -30 : 0;
   const scale = kids ? 0.7 : 1;
@@ -184,6 +191,37 @@ export function jacketDefaults(kind: PatternStyle['jacketType']): PatternStyleIn
         pockets: 'slant',
         hemShape: 'straight',
       };
+    case 'waistcoat':
+      // G7 (ADR-104): sleeveless, deep V to the first button, welt pockets, pointed front hem,
+      // lining back (the back is cut in lining).
+      return {
+        jacketType: 'waistcoat',
+        collar: 'none',
+        neckline: 'v_neck',
+        sleeve: 'none',
+        cuff: 'none',
+        closure: 'front_buttons',
+        lining: true,
+        pockets: 'welt',
+        pocketCount: 2,
+        hemShape: 'pointed',
+        darts: true,
+        fit: 'fitted',
+        buttons: 5,
+      };
+    case 'overcoat':
+      return {
+        jacketType: 'overcoat',
+        collar: 'notched',
+        closure: 'front_buttons',
+        lining: true,
+        cuff: 'none',
+        sleeve: 'long',
+        sleeveStyle: 'two_piece',
+        hemShape: 'straight',
+        pockets: 'welt',
+        pocketCount: 2,
+      };
     case 'shirt_jacket':
     default:
       return {
@@ -213,6 +251,8 @@ export function garmentName(spec: PatternSpec): string {
         hoodie: 'Hoodie',
         bomber: 'Bomber jacket',
         sweatshirt: 'Sweatshirt',
+        waistcoat: 'Waistcoat',
+        overcoat: 'Overcoat',
       }[s.jacketType];
     case 'dungarees':
       return short ? 'Shortalls' : 'Dungarees';
@@ -234,6 +274,10 @@ export function lengthFor(ctx: Ctx, kind: 'top' | 'skirt' | 'trousers'): number 
   if (kind === 'top') {
     if (ctx.spec.family === 'jacket') {
       const base = waistY + m.waist_to_hip;
+      // G7: a waistcoat ends just below the waist (its points lower); an overcoat below the knee.
+      if (style.jacketType === 'waistcoat') return waistY + Math.round(m.waist_to_hip * 0.45);
+      if (style.jacketType === 'overcoat')
+        return waistY + knee + (style.length === 'midi' ? 220 : ctx.kids ? 40 : 80);
       return style.jacketType === 'bomber' || style.jacketType === 'sweatshirt'
         ? base - 10
         : style.jacketType === 'blazer'

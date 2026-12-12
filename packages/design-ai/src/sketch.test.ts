@@ -369,3 +369,70 @@ describe('reading designer inputs (G2, ADR-103)', () => {
     expect(p).toMatch(/^Garment 0 — blazer \(/m);
   });
 });
+
+describe("men's tailoring in the reading (G7, ADR-104)", () => {
+  const classify = (garments: { type: string; section: string; label: string }[]) =>
+    sketchClassificationSchema.parse({ gender: 'male', garments, label: 'Look' });
+
+  it('names waistcoats, overcoats and harem trousers, with aliases', () => {
+    const c = classify([
+      { type: 'Gilet', section: 'upper', label: 'Waistcoat' },
+      { type: 'trench coat', section: 'upper', label: 'Coat' },
+      { type: 'harem trousers', section: 'lower', label: 'Harem pants' },
+    ]);
+    expect(c.garments.map((g) => g.type)).toEqual(['waistcoat', 'overcoat', 'harem_pants']);
+  });
+
+  it('drafts a waistcoat and harem pants from their presets and the answers', () => {
+    const c = classify([
+      { type: 'waistcoat', section: 'upper', label: 'Waistcoat' },
+      { type: 'harem_pants', section: 'lower', label: 'Harem pants' },
+    ]);
+    const d = sketchDetailsSchema.parse({
+      garments: [
+        { index: 0, style: { breasted: 'Double', backBelt: true, hemShape: 'pointed' } },
+        { index: 1, style: {} },
+      ],
+    });
+    const { spec } = specFromSketch(c, d, { audience: null, size: null });
+    expect(spec.family).toBe('jacket');
+    expect(spec.style).toMatchObject({
+      jacketType: 'waistcoat',
+      sleeve: 'none',
+      pockets: 'welt',
+      hemShape: 'pointed',
+      breasted: 'double',
+      backBelt: true,
+    });
+    expect(spec.garments[0]!.style).toMatchObject({ leg: 'harem', waistbandType: 'elastic' });
+  });
+
+  it('reads lapel shape and double-breasting on a blazer; a coat is an overcoat', () => {
+    const c = classify([{ type: 'blazer', section: 'upper', label: 'DB blazer' }]);
+    const d = sketchDetailsSchema.parse({
+      garments: [
+        { index: 0, style: { lapel: 'peak', breasted: 'double', sleeveStyle: 'two_piece' } },
+      ],
+    });
+    const { spec } = specFromSketch(c, d, { audience: null, size: null });
+    expect(spec.style).toMatchObject({
+      collar: 'notched',
+      lapel: 'peak',
+      breasted: 'double',
+      sleeveStyle: 'two_piece',
+    });
+    const coat = specFromSketch(
+      classify([{ type: 'coat', section: 'upper', label: 'Coat' }]),
+      sketchDetailsSchema.parse({}),
+      {
+        audience: null,
+        size: null,
+      },
+    );
+    expect(coat.spec.style).toMatchObject({ jacketType: 'overcoat', sleeveStyle: 'two_piece' });
+    const p = detailsPrompt(c);
+    expect(p).toMatch(/- lapel: notched \| peak \| shawl/);
+    expect(p).toMatch(/- breasted: single \| double/);
+    expect(p).toMatch(/two_piece = tailored/);
+  });
+});

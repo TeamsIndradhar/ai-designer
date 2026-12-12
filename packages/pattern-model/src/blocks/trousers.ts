@@ -12,6 +12,7 @@ import {
   P,
   piece,
   quadPts,
+  rect,
 } from './geom.js';
 import { type Ctx, lengthFor } from './resolve.js';
 
@@ -66,7 +67,9 @@ export function draftTrousers(ctx: Ctx, opts: TrouserOptions = {}): TrouserResul
   const fx = H / 16;
   const bx = H / 9;
   const riseEase = { fitted: 8, regular: 15, relaxed: 25, oversized: 35 }[style.fit];
-  const CD = m.crotch_depth + riseEase + (opts.riseExtra ?? 0);
+  // G7: harem trousers drop the crotch well below the body.
+  const haremDrop = style.leg === 'harem' ? (ctx.kids ? 70 : 140) : 0;
+  const CD = m.crotch_depth + riseEase + (opts.riseExtra ?? 0) + haremDrop;
   const yH = m.waist_to_hip;
   const yK = m.waist_to_knee;
   const OS = lengthFor(ctx, 'trousers');
@@ -85,6 +88,15 @@ export function draftTrousers(ctx: Ctx, opts: TrouserOptions = {}): TrouserResul
     case 'wide':
       kneeT += 80;
       hemT = kneeT + 140;
+      break;
+    // G7: extra wide (palazzo-like) and harem (full, gathered into an ankle band).
+    case 'extra_wide':
+      kneeT += 180;
+      hemT = kneeT + 260;
+      break;
+    case 'harem':
+      kneeT += ctx.kids ? 100 : 170;
+      hemT = kneeT;
       break;
   }
 
@@ -393,6 +405,30 @@ export function draftTrousers(ctx: Ctx, opts: TrouserOptions = {}): TrouserResul
   const frontWaist = legWaist(f) + sfWaist;
   const backWaist = legWaist(b);
   const waist = 2 * (frontWaist + backWaist);
+  if (style.leg === 'harem') {
+    // G7: the full hem is gathered into an ankle band (ankle + ease, folded).
+    const band = Math.round(m.ankle + (ctx.kids ? 50 : 70));
+    const depth = ctx.kids ? 30 : 40;
+    for (const pc of pieces.filter((x) => x.template.startsWith('trouser'))) {
+      const hem = pc.edges.find((e) => e.name === 'hem');
+      if (!hem) continue;
+      const hemLen = edgeLength(pc.outline, hem);
+      const share = pc.template === 'trouser_front' ? 0.48 : 0.52;
+      hem.intakeMm = Math.max(0, Math.round(hemLen - band * share));
+      const a = pc.outline[hem.from]!;
+      const z = pc.outline[hem.to]!;
+      pc.markings = [...pc.markings, mark('gather', [a, z], 'gather into the ankle band')];
+    }
+    pieces.push(
+      piece('ankle_band', 'Ankle band', rect(band, depth * 2, ['top', 'end', 'bottom', 'end_b']), {
+        cutQuantity: 2,
+        foldLine: { from: P(0, depth), to: P(band, depth) },
+        grainline: { from: P(20, depth), to: P(band - 20, depth) },
+        notes: ['Cut 2; seam into a loop, fold in half; the gathered leg hem is sewn to it'],
+        inputs: { length: band, depth },
+      }),
+    );
+  }
   return {
     pieces,
     waist,

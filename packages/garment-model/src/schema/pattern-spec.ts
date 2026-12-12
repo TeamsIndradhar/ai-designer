@@ -72,7 +72,15 @@ export const SleeveLengthOptions = [
   'three_quarter',
   'long',
 ] as const;
-export const SleeveStyleOptions = ['fitted', 'straight', 'puff', 'bishop', 'flared'] as const;
+/** `two_piece` (G7): tailored top + under sleeve (blazers, overcoats). */
+export const SleeveStyleOptions = [
+  'fitted',
+  'straight',
+  'puff',
+  'bishop',
+  'flared',
+  'two_piece',
+] as const;
 export const CuffOptions = ['none', 'band', 'shirt'] as const;
 export const ClosureOptions = [
   'none',
@@ -109,21 +117,44 @@ export const LengthOptions = [
   'full',
 ] as const;
 export const TopTypeOptions = ['blouse', 'shirt', 'tshirt'] as const;
-export const LegShapeOptions = ['straight', 'slim', 'wide', 'tapered'] as const;
+/** `harem` (G7): dropped crotch, full leg gathered into an ankle band; `extra_wide`: palazzo-wide. */
+export const LegShapeOptions = [
+  'straight',
+  'slim',
+  'wide',
+  'tapered',
+  'harem',
+  'extra_wide',
+] as const;
 /** Tops/jackets: chest (patch) or kangaroo; bottoms and dresses: front/side pockets. */
-export const PocketOptions = ['none', 'patch', 'side_seam', 'slant', 'scoop', 'kangaroo'] as const;
+/** `welt` (G7): jet/welt hip pockets on tailored jackets, waistcoats and coats. */
+export const PocketOptions = [
+  'none',
+  'patch',
+  'side_seam',
+  'slant',
+  'scoop',
+  'kangaroo',
+  'welt',
+] as const;
 export const BackPocketOptions = ['none', 'patch', 'welt'] as const;
 export const WaistbandTypeOptions = ['fitted', 'elastic', 'drawstring', 'elastic_back'] as const;
 export const PleatOptions = ['none', 'single', 'double'] as const;
 export const PlacketOptions = ['grown_on', 'separate', 'hidden'] as const;
-export const HemShapeOptions = ['auto', 'straight', 'curved'] as const;
+/** `pointed` (G7): waistcoat points — the front hem drops to a point at centre front. */
+export const HemShapeOptions = ['auto', 'straight', 'curved', 'pointed'] as const;
 export const JacketTypeOptions = [
   'shirt_jacket',
   'blazer',
   'hoodie',
   'bomber',
   'sweatshirt',
+  'waistcoat',
+  'overcoat',
 ] as const;
+/** Lapel shape of a lapel collar (`collar: 'notched'`, G7). */
+export const LapelOptions = ['notched', 'peak', 'shawl'] as const;
+export const BreastedOptions = ['single', 'double'] as const;
 export const RuffleOptions = ['hem', 'neckline', 'sleeve'] as const;
 
 export const patternStyleSchema = z.object({
@@ -190,6 +221,16 @@ export const patternStyleSchema = z.object({
   /** Gathered skirts and puff sleeves: fabric width ÷ finished width. */
   gatherRatio: z.number().min(1).max(4).default(1.8),
   buttons: z.number().int().min(0).max(20).nullable().default(null),
+  // G7 (ADR-104). Optional so specs saved before them keep their content hash; absent = the first
+  // option (notched, single-breasted, no back belt, no side adjusters).
+  /** Lapel collars (`collar: 'notched'`): notched, peak or shawl lapel. */
+  lapel: z.enum(LapelOptions).optional(),
+  /** Button fronts on jackets, waistcoats and coats: single- or double-breasted. */
+  breasted: z.enum(BreastedOptions).optional(),
+  /** Waistcoats: adjustable belt across the back waist. */
+  backBelt: z.boolean().optional(),
+  /** Tailored trousers: side adjusters (tab + buckle) at the waistband instead of belt loops. */
+  sideAdjusters: z.boolean().optional(),
 });
 export type PatternStyle = z.infer<typeof patternStyleSchema>;
 export type PatternStyleInput = z.input<typeof patternStyleSchema>;

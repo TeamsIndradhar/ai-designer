@@ -85,10 +85,16 @@ export function buildLegs(
   const hemW = leg(hemY);
   const innerHem = Math.max(0.1 * hemW, crease - hemW / 2);
   const centreHem = innerHem + hemW / 2;
+  // A gathered hem (harem trousers into an ankle band, G7) closes in over the last stretch: the leg
+  // balloons, then pulls in to the finished opening.
+  const gathered = (intake(front, 'hem') + intake(back, 'hem')) / 2;
+  const hemFinished = Math.max(hemW * 0.3, hemW - gathered);
   const width = (y: number) => {
     if (y <= crotchY) return seat(y);
     const t = Math.min(1, (y - crotchY) / (hemY - crotchY));
-    return top + (hemW - top) * t;
+    const w = top + (hemW - top) * t;
+    if (gathered <= 0 || t <= 0.8) return w;
+    return w - (hemW - hemFinished) * ((t - 0.8) / 0.2) ** 1.6;
   };
   const edges = (y: number): [number, number] => {
     const w = width(y);

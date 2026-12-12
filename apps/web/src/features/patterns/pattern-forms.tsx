@@ -292,7 +292,7 @@ export function StyleForm({
             ) : (
               <SimpleSelect
                 aria-label={f.label}
-                value={String(value)}
+                value={String(value ?? f.fallback)}
                 disabled={disabled}
                 onValueChange={(v) => set(v, f.options?.[v] ?? v)}
                 options={Object.entries(f.options ?? {}).map(([v, label]) => ({ value: v, label }))}

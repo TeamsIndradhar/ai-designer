@@ -152,18 +152,42 @@ function garmentChecks(
         { template: B, edge: 'armhole' },
         { template: 'yoke', edge: 'armhole' },
       ].filter((t) => t.template !== 'yoke' || byTemplate.has('yoke')),
-      [{ template: 'sleeve', edge: 'cap', withIntake: true }],
+      [
+        { template: 'sleeve', edge: 'cap', withIntake: true },
+        // G7: a two-piece sleeve's cap is the top and the under sleeve together.
+        ...(byTemplate.has('under_sleeve')
+          ? [{ template: 'under_sleeve', edge: 'cap', withIntake: true }]
+          : []),
+      ],
       capEaseRange(ctx),
       'Cap ease: how much longer the sleeve cap is than the armhole.',
     );
-    check(
-      'underarm',
-      'Sleeve underarm seams',
-      [{ template: 'sleeve', edge: 'underarm_front' }],
-      [{ template: 'sleeve', edge: 'underarm_back' }],
-      [-3, 3],
-      'Both underarm edges of the sleeve are sewn together.',
-    );
+    if (byTemplate.has('under_sleeve')) {
+      check(
+        'sleeve_front_seam',
+        'Two-piece sleeve front seam (top ↔ under)',
+        [{ template: 'sleeve', edge: 'underarm_front' }],
+        [{ template: 'under_sleeve', edge: 'front_seam' }],
+        [-3, 3],
+        'The front seams of the top and under sleeve are sewn together.',
+      );
+      check(
+        'sleeve_back_seam',
+        'Two-piece sleeve back seam (top ↔ under)',
+        [{ template: 'under_sleeve', edge: 'back_seam' }],
+        [{ template: 'sleeve', edge: 'underarm_back' }],
+        [-3, 8],
+        'The top sleeve back seam may be up to 8 mm longer (eased at the elbow).',
+      );
+    } else
+      check(
+        'underarm',
+        'Sleeve underarm seams',
+        [{ template: 'sleeve', edge: 'underarm_front' }],
+        [{ template: 'sleeve', edge: 'underarm_back' }],
+        [-3, 3],
+        'Both underarm edges of the sleeve are sewn together.',
+      );
     if (byTemplate.has('cuff'))
       check(
         'cuff',

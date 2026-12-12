@@ -104,6 +104,8 @@ const SKETCH_GARMENTS = [
   { value: 'dungarees', label: 'Dungarees' },
   { value: 'jacket', label: 'Jacket / blazer' },
   { value: 'hoodie', label: 'Hoodie / sweatshirt' },
+  { value: 'waistcoat', label: 'Waistcoat' },
+  { value: 'overcoat', label: 'Coat / overcoat' },
 ];
 const SKETCH_AUDIENCES = [
   { value: 'auto', label: 'Let AI decide' },

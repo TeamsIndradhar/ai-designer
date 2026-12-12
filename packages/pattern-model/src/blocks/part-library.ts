@@ -1,5 +1,6 @@
 import {
   BackPocketOptions,
+  BreastedOptions,
   ClosureOptions,
   CollarOptions,
   CuffOptions,
@@ -8,6 +9,7 @@ import {
   garmentsOf,
   HemShapeOptions,
   JacketTypeOptions,
+  LapelOptions,
   LegShapeOptions,
   LengthOptions,
   NecklineOptions,
@@ -105,14 +107,14 @@ export function partOfTemplate(template: string): { id: PartId; garment: string 
 
 /** The style settings each part offers, by garment family. */
 const KEYS: Record<PartId, (family: string) => string[]> = {
-  collar: (f) => (f === 'jacket' ? ['collar', 'jacketType'] : ['collar']),
+  collar: (f) => (f === 'jacket' ? ['collar', 'lapel', 'jacketType'] : ['collar']),
   sleeve: () => ['sleeve', 'sleeveStyle', 'cuff'],
   cuff: () => ['cuff', 'sleeve'],
   front: (f) =>
     f === 'trousers' || f === 'skirt'
       ? ['pockets']
       : f === 'jacket'
-        ? ['jacketType', 'collar', 'closure', 'pockets', 'fit']
+        ? ['jacketType', 'collar', 'lapel', 'closure', 'breasted', 'pockets', 'hemShape', 'fit']
         : f === 'top'
           ? ['topType', 'neckline', 'collar', 'closure', 'fit', 'hemShape', 'darts', 'pockets']
           : ['neckline', 'collar', 'closure', 'fit', 'darts', 'pockets'],
@@ -120,12 +122,12 @@ const KEYS: Record<PartId, (family: string) => string[]> = {
     f === 'top'
       ? ['yoke', 'backPleat', 'hemShape', 'fit']
       : f === 'jacket'
-        ? ['hood', 'fit']
+        ? ['hood', 'backBelt', 'fit']
         : ['closure', 'fit'],
   yoke: () => ['yoke', 'backPleat'],
   skirt: () => ['skirt', 'length', 'pockets'],
   legs: () => ['leg', 'length', 'fit', 'pockets', 'backPockets', 'pleats', 'turnUps'],
-  waistband: () => ['waistbandType', 'beltLoops'],
+  waistband: () => ['waistbandType', 'beltLoops', 'sideAdjusters'],
   pocket: (f) => (f === 'trousers' || f === 'dungarees' ? ['pockets', 'backPockets'] : ['pockets']),
   hood: () => ['hood'],
   placket: () => ['placket', 'closure'],
@@ -168,6 +170,10 @@ const OPTIONS: Record<string, readonly (string | boolean | number)[]> = {
   waistbandType: WaistbandTypeOptions,
   beltLoops: [0, 5, 7],
   placket: PlacketOptions,
+  lapel: LapelOptions,
+  breasted: BreastedOptions,
+  backBelt: [true, false],
+  sideAdjusters: [true, false],
 };
 
 export const KEY_LABELS: Record<string, string> = {
@@ -195,6 +201,10 @@ export const KEY_LABELS: Record<string, string> = {
   waistbandType: 'Type',
   beltLoops: 'Belt loops',
   placket: 'Placket',
+  lapel: 'Lapel',
+  breasted: 'Fastening',
+  backBelt: 'Back belt',
+  sideAdjusters: 'Side adjusters',
 };
 
 const VALUE_LABELS: Record<string, string> = {
@@ -204,6 +214,17 @@ const VALUE_LABELS: Record<string, string> = {
   mandarin: 'Mandarin',
   camp: 'Camp (revere)',
   notched: 'Notched lapel',
+  peak: 'Peak lapel',
+  shawl: 'Shawl collar',
+  single: 'Single-breasted',
+  double: 'Double-breasted',
+  waistcoat: 'Waistcoat',
+  overcoat: 'Overcoat',
+  two_piece: 'Two-piece (tailored)',
+  harem: 'Harem',
+  extra_wide: 'Extra wide',
+  welt: 'Welt',
+  pointed: 'Pointed (waistcoat)',
   shirt_jacket: 'Shirt jacket',
   v_neck: 'V-neck',
   back_zip: 'Back zip',
