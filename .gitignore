@@ -54,3 +54,6 @@ logs/*
 
 # Playwright sign-in state when e2e runs from the repo root (never commit)
 /.auth/
+
+# Sketch evaluation runs (G1): keep the summaries, not the full readings
+samples/eval-runs/**/*.json

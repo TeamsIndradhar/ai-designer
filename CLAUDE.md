@@ -19,6 +19,7 @@ Stack: TypeScript · pnpm + Turborepo · Next.js (web) · NestJS modular monolit
   - `11-pattern-flats.md` — **garment flats drawn from the patterns without AI (ADR-065): the plan and build order. Start phrase: "Start pattern flats".**
   - `12-owner-requests-r1.md` — **owner requests R1–R10 (A4 overview print, save points, messages panel, measurements, new preview look + materials, point pencil, Generate menu + build-only tech pack…): requirements and build order. These come before I22.**
   - `13-owner-requests-r2.md` — **owner requests S1–S6 (toolbar groups, one sidebar, piece actions, material add flow, Configuration tab with one-click look / tech pack, tech pack company, size chart, BOM and costing; ADR-100).**
+  - `14-designer-garments.md` — **designer garments G1–G7 (owner, 2026-12-12): Western gowns, Indian ethnic wear, style recipes, layers; test set `samples/CATALOG.md` + `samples/expected.json`, scorecard `pnpm eval:sketches` (ADR-101). Current work.**
   - `01-architecture.md`, `02-conventions.md`, `03-domain-model.md`, `05-decisions.md` — rules you must follow.
 - `docs/plan/claude-commands/` — source of the `/next-iteration`, `/finish-iteration`, `/handoff` slash commands (copy into `.claude/commands/`; I01 does this).
 - Code layout (as it gets created): `apps/web`, `apps/api`, `apps/worker`, `packages/*` (`contracts`, `db`, `logger`, `config`, …), `infra/*`, `tests/*`.
@@ -73,3 +74,4 @@ Stack: TypeScript · pnpm + Turborepo · Next.js (web) · NestJS modular monolit
 | `pnpm logs` (`-f`, `--errors`, `api`)      | view local log files in `logs/` (git-ignored)        | ADR-036 |
 | `pnpm api:openapi`                         | regenerate `docs/api/openapi.json` after API changes | I03     |
 | `pnpm e2e` (`pnpm e2e:install` once)       | Playwright browser tests (`tests/e2e`)               | I04     |
+| `pnpm eval:sketches` (`--yes`, `--limit`)  | score sketch readings of `samples/` (real AI, owner) | ADR-101 |

@@ -22,3 +22,4 @@ export * from './starts.js';
 export * from './techpack-sizes.js';
 export * from './techpack-surface.js';
 export * from './pattern-edit.js';
+export * from './sketch-eval.js';

@@ -1,0 +1,225 @@
+# Designer garments — round 3 (G1–G7): beyond simple tops and bottoms
+
+**Start phrase:** "Continue designer garments" → read `CLAUDE.md`, `PROGRESS.md` (latest session
+entry) and this file, then build the next request whose status is not done (G2 as of 2026-12-12),
+following the "Handoff for the next session" section below.
+
+Received 2026-12-12. **Goal (owner):** the platform works well for garments with a clear upper and
+lower part (shirt + trousers, blouse + skirt). Make it useful for **fashion designers**: Western
+one-piece dresses and gowns, Indian ethnic wear, and complex designer sketches (asymmetry, drapes,
+overlays, capes). Test set: the 198 images in `samples/` (see [`samples/CATALOG.md`](../../samples/CATALOG.md)).
+
+> Status: **accepted** by the owner on 2026-12-12 (answers below). G1 built (ADR-101) — its baseline
+> run needs the owner (real AI calls). R4 part 2 still waits for the owner's message; I22 stays paused.
+
+## Why the current system stops at simple garments
+
+It is not a top/bottom limit — dresses and jumpsuits are drafted today. The limits are
+(see [`how-it-works/08-limits-and-levers.md`](../how-it-works/08-limits-and-levers.md)):
+
+1. **Seven families** (`PatternFamilies`): dress, top, skirt, trousers, jumpsuit, jacket, dungarees.
+   No kurta, choli, lehenga, sherwani, waistcoat, coat, saree, cape.
+2. **Closed option lists** in `pattern-spec.ts` (6 necklines, 5 sleeve styles, 9 skirt shapes, one
+   set-in sleeve, one waist position). Anything else is "details: add by hand".
+3. **Manual edits do not replay.** The editor has the right tools (cut along line, slash and spread,
+   dart moves, unfold — ADR-068/070), but the AI never uses them and a hand edit is only _kept_ on a
+   redraft or size change, not _re-applied_.
+4. **Reading assumes one realistic figure.** Head-to-body ratio decides adult/child; one outfit per
+   analysis; no handling of design sheets, headless dress forms, back views or callout notes.
+
+## What the samples contain (estimate from looking, not from running the pipeline)
+
+| Tier                               | Meaning                                                                  | Count |
+| ---------------------------------- | ------------------------------------------------------------------------ | ----- |
+| **A** — works today                | existing families and options cover it (small tweaks at most)            | 41    |
+| **B** — new options / blocks       | sweetheart, strapless, halter, corset, mermaid, ball gown, waistcoat…    | 43    |
+| **I** — Indian ethnic              | lehenga + choli, kurta, anarkali, sharara/palazzo, saree, sherwani       | 35    |
+| **C** — style recipes needed       | asymmetry, cascades, overskirts, capes, wrap/draped panels as cut pieces | 45    |
+| **D** — sculptural / heavy draping | ruched gowns, petals, giant bows, rosettes — approximate + toile         | 22    |
+| **S** — design sheet / collage     | several designs in one image (each design inside falls into a tier)      | 12    |
+
+Most frequent features not in the vocabulary today: **strapless / sweetheart / corset bodice**,
+**off-shoulder**, **halter**, **one-shoulder**, **mermaid / trumpet**, **ball gown with petticoat**,
+**train**, **high slit**, **princess seams**, **capes and cape sleeves**, **cascade ruffles /
+overskirts**, **ruching**; for Indian wear **kali panels**, **choli**, **dupatta**, **side slits**,
+**mandarin long jackets**; for men **waistcoat**, **double-breasted**, **shawl / peak lapel**,
+**overcoat**, **harem pants**.
+
+Input problems seen: 12 multi-design sheets; ~15 headless dress forms (age/gender cannot come from
+head ratio); chibi/anime figures (big heads → would be read as children); back views and handwritten
+callouts in the same image (`women-sketch 29, 30, 41`, `man-sketch 25, 26, 36`); photos and flat-lays
+full of accessories (bags, shoes, perfume, jewellery); two exact duplicates
+(`women-outfit 18 = 19`, `man-sketch 32 = 33`); one file without extension (`women-sketch/women (1)`).
+
+## Requests and build order
+
+| #   | Request                                                                                        | Size | Unlocks        | Status   |
+| --- | ---------------------------------------------------------------------------------------------- | ---- | -------------- | -------- |
+| G1  | Test set + evaluation harness: catalog, expected readings, scorecard per tier                  | S    | measuring all  | proposed |
+| G2  | Reading designer inputs: design sheets, dress forms, art styles, back views, notes             | M    | all tiers      | proposed |
+| G3  | Western dress & gown vocabulary (necklines, corset, princess, mermaid, ball gown, train, slit) | L    | tier B (women) | proposed |
+| G4  | Indian ethnic families (kurta/anarkali, choli, lehenga, bottoms, sherwani, dupatta, saree)     | L    | tier I         | proposed |
+| G5  | **Style recipes** (ADR): replayable, body-anchored pattern changes; AI may output them         | XL   | tier C         | proposed |
+| G6  | Layers, overlays and drapes (lining, tulle, overskirt, cape, ruching, sculptural trims)        | L    | tier C/D       | proposed |
+| G7  | Men's tailoring gaps (waistcoat, double-breasted, shawl/peak lapel, overcoat, harem pants)     | M    | tier B (men)   | proposed |
+
+Order (owner, 2026-12-12): **G1 → G2 → G7 → G3 → G4 → G5 → G6.**
+Projected coverage of the test set: today ≈ 20 % (A); after G3+G4+G7 ≈ 60 % (A+B+I); after G5 ≈ 80 %;
+D stays "approximate pattern + needs a toile".
+
+## Requirements
+
+### G1 — Test set and evaluation harness
+
+- ✅ `samples/CATALOG.md`: every image with view type, tier and a description. Owner may correct
+  tiers; duplicates are marked (`women-outfit 18 = 19`, `man-sketch 32 = 33`).
+- ✅ `samples/expected.json`: per sample the audience, the garments in the **target** vocabulary
+  (kurta, choli, lehenga, sherwani, waistcoat, coat, cape, saree, dupatta + today's families) and
+  the expected features (62-word list in `design-ai/src/sketch-eval.ts`). A test checks the file
+  parses and every image exists.
+- ✅ `design-ai/src/sketch-eval.ts` (pure, tested): per sample — audience right, garment count right,
+  nearest-family recall, and for each feature `option` (drafted) · `flagged` (add by hand) ·
+  `described` (only in the description) · `missing` (silently dropped); scorecard per tier and the
+  most-dropped features.
+- ✅ `pnpm eval:sketches` (`design-ai/scripts/eval-sketches.mjs`): owner-run developer tool (not a
+  product feature, not CI). Filters `--folder`, `--tier`, `--ids`, `--limit`; real providers need
+  `--yes`; `--provider fake` is a free smoke run. Output `samples/eval-runs/<stamp>-<provider>/`
+  (`summary.md` committed, readings git-ignored).
+- ⏳ **Baseline run (owner):** `pnpm eval:sketches --yes` with the `.env` key — about 396 calls.
+  Paste the scorecard below; rerun after each request.
+
+#### Results
+
+| Run      | Provider / model | A   | B   | I   | C   | D   | S   | Notes |
+| -------- | ---------------- | --- | --- | --- | --- | --- | --- | ----- |
+| baseline | _pending_        |     |     |     |     |     |     |       |
+
+### G2 — Reading designer inputs (levers A and B, `design-ai/src/sketch.ts`)
+
+- **Design sheets:** pass 1 returns `designs[]` with a bounding box each when the image holds more
+  than one design; the review page asks the user to pick one (crop) before pass 2. Collages of
+  products are treated the same.
+- **Figure type:** pass 1 reports `figure`: realistic · fashion croquis · dress form (no head) ·
+  flat drawing · stylised (chibi/anime) · photo. Age is estimated from head ratio **only** for
+  realistic figures and photos; otherwise adult unless the user says otherwise (note shown).
+- **Views and notes:** back views and detail callouts in the same image are used as extra views;
+  handwritten/printed notes are read (OCR by the model) and added to the hint ("Linen blazer —
+  unlined", "Front wrap detail").
+- **Ignore accessories** (bags, shoes, jewellery, hats, phones, perfume) — never garments.
+- **Honest leftovers:** `details` becomes structured `unsupported[]` = { feature, where on the
+  garment, suggested tool or recipe step } and is shown prominently on the review page.
+
+### G3 — Western dress and gown vocabulary (levers C → A → B → D)
+
+- Necklines / top lines: `sweetheart`, `strapless_straight`, `off_shoulder`, `halter`,
+  `one_shoulder` (left/right), `high_neck`, `plunge`, `cowl` (simple, bias), `keyhole`.
+- Bodice: `corset` (princess panels + boning channels + lining, optional lacing/back zip),
+  `princess` seams (from shoulder or armhole), waist position `natural | empire | dropped | basque`
+  (V-point waist), straps (spaghetti / wide).
+- Skirts: `mermaid` / `trumpet` (fitted to a flare point + godets or flared panels), `ball_gown`
+  (gored panels, very full, petticoat layer), `gored` (n panels), hem `high_low`, `train`
+  (none / sweep / court / chapel), `slit` (side / front, height).
+- Sleeves: `cap`, `flutter`, `cape_sleeve`, `bell`, sheer long sleeve; `raglan` and `kimono`
+  (already listed in limits).
+- Checklist questions + visual cues for each; flats (ADR-065) and tech pack labels; BOM picks up
+  boning, lining, horsehair braid, petticoat tulle.
+
+### G4 — Indian ethnic families (new families + size notes)
+
+- `kurta`: straight / A-line / **anarkali** (fitted bodice + n kali panels to floor), lengths
+  short-kurti…floor, side slits (height), neck styles incl. `round_slit`, `v_placket`, `mandarin`.
+- `choli` / blouse: short fitted bodice, bust darts or princess, back or front opening (hooks),
+  optional cups and padding; crop length; backless / tie-back.
+- `lehenga`: kali panels (count, flare), waistband with drawstring or hooks + side opening,
+  can-can layer, optional tiers and latkan placements.
+- Bottoms (trouser block variants): `churidar` (bias, extra length, ruched ankle), `salwar`,
+  `palazzo`, `sharara` (flare from knee), `gharara` (joint at knee), `dhoti` (draped look, drafted as
+  pleated front panel), harem.
+- Men: `sherwani` / `achkan` / `bandhgala` (jacket kinds: long, mandarin collar, side slits,
+  hidden or button placket), `nehru_jacket` (waistcoat with mandarin collar), kurta, churidar,
+  dhoti.
+- `dupatta` and `saree` as **textile items**, not pattern pieces: length × width, border, finish
+  (tassels, lace) → BOM; saree = blouse pattern + petticoat pattern + fabric length. Pre-stitched
+  saree later.
+- Size: **Indian size charts** (owner, 2026-12-12) — a size standard `in` (women XS–3XL / 28–44,
+  men 36–48, kids by age) with measurements from an Indian body survey; source to confirm with the
+  owner before drafting values.
+
+### G5 — Style recipes (ADR to write first)
+
+- A garment = family block **+ an ordered list of recipe steps**, stored in the spec and replayed
+  on every redraft, size change and grading.
+- Steps reuse the existing construction code (`pattern-model/src/cad/construct.ts`, ADR-068/070):
+  `style_line` (cut a piece along a line), `move_dart_to` (into a seam or line),
+  `add_fullness` (slash and spread, amount, pivot), `unfold` (asymmetry: left and right differ),
+  `reshape_hem` / `reshape_neckline` (curve through anchored points), `add_panel` (cascade ruffle,
+  godet, overlay or drape piece sewn along a line), `join_pieces`, `add_extension`.
+- **Anchors**, not coordinates: every point is a body landmark (CF neck, SNP, shoulder point, bust
+  point, waist side, hip CF, knee…) or a fraction along a named seam, so a step means the same on
+  every size.
+- The editor records a hand edit as a recipe step when it maps to one (otherwise it stays a kept
+  hand edit, as today).
+- The AI may answer with recipe steps for features outside the options (G2 `unsupported[]`),
+  limited to the step list and anchors; validated before drafting; status `proposed`, never
+  `confirmed` (rule 3).
+- Done when: the C-tier samples in the catalog get a pattern whose flats match the sketch
+  silhouette, and a size change keeps every recipe step.
+
+### G6 — Layers, overlays and drapes
+
+- A garment can have **layers**: shell, lining, underlayer (tulle / can-can / petticoat), overlay
+  (sheer cape, overskirt, peplum-overlay), each with its own pieces, fabric and attachment seam.
+- **Capes** (shoulder-attached, neck-attached, cape sleeves) as a part.
+- **Ruching / draped bodices:** a fitted base piece plus a drape piece = the base widened by a
+  gather ratio along chosen seams (slash and spread), with gathering marks; status
+  `needs_review` + "make a toile" note in the tech pack.
+- **Sculptural trims** (giant bows, petals, rosettes, 3D flowers): trim components with an
+  approximate piece set and placement; always `needs_review`.
+
+### G7 — Men's tailoring gaps
+
+- `waistcoat` family (single/double-breasted, V depth, welt pockets, back belt, lining back).
+- Jackets: `double_breasted`, lapels `shawl` / `peak` / `notched`, `overcoat` length with two-piece
+  sleeve (already listed in limits).
+- Trousers: `harem`, extra-wide leg; double waistband / side adjusters.
+
+## Answers (owner, 2026-12-12: "Yes to all")
+
+1. **Order:** G3 (Western gowns) before G4 (Indian ethnic) — the recommended order was taken.
+2. **Style recipes (G5):** approach agreed (ADR-102, direction); the full design is written when G5
+   starts.
+3. **Sizes:** Indian size charts **are** needed — part of G4 (lever E, `blocks/sizes.ts`; a size
+   standard `in` next to UK/US/EU, ADR-067).
+4. **Tier D:** approximate pattern + "needs a toile" (status `needs_review`) is acceptable.
+5. **Evaluation runs:** the organisation's configured routing (`.env`: Gemini flash first) for the
+   baseline; no separate budget was named — the harness prints the call count and needs `--yes`.
+
+## Handoff for the next session (2026-12-12)
+
+- **Uncommitted work in the owner's folder** (git cannot delete lock files from a remote session):
+  G1 files, docs, the 198 sample images, and the deletion of `samples/sketches/01-*` (owner's).
+  If still uncommitted, commit as `feat(G1): designer-garment test set and sketch evaluation
+  (ADR-101)`. `Claude outputs/repo-sync.tgz` is a temporary copy — delete it, never commit it.
+- **Remote session setup:** package the folder without `node_modules`, `.next`, `.turbo`, `dist`,
+  `logs` into a tarball, stage it, unpack in the cloud workspace, `pnpm install --frozen-lockfile`;
+  export `TURBO_TELEMETRY_DISABLED=1 PRISMA_SCHEMA_ENGINE_BINARY=/bin/true` before `pnpm verify`
+  (otherwise `@ai-designer/db#typecheck` fails on the blocked Prisma download). Copy back only the
+  changed source files (existing files: stage first, commit with `expectedMtimeMs`).
+- **G2 build notes** (all in `packages/design-ai/src/sketch.ts` unless named):
+  1. Pass 1 schema `sketchClassificationSchema`: add `figure` (realistic · croquis · dress_form ·
+     flat · stylised · photo), `designs` (count + optional boxes `{x,y,w,h}` in 0–1), `views`
+     already exists; `notes` (text read from the image). Update `SKETCH_CLASSIFY_SYSTEM`,
+     `classifyPrompt`, `SKETCH_CLASSIFY_SHAPE` and `fake-responders.ts`.
+  2. `specFromSketch`: estimate a child's age only when `figure` is realistic or photo; otherwise
+     adult unless the user chose an audience (add a note).
+  3. Prompt rules: ignore accessories (bags, shoes, jewellery, hats, phones, perfume); use back
+     views and callouts as extra views; add read notes to the details prompt.
+  4. Pass 2: replace free `details` with structured `unsupported[]` `{ feature, where, suggestion }`
+     (keep `details` for older analyses — the review page reads both shapes); the review page
+     (`apps/web`, sketch review / AI studio) shows them prominently; design sheets ask the user to
+     pick one design (crop the image to its box) before pass 2.
+  5. Tests with the fake provider; then the owner reruns `pnpm eval:sketches --yes --tier S` and
+     the dress-form / chibi samples (`man-sketch/23,48,53`, `women-sketch/8,9,16`) to compare.
+  6. Record ADR-103, update `docs/how-it-works/02-sketch-reading.md`, PROGRESS session log.
+- **Open with the owner:** source for the Indian size chart values (G4); baseline scorecard
+  results (G1 "Results").

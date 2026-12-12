@@ -4,13 +4,13 @@
 
 ## Current pointer
 
-| Field                 | Value                                                                                                |
-| --------------------- | ---------------------------------------------------------------------------------------------------- |
-| **Current iteration** | **Owner requests R1–R10** ([`12-owner-requests-r1.md`](12-owner-requests-r1.md)); I22 paused         |
-| Status                | `in_progress` — R1–R10 done (ADR-091–098) except R4 part 2 (needs the owner's message); then I22     |
-| Branch                | `main`                                                                                               |
-| Last updated          | 2026-11-02 (AI studio demo track, ADR-056)                                                           |
-| Blockers              | None. Owner input welcome on ADR-008, ADR-009, ADR-010, ADR-011; please confirm ADR-021 (SeaweedFS). |
+| Field                 | Value                                                                                                           |
+| --------------------- | --------------------------------------------------------------------------------------------------------------- |
+| **Current iteration** | **Designer garments G1–G7** ([`14-designer-garments.md`](14-designer-garments.md)); R4 part 2 waits; I22 paused |
+| Status                | `in_progress` — G1 built (ADR-101), baseline run by the owner; next **G2** (reading designer inputs)            |
+| Branch                | `main`                                                                                                          |
+| Last updated          | 2026-11-02 (AI studio demo track, ADR-056)                                                                      |
+| Blockers              | None. Owner input welcome on ADR-008, ADR-009, ADR-010, ADR-011; please confirm ADR-021 (SeaweedFS).            |
 
 ## Status legend
 
@@ -134,6 +134,16 @@ _(date — iteration — what changed — why — ADR link)_
 ## Session log
 
 _Newest first. One entry per session. Keep entries short but sufficient for another machine to resume._
+
+### 2026-12-12 — Owner: designer garments plan (doc 14) and G1 test set + evaluation (ADR-101) — G1 BUILT
+
+- Owner added 198 sample images (`samples/women-sketch`, `women-outfit`, `man-sketch`, `man-outfit`) and removed `samples/sketches/01-*`. Reviewed every image: `samples/CATALOG.md` (tiers A 41 · B 43 · I 35 · C 45 · D 22 · S 12).
+- Plan `docs/plan/14-designer-garments.md` (G1–G7) accepted by the owner ("yes to all"): order G1 → G2 → G7 → G3 → G4 → G5 → G6; Indian size charts needed; tier D approximate + toile; recipes direction ADR-102.
+- G1: `samples/expected.json`; `packages/design-ai/src/sketch-eval.ts` + tests (5); `pnpm eval:sketches` (`packages/design-ai/scripts/eval-sketches.mjs`); `.gitignore` keeps only run summaries. `pnpm verify` green (65 tasks).
+- Built in the cloud workspace (remote-session protocol) and copied back as source files only.
+- **Owner action:** run the baseline `pnpm eval:sketches --yes` (about 396 Gemini calls; try `--limit 10` first) and paste the scorecard into doc 14 "Results". Free check: `pnpm eval:sketches --provider fake --limit 5`.
+- **Next:** G2 — design sheets (pick one design), figure type (dress form / croquis / chibi → no age from head ratio), back views and notes, ignore accessories, structured `unsupported[]`. Step-by-step notes: doc 14 "Handoff for the next session". Start phrase: **"Continue designer garments"**.
+- Work above is **not committed yet** (remote session cannot run git); commit it first if the owner has not.
 
 ### 2026-11-28 — Owner: size chart garment values for every body row; tech pack with / without cost — DONE
 

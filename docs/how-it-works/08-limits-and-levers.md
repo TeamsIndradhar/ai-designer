@@ -26,7 +26,7 @@ the upper checklist (A), nothing in B, a raglan block that reshapes bodice armho
 - Lengths are read as options (knee, midi…) or rough ratios; the drawing is not measured precisely.
 - One outfit per analysis; no back-view reasoning beyond the "unsure" guesses.
 - Accuracy depends on the model; tests use the fake provider, so real-model quality is only checked
-  by trying real sketches (keep adding them to `samples/sketches/` with notes).
+  by running `pnpm eval:sketches` on the test set in `samples/` (ADR-101).
 - Photos of real garments and existing paper patterns as starting points are not built yet.
 
 **Pattern engine**
@@ -57,5 +57,5 @@ the upper checklist (A), nothing in B, a raglan block that reshapes bodice armho
 The most useful input names the **garment**, what was **expected**, what **came out**, and ideally
 which lever you think is wrong. For example: _"Kids' shorts: sketch shows an elastic back with a
 flat front and a button — it chose fully elastic (lever B: `fixStyle` turned fitted into elastic
-because no closure was read)."_ Sample sketches with a short note in `samples/sketches/` let me check
-the change against real cases.
+because no closure was read)."_ The test set in `samples/` (`CATALOG.md`, `expected.json`) lets me check a change against 198 real
+cases: `pnpm eval:sketches --yes --tier B` scores the readings (ADR-101).
