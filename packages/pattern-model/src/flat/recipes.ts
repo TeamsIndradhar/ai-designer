@@ -171,6 +171,14 @@ export const RECIPES: Record<string, Recipe> = {
   dress_strap: { role: 'strap', views: FB },
   halter_tie: { role: 'hidden', views: [] },
   ankle_band: { role: 'hidden', views: [] },
+  // G4 part 2: the gharara flare hangs from the leg's hem (the knee), gathered.
+  leg_flare: {
+    role: 'band',
+    views: FB,
+    attach: [att('top', ['trouser_front', 'trouser_back'], 'hem')],
+    side: 'down',
+    gathered: true,
+  },
   cargo_pocket: { role: 'pocket', views: FB },
   cargo_flap: { role: 'flap', views: FB },
   belt_loops: { role: 'band', views: FB },

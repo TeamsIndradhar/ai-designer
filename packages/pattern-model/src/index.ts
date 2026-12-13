@@ -8,6 +8,7 @@ export * from './cut.js';
 export * from './marker.js';
 export * from './sewing-order.js';
 export * from './blocks/sizes.js';
+export { textileSize } from './blocks/ethnic.js';
 export * from './blocks/resolve.js';
 export * from './blocks/geom.js';
 export * from './blocks/draft-pattern.js';

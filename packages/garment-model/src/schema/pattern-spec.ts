@@ -177,6 +177,15 @@ export const LegShapeOptions = [
   'tapered',
   'harem',
   'extra_wide',
+  // G4 part 2 (ADR-108): churidar = slim, bias, extra length ruched at the ankle; salwar = very
+  // full, low crotch, gathered into a wide ankle band; sharara = flaring hugely from the knee;
+  // gharara = cut at the knee, a gathered flare joined there; dhoti = deep crotch, pleated front,
+  // tapering to the ankle. (Palazzo = extra_wide.)
+  'churidar',
+  'salwar',
+  'sharara',
+  'gharara',
+  'dhoti',
 ] as const;
 /** Tops/jackets: chest (patch) or kangaroo; bottoms and dresses: front/side pockets. */
 /** `welt` (G7): jet/welt hip pockets on tailored jackets, waistcoats and coats. */
@@ -203,6 +212,11 @@ export const JacketTypeOptions = [
   'sweatshirt',
   'waistcoat',
   'overcoat',
+  // G4 part 2 (ADR-108): sherwani / achkan = long coat below the knee, mandarin collar, side slits;
+  // bandhgala = hip-length closed-neck jacket; nehru = sleeveless, mandarin collar (a waistcoat).
+  'sherwani',
+  'bandhgala',
+  'nehru',
 ] as const;
 /** Lapel shape of a lapel collar (`collar: 'notched'`, G7). */
 export const LapelOptions = ['notched', 'peak', 'shawl'] as const;
@@ -352,6 +366,24 @@ export const setGarmentSchema = z.object({
 export type SetGarment = z.infer<typeof setGarmentSchema>;
 
 /**
+ * G4 part 2 (ADR-108): textiles worn with a garment but not cut from a pattern — a dupatta (stole)
+ * or a saree: bought or woven to size, listed in the bill of materials.
+ */
+export const TextileKinds = ['dupatta', 'saree'] as const;
+export const TextileFinishes = ['none', 'rolled', 'tassels', 'lace', 'fringe'] as const;
+export const textileItemSchema = z.object({
+  kind: z.enum(TextileKinds),
+  /** Finished length and width (mm); null = the usual size for the kind and wearer. */
+  lengthMm: z.number().min(300).max(9000).nullable().default(null),
+  widthMm: z.number().min(200).max(1600).nullable().default(null),
+  /** A woven or sewn-on border along both long edges (mm wide; 0 = none). */
+  borderMm: z.number().min(0).max(400).default(0),
+  /** How the ends (and edges) are finished. */
+  finish: z.enum(TextileFinishes).default('rolled'),
+});
+export type TextileItem = z.infer<typeof textileItemSchema>;
+
+/**
  * Size standards (ADR-067). `intl` = letter sizes (XS–3XL) and ages for kids; `uk`, `us`, `eu` =
  * the national size labels; `custom` = an organization size chart, copied into the spec so a
  * revision never changes when the chart is edited later.
@@ -421,6 +453,8 @@ export const patternSpecSchema = z.looseObject({
   /** Colours, prints and fabrics per garment key (`main`, `trousers`, …) (ADR-079). */
   /** (Optional so specs saved before it keep their content hash.) */
   surface: z.record(z.string().max(24), garmentSurfaceSchema).optional(),
+  /** G4 part 2: dupattas and sarees worn with the garments (optional, keeps older hashes). */
+  textiles: z.array(textileItemSchema).max(3).optional(),
 });
 export type PatternSpec = z.infer<typeof patternSpecSchema>;
 export type PatternSpecInput = z.input<typeof patternSpecSchema>;

@@ -53,6 +53,11 @@ export function resolve(input: PatternSpec | PatternSpecInput): Ctx {
             // G7: a waistcoat fits close over a shirt; an overcoat goes over a jacket.
             waistcoat: 10,
             overcoat: 140,
+            // G4 part 2: a sherwani goes over a kurta; a bandhgala over a shirt; a nehru jacket
+            // close like a waistcoat.
+            sherwani: 70,
+            bandhgala: 50,
+            nehru: 20,
           }[style.jacketType]
         : 0;
   const knitCut = knit ? -30 : 0;
@@ -169,10 +174,51 @@ export function defaultStyle(
  * bodice and kali skirt to the ankle. Choli: fitted, short sleeves, hooks at the front. Lehenga:
  * floor-length kali skirt on a drawstring, side opening.
  */
-export function indianDefaults(
-  kind: 'kurta' | 'anarkali' | 'choli' | 'lehenga',
-): PatternStyleInput {
+export const INDIAN_KINDS = [
+  'kurta',
+  'anarkali',
+  'choli',
+  'lehenga',
+  'churidar',
+  'salwar',
+  'palazzo',
+  'sharara',
+  'gharara',
+  'dhoti',
+  'sherwani',
+  'bandhgala',
+  'nehru',
+] as const;
+export type IndianKind = (typeof INDIAN_KINDS)[number];
+
+export function indianDefaults(kind: IndianKind): PatternStyleInput {
+  const bottoms = (leg: PatternStyleInput['leg']): PatternStyleInput => ({
+    leg,
+    length: 'full',
+    waistband: true,
+    waistbandType: 'drawstring',
+    closure: 'none',
+    beltLoops: 0,
+    pockets: leg === 'extra_wide' ? 'side_seam' : 'none',
+    pleats: 'none',
+  });
   switch (kind) {
+    case 'churidar':
+      return { ...bottoms('churidar'), fit: 'fitted' };
+    case 'salwar':
+      return bottoms('salwar');
+    case 'palazzo':
+      return { ...bottoms('extra_wide'), waistbandType: 'elastic' };
+    case 'sharara':
+      return bottoms('sharara');
+    case 'gharara':
+      return bottoms('gharara');
+    case 'dhoti':
+      return bottoms('dhoti');
+    case 'sherwani':
+    case 'bandhgala':
+    case 'nehru':
+      return jacketDefaults(kind);
     case 'kurta':
       return {
         topType: 'kurta',
@@ -288,6 +334,48 @@ export function jacketDefaults(kind: PatternStyle['jacketType']): PatternStyleIn
         fit: 'fitted',
         buttons: 5,
       };
+    // G4 part 2 (ADR-108): Indian men's jackets — mandarin collar, buttons to the neck.
+    case 'sherwani':
+      return {
+        jacketType: 'sherwani',
+        collar: 'mandarin',
+        closure: 'front_buttons',
+        placket: 'grown_on',
+        lining: true,
+        sleeve: 'long',
+        cuff: 'none',
+        hemShape: 'straight',
+        slit: 'side',
+        pockets: 'none',
+        darts: false,
+      };
+    case 'bandhgala':
+      return {
+        jacketType: 'bandhgala',
+        collar: 'mandarin',
+        closure: 'front_buttons',
+        lining: true,
+        sleeve: 'long',
+        sleeveStyle: 'two_piece',
+        cuff: 'none',
+        hemShape: 'straight',
+        pockets: 'welt',
+        pocketCount: 2,
+        darts: true,
+      };
+    case 'nehru':
+      return {
+        jacketType: 'nehru',
+        collar: 'mandarin',
+        closure: 'front_buttons',
+        sleeve: 'none',
+        cuff: 'none',
+        lining: true,
+        pockets: 'welt',
+        pocketCount: 2,
+        hemShape: 'straight',
+        darts: true,
+      };
     case 'overcoat':
       return {
         jacketType: 'overcoat',
@@ -320,8 +408,16 @@ export function garmentName(spec: PatternSpec): string {
     case 'top':
       if (s.topType === 'kurta') return s.skirt === 'kali' ? 'Anarkali kurta' : 'Kurta';
       return { blouse: 'Blouse', shirt: 'Shirt', tshirt: 'T-shirt', choli: 'Choli' }[s.topType];
-    case 'trousers':
-      return short ? 'Shorts' : 'Trousers';
+    case 'trousers': {
+      const indian = {
+        churidar: 'Churidar',
+        salwar: 'Salwar',
+        sharara: 'Sharara',
+        gharara: 'Gharara',
+        dhoti: 'Dhoti pants',
+      } as Record<string, string>;
+      return indian[s.leg] ?? (short ? 'Shorts' : 'Trousers');
+    }
     case 'jumpsuit':
       return short ? 'Romper' : 'Jumpsuit';
     case 'jacket':
@@ -333,6 +429,9 @@ export function garmentName(spec: PatternSpec): string {
         sweatshirt: 'Sweatshirt',
         waistcoat: 'Waistcoat',
         overcoat: 'Overcoat',
+        sherwani: 'Sherwani',
+        bandhgala: 'Bandhgala',
+        nehru: 'Nehru jacket',
       }[s.jacketType];
     case 'dungarees':
       return short ? 'Shortalls' : 'Dungarees';
@@ -348,8 +447,11 @@ export function garmentName(spec: PatternSpec): string {
 /** Finished length for the length option (see `patternStyleSchema.lengthMm`). */
 export function lengthFor(ctx: Ctx, kind: 'top' | 'skirt' | 'trousers'): number {
   const { m, style } = ctx;
-  if (style.lengthMm) return style.lengthMm;
   const waistY = 20 + m.back_length;
+  // (A kurta's `lengthMm` is from the neck point like every top; it is drafted from the waist.)
+  if (style.lengthMm && kind === 'skirt' && ctx.spec.family === 'top' && style.topType === 'kurta')
+    return Math.max(80, style.lengthMm - waistY);
+  if (style.lengthMm) return style.lengthMm;
   const knee = m.waist_to_knee;
   const floor = m.waist_to_floor;
   if (kind === 'top') {
@@ -359,9 +461,12 @@ export function lengthFor(ctx: Ctx, kind: 'top' | 'skirt' | 'trousers'): number 
       if (style.jacketType === 'waistcoat') return waistY + Math.round(m.waist_to_hip * 0.45);
       if (style.jacketType === 'overcoat')
         return waistY + knee + (style.length === 'midi' ? 220 : ctx.kids ? 40 : 80);
+      // G4 part 2: a sherwani ends just below the knee; a nehru jacket a little below the waist.
+      if (style.jacketType === 'sherwani') return waistY + knee + (ctx.kids ? 20 : 50);
+      if (style.jacketType === 'nehru') return waistY + Math.round(m.waist_to_hip * 0.7);
       return style.jacketType === 'bomber' || style.jacketType === 'sweatshirt'
         ? base - 10
-        : style.jacketType === 'blazer'
+        : style.jacketType === 'blazer' || style.jacketType === 'bandhgala'
           ? base + 70
           : base + 40;
     }

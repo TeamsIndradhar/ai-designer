@@ -87,3 +87,23 @@ describe('Indian garments in the bill of materials', () => {
     expect(item('Tulle fabric')).toBeDefined();
   });
 });
+
+describe('dupattas and sarees in the bill of materials (ADR-108)', () => {
+  it('lists the textile, its border and its finish', () => {
+    const state = patternDesignState(
+      draftPattern({
+        family: 'top',
+        audience: 'women',
+        size: 'M',
+        style: { topType: 'kurta', length: 'knee' },
+        textiles: [{ kind: 'dupatta', borderMm: 50, finish: 'tassels' }],
+      }),
+      { createdFrom: 'ai' },
+    );
+    const bom = bomBySize(state, null)!;
+    const item = (name: string) => bom.rows.find((r) => r.item === name);
+    expect(item('Dupatta 2.25 × 1.00 m')!.type).toBe('fabric');
+    expect(item('Dupatta border (50 mm)')!.perSize[0]).toBe('4.72 m');
+    expect(item('Dupatta tassels')!.perSize[0]).toBe('16 pcs');
+  });
+});

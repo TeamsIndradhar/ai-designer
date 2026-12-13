@@ -5,8 +5,9 @@ import { garmentFlat } from '../flat/flat.js';
 
 import { seamChecks } from './checks.js';
 import { draftPattern } from './draft-pattern.js';
+import { textileSize } from './ethnic.js';
 import { edgeLength } from './geom.js';
-import { garmentName, indianDefaults, resolve } from './resolve.js';
+import { garmentName, type IndianKind, indianDefaults, resolve } from './resolve.js';
 import { convertSize, measurementsFor, PROVISIONAL_SYSTEMS, sizesFor } from './sizes.js';
 import { draftToState } from './state.js';
 
@@ -167,5 +168,111 @@ describe('G4 part 1 (ADR-107)', () => {
     expect(measurementsFor('women', '36', 'in').bust).toBe(914);
     expect(convertSize('women', { system: 'intl', size: 'M' }, { system: 'in' })).toBe('36');
     expect(PROVISIONAL_SYSTEMS).toContain('in');
+  });
+});
+
+const bottoms = (kind: IndianKind, audience: 'women' | 'men' = 'women'): PatternSpecInput => ({
+  family: 'trousers',
+  audience,
+  size: audience === 'men' ? 'L' : 'M',
+  style: indianDefaults(kind),
+});
+const jacket = (kind: IndianKind): PatternSpecInput => ({
+  family: 'jacket',
+  audience: 'men',
+  size: 'L',
+  style: indianDefaults(kind),
+});
+const hemW = (ps: PatternPiece[]) =>
+  edgeLen(tpl(ps, 'trouser_front')!, 'hem') + edgeLen(tpl(ps, 'trouser_back')!, 'hem');
+
+describe('G4 part 2 (ADR-108)', () => {
+  it('drafts a churidar: on the bias, longer than the leg, narrow at the ankle, hooked opening', () => {
+    const spec = bottoms('churidar');
+    const ps = pieces(spec);
+    const front = tpl(ps, 'trouser_front')!;
+    const ctx = resolve(spec);
+    const len = Math.max(...front.outline.map((q) => q.y));
+    expect(len).toBeGreaterThan(ctx.m.waist_to_floor + 150);
+    expect(hemW(ps)).toBeLessThan(ctx.m.ankle + 80);
+    const g = front.grainline!;
+    expect(Math.abs(g.to.x - g.from.x)).toBeGreaterThan(100); // 45°
+    expect(labels(front).some((l) => /^6 hooks and eyes/.test(l))).toBe(true);
+    expect(bad(spec)).toEqual([]);
+    expect(garmentName(ctx.spec)).toBe('Churidar');
+  });
+
+  it('gathers a salwar into a wide ankle band and keeps its inseams matched', () => {
+    const spec = bottoms('salwar');
+    const ps = pieces(spec);
+    const band = tpl(ps, 'ankle_band')!;
+    const harem = pieces({
+      ...bottoms('salwar'),
+      style: { ...bottoms('salwar').style, leg: 'harem' },
+    });
+    expect(band.draft!.inputs!['length']!).toBeGreaterThan(
+      tpl(harem, 'ankle_band')!.draft!.inputs!['length']! + 50,
+    );
+    expect(bad(spec)).toEqual([]);
+    expect(bad(bottoms('dhoti', 'men'))).toEqual([]);
+  });
+
+  it('flares a sharara from the knee and joins a gathered flare to a gharara', () => {
+    const sharara = pieces(bottoms('sharara'));
+    const straight = pieces({
+      ...bottoms('sharara'),
+      style: { ...bottoms('sharara').style, leg: 'straight' },
+    });
+    expect(hemW(sharara)).toBeGreaterThan(hemW(straight) + 800);
+    const spec = bottoms('gharara');
+    const ps = pieces(spec);
+    const flare = tpl(ps, 'leg_flare')!;
+    expect(flare.cutQuantity).toBe(4);
+    // Two halves a leg, 2.5 × the knee.
+    const w = flare.draft!.inputs!['width']!;
+    expect(Math.abs(2 * w - 2.5 * hemW(ps))).toBeLessThan(5);
+    expect(labels(tpl(ps, 'trouser_front'))).toContain('knee joint (gota band)');
+    expect(bad(spec)).toEqual([]);
+  });
+
+  it('pleats a dhoti front', () => {
+    const ps = pieces(bottoms('dhoti', 'men'));
+    const front = tpl(ps, 'trouser_front')!;
+    expect(front.markings!.filter((m) => m.kind === 'pleat')).toHaveLength(3);
+    expect(labels(front)).toContain('3 pleats (draped front)');
+  });
+
+  it('drafts a sherwani below the knee with side slits, a bandhgala and a nehru jacket', () => {
+    const spec = jacket('sherwani');
+    const ps = pieces(spec);
+    const ctx = resolve(spec);
+    const front = tpl(ps, 'front')!;
+    expect(Math.max(...front.outline.map((q) => q.y))).toBeGreaterThan(
+      20 + ctx.m.back_length + ctx.m.waist_to_knee,
+    );
+    expect(labels(front).some((l) => /^side slits, both sides/.test(l))).toBe(true);
+    expect(labels(tpl(ps, 'back')).some((l) => /^side slits, both sides/.test(l))).toBe(true);
+    expect(ps.some((p) => p.name === 'Mandarin collar')).toBe(true);
+    expect(bad(spec)).toEqual([]);
+    expect(garmentName(resolve(jacket('bandhgala')).spec)).toBe('Bandhgala');
+    const nehru = pieces(jacket('nehru'));
+    expect(nehru.some((p) => p.draft?.template === 'sleeve')).toBe(false);
+    expect(bad(jacket('nehru'))).toEqual([]);
+  });
+
+  it('reads a kurta length from the neck point, like every top', () => {
+    const spec = top({ ...indianDefaults('kurta'), lengthMm: 1000 });
+    const front = tpl(pieces(spec), 'front')!;
+    expect(Math.abs(Math.max(...front.outline.map((q) => q.y)) - 1000)).toBeLessThan(40);
+  });
+
+  it('gives dupattas and sarees their usual size unless set', () => {
+    expect(textileSize({ kind: 'dupatta', lengthMm: null, widthMm: null }, 'women')).toEqual({
+      lengthMm: 2250,
+      widthMm: 1000,
+    });
+    expect(textileSize({ kind: 'saree', lengthMm: 6300, widthMm: null }, 'women').lengthMm).toBe(
+      6300,
+    );
   });
 });

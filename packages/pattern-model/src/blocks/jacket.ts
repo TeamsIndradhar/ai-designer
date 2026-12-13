@@ -225,9 +225,22 @@ export function sleeveSlit(ctx: Ctx): number {
  */
 export function draftJacketWelts(ctx: Ctx): DraftPiece[] {
   const n = ctx.style.pocketCount > 1 ? 2 : 1;
-  const L = (ctx.kids ? 110 : ctx.style.jacketType === 'waistcoat' ? 115 : 155) + 20;
-  const welt = ctx.kids ? 10 : ctx.style.jacketType === 'waistcoat' ? 12 : 15;
-  const depth = ctx.kids ? 120 : ctx.style.jacketType === 'waistcoat' ? 130 : 180;
+  const L =
+    (ctx.kids
+      ? 110
+      : ctx.style.jacketType === 'waistcoat' || ctx.style.jacketType === 'nehru'
+        ? 115
+        : 155) + 20;
+  const welt = ctx.kids
+    ? 10
+    : ctx.style.jacketType === 'waistcoat' || ctx.style.jacketType === 'nehru'
+      ? 12
+      : 15;
+  const depth = ctx.kids
+    ? 120
+    : ctx.style.jacketType === 'waistcoat' || ctx.style.jacketType === 'nehru'
+      ? 130
+      : 180;
   return [
     piece('jacket_welt', 'Hip welt', rect(L, welt * 4, ['long', 'end', 'long_b', 'end_b']), {
       cutQuantity: n,
@@ -252,15 +265,24 @@ export function draftJacketWelts(ctx: Ctx): DraftPiece[] {
 
 /** Placement of the hip welts on the front: below the waist, centred between CF and side. */
 export function jacketWeltMarks(ctx: Ctx, b: BodiceResult) {
-  const L = ctx.kids ? 110 : ctx.style.jacketType === 'waistcoat' ? 115 : 155;
+  const L = ctx.kids
+    ? 110
+    : ctx.style.jacketType === 'waistcoat' || ctx.style.jacketType === 'nehru'
+      ? 115
+      : 155;
   const waistY = 20 + ctx.m.back_length;
   const y =
-    ctx.style.jacketType === 'waistcoat'
+    ctx.style.jacketType === 'waistcoat' || ctx.style.jacketType === 'nehru'
       ? Math.min(waistY + (ctx.kids ? 10 : 20), b.frontHemY - (ctx.kids ? 45 : 70))
       : waistY + (ctx.kids ? 50 : 80);
   const x = ctx.kids ? 30 : 45;
   // Waistcoat welts slope a little down towards the side.
-  const slope = ctx.style.jacketType === 'waistcoat' ? (ctx.kids ? 8 : 14) : 0;
+  const slope =
+    ctx.style.jacketType === 'waistcoat' || ctx.style.jacketType === 'nehru'
+      ? ctx.kids
+        ? 8
+        : 14
+      : 0;
   return [
     mark(
       'placement',

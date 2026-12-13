@@ -600,7 +600,7 @@ function top(ctx0: Ctx, add: Add) {
 function jacket(ctx: Ctx, add: Add) {
   const { style } = ctx;
   const waistcoat = style.jacketType === 'waistcoat';
-  const b = draftBodice(ctx, {
+  let b = draftBodice(ctx, {
     kind: 'length',
     lengthMm: lengthFor(ctx, 'top') - (style.ribbing ? (ctx.kids ? 45 : 65) : 0),
     hemCurve: hemCurveFor(ctx),
@@ -621,7 +621,17 @@ function jacket(ctx: Ctx, add: Add) {
         ]
       : [];
   const weltMarks = style.pockets === 'welt' ? jacketWeltMarks(ctx, b) : [];
-  const front = withMarks(b.front, [...chestPocketMarks(ctx, b), ...kangarooMark, ...weltMarks]);
+  const front0 = withMarks(b.front, [...chestPocketMarks(ctx, b), ...kangarooMark, ...weltMarks]);
+  // G4 part 2: side slits on long coats (sherwani), from the hem up to the hip line.
+  const coatL = lengthFor(ctx, 'top');
+  const hipY = 20 + ctx.m.back_length + ctx.m.waist_to_hip;
+  const [front, slitBack] = slitMarks(
+    ctx,
+    [front0, b.back],
+    coatL - 20 - ctx.m.back_length,
+    coatL - hipY > 60 ? Math.round(coatL - hipY) : undefined,
+  ) as [DraftPiece, DraftPiece];
+  b = { ...b, back: slitBack };
   add('front', 'front_body_panel', 'Front', [front]);
   // G7: a waistcoat back is traditionally cut in lining fabric, with a back belt.
   const back =
@@ -762,6 +772,9 @@ function legs(ctx: Ctx, add: Add, opts: TrouserOptions = {}) {
   );
   const ankle = t.pieces.filter((p) => p.template === 'ankle_band');
   if (ankle.length) add('ankle_bands', 'hem', 'Ankle bands', ankle);
+  // G4 part 2: the gharara flare, gathered to the knee.
+  const flare = t.pieces.filter((p) => p.template === 'leg_flare');
+  if (flare.length) add('leg_flares', 'custom', 'Gharara flares', flare, 'legs');
   const fly = t.pieces.filter((p) => p.template.startsWith('fly'));
   if (fly.length) add('fly', 'facing', 'Fly', fly);
   if (t.pocketPieces.length)

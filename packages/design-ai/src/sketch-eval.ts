@@ -3,6 +3,7 @@ import {
   type PatternAudience,
   type PatternFamily,
   PatternFamilies,
+  type PatternSpec,
   type PatternStyle,
 } from '@ai-designer/garment-model';
 import { z } from 'zod';
@@ -85,7 +86,7 @@ export function nearestTodayFamily(f: TargetFamily): PatternFamily | null {
   return f in NEAREST_TODAY ? (NEAREST_TODAY[f] ?? null) : (f as PatternFamily);
 }
 
-type StylePredicate = (s: PatternStyle, f: PatternFamily) => boolean;
+type StylePredicate = (s: PatternStyle, f: PatternFamily, spec: PatternSpec) => boolean;
 
 const skirted = (f: PatternFamily) => f === 'dress' || f === 'skirt';
 const legged = (f: PatternFamily) => f === 'trousers' || f === 'jumpsuit' || f === 'dungarees';
@@ -201,13 +202,13 @@ export const EVAL_FEATURES: Record<string, { words: RegExp; option?: StylePredic
   smocking: { words: /smock|shirr/i },
   wide_leg: {
     words: /wide[- ]leg|palazzo|sharara|wide trousers/i,
-    option: (s, f) => legged(f) && (s.leg === 'wide' || s.leg === 'extra_wide'),
+    option: (s, f) => legged(f) && ['wide', 'extra_wide', 'sharara', 'gharara'].includes(s.leg),
   },
   flare_leg: { words: /flare|bell[- ]bottom|bootcut/i },
   cargo: { words: /cargo/i, option: (s) => s.cargoPockets },
   harem: {
     words: /harem|dhoti|balloon|jodhpur|patiala/i,
-    option: (s, f) => legged(f) && s.leg === 'harem',
+    option: (s, f) => legged(f) && ['harem', 'salwar', 'dhoti'].includes(s.leg),
   },
   shorts_len: {
     words: /shorts/i,
@@ -247,7 +248,11 @@ export const EVAL_FEATURES: Record<string, { words: RegExp; option?: StylePredic
     words: /anarkali/i,
     option: (s, f) => f === 'top' && s.topType === 'kurta' && s.skirt === 'kali',
   },
-  dupatta: { words: /dupatta|stole|chunni|scarf/i },
+  // G4 part 2: a dupatta read as a textile of the spec.
+  dupatta: {
+    words: /dupatta|stole|chunni|scarf/i,
+    option: (_s, _f, spec) => (spec.textiles ?? []).some((t) => t.kind === 'dupatta'),
+  },
   embroidery: { words: /embroid|bead|sequin|zari|mirror|appliq|lace/i },
   pinafore: { words: /pinafore/i },
   braces: { words: /brace|suspender/i },
@@ -349,7 +354,7 @@ export function scoreSketchReading(exp: EvalExpectation, a: SketchAnalysis): Sam
   const features: Record<string, FeatureOutcome> = {};
   for (const f of exp.features) {
     const def = EVAL_FEATURES[f]!;
-    features[f] = read.some((g) => def.option?.(g.style, g.family))
+    features[f] = read.some((g) => def.option?.(g.style, g.family, a.spec))
       ? 'option'
       : def.words.test(flaggedText)
         ? 'flagged'

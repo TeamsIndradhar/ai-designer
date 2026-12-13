@@ -129,6 +129,19 @@ export const SKETCH_GARMENT_TYPES = [
   'anarkali',
   'choli',
   'lehenga',
+  // G4 part 2 (ADR-108): Indian bottoms and men's jackets; dupatta and saree are textiles (taken
+  // out of the garments into `textiles`).
+  'churidar',
+  'salwar',
+  'palazzo',
+  'sharara',
+  'gharara',
+  'dhoti',
+  'sherwani',
+  'bandhgala',
+  'nehru_jacket',
+  'dupatta',
+  'saree',
 ] as const;
 export type SketchGarmentType = (typeof SKETCH_GARMENT_TYPES)[number];
 
@@ -165,6 +178,26 @@ const ALIASES: Record<string, SketchGarmentType> = {
   chaniya: 'lehenga',
   lehenga_skirt: 'lehenga',
   lehnga: 'lehenga',
+  // G4 part 2.
+  achkan: 'sherwani',
+  jodhpuri: 'bandhgala',
+  jodhpuri_suit: 'bandhgala',
+  bandh_gala: 'bandhgala',
+  nehru: 'nehru_jacket',
+  modi_jacket: 'nehru_jacket',
+  shalwar: 'salwar',
+  patiala: 'salwar',
+  patiala_salwar: 'salwar',
+  churidar_pyjama: 'churidar',
+  churidaar: 'churidar',
+  palazzo_pants: 'palazzo',
+  palazzos: 'palazzo',
+  dhoti_pants: 'dhoti',
+  chunni: 'dupatta',
+  chunri: 'dupatta',
+  odhni: 'dupatta',
+  stole: 'dupatta',
+  sari: 'saree',
   // G7 (ADR-104): men's tailoring words.
   gilet: 'waistcoat',
   vest_coat: 'waistcoat',
@@ -195,33 +228,55 @@ const garmentType = z
           ? 'waistcoat'
           : /overcoat|topcoat|trench|pea_?coat|greatcoat/.test(s)
             ? 'overcoat'
-            : /anarkali/.test(s)
-              ? 'anarkali'
-              : /lehen?ga|ghagra/.test(s)
-                ? 'lehenga'
-                : /choli/.test(s)
-                  ? 'choli'
-                  : /kurt/.test(s)
-                    ? 'kurta'
-                    : /harem/.test(s)
-                      ? 'harem_pants'
-                      : /short/.test(s)
-                        ? 'shorts'
-                        : /jean/.test(s)
-                          ? 'jeans'
-                          : /trouser|pant/.test(s)
-                            ? 'trousers'
-                            : /skirt/.test(s)
-                              ? 'skirt'
-                              : /dress|gown/.test(s)
-                                ? 'dress'
-                                : /hood/.test(s)
-                                  ? 'hoodie'
-                                  : /jacket|coat/.test(s)
-                                    ? 'jacket'
-                                    : /shirt/.test(s)
-                                      ? 'shirt'
-                                      : 'top')),
+            : /sherwani|achkan/.test(s)
+              ? 'sherwani'
+              : /bandh|jodhpuri/.test(s)
+                ? 'bandhgala'
+                : /nehru|modi/.test(s)
+                  ? 'nehru_jacket'
+                  : /dupatta|chunni|odhni/.test(s)
+                    ? 'dupatta'
+                    : /^sar(ee|i)/.test(s)
+                      ? 'saree'
+                      : /churid/.test(s)
+                        ? 'churidar'
+                        : /s(h)?alwar|patiala/.test(s)
+                          ? 'salwar'
+                          : /sharara/.test(s)
+                            ? 'sharara'
+                            : /gharara/.test(s)
+                              ? 'gharara'
+                              : /dhoti/.test(s)
+                                ? 'dhoti'
+                                : /palazzo/.test(s)
+                                  ? 'palazzo'
+                                  : /anarkali/.test(s)
+                                    ? 'anarkali'
+                                    : /lehen?ga|ghagra/.test(s)
+                                      ? 'lehenga'
+                                      : /choli/.test(s)
+                                        ? 'choli'
+                                        : /kurt/.test(s)
+                                          ? 'kurta'
+                                          : /harem/.test(s)
+                                            ? 'harem_pants'
+                                            : /short/.test(s)
+                                              ? 'shorts'
+                                              : /jean/.test(s)
+                                                ? 'jeans'
+                                                : /trouser|pant/.test(s)
+                                                  ? 'trousers'
+                                                  : /skirt/.test(s)
+                                                    ? 'skirt'
+                                                    : /dress|gown/.test(s)
+                                                      ? 'dress'
+                                                      : /hood/.test(s)
+                                                        ? 'hoodie'
+                                                        : /jacket|coat/.test(s)
+                                                          ? 'jacket'
+                                                          : /shirt/.test(s)
+                                                            ? 'shirt'
+                                                            : 'top')),
   )
   .catch('top');
 
@@ -412,8 +467,10 @@ export function classifyPrompt(input: {
     'dress with a yoke or gathered skirt. Indian wear: a lehenga choli is two garments (choli =',
     'short fitted blouse, upper; lehenga = full panelled skirt, lower); an anarkali is a long kurta',
     'with a fitted bodice and a very full panelled skirt (upper, worn over bottoms); a kurta is a',
-    'tunic (upper). A dupatta or saree is a textile, not a garment: name it in textNotes or the',
-    'description.',
+    'tunic (upper); churidar, salwar, palazzo, sharara, gharara and dhoti are bottoms (lower);',
+    'sherwani / achkan (long coat), bandhgala (closed-neck jacket) and nehru_jacket (sleeveless)',
+    'are upper. A dupatta (stole draped over the shoulders) or a saree (draped over a choli) is a',
+    'textile: list it as type dupatta / saree, after the garments.',
   ]
     .filter((l) => l !== '')
     .join('\n');
@@ -697,7 +754,7 @@ const BOTTOM = [
   opt(
     'leg',
     LegShapeOptions,
-    'harem = very full, low crotch, gathered at the ankle; extra_wide = very wide straight to the floor (palazzo-like); wide = wide leg',
+    'harem = very full, low crotch, gathered at the ankle; extra_wide = very wide straight to the floor (palazzo); wide = wide leg; churidar = tight from the knee, ruched folds at the ankle; salwar = very full and baggy, narrow ankle cuff; sharara = flaring hugely from the knee; gharara = fitted to the knee, a gathered flare joined at the knee; dhoti = draped, low crotch, pleats at the front, narrow at the ankle',
   ),
   '  - sideAdjusters: true when there are buckled tabs at the sides of the waistband instead of belt loops',
   '  - waistband: true when a separate band is sewn at the waist (a horizontal strip with its own stitch lines)',
@@ -777,7 +834,7 @@ function checklist(type: SketchGarmentType): string[] {
         opt(
           'jacketType',
           JacketTypeOptions,
-          'waistcoat = sleeveless, V front with buttons; overcoat = long coat to the knee or below',
+          'waistcoat = sleeveless, V front with buttons; overcoat = long coat to the knee or below; sherwani = long Indian coat with a mandarin collar, buttons to the neck; bandhgala = hip-length jacket with a mandarin collar buttoned to the neck; nehru = sleeveless with a mandarin collar',
         ),
         ...UPPER,
         '  - hood: true | false; lining: true | false; ribbing (knit bands at hem and cuffs): true | false',
@@ -1068,6 +1125,10 @@ export function familyOf(type: SketchGarmentType): PatternFamily {
       return 'top';
     case 'lehenga':
       return 'skirt';
+    case 'sherwani':
+    case 'bandhgala':
+    case 'nehru_jacket':
+      return 'jacket';
     case 'hoodie':
     case 'sweatshirt':
     case 'jacket':
@@ -1115,7 +1176,17 @@ function presetFor(type: SketchGarmentType, kids: boolean): PatternStyleInput {
     case 'anarkali':
     case 'choli':
     case 'lehenga':
+    case 'churidar':
+    case 'salwar':
+    case 'palazzo':
+    case 'sharara':
+    case 'gharara':
+    case 'dhoti':
+    case 'sherwani':
+    case 'bandhgala':
       return indianDefaults(type);
+    case 'nehru_jacket':
+      return indianDefaults('nehru');
     case 'hoodie':
     case 'sweatshirt':
     case 'blazer':
@@ -1244,15 +1315,60 @@ export function specFromSketch(
   const unsure: Record<string, string[]> = {};
   const garments: SketchGarmentReading[] = [];
   const specs: { key: string; family: PatternFamily; style: PatternStyleInput }[] = [];
-  c.garments.forEach((g, i) => {
+  // G4 part 2 (ADR-108): a dupatta or saree is a textile, not a pattern — listed in the spec's
+  // `textiles` (bill of materials). A saree is worn over a choli and a petticoat: both are drafted.
+  const isTextile = (t: SketchGarmentType) => t === 'dupatta' || t === 'saree';
+  const textiles = c.garments.filter((g) => isTextile(g.type)).map((g) => g.type);
+  type Entry = {
+    g: SketchClassification['garments'][number];
+    i: number;
+    style?: PatternStyleInput;
+  };
+  const list: Entry[] = c.garments.map((g, i) => ({ g, i })).filter((x) => !isTextile(x.g.type));
+  if (textiles.includes('saree')) {
+    // A blouse worn with a saree is a choli.
+    for (const x of list)
+      if (x.g.type === 'blouse' || x.g.type === 'top') x.g = { ...x.g, type: 'choli' };
+    if (!list.some((x) => familyOf(x.g.type) === 'top'))
+      list.unshift({
+        g: { type: 'choli', section: 'upper', label: 'Saree blouse', confidence: 0.5 },
+        i: -1,
+      });
+    if (!list.some((x) => familyOf(x.g.type) === 'skirt' || familyOf(x.g.type) === 'trousers'))
+      list.push({
+        g: { type: 'skirt', section: 'lower', label: 'Saree petticoat', confidence: 0.5 },
+        i: -1,
+        style: {
+          skirt: 'kali',
+          kalis: 6,
+          length: 'floor',
+          waistband: true,
+          waistbandType: 'drawstring',
+          closure: 'none',
+        },
+      });
+    notes.push(
+      'Saree: drafted as the blouse (choli) and a petticoat; the saree is listed as fabric',
+    );
+  }
+  if (!list.length) {
+    list.push({ g: { type: 'kurta', section: 'upper', label: 'Kurta', confidence: 0.3 }, i: -1 });
+    notes.push('Only a dupatta was read: a kurta is drafted to go with it — check the garment');
+  }
+  if (textiles.includes('dupatta'))
+    notes.push('Dupatta: listed in the bill of materials (bought or woven to size, no pattern)');
+  list.splice(4);
+  list.forEach(({ g, i, style: extra }, j) => {
     const family = familyOf(g.type);
-    const d = details.garments.find((x) => x.index === i) ?? details.garments[i];
+    const d =
+      i < 0 ? undefined : (details.garments.find((x) => x.index === i) ?? details.garments[i]);
     const key =
-      i === 0 ? 'main' : uniqueKey(g.type === 'shorts' ? 'shorts' : KEY_FOR[family], used);
+      j === 0 ? 'main' : uniqueKey(g.type === 'shorts' ? 'shorts' : KEY_FOR[family], used);
     used.add(key);
     const style: Record<string, unknown> = {
       ...defaultStyle(family, audience),
       ...presetFor(g.type, kids),
+      ...extra,
     };
     const read: string[] = [];
     for (const [k, v] of Object.entries(d?.style ?? {})) {
@@ -1337,6 +1453,7 @@ export function specFromSketch(
     body: {},
     style: main!.style,
     garments: rest.map((r) => ({ key: r.key, family: r.family, style: r.style })),
+    ...(textiles.length ? { textiles: [...new Set(textiles)].map((kind) => ({ kind })) } : {}),
   });
   if (c.confidence < 0.5)
     notes.push('The sketch was hard to read — check the garment types and every option');
@@ -1385,7 +1502,12 @@ function fixStyle(
     delete style['waistPosition'];
   if (family !== 'dress' && family !== 'skirt')
     for (const k of ['hemLine', 'train']) delete style[k];
-  if (family !== 'dress' && family !== 'skirt' && style['topType'] !== 'kurta')
+  if (
+    family !== 'dress' &&
+    family !== 'skirt' &&
+    style['topType'] !== 'kurta' &&
+    style['jacketType'] !== 'sherwani'
+  )
     delete style['slit'];
   // G4: kalis and can-can only on kali skirts; cups and back style only where there is a bodice.
   if (style['skirt'] !== 'kali') for (const k of ['kalis', 'canCan']) delete style[k];

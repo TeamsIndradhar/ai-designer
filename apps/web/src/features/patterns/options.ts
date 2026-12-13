@@ -89,6 +89,9 @@ export const STYLE_FIELDS: readonly Field[] = [
       sweatshirt: 'Sweatshirt',
       waistcoat: 'Waistcoat',
       overcoat: 'Overcoat',
+      sherwani: 'Sherwani / achkan',
+      bandhgala: 'Bandhgala',
+      nehru: 'Nehru jacket',
     },
   },
   {
@@ -346,10 +349,15 @@ export const STYLE_FIELDS: readonly Field[] = [
   {
     key: 'slit',
     label: 'Slit',
-    families: ['dress', 'skirt', 'top'],
+    families: ['dress', 'skirt', 'top', 'jacket'],
     options: { none: 'None', side: 'Side', front: 'Front', back: 'Back' },
     fallback: 'none',
-    when: (s, family) => family !== 'top' || s.topType === 'kurta',
+    when: (s, family) =>
+      family === 'top'
+        ? s.topType === 'kurta'
+        : family === 'jacket'
+          ? s.jacketType === 'sherwani'
+          : true,
   },
   {
     key: 'tiers',
@@ -369,8 +377,13 @@ export const STYLE_FIELDS: readonly Field[] = [
       slim: 'Slim',
       wide: 'Wide',
       tapered: 'Tapered',
-      extra_wide: 'Extra wide',
+      extra_wide: 'Extra wide (palazzo)',
       harem: 'Harem (gathered ankle)',
+      churidar: 'Churidar',
+      salwar: 'Salwar',
+      sharara: 'Sharara (flared from the knee)',
+      gharara: 'Gharara (flare joined at the knee)',
+      dhoti: 'Dhoti',
     },
   },
   {

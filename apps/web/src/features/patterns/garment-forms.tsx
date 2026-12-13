@@ -16,6 +16,7 @@ import { SimpleSelect } from '@/components/ui/select';
 
 import { FAMILY_LABEL } from './options';
 import { StyleForm } from './pattern-forms';
+import { TextilesForm } from './textiles-form';
 
 /**
  * Style of every garment of the design (ADR-061): one section per garment of a co-ord set, each
@@ -152,6 +153,7 @@ export function GarmentStyleForms({
           ))}
         </div>
       ) : null}
+      <TextilesForm spec={spec} disabled={disabled} onChange={onChange} />
     </div>
   );
 }

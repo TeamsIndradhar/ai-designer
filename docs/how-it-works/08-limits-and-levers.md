@@ -36,8 +36,9 @@ the upper checklist (A), nothing in B, a raglan block that reshapes bodice armho
   sizes (G4) are provisional: bust / chest from the label, the rest from those charts.
 - Blocks are standard flat-pattern drafts: good starting patterns, not fitted production patterns
   (status stays _provisional_ until a pattern maker confirms).
-- Not drafted yet: Indian bottoms (churidar, salwar, sharara, dhoti), sherwani, dupatta / saree as
-  textiles (G4 part 2); high-low hems, trains and basque dips on kali skirts; side slits on flats;
+- Not drafted yet: draped dhotis and pre-stitched sarees (a dhoti is a pleated trouser, a saree a
+  textile in the bill of materials); high-low hems, trains and basque dips on kali skirts; side slits
+  on flats;
   dolman sleeves with gussets, godets, set-in waistband
   facings for faced waists, jeans back yoke, lapel roll shaping (no elbow dart or pitch
   adjustment on two-piece sleeves), linings with ease details, stretch reductions for knits beyond simple ease.

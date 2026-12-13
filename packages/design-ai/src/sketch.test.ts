@@ -610,3 +610,50 @@ describe('G4 part 1 in the reading (ADR-107)', () => {
     expect(ks.style.kalis).toBeUndefined();
   });
 });
+
+describe('G4 part 2 in the reading (ADR-108)', () => {
+  it('turns a saree into a choli, a petticoat and the saree as fabric', () => {
+    const c = sketchClassificationSchema.parse({
+      gender: 'female',
+      garments: [
+        { type: 'blouse', section: 'upper', label: 'Saree blouse' },
+        { type: 'Sari', section: 'full', label: 'Silk saree' },
+      ],
+      label: 'Saree',
+    });
+    expect(c.garments.map((g) => g.type)).toEqual(['blouse', 'saree']);
+    const d = sketchDetailsSchema.parse({ garments: [{ index: 0, style: { sleeve: 'elbow' } }] });
+    const { spec, notes } = specFromSketch(c, d, { audience: null, size: null });
+    expect(spec.style).toMatchObject({ topType: 'choli', sleeve: 'elbow' });
+    expect(spec.garments).toHaveLength(1);
+    expect(spec.garments[0]!.style).toMatchObject({ skirt: 'kali', kalis: 6, length: 'floor' });
+    expect(spec.textiles).toEqual([
+      { kind: 'saree', lengthMm: null, widthMm: null, borderMm: 0, finish: 'rolled' },
+    ]);
+    expect(notes.join(' ')).toMatch(/saree is listed as fabric/);
+  });
+
+  it('reads a sherwani with churidar and a dupatta', () => {
+    const c = sketchClassificationSchema.parse({
+      gender: 'male',
+      garments: [
+        { type: 'Achkan', section: 'upper', label: 'Sherwani' },
+        { type: 'churidaar', section: 'lower', label: 'Churidar' },
+        { type: 'stole', section: 'upper', label: 'Dupatta' },
+      ],
+      label: 'Groom outfit',
+    });
+    expect(c.garments.map((g) => g.type)).toEqual(['sherwani', 'churidar', 'dupatta']);
+    const d = sketchDetailsSchema.parse({
+      garments: [
+        { index: 0, style: { slit: 'side' } },
+        { index: 1, style: { leg: 'churidar' } },
+      ],
+    });
+    const { spec } = specFromSketch(c, d, { audience: null, size: null });
+    expect(spec.family).toBe('jacket');
+    expect(spec.style).toMatchObject({ jacketType: 'sherwani', collar: 'mandarin', slit: 'side' });
+    expect(spec.garments.map((g) => [g.family, g.style.leg])).toEqual([['trousers', 'churidar']]);
+    expect(spec.textiles?.map((t) => t.kind)).toEqual(['dupatta']);
+  });
+});

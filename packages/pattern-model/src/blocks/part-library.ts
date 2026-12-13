@@ -123,7 +123,17 @@ const KEYS: Record<PartId, (family: string) => string[]> = {
     f === 'trousers' || f === 'skirt'
       ? ['pockets']
       : f === 'jacket'
-        ? ['jacketType', 'collar', 'lapel', 'closure', 'breasted', 'pockets', 'hemShape', 'fit']
+        ? [
+            'jacketType',
+            'collar',
+            'lapel',
+            'closure',
+            'breasted',
+            'pockets',
+            'hemShape',
+            'slit',
+            'fit',
+          ]
         : f === 'top'
           ? [
               'topType',
@@ -345,6 +355,14 @@ const VALUE_LABELS: Record<string, string> = {
   standard: 'Standard',
   deep: 'Deep U back',
   tie_back: 'Tie back (dori)',
+  churidar: 'Churidar',
+  salwar: 'Salwar',
+  sharara: 'Sharara',
+  gharara: 'Gharara',
+  dhoti: 'Dhoti',
+  sherwani: 'Sherwani',
+  bandhgala: 'Bandhgala',
+  nehru: 'Nehru jacket',
 };
 
 export const optionLabel = (key: string, v: string | boolean | number): string => {

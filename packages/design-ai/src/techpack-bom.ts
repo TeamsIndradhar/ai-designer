@@ -9,6 +9,7 @@ import {
   gradeDesign,
   metresToBuy,
   specForSize,
+  textileSize,
   trimStripPieces,
   trimUses,
 } from '@ai-designer/pattern-model';
@@ -240,6 +241,58 @@ export function bomBySize(
       status: 'estimate',
       notes: NOTION_NOTES[name] ?? 'Length from the pattern markings + 5 %',
     });
+  // G4 part 2: dupattas and sarees — bought or woven to size, the same for every size.
+  for (const t of drawn.textiles ?? []) {
+    const { lengthMm: L, widthMm: Wd } = textileSize(t, drawn.audience);
+    const m = (v: number) => (v / 1000).toFixed(2);
+    const name = t.kind === 'saree' ? 'Saree' : 'Dupatta';
+    rows.push({
+      item: `${name} ${m(L)} × ${m(Wd)} m`,
+      type: 'fabric',
+      placement:
+        t.kind === 'saree' ? 'Draped over the petticoat and choli' : 'Worn over the outfit',
+      perSize: sizes.map(() => '1'),
+      status: 'estimate',
+      notes:
+        t.kind === 'saree'
+          ? 'Woven or cut to length; a blouse piece woven with it adds about 0.8 m. Not cut from a pattern'
+          : 'Woven or cut to size; not cut from a pattern',
+    });
+    if (t.borderMm > 0)
+      rows.push({
+        item: `${name} border (${t.borderMm} mm)`,
+        type: 'trim',
+        placement: 'Both long edges',
+        perSize: sizes.map(() => `${m(2 * L * 1.05)} m`),
+        status: 'estimate',
+        notes: 'Woven-in or sewn-on border (gota, lace or contrast band); +5 %',
+      });
+    const finish =
+      t.finish === 'lace'
+        ? {
+            item: `${name} lace edging`,
+            qty: `${m(2 * (L + Wd) * 1.05)} m`,
+            note: 'All round; +5 %',
+          }
+        : t.finish === 'fringe'
+          ? { item: `${name} fringe`, qty: `${m(2 * Wd * 1.05)} m`, note: 'Both ends; +5 %' }
+          : t.finish === 'tassels'
+            ? {
+                item: `${name} tassels`,
+                qty: `${2 * Math.max(2, Math.floor(Wd / 120))} pcs`,
+                note: 'Along both ends, about every 12 cm',
+              }
+            : null;
+    if (finish)
+      rows.push({
+        item: finish.item,
+        type: 'trim',
+        placement: 'Ends and edges',
+        perSize: sizes.map(() => finish.qty),
+        status: 'estimate',
+        notes: finish.note,
+      });
+  }
   // G4: counted notions (hooks and eyes, latkans, bust cups).
   for (const [name] of base.counted)
     rows.push({

@@ -1,3 +1,5 @@
+import type { PatternAudience, TextileItem } from '@ai-designer/garment-model';
+
 import { type DraftPiece, mark, P, piece, rect } from './geom.js';
 import type { Ctx } from './resolve.js';
 
@@ -47,4 +49,25 @@ export function cupsMark(ctx: Ctx) {
   const by = ctx.m.bust_depth;
   const r = ctx.kids ? 40 : 60;
   return mark('placement', [P(bx - r, by), P(bx + r, by)], 'bust cups (pair, sewn to the lining)');
+}
+
+/**
+ * G4 part 2 (ADR-108): the usual finished size of a dupatta or saree for a wearer, when the spec
+ * does not give one — a starting point to edit (dupatta 2.25 × 1 m, saree 5.5 × 1.15 m; children
+ * smaller).
+ */
+export function textileSize(
+  t: Pick<TextileItem, 'kind' | 'lengthMm' | 'widthMm'>,
+  audience: PatternAudience,
+): { lengthMm: number; widthMm: number } {
+  const kids = audience === 'girls' || audience === 'boys';
+  const usual =
+    t.kind === 'saree'
+      ? kids
+        ? { lengthMm: 4000, widthMm: 1000 }
+        : { lengthMm: 5500, widthMm: 1150 }
+      : kids
+        ? { lengthMm: 1500, widthMm: 700 }
+        : { lengthMm: 2250, widthMm: 1000 };
+  return { lengthMm: t.lengthMm ?? usual.lengthMm, widthMm: t.widthMm ?? usual.widthMm };
 }
