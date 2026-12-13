@@ -75,7 +75,7 @@ function garmentChecks(
   // Parts cut from a drafted piece (ADR-069) add their share of its seams.
   const parts = new Map<string, PieceLike[]>();
   for (const p of pieces) {
-    const t = p.draft?.template ?? p.partOf;
+    const t = p.partOf ?? p.draft?.template;
     if (t) parts.set(t, [...(parts.get(t) ?? []), p]);
   }
   const len = (t: Term): number | null => {

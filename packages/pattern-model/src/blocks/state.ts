@@ -147,6 +147,7 @@ export function draftToState(
           notes: d.notes.slice(0, 20),
           edges: d.edges,
           markings: d.markings,
+          ...(d.partOf ? { partOf: d.partOf } : {}),
           ...mergeAllowances(
             {
               allowances: {

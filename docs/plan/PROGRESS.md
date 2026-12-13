@@ -4,13 +4,13 @@
 
 ## Current pointer
 
-| Field                 | Value                                                                                                           |
-| --------------------- | --------------------------------------------------------------------------------------------------------------- |
-| **Current iteration** | **Designer garments G1–G7** ([`14-designer-garments.md`](14-designer-garments.md)); R4 part 2 waits; I22 paused |
-| Status                | `in_progress` — G1, G2, G7, G3, G4 built (ADR-101, 103–108); next **G5** (style recipes, ADR first)             |
-| Branch                | `main`                                                                                                          |
-| Last updated          | 2026-11-02 (AI studio demo track, ADR-056)                                                                      |
-| Blockers              | None. Owner input welcome on ADR-008, ADR-009, ADR-010, ADR-011; please confirm ADR-021 (SeaweedFS).            |
+| Field                 | Value                                                                                                                    |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| **Current iteration** | **Designer garments G1–G7** ([`14-designer-garments.md`](14-designer-garments.md)); R4 part 2 waits; I22 paused          |
+| Status                | `in_progress` — G1, G2, G7, G3, G4, G5 part 1 built (ADR-101, 103–109); next **G5 part 2** (panels, recording, AI steps) |
+| Branch                | `main`                                                                                                                   |
+| Last updated          | 2026-11-02 (AI studio demo track, ADR-056)                                                                               |
+| Blockers              | None. Owner input welcome on ADR-008, ADR-009, ADR-010, ADR-011; please confirm ADR-021 (SeaweedFS).                     |
 
 ## Status legend
 
@@ -134,6 +134,14 @@ _(date — iteration — what changed — why — ADR link)_
 ## Session log
 
 _Newest first. One entry per session. Keep entries short but sufficient for another machine to resume._
+
+### 2026-12-13 — G5 part 1: style recipes — design and engine (ADR-109)
+
+- ADR-109 amends ADR-102 with the design: `style.recipe` steps (style_line, move_dart, add_fullness, unfold, reshape, extension), anchors (seam fraction from the top / centre end, landmarks, offset), status proposed / accepted, applied inside `draftGarment` with the editor's construction code so every redraft, size, grading field, per-size BOM, flat and check replays them; a failing step is skipped with a note.
+- Engine `blocks/recipe.ts`; recipe parts get template `<piece>~<id>` + `partOf` (flats and checks group by `partOf`; flats chain a seam split across parts); a part off a fold is cut as a pair; seam intakes shared between split parts; `foldFor` tolerates a centre edge running past the fold line.
+- Web: Recipe list per garment in the Style tab (accept, reorder, remove).
+- Tests: pattern-model 333 (9 recipe tests), all 65 lint/typecheck/test tasks green. Flats checked by eye.
+- **Next:** G5 part 2 — add_panel / join, recording hand edits as steps, AI-proposed steps, C-tier eval.
 
 ### 2026-12-13 — G4 part 2: Indian bottoms, sherwani, dupatta and saree (ADR-108) — G4 BUILT
 

@@ -14,6 +14,7 @@ export * from './schema/placement.js';
 export * from './schema/pattern.js';
 export * from './schema/pattern-spec.js';
 export * from './schema/surface.js';
+export * from './schema/recipe.js';
 export * from './schema/markup.js';
 export * from './schema/trim.js';
 export * from './schema/material.js';

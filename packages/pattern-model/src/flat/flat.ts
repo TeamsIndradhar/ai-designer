@@ -136,7 +136,8 @@ interface Prepared {
 }
 
 const templateKey = (p: PatternPiece): string | null => {
-  const t = p.draft?.template ?? p.partOf ?? null;
+  // (A recipe part has its own template and the piece it was cut from, G5: grouped with that.)
+  const t = p.partOf ?? p.draft?.template ?? null;
   return t ? baseTemplate(t) : null;
 };
 
@@ -239,11 +240,40 @@ function groupEdge(
   g: Group,
   name: string,
 ): { part: Prepared; edge: PatternEdge; pts: Pt[] } | null {
+  const runs: { part: Prepared; edge: PatternEdge; pts: Pt[] }[] = [];
   for (const part of g.parts) {
     const e = edgeOf(part.piece, name);
-    if (e) return { part, edge: e, pts: edgePoints(part.piece, e).map(part.darts) };
+    if (e) runs.push({ part, edge: e, pts: edgePoints(part.piece, e).map(part.darts) });
   }
-  return null;
+  if (runs.length < 2) return runs[0] ?? null;
+  // G5: a seam cut across by a style line lies on several parts — chain them end to end.
+  let pts = [...runs[0]!.pts];
+  const rest = runs.slice(1);
+  while (rest.length) {
+    let best = 0;
+    let how = { d: Infinity, rev: false, front: false };
+    rest.forEach((r, i) => {
+      const a = r.pts[0]!;
+      const z = r.pts[r.pts.length - 1]!;
+      const head = pts[0]!;
+      const tail = pts[pts.length - 1]!;
+      for (const [d, rev, front] of [
+        [dist(tail, a), false, false],
+        [dist(tail, z), true, false],
+        [dist(head, z), false, true],
+        [dist(head, a), true, true],
+      ] as const)
+        if (d < how.d) {
+          how = { d, rev, front };
+          best = i;
+        }
+    });
+    const r = rest.splice(best, 1)[0]!;
+    const seg = how.rev ? [...r.pts].reverse() : r.pts;
+    pts = how.front ? [...seg, ...pts.slice(1)] : [...pts, ...seg.slice(1)];
+  }
+  const intake = runs.reduce((t, r) => t + r.edge.intakeMm, 0);
+  return { part: runs[0]!.part, edge: { ...runs[0]!.edge, intakeMm: intake }, pts };
 }
 
 /** Edge of a placed group in flat coordinates. */

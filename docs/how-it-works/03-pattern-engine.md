@@ -116,6 +116,21 @@ kangaroo pocket. And the **details**:
 | Lining                                    | lining copies of front, back, sleeve                                                                                                                                                                                                                                                                                                                                                                            | `jacket.ts`                                              |
 | Tiers, pleated skirt, ruffles, wrap, ties | tier rectangles, pleated panels, ruffle strips, wrap fronts + ties                                                                                                                                                                                                                                                                                                                                              | `extras.ts`                                              |
 
+## 3b. Style recipes (G5, ADR-109, `recipe.ts`)
+
+After the block and the options are drafted, the garment's **recipe** — an ordered list of steps in
+`style.recipe` — changes the pieces with the editor's own construction tools: **style line** (cut a
+piece along a line; the part beyond it becomes a piece of its own, template `<piece>~<id>`,
+`partOf: <piece>`, new seam `style_<id>` on both sides), **move dart**, **add fullness** (slash and
+spread, slashes placed on the drafted seam and spread from the outside in), **unfold**, **reshape**
+(a smooth curve through anchored points) and **extension**. Every point is an **anchor** — a
+fraction along a named seam (0 = the top of a vertical seam, the centre-line end of a horizontal one)
+or a landmark (centre-front neck, shoulder point, underarm, side waist, bust point, centre hem…),
+optionally nudged in mm — resolved on the piece as drafted for this size, so a recipe replays on
+every redraft, size change, grading and per-size bill of materials. A step that cannot be applied is
+skipped with a note; AI-proposed steps are drafted but marked _AI proposed — check_ until accepted.
+Flats and seam checks treat a recipe part as part of its piece.
+
 ## 4. Sets (co-ords)
 
 When `spec.garments` is not empty, each garment is drafted with the **same body** and its own style,

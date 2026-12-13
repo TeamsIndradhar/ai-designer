@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { recipeSchema } from './recipe.js';
 import { garmentSurfaceSchema } from './surface.js';
 
 /**
@@ -350,6 +351,8 @@ export const patternStyleSchema = z.object({
   backStyle: z.enum(BackStyleOptions).optional(),
   /** Cholis: sewn-in bust cups (padding). */
   cups: z.boolean().optional(),
+  /** G5 (ADR-109): style recipe — ordered steps applied to the drafted pieces (optional). */
+  recipe: recipeSchema.optional(),
 });
 export type PatternStyle = z.infer<typeof patternStyleSchema>;
 export type PatternStyleInput = z.input<typeof patternStyleSchema>;

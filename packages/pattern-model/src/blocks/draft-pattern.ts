@@ -47,6 +47,7 @@ import {
   sleeveSlit,
 } from './jacket.js';
 import { modestyPanel } from './princess.js';
+import { applyRecipe } from './recipe.js';
 import { type Ctx, garmentName, lengthFor, resolve } from './resolve.js';
 import { draftSkirt, draftWaistband, waistOf } from './skirt.js';
 import { cutCapForTopLine, draftSleeve } from './sleeve.js';
@@ -111,6 +112,7 @@ export function draftPattern(input: PatternSpec | PatternSpecInput): PatternDraf
         pieces: part.pieces.map((p) => ({
           ...p,
           template: pre(p.template),
+          ...(p.partOf ? { partOf: pre(p.partOf) } : {}),
           // Same piece name in two garments (Front…): say which garment.
           name:
             (pieceNames.get(p.name) ?? 0) > 1
@@ -162,6 +164,8 @@ export function draftGarment(spec: PatternSpec): PatternDraft {
       dungarees(ctx, add);
       break;
   }
+  // G5 (ADR-109): the style recipe, applied to the drafted pieces.
+  if (ctx.style.recipe?.length) applyRecipe(ctx, parts);
   const category =
     spec.family === 'top'
       ? spec.style.topType === 'tshirt'

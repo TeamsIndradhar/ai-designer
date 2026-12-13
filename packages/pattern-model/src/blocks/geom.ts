@@ -147,6 +147,8 @@ export interface DraftPiece {
   inputs: Record<string, number>;
   /** Seam allowance per edge where it differs (elastic casings, turn-ups…), mm. */
   allowances?: Record<string, number>;
+  /** G5: a part cut from a drafted piece by a recipe step (its seams count with that piece). */
+  partOf?: string;
 }
 
 export function piece(
