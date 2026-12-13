@@ -37,7 +37,7 @@ the upper checklist (A), nothing in B, a raglan block that reshapes bodice armho
 - Blocks are standard flat-pattern drafts: good starting patterns, not fitted production patterns
   (status stays _provisional_ until a pattern maker confirms).
 - Layers (G6): one of each kind per garment; a cape needs a neckline; ruching and sculptural trims
-  are not drafted yet (part 2).
+  are approximate (needs review — make them on the toile).
 - Style recipes (G5): unfold is not recorded from the editor yet; only a piece not yet edited by
   hand can be recorded.
 - Not drafted yet: draped dhotis and pre-stitched sarees (a dhoti is a pleated trouser, a saree a

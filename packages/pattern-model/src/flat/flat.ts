@@ -1493,6 +1493,141 @@ function draw(pieces: readonly PatternPiece[], view: FlatView, opts: FlatOptions
     detail(capePiece, 'cape', 'body', poly, !opening);
   }
 
+  // G6 part 2: ruching — gather lines across the base piece of a drape; sculptural trims as
+  // symbols at their placement marks.
+  for (const dp of pieces) {
+    const t = dp.draft?.template ?? '';
+    const dir = dp.draft?.inputs?.['drape'];
+    if (dir === undefined || !t.endsWith('~drape')) continue;
+    const g = groups.get(baseTemplate(t.slice(0, -'~drape'.length)));
+    if (!g?.place) continue;
+    for (const part of g.parts) {
+      const poly = part.outline.map(compose(part.darts, g.place));
+      const xs = poly.map((q) => q.x);
+      const ys = poly.map((q) => q.y);
+      const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+      const k = 7;
+      for (let i = 1; i < k; i++) {
+        // A line across the piece (between its outline crossings), sagging a little.
+        const across = (v: number): [Pt, Pt] | null => {
+          const hits: number[] = [];
+          for (let j = 0; j < poly.length; j++) {
+            const a = poly[j]!;
+            const b = poly[(j + 1) % poly.length]!;
+            const [pa, pb, qa, qb] = dir === 1 ? [a.y, b.y, a.x, b.x] : [a.x, b.x, a.y, b.y];
+            if ((pa - v) * (pb - v) < 0) hits.push(qa + ((qb - qa) * (v - pa)) / (pb - pa));
+          }
+          if (hits.length < 2) return null;
+          const lo = Math.min(...hits) + 6;
+          const hi = Math.max(...hits) - 6;
+          return dir === 1
+            ? [
+                { x: lo, y: v },
+                { x: hi, y: v },
+              ]
+            : [
+                { x: v, y: lo },
+                { x: v, y: hi },
+              ];
+        };
+        const v = dir === 1 ? y0 + ((y1 - y0) * i) / k : x0 + ((x1 - x0) * i) / k;
+        const seg = across(v);
+        if (!seg) continue;
+        const [a, b] = seg;
+        const mid = {
+          x: (a.x + b.x) / 2 + (dir === 1 ? 0 : 6),
+          y: (a.y + b.y) / 2 + (dir === 1 ? 8 : 0),
+        };
+        lines.push({
+          kind: 'fold',
+          points: [a, mid, b],
+          over: shapes.length,
+          ...(part.half ? {} : { solo: true }),
+        });
+      }
+    }
+    drawn.add(dp.pieceId);
+  }
+  const ornamentSeen = new Set<string>();
+  for (const op of pieces) {
+    const t = op.draft?.template ?? '';
+    const kind = op.draft?.inputs?.['ornament'];
+    if (kind === undefined || !t.includes('~')) continue;
+    const id = t.slice(t.lastIndexOf('~') + 1).replace(/_(tails|knot|centre)$/, '');
+    drawn.add(op.pieceId);
+    if (ornamentSeen.has(`${t.slice(0, t.lastIndexOf('~'))}~${id}`)) continue;
+    ornamentSeen.add(`${t.slice(0, t.lastIndexOf('~'))}~${id}`);
+    const g = groups.get(baseTemplate(t.slice(0, t.lastIndexOf('~'))));
+    if (!g?.place) continue;
+    const part = g.parts.find((x) =>
+      (x.piece.markings ?? []).some((m) => (m.label ?? '').endsWith(`[${id}]`)),
+    );
+    const m = part?.piece.markings?.find((x) => (x.label ?? '').endsWith(`[${id}]`));
+    if (!part || !m?.points[0]) continue;
+    const c = compose(part.darts, g.place)(m.points[0]);
+    const S = op.draft?.inputs?.['size'] ?? 150;
+    const n = op.draft?.inputs?.['count'] ?? 6;
+    const base = { pieceId: op.pieceId, name: op.name, template: t, role: 'band' as FlatRole };
+    const add2 = (pts: Pt[]) => shapes.push({ ...base, points: pts.map((q) => add(q, c)) });
+    const ell = (cx: number, cy: number, rx: number, ry: number, rot = 0): Pt[] =>
+      Array.from({ length: 20 }, (_, i) => {
+        const a = (2 * Math.PI * i) / 20;
+        const x = rx * Math.cos(a);
+        const y = ry * Math.sin(a);
+        return {
+          x: cx + x * Math.cos(rot) - y * Math.sin(rot),
+          y: cy + x * Math.sin(rot) + y * Math.cos(rot),
+        };
+      });
+    if (kind === 0) {
+      // Bow: two tails, two loops, the knot on top.
+      const h = S / 2;
+      add2([
+        { x: -S * 0.06, y: 0 },
+        { x: -S * 0.32, y: S * 0.75 },
+        { x: -S * 0.16, y: S * 0.7 },
+        { x: S * 0.02, y: 0 },
+      ]);
+      add2([
+        { x: S * 0.06, y: 0 },
+        { x: S * 0.32, y: S * 0.75 },
+        { x: S * 0.16, y: S * 0.7 },
+        { x: -S * 0.02, y: 0 },
+      ]);
+      add2([
+        { x: 0, y: 0 },
+        { x: -h, y: -S * 0.28 },
+        { x: -h * 1.05, y: S * 0.22 },
+      ]);
+      add2([
+        { x: 0, y: 0 },
+        { x: h, y: -S * 0.28 },
+        { x: h * 1.05, y: S * 0.22 },
+      ]);
+      add2(ell(0, 0, S * 0.09, S * 0.12));
+    } else if (kind === 1) {
+      add2(ell(0, 0, S / 2, S / 2));
+      lines.push({
+        kind: 'stitch',
+        points: Array.from({ length: 40 }, (_, i) => {
+          const a = i * 0.45;
+          const r = (S / 2) * (i / 40);
+          return add(c, { x: r * Math.cos(a), y: r * Math.sin(a) });
+        }),
+        over: shapes.length,
+        solo: true,
+      });
+    } else {
+      const flower = kind === 2;
+      for (let i = 0; i < n; i++) {
+        const a = (2 * Math.PI * i) / n;
+        const r = flower ? S * 0.25 : S * (0.2 + (0.25 * ((i * 37) % 10)) / 10);
+        add2(ell(r * Math.cos(a), r * Math.sin(a), S * 0.25, S * 0.13, a));
+      }
+      if (flower) add2(ell(0, 0, S * 0.12, S * 0.12));
+    }
+  }
+
   // 7. Mirror the markings of half pieces and drop duplicates on the centre line.
   const allLines = dedupe(
     lines

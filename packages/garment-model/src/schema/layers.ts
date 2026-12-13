@@ -45,6 +45,19 @@ export const layerSchema = z.discriminatedUnion('kind', [
     /** Finished length at centre back (mm from the neckline); null = from `length`. */
     lengthMm: z.number().min(80).max(2200).nullable().default(null),
   }),
+  /**
+   * G6 part 2: ruching — a drape piece cut from the base piece (bodice front, front, skirt front)
+   * lengthened (gathered into the side seams and centre front) or widened (gathered at the top and
+   * bottom) by `gather`, sewn over the base (the foundation). Always to be checked on a toile.
+   */
+  z.object({
+    id,
+    kind: z.literal('drape'),
+    fabric: z.enum(LayerFabrics).default('self'),
+    piece: z.string().trim().min(1).max(60),
+    direction: z.enum(['side_seams', 'top_bottom']).default('side_seams'),
+    gather: z.number().min(1.2).max(3).default(1.8),
+  }),
 ]);
 export type Layer = z.infer<typeof layerSchema>;
 export type LayerInput = z.input<typeof layerSchema>;

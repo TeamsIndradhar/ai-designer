@@ -47,6 +47,7 @@ import {
   sleeveSlit,
 } from './jacket.js';
 import { draftLayers } from './layers.js';
+import { draftOrnaments } from './ornaments.js';
 import { modestyPanel } from './princess.js';
 import { applyRecipe } from './recipe.js';
 import { type Ctx, garmentName, lengthFor, resolve } from './resolve.js';
@@ -167,6 +168,8 @@ export function draftGarment(spec: PatternSpec): PatternDraft {
   }
   // G6 (ADR-112): layers (underskirt, overskirt, cape), before the recipe (steps may use them).
   for (const l of draftLayers(ctx, parts)) add(l.key, 'custom', l.name, l.pieces);
+  // G6 part 2: sculptural trims (bows, rosettes, flowers, petals).
+  for (const o of draftOrnaments(ctx, parts)) add(o.key, 'custom', o.name, o.pieces);
   // G5 (ADR-109): the style recipe, applied to the drafted pieces.
   if (ctx.style.recipe?.length) applyRecipe(ctx, parts);
   const category =

@@ -4,13 +4,13 @@
 
 ## Current pointer
 
-| Field                 | Value                                                                                                            |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| **Current iteration** | **Designer garments G1–G7** ([`14-designer-garments.md`](14-designer-garments.md)); R4 part 2 waits; I22 paused  |
-| Status                | `in_progress` — G1–G5, G7 and G6 part 1 built (ADR-101, 103–112); next **G6 part 2** (ruching, sculptural trims) |
-| Branch                | `main`                                                                                                           |
-| Last updated          | 2026-11-02 (AI studio demo track, ADR-056)                                                                       |
-| Blockers              | None. Owner input welcome on ADR-008, ADR-009, ADR-010, ADR-011; please confirm ADR-021 (SeaweedFS).             |
+| Field                 | Value                                                                                                           |
+| --------------------- | --------------------------------------------------------------------------------------------------------------- |
+| **Current iteration** | **Designer garments G1–G7** ([`14-designer-garments.md`](14-designer-garments.md)); R4 part 2 waits; I22 paused |
+| Status                | G1–G7 built (ADR-101, 103–113); next: the owner's evaluation runs decide the next round (doc 14 handoff)        |
+| Branch                | `main`                                                                                                          |
+| Last updated          | 2026-11-02 (AI studio demo track, ADR-056)                                                                      |
+| Blockers              | None. Owner input welcome on ADR-008, ADR-009, ADR-010, ADR-011; please confirm ADR-021 (SeaweedFS).            |
 
 ## Status legend
 
@@ -134,6 +134,14 @@ _(date — iteration — what changed — why — ADR link)_
 ## Session log
 
 _Newest first. One entry per session. Keep entries short but sufficient for another machine to resume._
+
+### 2026-12-13 — G6 part 2: ruching and sculptural trims (ADR-113) — G SERIES BUILT
+
+- Layer kind `drape` (base lengthened / widened by the gather ratio, gathered back, darts → gathers, base = foundation); `style.ornaments` (bow, rosette, flower, petals: approximate pieces + `<kind> [<id>]` mark); both `needs_review` (`DraftPiece.status`).
+- Flats: fold lines across a ruched piece; bow / rosette / flower / petal symbols at their marks.
+- Reading: ruching, bow, flowers, rosette answers → drape layer / ornaments; scorecard predicates. Web: drape in the Layers form, Bows and flowers form; `bodyPieces` helper.
+- Tests: pattern-model 348 (3 new), design-ai 70; all 65 lint/typecheck/test tasks green. Flats checked by eye.
+- **Next:** the owner's evaluation runs (whole set, tiers C / D / I) choose the next round.
 
 ### 2026-12-13 — G6 part 1: layers — underskirt, overskirt, cape (ADR-112)
 

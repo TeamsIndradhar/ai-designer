@@ -142,7 +142,7 @@ export function draftToState(
           mirrored: d.mirrored,
           fabricRole: d.fabricRole,
           source: 'generated',
-          status: old?.status === 'confirmed' ? 'needs_review' : 'provisional',
+          status: d.status ?? (old?.status === 'confirmed' ? 'needs_review' : 'provisional'),
           draft: { method: 'parametric', template: d.template, inputs: d.inputs },
           notes: d.notes.slice(0, 20),
           edges: d.edges,

@@ -100,3 +100,66 @@ describe('layers (ADR-112)', () => {
     expect(order.lastIndexOf('cape')).toBe(order.length - 1);
   });
 });
+
+describe('ruching and sculptural trims (ADR-113)', () => {
+  const ruched = dress([{ id: 'd', kind: 'drape', piece: 'bodice_front', gather: 2 }], {
+    neckline: 'sweetheart',
+    ornaments: [
+      { id: 'b1', kind: 'bow', piece: 'bodice_front', at: { landmark: 'cf_waist' }, sizeMm: 140 },
+    ],
+  });
+
+  it('cuts a drape gathered into the side seams over the base, to be checked on a toile', () => {
+    const ps = pieces(ruched);
+    const base = tpl(ps, 'bodice_front')!;
+    const drape = tpl(ps, 'bodice_front~drape')!;
+    expect(drape.status).toBe('needs_review');
+    expect(Math.abs(edgeLen(drape, 'side') / edgeLen(base, 'side') - 2)).toBeLessThan(0.02);
+    const side = drape.edges!.find((e) => e.name === 'side')!;
+    // Gathered back to the base's finished side seam (its bust dart becomes gathers too).
+    const baseSide = base.edges!.find((e) => e.name === 'side')!;
+    expect(
+      Math.abs(
+        edgeLen(drape, 'side') - side.intakeMm - (edgeLen(base, 'side') - baseSide.intakeMm),
+      ),
+    ).toBeLessThan(2);
+    expect(drape.notes.some((n) => /Make a toile/.test(n))).toBe(true);
+    // The drape is not part of the base's seams: the checks are unchanged.
+    expect(seamChecks(ps, draftPattern(ruched).spec).filter((c) => c.status === 'error')).toEqual(
+      [],
+    );
+  });
+
+  it('drafts a bow (loops, tails, knot) marked on its piece, and draws trims on the flats', () => {
+    const ps = pieces(ruched);
+    const names = ps
+      .filter((p) => p.draft?.template.startsWith('bodice_front~b1'))
+      .map((p) => p.name);
+    expect(names).toEqual(['Bow loops', 'Bow tails', 'Bow knot']);
+    expect(tpl(ps, 'bodice_front~b1')!.status).toBe('needs_review');
+    expect(tpl(ps, 'bodice_front')!.markings!.some((m) => m.label === 'bow [b1]')).toBe(true);
+    const flats = garmentFlats(ps);
+    expect(flats.notDrawn).toEqual([]);
+    expect(flats.front.shapes.some((s) => s.template === 'bodice_front~b1')).toBe(true);
+  });
+
+  it('cuts flower petals in pairs and notes a trim on a missing piece', () => {
+    const d = draftPattern(
+      dress([], {
+        ornaments: [
+          {
+            id: 'f',
+            kind: 'flower',
+            piece: 'bodice_front',
+            at: { seam: 'shoulder', at: 0.5 },
+            count: 5,
+          },
+          { id: 'x', kind: 'rosette', piece: 'trouser_front', at: { landmark: 'cf_waist' } },
+        ],
+      }),
+    );
+    const petal = d.parts.flatMap((p) => p.pieces).find((p) => p.template === 'bodice_front~f')!;
+    expect(petal.cutQuantity).toBe(10);
+    expect(d.notes).toContain('Rosette: the garment has no piece "trouser_front" to sew it on');
+  });
+});

@@ -1,7 +1,9 @@
 'use client';
 
 import { type Layer, LayerFabrics, type PatternSpec } from '@ai-designer/garment-model';
+import { bodyPieces, draftPattern } from '@ai-designer/pattern-model';
 import { PlusIcon, Trash2Icon } from 'lucide-react';
+import { useMemo } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -11,6 +13,7 @@ const KIND_LABEL: Record<Layer['kind'], string> = {
   underskirt: 'Underskirt',
   overskirt: 'Overskirt',
   cape: 'Cape',
+  drape: 'Ruching (drape)',
 };
 const FABRIC_LABEL: Record<Layer['fabric'], string> = {
   self: 'Self fabric',
@@ -37,6 +40,14 @@ const NEW: Record<Layer['kind'], Layer> = {
     open: 'none',
     gather: 2,
     lengthMm: null,
+  },
+  drape: {
+    id: 'd',
+    kind: 'drape',
+    fabric: 'self',
+    piece: 'front',
+    direction: 'side_seams',
+    gather: 1.8,
   },
   cape: {
     id: 'c',
@@ -67,13 +78,14 @@ export function LayersForm({
   disabled?: boolean;
 }) {
   const layers = spec.style.layers ?? [];
+  const bodies = useMemo(() => bodyPieces(draftPattern(spec)), [spec]);
   const skirted =
     spec.family === 'skirt' ||
     (spec.family === 'dress' && spec.style.waistSeam) ||
     (spec.family === 'top' && spec.style.topType === 'kurta' && spec.style.skirt === 'kali');
   const upper = spec.family !== 'skirt' && spec.family !== 'trousers';
   const kinds = (Object.keys(KIND_LABEL) as Layer['kind'][]).filter((k) =>
-    k === 'cape' ? upper : skirted,
+    k === 'cape' ? upper : k === 'drape' ? bodies.length > 0 : skirted,
   );
   if (!kinds.length && !layers.length) return null;
   const set = (next: Layer[], label: string) => {
@@ -165,6 +177,34 @@ export function LayersForm({
               )}
             </>
           ) : null}
+          {l.kind === 'drape' ? (
+            <>
+              {field(
+                i,
+                l,
+                'piece',
+                'Piece',
+                bodies.map((b) => ({ value: b.template, label: b.name })),
+                l.piece,
+              )}
+              {field(
+                i,
+                l,
+                'direction',
+                'Gathers',
+                opts({ side_seams: 'Into the side seams', top_bottom: 'At the top and bottom' }),
+                l.direction,
+              )}
+              {field(
+                i,
+                l,
+                'gather',
+                'Fullness',
+                opts({ 1.4: '× 1.4', 1.8: '× 1.8', 2.2: '× 2.2', 2.6: '× 2.6' }),
+                String(l.gather),
+              )}
+            </>
+          ) : null}
           {l.kind === 'cape' ? (
             <>
               {field(
@@ -213,7 +253,17 @@ export function LayersForm({
               className="h-6 gap-1 px-2 text-xs"
               disabled={disabled || layers.length >= 3}
               data-testid={`add-layer-${k}`}
-              onClick={() => set([...layers, NEW[k]], `Add ${KIND_LABEL[k].toLowerCase()}`)}
+              onClick={() =>
+                set(
+                  [
+                    ...layers,
+                    k === 'drape' && bodies[0]
+                      ? ({ ...NEW.drape, piece: bodies[0].template } as Layer)
+                      : NEW[k],
+                  ],
+                  `Add ${KIND_LABEL[k].toLowerCase()}`,
+                )
+              }
             >
               <PlusIcon /> {KIND_LABEL[k]}
             </Button>

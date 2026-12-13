@@ -551,6 +551,12 @@ const styleReadingSchema = z
     capeOpen: lenient(['front', 'back'] as const),
     capeLength: lenient(['shoulder', 'elbow', 'waist', 'hip', 'knee', 'floor'] as const),
     layerSheer: bool,
+    // G6 part 2 (ADR-113): ruching and sculptural trims, turned into a drape layer / ornaments.
+    ruching: lenient(['none', 'bodice', 'skirt'] as const),
+    ruchingDirection: lenient(['side_seams', 'top_bottom'] as const),
+    bow: lenient(['none', 'front_waist', 'back_waist', 'shoulder', 'neckline'] as const),
+    flowers: lenient(['none', 'shoulder', 'waist', 'neckline', 'skirt'] as const),
+    rosette: lenient(['none', 'shoulder', 'waist', 'neckline'] as const),
     backStyle: lenient(BackStyleOptions),
     cups: bool,
     ribbing: bool,
@@ -797,7 +803,13 @@ const LAYERS_SKIRT = [
   '  - overskirt: none | gathered | half_circle | circle — a second skirt worn over the main one (often sheer); overskirtOpen: true when it is open at the centre front showing the skirt below',
   '  - underskirt: true when the skirt is held out by a tulle / net petticoat underneath',
 ];
+const DETAILS_3D = [
+  '  - ruching: none | bodice | skirt — fabric gathered in many small folds over a fitted base; ruchingDirection: side_seams (folds running across) | top_bottom (folds running down)',
+  '  - bow: none | front_waist | back_waist | shoulder | neckline — a large fabric bow',
+  '  - flowers: none | shoulder | waist | neckline | skirt — 3D fabric flowers or petals; rosette: none | shoulder | waist | neckline — a rolled fabric rosette',
+];
 const LAYERS_UPPER = [
+  ...DETAILS_3D,
   '  - cape: none | half_circle | circle — a cape hanging from the neckline over the shoulders (not cape sleeves); capeOpen: front | back; capeLength: shoulder | elbow | waist | hip | knee | floor',
   '  - layerSheer: true when the overskirt / cape is see-through (organza, chiffon, tulle)',
 ];
@@ -1572,6 +1584,51 @@ export function layersFromReading(family: PatternFamily, style: Record<string, u
       ...(typeof style['capeLength'] === 'string' ? { length: style['capeLength'] } : {}),
       fabric: sheer ? 'sheer' : 'self',
     });
+  // G6 part 2: ruching as a drape layer, bows / flowers / rosettes as ornaments.
+  const pieces = piecesFor(family, style);
+  const bodice = pieces.includes('bodice_front')
+    ? 'bodice_front'
+    : pieces.includes('front')
+      ? 'front'
+      : null;
+  const back = pieces.includes('bodice_back')
+    ? 'bodice_back'
+    : pieces.includes('back')
+      ? 'back'
+      : null;
+  const skirtP = pieces.includes('skirt_front') ? 'skirt_front' : null;
+  const ruching = style['ruching'];
+  const drapeOn = ruching === 'bodice' ? bodice : ruching === 'skirt' ? skirtP : null;
+  if (drapeOn)
+    layers.push({
+      id: 'd',
+      kind: 'drape',
+      piece: drapeOn,
+      direction: style['ruchingDirection'] === 'top_bottom' ? 'top_bottom' : 'side_seams',
+    });
+  const SPOT = {
+    front_waist: { piece: bodice, at: { landmark: 'cf_waist' } },
+    back_waist: { piece: back, at: { landmark: 'cf_waist' } },
+    waist: { piece: bodice, at: { landmark: 'side_waist', offset: { x: -40, y: -20 } } },
+    shoulder: { piece: bodice, at: { seam: 'shoulder', at: 0.6, offset: { x: 0, y: 30 } } },
+    neckline: { piece: bodice, at: { seam: 'neck', at: 0.6, offset: { x: 10, y: 20 } } },
+    skirt: { piece: skirtP, at: { landmark: 'side_hem', offset: { x: -60, y: -150 } } },
+  } as const;
+  const ornaments: Record<string, unknown>[] = [];
+  const addO = (kind: string, where: unknown, sizeMm: number) => {
+    const spot = typeof where === 'string' ? SPOT[where as keyof typeof SPOT] : undefined;
+    if (spot?.piece)
+      ornaments.push({
+        id: `${kind[0]}${ornaments.length + 1}`,
+        kind,
+        piece: spot.piece,
+        at: spot.at,
+        sizeMm,
+      });
+  };
+  addO('bow', style['bow'], style['bow'] === 'back_waist' ? 250 : 150);
+  addO('flower', style['flowers'], 110);
+  addO('rosette', style['rosette'], 90);
   for (const k of [
     'overskirt',
     'overskirtOpen',
@@ -1580,9 +1637,15 @@ export function layersFromReading(family: PatternFamily, style: Record<string, u
     'capeOpen',
     'capeLength',
     'layerSheer',
+    'ruching',
+    'ruchingDirection',
+    'bow',
+    'flowers',
+    'rosette',
   ])
     delete style[k];
   if (layers.length) style['layers'] = layers;
+  if (ornaments.length) style['ornaments'] = ornaments;
 }
 
 /** The drafting templates a garment of this family and style has (what AI steps may name). */

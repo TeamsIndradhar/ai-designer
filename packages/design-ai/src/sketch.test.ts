@@ -740,3 +740,35 @@ describe('layers in the reading (ADR-112)', () => {
     expect(detailsPrompt(c)).toMatch(/overskirt: none \| gathered \| half_circle \| circle/);
   });
 });
+
+describe('ruching and sculptural trims in the reading (ADR-113)', () => {
+  it('turns ruching into a drape layer and bows / flowers into ornaments', () => {
+    const c = sketchClassificationSchema.parse({
+      gender: 'female',
+      garments: [{ type: 'dress', section: 'full', label: 'Ruched dress' }],
+      label: 'Dress',
+    });
+    const d = sketchDetailsSchema.parse({
+      garments: [
+        {
+          index: 0,
+          style: {
+            waistSeam: true,
+            ruching: 'bodice',
+            bow: 'back waist',
+            flowers: 'shoulder',
+          },
+        },
+      ],
+    });
+    const { spec } = specFromSketch(c, d, { audience: null, size: null });
+    expect(spec.style.layers).toEqual([
+      expect.objectContaining({ kind: 'drape', piece: 'bodice_front', direction: 'side_seams' }),
+    ]);
+    expect(spec.style.ornaments?.map((o) => [o.kind, o.piece])).toEqual([
+      ['bow', 'bodice_back'],
+      ['flower', 'bodice_front'],
+    ]);
+    expect(detailsPrompt(c)).toMatch(/ruching: none \| bodice \| skirt/);
+  });
+});

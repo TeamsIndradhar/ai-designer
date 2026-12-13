@@ -53,15 +53,15 @@ full of accessories (bags, shoes, perfume, jewellery); two exact duplicates
 
 ## Requests and build order
 
-| #   | Request                                                                                        | Size | Unlocks        | Status                   |
-| --- | ---------------------------------------------------------------------------------------------- | ---- | -------------- | ------------------------ |
-| G1  | Test set + evaluation harness: catalog, expected readings, scorecard per tier                  | S    | measuring all  | done                     |
-| G2  | Reading designer inputs: design sheets, dress forms, art styles, back views, notes             | M    | all tiers      | done                     |
-| G3  | Western dress & gown vocabulary (necklines, corset, princess, mermaid, ball gown, train, slit) | L    | tier B (women) | done                     |
-| G4  | Indian ethnic families (kurta/anarkali, choli, lehenga, bottoms, sherwani, dupatta, saree)     | L    | tier I         | done                     |
-| G5  | **Style recipes** (ADR): replayable, body-anchored pattern changes; AI may output them         | XL   | tier C         | done                     |
-| G6  | Layers, overlays and drapes (lining, tulle, overskirt, cape, ruching, sculptural trims)        | L    | tier C/D       | part 1 done; part 2 next |
-| G7  | Men's tailoring gaps (waistcoat, double-breasted, shawl/peak lapel, overcoat, harem pants)     | M    | tier B (men)   | done                     |
+| #   | Request                                                                                        | Size | Unlocks        | Status |
+| --- | ---------------------------------------------------------------------------------------------- | ---- | -------------- | ------ |
+| G1  | Test set + evaluation harness: catalog, expected readings, scorecard per tier                  | S    | measuring all  | done   |
+| G2  | Reading designer inputs: design sheets, dress forms, art styles, back views, notes             | M    | all tiers      | done   |
+| G3  | Western dress & gown vocabulary (necklines, corset, princess, mermaid, ball gown, train, slit) | L    | tier B (women) | done   |
+| G4  | Indian ethnic families (kurta/anarkali, choli, lehenga, bottoms, sherwani, dupatta, saree)     | L    | tier I         | done   |
+| G5  | **Style recipes** (ADR): replayable, body-anchored pattern changes; AI may output them         | XL   | tier C         | done   |
+| G6  | Layers, overlays and drapes (lining, tulle, overskirt, cape, ruching, sculptural trims)        | L    | tier C/D       | done   |
+| G7  | Men's tailoring gaps (waistcoat, double-breasted, shawl/peak lapel, overcoat, harem pants)     | M    | tier B (men)   | done   |
 
 Order (owner, 2026-12-12): **G1 → G2 → G7 → G3 → G4 → G5 → G6.**
 Projected coverage of the test set: today ≈ 20 % (A); after G3+G4+G7 ≈ 60 % (A+B+I); after G5 ≈ 80 %;
@@ -192,13 +192,15 @@ Overlays (overskirt, cape) belong to G6 layers.
 - Done when: the C-tier samples in the catalog get a pattern whose flats match the sketch
   silhouette, and a size change keeps every recipe step.
 
-### G6 — Layers, overlays and drapes — part 1 ✅ built (ADR-112)
+### G6 — Layers, overlays and drapes — ✅ built (ADR-112, ADR-113)
 
 **Part 1 (built, ADR-112):** `style.layers` — underskirt (tulle / net tiers), overskirt (gathered,
 half / full circle, closed or open at the front), cape (half / full circle from the neckline, open
 at the front or back, shoulder…floor), each its own part and fabric, drafted from the shell's waist,
 length and neckline; flats draw overskirt and cape over the shell; reading and editor form.
-**Part 2 (next):** ruching / draped bodices and sculptural trims (below).
+**Part 2 (built, ADR-113):** ruching (a `drape` layer: the base piece lengthened or widened by a
+gather ratio, gathered back, the base kept as the foundation) and sculptural trims (`ornaments`:
+bow, rosette, flower, petals — approximate pieces + a placement mark), all `needs_review`.
 
 - A garment can have **layers**: shell, lining, underlayer (tulle / can-can / petticoat), overlay
   (sheer cape, overskirt, peplum-overlay), each with its own pieces, fabric and attachment seam.
@@ -229,24 +231,19 @@ Built as jacket kinds (`waistcoat`, `overcoat`) instead of a new family — see 
 5. **Evaluation runs:** the organisation's configured routing (`.env`: Gemini flash first) for the
    baseline; no separate budget was named — the harness prints the call count and needs `--yes`.
 
-## Handoff for the next session (2026-12-13, after G6 part 1)
+## Handoff for the next session (2026-12-13, after G6 — the G series is built)
 
-- **G6 part 1 is built** (ADR-112) and committed in the owner's folder. Owner to try: Style tab →
-  Layers → + Overskirt / + Underskirt / + Cape on a dress (fabric, shape, opening, length); the BOM
-  lists the sheer / tulle fabric.
-- **Next: G6 part 2** — (1) **ruching / draped bodices**: a layer or recipe-like option that adds a
-  drape piece = the base piece (bodice front, skirt front) widened by a gather ratio along chosen
-  seams (reuse `spreadFrom` / `addFullness`), gathering marks on both seams, the base kept as the
-  lining / foundation; status `needs_review` + "make a toile" note; flats: gather lines across the
-  drape; (2) **sculptural trims** (giant bow, petals, rosettes, 3D flowers): trim components with an
-  approximate piece set (bow: loops + tails + knot; rosette: a long strip rolled; petals: n petal
-  pieces) and a placement mark; always `needs_review`; flats draw a simple symbol at the mark;
-  reading cues + scorecard (ruching, bow, sculptural).
-- **Then:** the G-series is complete; the owner's evaluation runs (baseline, tier C, tier D) decide
-  what to improve next.
+- **G1–G7 are built** (ADR-101, 103–113) and committed in the owner's folder. Owner to try (Style
+  tab): Layers → + Ruching (drape) on a bodice; Bows and flowers → + Bow at the centre waist.
+- **Next: measure.** The owner's evaluation runs with real AI decide what to improve:
+  `pnpm eval:sketches --yes` (whole test set), `--tier C`, `--tier D`, `--tier I` — read the
+  scorecard (options vs flagged vs dropped per tier), "Features most often dropped" and "AI recipe
+  steps (applied / proposed)". Then pick the most dropped features for a next round (doc 14 can get
+  a G8+ list from the results).
+- **Open with the owner:** the Indian size chart source (G4, sizes are provisional); the evaluation
+  results; whether to remove the remaining known limits below.
 - **Remote session setup:** unchanged (see the G7 notes in PROGRESS). After a reconnect the device
   may need delete permission again before `tar` / `git commit` work.
-- **Known limits:** one layer of each kind per garment; capes need a neckline (not strapless);
-  layers are not graded separately (they are redrafted with the garment); panels are simple shapes on
-  flats; side slits are not drawn on flats.
-- **Open with the owner:** Indian size chart source (G4); baseline and C-tier scorecard results.
+- **Known limits:** one layer of each kind per garment; capes need a neckline; ruching and trims are
+  approximate (toile); unfold is not recorded from the editor; kali skirts take no high-low hem,
+  train or basque dip; side slits are not drawn on flats; flats draw short fitted sleeves wide.

@@ -177,6 +177,19 @@ export function draftLayers(ctx: Ctx, parts: readonly PartLike[]): LayerPart[] {
       out.push({ key: `layer_${layer.id}`, name: 'Overskirt', pieces });
       continue;
     }
+    if (layer.kind === 'drape') {
+      const base = all.find((p) => p.template === layer.piece);
+      if (!base) {
+        ctx.notes.push(`Drape: the garment has no piece "${layer.piece}" to ruche`);
+        continue;
+      }
+      out.push({
+        key: `layer_${layer.id}`,
+        name: 'Drape',
+        pieces: [drapePiece(base, layer, role)],
+      });
+      continue;
+    }
     // Cape from the neckline.
     if (!neck) {
       ctx.notes.push(
@@ -228,4 +241,59 @@ export function draftLayers(ctx: Ctx, parts: readonly PartLike[]): LayerPart[] {
     });
   }
   return out;
+}
+
+/**
+ * Ruching (G6 part 2): the base piece lengthened (gathered into the side seams — and the centre,
+ * when it is a seam) or widened (gathered at the top and bottom) by the gather ratio. Darts become
+ * gathers; the base is kept as the foundation the drape is sewn to.
+ */
+function drapePiece(
+  base: DraftPiece,
+  layer: Extract<Layer, { kind: 'drape' }>,
+  role: string,
+): DraftPiece {
+  const g = layer.gather;
+  const side = layer.direction === 'side_seams';
+  const top = Math.min(...base.outline.map((q) => q.y));
+  const map = (q: { x: number; y: number }) =>
+    side ? P(q.x, top + (q.y - top) * g) : P(q.x * g, q.y);
+  const outline = base.outline.map(map);
+  const len = (o: typeof outline, e: { from: number; to: number }) => edgeLength(o, e);
+  const gatherEdges = side
+    ? ['side', 'side_mirror', ...(base.foldLine ? [] : ['cf', 'cb', 'princess'])]
+    : ['neck', 'top', 'waist', 'hem', 'neck_mirror', 'waist_mirror', 'hem_mirror'];
+  const edges = base.edges.map((e) => {
+    const extra = gatherEdges.includes(e.name)
+      ? Math.max(0, len(outline, e) - len(base.outline, e))
+      : 0;
+    return { ...e, intakeMm: e.intakeMm + extra };
+  });
+  const markings = edges
+    .filter((e) => e.intakeMm > 1)
+    .map((e) => {
+      const pts = [outline[e.from]!, outline[e.to]!];
+      return mark('gather', pts, `gather to ${Math.round(len(outline, e) - e.intakeMm)} mm`);
+    });
+  const n = base.foldLine ? 'on the fold' : `× ${base.cutQuantity}`;
+  return {
+    ...base,
+    template: `${base.template}~drape`,
+    name: `${base.name} drape`,
+    outline,
+    edges,
+    markings,
+    fabricRole: role,
+    grainline: base.grainline
+      ? { from: map(base.grainline.from), to: map(base.grainline.to) }
+      : null,
+    foldLine: base.foldLine ? { from: map(base.foldLine.from), to: map(base.foldLine.to) } : null,
+    notes: [
+      `Ruched drape over ${base.name} (cut ${n}): gathered ${side ? 'into the side seams' : 'at the top and bottom'} × ${g}`,
+      `${base.name} stays as the foundation (cut it again in lining or power mesh)`,
+      'Make a toile: ruching depends on the fabric',
+    ],
+    inputs: { drape: side ? 1 : 2, gather: g },
+    status: 'needs_review',
+  };
 }

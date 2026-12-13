@@ -149,6 +149,8 @@ export interface DraftPiece {
   allowances?: Record<string, number>;
   /** G5: a part cut from a drafted piece by a recipe step (its seams count with that piece). */
   partOf?: string;
+  /** G6: pieces that are approximate by nature (drapes, sculptural trims) start as needs_review. */
+  status?: 'needs_review';
 }
 
 export function piece(
@@ -172,6 +174,8 @@ export function piece(
     notes: extra.notes ?? [],
     inputs: extra.inputs ?? {},
     ...(extra.allowances ? { allowances: extra.allowances } : {}),
+    ...(extra.partOf ? { partOf: extra.partOf } : {}),
+    ...(extra.status ? { status: extra.status } : {}),
   };
 }
 

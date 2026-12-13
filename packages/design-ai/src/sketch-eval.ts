@@ -175,7 +175,10 @@ export const EVAL_FEATURES: Record<string, { words: RegExp; option?: StylePredic
   asymmetric: { words: /asymmetr/i, option: (s) => hasStep(s, (x) => x.op === 'unfold') },
   wrap: { words: /wrap/i, option: (s) => s.wrap },
   drape: { words: /drap|swag|sash|twist/i },
-  ruching: { words: /ruch|shirr|gathered bodice/i },
+  ruching: {
+    words: /ruch|shirr|gathered bodice/i,
+    option: (s) => (s.layers ?? []).some((l) => l.kind === 'drape'),
+  },
   cascade_ruffle: {
     words: /cascad|flounce|waterfall/i,
     option: (s) => hasStep(s, (x) => x.op === 'add_panel' && x.kind === 'cascade'),
@@ -211,8 +214,11 @@ export const EVAL_FEATURES: Record<string, { words: RegExp; option?: StylePredic
   sheer_sleeve: { words: /sheer|organza|tulle|chiffon/i },
   sleeveless: { words: /sleeveless/i, option: (s) => s.sleeve === 'none' },
   long_sleeve: { words: /long[- ]sleeve/i, option: (s) => s.sleeve === 'long' },
-  bow: { words: /\bbow/i },
-  sculptural: { words: /sculpt|petal|3d|three[- ]dimensional|rosette|flower/i },
+  bow: { words: /\bbow/i, option: (s) => (s.ornaments ?? []).some((o) => o.kind === 'bow') },
+  sculptural: {
+    words: /sculpt|petal|3d|three[- ]dimensional|rosette|flower/i,
+    option: (s) => (s.ornaments ?? []).some((o) => o.kind !== 'bow'),
+  },
   lace_up: { words: /lace[- ]?up|lacing|corset back/i, option: (s) => s.closure === 'lacing' },
   belt: { words: /belt|sash|obi/i },
   pleats: {

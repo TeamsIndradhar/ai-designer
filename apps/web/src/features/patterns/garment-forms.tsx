@@ -16,6 +16,7 @@ import { SimpleSelect } from '@/components/ui/select';
 
 import { LayersForm } from './layers-form';
 import { FAMILY_LABEL } from './options';
+import { OrnamentsForm } from './ornaments-form';
 import { StyleForm } from './pattern-forms';
 import { RecipeList } from './recipe-list';
 import { TextilesForm } from './textiles-form';
@@ -135,6 +136,11 @@ export function GarmentStyleForms({
               onChange={(next, label) => update(g.key, next, set ? `${name}: ${label}` : label)}
             />
             <LayersForm
+              spec={gs}
+              disabled={disabled}
+              onChange={(next, label) => update(g.key, next, set ? `${name}: ${label}` : label)}
+            />
+            <OrnamentsForm
               spec={gs}
               disabled={disabled}
               onChange={(next, label) => update(g.key, next, set ? `${name}: ${label}` : label)}

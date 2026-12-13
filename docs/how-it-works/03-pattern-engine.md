@@ -144,7 +144,11 @@ or net tiers in the waist seam), an **overskirt** (gathered or a half / full cir
 closed or open at the front) and a **cape** (a half or full circle from the neckline, open at the
 front or back, from shoulder to floor length). They are measured on the shell — the skirt's finished
 waist and length, the neckline — so they fit gores, kalis and every size. Flats draw the overskirt
-and the cape over the garment; the underskirt is not seen.
+and the cape over the garment; the underskirt is not seen. A fourth kind, **drape** (ruching), cuts
+a drape piece from a body piece lengthened or widened by a gather ratio and gathered back onto it
+(the base stays as the foundation; flats show the folds). **Ornaments** (`style.ornaments`) — bows,
+rosettes, fabric flowers, petals — get an approximate set of pieces and a placement mark on their
+piece. Drapes and ornaments start as _needs review_ with a note to make them on the toile.
 
 ## 4. Sets (co-ords)
 

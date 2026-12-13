@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { layersSchema } from './layers.js';
+import { ornamentsSchema } from './ornaments.js';
 import { recipeSchema } from './recipe.js';
 import { garmentSurfaceSchema } from './surface.js';
 
@@ -354,6 +355,8 @@ export const patternStyleSchema = z.object({
   cups: z.boolean().optional(),
   /** G6 (ADR-112): layers over / under the shell — underskirt, overskirt, cape (optional). */
   layers: layersSchema.optional(),
+  /** G6 part 2 (ADR-113): bows, rosettes, flowers, petals sewn on the garment (optional). */
+  ornaments: ornamentsSchema.optional(),
   /** G5 (ADR-109): style recipe — ordered steps applied to the drafted pieces (optional). */
   recipe: recipeSchema.optional(),
 });
