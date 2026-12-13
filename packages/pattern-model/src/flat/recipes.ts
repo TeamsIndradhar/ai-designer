@@ -171,6 +171,22 @@ export const RECIPES: Record<string, Recipe> = {
   dress_strap: { role: 'strap', views: FB },
   halter_tie: { role: 'hidden', views: [] },
   ankle_band: { role: 'hidden', views: [] },
+  // G6: layers — the overskirt hangs from the waist over the skirt (drawn after the shell); the
+  // cape is drawn round the neckline after everything (flat.ts); underskirts are not seen.
+  overskirt_front: {
+    role: 'body',
+    views: F,
+    attach: [att('waist', ['bodice_front', 'skirt_front', 'frock_front', 'front'], 'waist')],
+  },
+  overskirt_back: {
+    role: 'body',
+    views: B,
+    attach: [att('waist', ['bodice_back', 'skirt_back', 'frock_back', 'back'], 'waist')],
+  },
+  cape: { role: 'hidden', views: [] },
+  underskirt_tier_1: { role: 'hidden', views: [] },
+  underskirt_tier_2: { role: 'hidden', views: [] },
+  underskirt_tier_3: { role: 'hidden', views: [] },
   // G4 part 2: the gharara flare hangs from the leg's hem (the knee), gathered.
   leg_flare: {
     role: 'band',

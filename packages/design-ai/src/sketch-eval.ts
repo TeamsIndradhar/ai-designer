@@ -186,8 +186,15 @@ export const EVAL_FEATURES: Record<string, { words: RegExp; option?: StylePredic
       s.ruffles.length > 0 ||
       hasStep(s, (x) => x.op === 'add_panel' && (x.kind === 'ruffle' || x.kind === 'cascade')),
   },
-  overskirt: { words: /overskirt|over[- ]?skirt|overlay|open[- ]front skirt/i },
-  cape: { words: /cape|cloak/i },
+  // G6: layers.
+  overskirt: {
+    words: /overskirt|over[- ]?skirt|overlay|open[- ]front skirt/i,
+    option: (s) => (s.layers ?? []).some((l) => l.kind === 'overskirt'),
+  },
+  cape: {
+    words: /cape|cloak/i,
+    option: (s) => (s.layers ?? []).some((l) => l.kind === 'cape'),
+  },
   cape_sleeve: {
     words: /cape[- ]sleeve|flutter|draped sleeve/i,
     option: (s) => s.sleeveStyle === 'cape' || s.sleeveStyle === 'flutter',

@@ -4,13 +4,13 @@
 
 ## Current pointer
 
-| Field                 | Value                                                                                                           |
-| --------------------- | --------------------------------------------------------------------------------------------------------------- |
-| **Current iteration** | **Designer garments G1–G7** ([`14-designer-garments.md`](14-designer-garments.md)); R4 part 2 waits; I22 paused |
-| Status                | `in_progress` — G1, G2, G7, G3, G4, G5 built (ADR-101, 103–111); next **G6** (layers, overlays, drapes)         |
-| Branch                | `main`                                                                                                          |
-| Last updated          | 2026-11-02 (AI studio demo track, ADR-056)                                                                      |
-| Blockers              | None. Owner input welcome on ADR-008, ADR-009, ADR-010, ADR-011; please confirm ADR-021 (SeaweedFS).            |
+| Field                 | Value                                                                                                            |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| **Current iteration** | **Designer garments G1–G7** ([`14-designer-garments.md`](14-designer-garments.md)); R4 part 2 waits; I22 paused  |
+| Status                | `in_progress` — G1–G5, G7 and G6 part 1 built (ADR-101, 103–112); next **G6 part 2** (ruching, sculptural trims) |
+| Branch                | `main`                                                                                                           |
+| Last updated          | 2026-11-02 (AI studio demo track, ADR-056)                                                                       |
+| Blockers              | None. Owner input welcome on ADR-008, ADR-009, ADR-010, ADR-011; please confirm ADR-021 (SeaweedFS).             |
 
 ## Status legend
 
@@ -134,6 +134,14 @@ _(date — iteration — what changed — why — ADR link)_
 ## Session log
 
 _Newest first. One entry per session. Keep entries short but sufficient for another machine to resume._
+
+### 2026-12-13 — G6 part 1: layers — underskirt, overskirt, cape (ADR-112)
+
+- Spec `style.layers` (garment-model `schema/layers.ts`); engine `blocks/layers.ts` drafts each layer from the shell's waist, skirt length and neckline, own part and fabric role, before the recipe.
+- Flats: overskirt hung from the waist over the shell (circle drawn as worn, open front parting), cape round the neckline drawn last; underskirt hidden.
+- Reading: overskirt / underskirt / cape answers → layers; scorecard predicates. Web: Layers form per garment.
+- Tests: pattern-model 345 (5 layer tests), design-ai 69; all 65 lint/typecheck/test tasks green. Flats checked by eye.
+- **Next:** G6 part 2 — ruching / draped bodices, sculptural trims.
 
 ### 2026-12-13 — G5 part 3: recording hand edits as recipe steps (ADR-111) — G5 BUILT
 

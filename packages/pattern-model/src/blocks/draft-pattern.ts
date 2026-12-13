@@ -46,6 +46,7 @@ import {
   draftSleevePlackets,
   sleeveSlit,
 } from './jacket.js';
+import { draftLayers } from './layers.js';
 import { modestyPanel } from './princess.js';
 import { applyRecipe } from './recipe.js';
 import { type Ctx, garmentName, lengthFor, resolve } from './resolve.js';
@@ -164,6 +165,8 @@ export function draftGarment(spec: PatternSpec): PatternDraft {
       dungarees(ctx, add);
       break;
   }
+  // G6 (ADR-112): layers (underskirt, overskirt, cape), before the recipe (steps may use them).
+  for (const l of draftLayers(ctx, parts)) add(l.key, 'custom', l.name, l.pieces);
   // G5 (ADR-109): the style recipe, applied to the drafted pieces.
   if (ctx.style.recipe?.length) applyRecipe(ctx, parts);
   const category =

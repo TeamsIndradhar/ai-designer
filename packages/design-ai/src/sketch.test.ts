@@ -702,3 +702,41 @@ describe('AI-proposed recipe steps (ADR-110)', () => {
     expect(detailsPrompt(c)).toMatch(/add_panel \{ kind: ruffle \| cascade \| godet/);
   });
 });
+
+describe('layers in the reading (ADR-112)', () => {
+  it('turns overskirt, underskirt and cape answers into layers', () => {
+    const c = sketchClassificationSchema.parse({
+      gender: 'female',
+      garments: [{ type: 'gown', section: 'full', label: 'Gown with cape' }],
+      label: 'Gown',
+    });
+    const d = sketchDetailsSchema.parse({
+      garments: [
+        {
+          index: 0,
+          style: {
+            waistSeam: true,
+            overskirt: 'half circle',
+            overskirtOpen: true,
+            underskirt: true,
+            cape: 'circle',
+            capeLength: 'floor',
+            layerSheer: true,
+          },
+        },
+      ],
+    });
+    const { spec } = specFromSketch(c, d, { audience: null, size: null });
+    expect(spec.style.layers).toEqual([
+      expect.objectContaining({
+        kind: 'overskirt',
+        shape: 'half_circle',
+        open: 'front',
+        fabric: 'sheer',
+      }),
+      expect.objectContaining({ kind: 'underskirt', fabric: 'tulle' }),
+      expect.objectContaining({ kind: 'cape', fullness: 'circle', length: 'floor', open: 'front' }),
+    ]);
+    expect(detailsPrompt(c)).toMatch(/overskirt: none \| gathered \| half_circle \| circle/);
+  });
+});

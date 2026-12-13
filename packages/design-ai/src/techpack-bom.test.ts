@@ -107,3 +107,29 @@ describe('dupattas and sarees in the bill of materials (ADR-108)', () => {
     expect(item('Dupatta tassels')!.perSize[0]).toBe('16 pcs');
   });
 });
+
+describe('layers in the bill of materials (ADR-112)', () => {
+  it('lists the sheer overskirt fabric and the tulle underskirt', () => {
+    const state = patternDesignState(
+      draftPattern({
+        family: 'dress',
+        audience: 'women',
+        size: 'M',
+        style: {
+          closure: 'back_zip',
+          sleeve: 'none',
+          skirt: 'a_line',
+          length: 'midi',
+          layers: [
+            { id: 'o', kind: 'overskirt' },
+            { id: 'u', kind: 'underskirt' },
+          ],
+        },
+      }),
+      { createdFrom: 'ai' },
+    );
+    const bom = bomBySize(state, null)!;
+    expect(bom.rows.some((r) => r.item === 'Sheer fabric')).toBe(true);
+    expect(bom.rows.some((r) => r.item === 'Tulle fabric')).toBe(true);
+  });
+});

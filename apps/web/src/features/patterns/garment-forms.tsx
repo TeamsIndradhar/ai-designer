@@ -14,6 +14,7 @@ import { PlusIcon, Trash2Icon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { SimpleSelect } from '@/components/ui/select';
 
+import { LayersForm } from './layers-form';
 import { FAMILY_LABEL } from './options';
 import { StyleForm } from './pattern-forms';
 import { RecipeList } from './recipe-list';
@@ -131,6 +132,11 @@ export function GarmentStyleForms({
               disabled={disabled}
               highlight={new Set(highlight?.[g.key] ?? [])}
               unsure={new Set(unsure?.[g.key] ?? [])}
+              onChange={(next, label) => update(g.key, next, set ? `${name}: ${label}` : label)}
+            />
+            <LayersForm
+              spec={gs}
+              disabled={disabled}
               onChange={(next, label) => update(g.key, next, set ? `${name}: ${label}` : label)}
             />
             <RecipeList

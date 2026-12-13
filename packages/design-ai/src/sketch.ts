@@ -543,6 +543,14 @@ const styleReadingSchema = z
       .nullable()
       .catch(null),
     canCan: bool,
+    // G6 (ADR-112): layers, read as simple answers and turned into `layers` (layersFromReading).
+    overskirt: lenient(['none', 'gathered', 'half_circle', 'circle'] as const),
+    overskirtOpen: bool,
+    underskirt: bool,
+    cape: lenient(['none', 'half_circle', 'circle'] as const),
+    capeOpen: lenient(['front', 'back'] as const),
+    capeLength: lenient(['shoulder', 'elbow', 'waist', 'hip', 'knee', 'floor'] as const),
+    layerSheer: bool,
     backStyle: lenient(BackStyleOptions),
     cups: bool,
     ribbing: bool,
@@ -784,6 +792,16 @@ const BOTTOM = [
   '  - darts: true | false',
 ];
 
+/** G6 (ADR-112): layers over and under the garment. */
+const LAYERS_SKIRT = [
+  '  - overskirt: none | gathered | half_circle | circle — a second skirt worn over the main one (often sheer); overskirtOpen: true when it is open at the centre front showing the skirt below',
+  '  - underskirt: true when the skirt is held out by a tulle / net petticoat underneath',
+];
+const LAYERS_UPPER = [
+  '  - cape: none | half_circle | circle — a cape hanging from the neckline over the shoulders (not cape sleeves); capeOpen: front | back; capeLength: shoulder | elbow | waist | hip | knee | floor',
+  '  - layerSheer: true when the overskirt / cape is see-through (organza, chiffon, tulle)',
+];
+
 /** G4 (ADR-107): kali skirts (lehengas, anarkalis). */
 const KALIS = [
   '  - kalis: number of kali panels (vertical seams fanning out from the waist, count across the front and double it; usually 8–24)',
@@ -807,6 +825,8 @@ function checklist(type: SketchGarmentType): string[] {
       ),
       opt('length', ['hip', 'tunic', 'above_knee', 'knee', 'midi', 'ankle', 'floor']),
       opt('slit', SlitOptions, 'side = slits up both side seams from the hem'),
+      ...LAYERS_UPPER,
+      ...LAYERS_SKIRT,
       '  - neckline also: round_slit = round neck with a slit at centre front; v_placket = V or slit with a buttoned strip',
     ];
   if (type === 'choli')
@@ -830,6 +850,7 @@ function checklist(type: SketchGarmentType): string[] {
         ),
         ...UPPER,
         opt('length', ['crop', 'hip', 'tunic']),
+        ...LAYERS_UPPER,
         '  - peplum: true | false; wrap: true | false',
         opt('ruffles', RuffleOptions, 'list where (empty if none)'),
       ];
@@ -869,6 +890,8 @@ function checklist(type: SketchGarmentType): string[] {
           'gathered = soft folds at the waist; a_line = smooth flare; circle = deep waves; tiered = horizontal tiers; pleated = knife pleats; gored = panels with vertical seams flaring from the hip; trumpet = fitted over the hips, flaring from mid-thigh; mermaid = fitted to the knee, flaring below; ball_gown = very full floor-length skirt (petticoat)',
         ),
         ...HEMS,
+        ...LAYERS_SKIRT,
+        ...LAYERS_UPPER,
         '  - tiers: number of tiers (tiered only)',
         opt('length', ['mini', 'above_knee', 'knee', 'midi', 'ankle', 'floor']),
         opt('pockets', ['none', 'side_seam', 'patch']),
@@ -884,6 +907,7 @@ function checklist(type: SketchGarmentType): string[] {
         ),
         ...(type === 'lehenga' ? KALIS : []),
         ...HEMS,
+        ...LAYERS_SKIRT,
         '  - tiers: number (tiered only)',
         opt('length', ['mini', 'above_knee', 'knee', 'midi', 'ankle', 'floor']),
         '  - waistband: true | false',
@@ -1401,6 +1425,7 @@ export function specFromSketch(
       style[k] = v;
       read.push(k);
     }
+    layersFromReading(family, style);
     fixStyle(family, style, notes, g.label);
     // Lengths from the drawn proportions (when no length option was read).
     const p = d?.proportions ?? {};
@@ -1516,6 +1541,48 @@ function uniqueKey(base: string, used: Set<string>): string {
   let k = base;
   for (let i = 2; used.has(k) || k === 'main'; i++) k = `${base}_${i}`;
   return k;
+}
+
+/**
+ * G6 (ADR-112): the reading's layer answers (overskirt, underskirt, cape…) as `layers`; the answer
+ * keys are removed. A cape needs an upper garment; skirt layers a skirt (the drafting engine notes
+ * it when a garment has none).
+ */
+export function layersFromReading(family: PatternFamily, style: Record<string, unknown>) {
+  const sheer = style['layerSheer'] === true;
+  const layers: Record<string, unknown>[] = [];
+  const over = style['overskirt'];
+  if (typeof over === 'string' && over !== 'none' && family !== 'trousers')
+    layers.push({
+      id: 'o',
+      kind: 'overskirt',
+      shape: over,
+      open: style['overskirtOpen'] === true ? 'front' : 'none',
+      fabric: sheer ? 'sheer' : 'self',
+    });
+  if (style['underskirt'] === true && family !== 'trousers' && !style['canCan'])
+    layers.push({ id: 'u', kind: 'underskirt', fabric: 'tulle' });
+  const cape = style['cape'];
+  if (typeof cape === 'string' && cape !== 'none' && family !== 'skirt' && family !== 'trousers')
+    layers.push({
+      id: 'c',
+      kind: 'cape',
+      fullness: cape,
+      open: style['capeOpen'] === 'back' ? 'back' : 'front',
+      ...(typeof style['capeLength'] === 'string' ? { length: style['capeLength'] } : {}),
+      fabric: sheer ? 'sheer' : 'self',
+    });
+  for (const k of [
+    'overskirt',
+    'overskirtOpen',
+    'underskirt',
+    'cape',
+    'capeOpen',
+    'capeLength',
+    'layerSheer',
+  ])
+    delete style[k];
+  if (layers.length) style['layers'] = layers;
 }
 
 /** The drafting templates a garment of this family and style has (what AI steps may name). */

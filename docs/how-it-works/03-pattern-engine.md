@@ -135,6 +135,17 @@ checked against the garment's pieces and seams) are drafted but marked _AI propo
 accepted.
 Flats and seam checks treat a recipe part as part of its piece.
 
+## 3c. Layers (G6, ADR-112, `layers.ts`)
+
+A garment can have up to three **layers** (`style.layers`, one of each kind), drafted after its
+options and before its recipe, each its own part in its own fabric (self, sheer, tulle, net,
+lining, contrast — the bill of materials lists each fabric): an **underskirt** (1–3 gathered tulle
+or net tiers in the waist seam), an **overskirt** (gathered or a half / full circle over the skirt,
+closed or open at the front) and a **cape** (a half or full circle from the neckline, open at the
+front or back, from shoulder to floor length). They are measured on the shell — the skirt's finished
+waist and length, the neckline — so they fit gores, kalis and every size. Flats draw the overskirt
+and the cape over the garment; the underskirt is not seen.
+
 ## 4. Sets (co-ords)
 
 When `spec.garments` is not empty, each garment is drafted with the **same body** and its own style,

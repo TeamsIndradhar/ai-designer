@@ -840,8 +840,63 @@ function draw(pieces: readonly PatternPiece[], view: FlatView, opts: FlatOptions
     }
   }
 
-  // Lower pieces first so the seam above sits on top of a gathered edge.
-  for (const g of [...order].reverse())
+  const isOverKey = (k: string) => k.startsWith('overskirt_');
+  // G6: a circular overskirt drawn as worn — straight waist as wide as the waist it hangs from,
+  // widening to the hem with 0.6 of its flare (like kalis).
+  for (const key of ['overskirt_front', 'overskirt_back']) {
+    const g = groups.get(key);
+    if (!g?.place) continue;
+    const part = g.parts[0]!;
+    const wEdge = edgeOf(part.piece, 'waist');
+    if (!wEdge) continue;
+    // The waist it hangs from: every shell piece placed at that level (kalis, gores…).
+    const mineW = edgePoints(part.piece, wEdge).map(part.darts);
+    const cMine = mineW.reduce((m, q) => (Math.abs(q.x) < Math.abs(m.x) ? q : m));
+    const base = g.place(cMine);
+    const level = order
+      .filter((x) => x !== g && x.place && !isOverKey(x.key))
+      .flatMap((x) => flatEdge(x, 'waist') ?? [])
+      .filter((q) => Math.abs(q.y - base.y) < 20);
+    const tw = level.length ? Math.max(...level.map((q) => Math.abs(q.x))) : maxX(mineW);
+    const r = part.piece.draft?.inputs?.['radius'];
+    if (!r) {
+      // Gathered: eased into the whole waist.
+      const w = maxX(mineW);
+      const ease = w > 1 ? easeIn(g, mineW, Math.max(0.05, Math.min(1, tw / w))) : (q: Pt) => q;
+      const t = sub(base, ease(cMine));
+      g.place = (p) => add(ease(p), t);
+      continue;
+    }
+    const ang = (q: Pt) => Math.atan2(q.x, q.y + r);
+    const sweep = Math.max(...mineW.map((q) => Math.abs(ang(q))));
+    const L = part.piece.draft?.inputs?.['length'] ?? 500;
+    g.place = (p) => {
+      const d = Math.hypot(p.x, p.y + r) - r;
+      const u = ang(p) / (sweep || 1);
+      const hw = tw + (r * sweep + d * sweep - tw) * 0.6 * Math.min(1, Math.max(0, d / L));
+      return { x: base.x + u * hw, y: base.y + d };
+    };
+  }
+  // G6: an open-front overskirt parts towards the hem (its centre-front edges move apart).
+  const overFront = groups.get('overskirt_front');
+  if (overFront?.place && overFront.parts.some((p) => edgeOf(p.piece, 'front_edge'))) {
+    const base = overFront.place;
+    const ys = overFront.parts.flatMap((p) => p.outline.map((q) => base(p.darts(q)).y));
+    const y0 = Math.min(...ys);
+    const span = Math.max(1, Math.max(...ys) - y0);
+    const hw = Math.max(
+      ...overFront.parts.flatMap((p) => p.outline.map((q) => base(p.darts(q)).x)),
+    );
+    overFront.place = (p) => {
+      const q = base(p);
+      const f = Math.max(0, (q.y - y0) / span);
+      return { x: q.x + hw * 0.3 * f * f, y: q.y };
+    };
+  }
+  // Lower pieces first so the seam above sits on top of a gathered edge; overlays last (G6).
+  const isOver = (g: Group) => g.key.startsWith('overskirt_');
+  const drawSeq = [...order].reverse();
+  for (const g of [...drawSeq.filter((x) => !isOver(x)), ...drawSeq.filter(isOver)])
     for (const part of g.parts) {
       const w = compose(part.darts, g.place!);
       const poly = part.outline.map(w);
@@ -1399,6 +1454,43 @@ function draw(pieces: readonly PatternPiece[], view: FlatView, opts: FlatOptions
   if (hood && hoodPiece && frame) {
     if (view === 'front') detail(hoodPiece, 'hood', 'hood', hoodFace(frame, hood), true);
     else detail(hoodPiece, 'hood', 'hood', hoodOuter(frame, hood, 'back'), false);
+  }
+
+  // G6: a cape round the neckline, over the shoulders and sleeves.
+  const capePiece = pieces.find((p) => templateKey(p) === 'cape');
+  if (capePiece && frame) {
+    const L = capePiece.draft?.inputs?.['length'] ?? 400;
+    const full = (capePiece.draft?.inputs?.['cape'] ?? 1) >= 1;
+    const openFront = !!edgeOf(capePiece, 'cb');
+    const shoulderG = order.find((g) => groupEdge(g, 'shoulder'));
+    const sh = shoulderG ? flatEdge(shoulderG, 'shoulder') : null;
+    const n = frame.n;
+    const hps = n[n.length - 1]!;
+    const sp = sh ? sh.reduce((m, q) => (q.x > m.x ? q : m)) : { x: hps.x + 120, y: hps.y + 40 };
+    const hemY = hps.y + L;
+    const hw = sp.x + L * (full ? 0.7 : 0.42);
+    const right: Pt[] = [
+      ...n,
+      { x: sp.x + 10, y: sp.y + 4 },
+      ...Array.from({ length: 12 }, (_, i) => {
+        const t = (i + 1) / 12;
+        // From the shoulder, curving out and down to the hem corner.
+        return {
+          x: sp.x + 10 + (hw - sp.x - 10) * Math.sin((t * Math.PI) / 2),
+          y: sp.y + 4 + (hemY - sp.y - 4) * t,
+        };
+      }),
+      ...Array.from({ length: 8 }, (_, i) => {
+        const t = (i + 1) / 8;
+        return { x: hw * (1 - t), y: hemY + L * 0.04 * Math.sin(t * Math.PI * 0.5) };
+      }),
+    ];
+    // An opening at the front (front view) parts a little towards the hem.
+    const opening = openFront === (view === 'front');
+    const poly = opening
+      ? right.map((q) => ({ x: q.x + Math.max(0, q.y - n[0]!.y) * 0.06, y: q.y }))
+      : right;
+    detail(capePiece, 'cape', 'body', poly, !opening);
   }
 
   // 7. Mirror the markings of half pieces and drop duplicates on the centre line.
