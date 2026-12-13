@@ -52,3 +52,38 @@ describe('gown materials in the bill of materials', () => {
     expect(Number.parseFloat(elastic.perSize[0]!)).toBeGreaterThan(0.6);
   });
 });
+
+/** G4 (ADR-107): hooks, latkans, cups and the can-can in the BOM. */
+describe('Indian garments in the bill of materials', () => {
+  it('counts the choli hooks, latkans and cups, and lists the can-can net', () => {
+    const state = patternDesignState(
+      draftPattern({
+        family: 'top',
+        audience: 'women',
+        size: 'M',
+        style: {
+          topType: 'choli',
+          fit: 'fitted',
+          sleeve: 'short',
+          closure: 'front_hooks',
+          backStyle: 'tie_back',
+          cups: true,
+        },
+        garments: [
+          {
+            key: 'lehenga',
+            family: 'skirt',
+            style: { skirt: 'kali', length: 'floor', canCan: true, waistbandType: 'drawstring' },
+          },
+        ],
+      }),
+      { createdFrom: 'ai' },
+    );
+    const bom = bomBySize(state, null)!;
+    const item = (name: string) => bom.rows.find((r) => r.item === name);
+    expect(Number.parseInt(item('Hooks and eyes')!.perSize[0]!)).toBeGreaterThan(5);
+    expect(item('Latkans')!.perSize[0]).toBe('4 pcs');
+    expect(item('Bust cups')!.perSize[0]).toBe('1 pair');
+    expect(item('Tulle fabric')).toBeDefined();
+  });
+});

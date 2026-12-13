@@ -154,8 +154,14 @@ export const EVAL_FEATURES: Record<string, { words: RegExp; option?: StylePredic
   },
   tiered: { words: /tier/i, option: (s, f) => skirted(f) && s.skirt === 'tiered' },
   train: { words: /train/i, option: (s, f) => skirted(f) && (s.train ?? 'none') !== 'none' },
-  slit: { words: /slit/i, option: (s, f) => skirted(f) && (s.slit ?? 'none') !== 'none' },
-  side_slits: { words: /slit/i, option: (s, f) => skirted(f) && s.slit === 'side' },
+  slit: {
+    words: /slit/i,
+    option: (s, f) => (skirted(f) || s.topType === 'kurta') && (s.slit ?? 'none') !== 'none',
+  },
+  side_slits: {
+    words: /slit/i,
+    option: (s, f) => (skirted(f) || s.topType === 'kurta') && s.slit === 'side',
+  },
   high_low: {
     words: /high[- ]?low|asymmetric(al)? hem|dipped hem/i,
     option: (s, f) => skirted(f) && s.hemLine === 'high_low',
@@ -235,7 +241,12 @@ export const EVAL_FEATURES: Record<string, { words: RegExp; option?: StylePredic
     option: (s) =>
       s.topType === 'tshirt' || s.ribbing || ['hoodie', 'sweatshirt'].includes(s.jacketType),
   },
-  kali_panels: { words: /kali|gore|panel/i },
+  // G4 (ADR-107): kali skirts on lehengas and anarkalis.
+  kali_panels: { words: /kali|gore|panel/i, option: (s) => s.skirt === 'kali' },
+  anarkali: {
+    words: /anarkali/i,
+    option: (s, f) => f === 'top' && s.topType === 'kurta' && s.skirt === 'kali',
+  },
   dupatta: { words: /dupatta|stole|chunni|scarf/i },
   embroidery: { words: /embroid|bead|sequin|zari|mirror|appliq|lace/i },
   pinafore: { words: /pinafore/i },

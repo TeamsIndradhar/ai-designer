@@ -53,6 +53,8 @@ interface SizeMaterials {
   zips: { label: string; lengthMm: number }[];
   /** G3: notions drawn as labelled lines (horsehair braid, elastic, boning), total length each. */
   notions: Map<string, number>;
+  /** G4: counted notions named on the pattern ("12 hooks and eyes", "4 latkans", bust cups). */
+  counted: Map<string, number>;
 }
 
 function materials(
@@ -75,6 +77,7 @@ function materials(
       .filter((x) => x.m.kind === 'zip')
       .map((x) => ({ label: x.m.label ?? 'Zip', lengthMm: len(x.m.points) })),
     notions: notionLengths(pieces),
+    counted: countedNotions(pieces),
   };
 }
 
@@ -237,6 +240,19 @@ export function bomBySize(
       status: 'estimate',
       notes: NOTION_NOTES[name] ?? 'Length from the pattern markings + 5 %',
     });
+  // G4: counted notions (hooks and eyes, latkans, bust cups).
+  for (const [name] of base.counted)
+    rows.push({
+      item: name[0]!.toUpperCase() + name.slice(1),
+      type: 'trim',
+      placement: 'As marked on the pattern',
+      perSize: each((m) => {
+        const v = m.counted.get(name);
+        return v ? (name === 'bust cups' ? `${v} pair` : `${v} pcs`) : '—';
+      }),
+      status: 'estimate',
+      notes: COUNTED_NOTES[name] ?? 'Count from the pattern markings',
+    });
   rows.push(
     {
       item: 'Main label',
@@ -293,6 +309,27 @@ function notionLengths(pieces: readonly PatternPiece[]): Map<string, number> {
       // A piece cut on the fold is drawn as a half: its line runs on both halves.
       const n = Math.max(1, p.cutQuantity ?? 1) * (p.foldLine ? 2 : 1);
       out.set(name, (out.get(name) ?? 0) + len(m.points) * n);
+    }
+  return out;
+}
+
+/** Notions counted from their marking labels (G4, ADR-107): the label gives the garment's total. */
+const COUNTED = ['hooks and eyes', 'latkans', 'bust cups'] as const;
+const COUNTED_NOTES: Record<string, string> = {
+  'hooks and eyes': 'Size 1–2 blouse hooks; colour to match',
+  latkans: 'Tassels on the tie ends; design and colour to be chosen',
+  'bust cups': 'Sew-in cups, sized to the bust; sewn to the lining',
+};
+
+function countedNotions(pieces: readonly PatternPiece[]): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const p of pieces)
+    for (const m of p.markings ?? []) {
+      const label = (m.label ?? '').toLowerCase();
+      const name = COUNTED.find((n) => label.includes(n));
+      if (!name) continue;
+      const n = name === 'bust cups' ? 1 : Number(/^(\d+)/.exec(label)?.[1] ?? 0);
+      if (n) out.set(name, (out.get(name) ?? 0) + n);
     }
   return out;
 }

@@ -190,7 +190,7 @@ export const createTechPackRequestSchema = z.object({
    */
   sizing: z
     .object({
-      system: z.enum(['intl', 'uk', 'us', 'eu', 'custom']),
+      system: z.enum(['intl', 'uk', 'us', 'eu', 'custom', 'in']),
       /** An organization size chart, when `system` is `custom`. */
       chartId: z.uuid().optional(),
       baseSize: z.string().trim().min(1).max(20),

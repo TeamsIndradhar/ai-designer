@@ -27,7 +27,9 @@ export interface SeamCheck {
   hint: string;
 }
 
-type PieceLike = Pick<PatternPiece, 'outline' | 'edges' | 'draft' | 'name' | 'partOf'>;
+type PieceLike = Pick<PatternPiece, 'outline' | 'edges' | 'draft' | 'name' | 'partOf'> & {
+  cutQuantity?: number;
+};
 type Term = { template: string | string[]; edge: string; factor?: number; withIntake?: boolean };
 
 export function seamChecks(
@@ -129,6 +131,11 @@ function garmentChecks(
   // G3 part 2: princess / corset side panels carry part of the shoulder, armhole, side and waist.
   const SF = ['bodice_side_front', 'front_side'];
   const SB = ['bodice_side_back', 'back_side'];
+  // G4: kali skirts — every half front / back is the centre kali half + (N − 2) / 4 kalis.
+  const kali = byTemplate.get('kali');
+  const kaliN = kali ? Math.max(0, kali.cutQuantity ?? 0) : 0;
+  const kaliTerm = (factor: number): Term[] =>
+    kaliN ? [{ template: 'kali', edge: 'waist', factor: (kaliN / 4) * factor }] : [];
   const hasEdge = (tpls: string[], edge: string) =>
     tpls.some((t) => (byTemplate.get(t)?.edges ?? []).some((e) => e.name === edge));
   const terms = (tpls: string[], edge: string, extra: Partial<Term> = {}): Term[] =>
@@ -257,6 +264,7 @@ function garmentChecks(
       ...(byTemplate.has('skirt_side_front')
         ? [{ template: 'skirt_side_front', edge: 'waist' }]
         : []),
+      ...kaliTerm(1),
     ],
     [-6, 6],
     'Bodice and skirt waists must match once darts and gathers are sewn.',
@@ -270,6 +278,7 @@ function garmentChecks(
       ...(byTemplate.has('skirt_side_back')
         ? [{ template: 'skirt_side_back', edge: 'waist' }]
         : []),
+      ...kaliTerm(1),
     ],
     [-6, 6],
     'Bodice and skirt waists must match once darts and gathers are sewn.',
@@ -292,6 +301,24 @@ function garmentChecks(
       'The side seam joins the front and back side gores.',
     );
   }
+  if (kaliN) {
+    check(
+      'kali_front',
+      'Kali seams (centre front kali ↔ kali)',
+      [{ template: 'skirt_front', edge: 'side' }],
+      [{ template: 'kali', edge: 'side_b' }],
+      [-3, 3],
+      'Neighbouring kalis are sewn edge to edge.',
+    );
+    check(
+      'kali_kali',
+      'Kali seams (kali ↔ kali)',
+      [{ template: 'kali', edge: 'side' }],
+      [{ template: 'kali', edge: 'side_b' }],
+      [-3, 3],
+      'Neighbouring kalis are sewn edge to edge.',
+    );
+  }
   if (byTemplate.has('bodice_front') && byTemplate.has('trouser_front')) {
     check(
       'waist_legs',
@@ -310,7 +337,7 @@ function garmentChecks(
     );
   }
   // (A gored skirt's side seam is between the side gores: checked as gore_side.)
-  if (!byTemplate.has('bodice_front') && !byTemplate.has('skirt_side_front'))
+  if (!byTemplate.has('bodice_front') && !byTemplate.has('skirt_side_front') && !kaliN)
     check(
       'skirt_side',
       'Skirt side seams (front ↔ back)',
@@ -348,6 +375,7 @@ function garmentChecks(
                   { template: 'skirt_side_back', edge: 'waist', factor: 2 },
                 ]
               : []),
+            ...kaliTerm(4),
           ],
       [{ template: 'waistband', edge: 'long' }],
       !st || opens ? [25, 50] : [-6, 6],

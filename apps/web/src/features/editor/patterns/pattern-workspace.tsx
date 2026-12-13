@@ -800,7 +800,7 @@ function PieceForm({
             key={`cut-${piece.pieceId}-${piece.cutQuantity}`}
             onBlur={(e) => {
               const v = Math.round(Number(e.target.value));
-              if (v >= 1 && v <= 12 && v !== piece.cutQuantity)
+              if (v >= 1 && v <= 48 && v !== piece.cutQuantity)
                 set({ cutQuantity: v }, `Cut quantity of ${piece.name}`);
             }}
           />

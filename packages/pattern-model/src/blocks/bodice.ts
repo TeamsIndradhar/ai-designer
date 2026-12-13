@@ -82,6 +82,10 @@ export interface BodiceResult {
   backSide: DraftPiece | null;
   /** G3 part 2: kimono sleeves are part of the front and back (no armhole, no sleeve piece). */
   kimono: boolean;
+  /** G4: a neck slit or half placket at centre front (kurtas), and how long it is. */
+  neckOpening: { kind: 'slit' | 'placket'; length: number } | null;
+  /** G4: an open tie back (cholis): the back is cut in two and tied with dori. */
+  tieBack: boolean;
   /** G3 part 2: raglan — the shoulder wedges cut from the front and back, for the sleeve. */
   raglan: { front: RaglanWedge; back: RaglanWedge } | null;
 }
@@ -123,16 +127,22 @@ export function draftBodice(ctx: Ctx, end: BodiceEnd): BodiceResult {
   type BaseNeck = 'round' | 'crew' | 'v_neck' | 'scoop' | 'square' | 'boat';
   const neckline: BaseNeck = collared
     ? 'round'
-    : style.neckline === 'plunge'
+    : style.neckline === 'plunge' || style.neckline === 'v_placket'
       ? 'v_neck'
-      : topLine || style.neckline === 'keyhole' || style.neckline === 'high_neck'
+      : style.neckline === 'round_slit'
         ? 'round'
-        : style.neckline === 'cowl'
-          ? 'scoop'
-          : (style.neckline as BaseNeck);
+        : topLine || style.neckline === 'keyhole' || style.neckline === 'high_neck'
+          ? 'round'
+          : style.neckline === 'cowl'
+            ? 'scoop'
+            : (style.neckline as BaseNeck);
   const loose = style.fit === 'relaxed' || style.fit === 'oversized';
   // G3 part 2: princess seams and corsets (no yoke: a shirt yoke and princess seams do not mix).
   const princess = !!style.bodiceSeams && style.bodiceSeams !== 'darts' && !style.yoke && !ctx.knit;
+  // G4: cholis keep their waist darts, as darts from the hem (they end above the waist).
+  const choliDarts =
+    ctx.spec.family === 'top' && style.topType === 'choli' && !princess && !ctx.knit;
+  const choliIntake = { front: 0, back: 0 };
 
   // Neck.
   const baseNw = N / 5 - 2 + (collared ? 3 : 0);
@@ -158,8 +168,29 @@ export function draftBodice(ctx: Ctx, end: BodiceEnd): BodiceResult {
           ? Math.round(m.back_length - (ctx.kids ? 50 : 80))
           : style.neckline === 'cowl'
             ? Math.round(AD * 0.85)
-            : fndDefault);
-  const bnd = neckline === 'boat' ? 12 : neckline === 'scoop' ? 30 : 20;
+            : style.neckline === 'v_placket'
+              ? Math.round(N / 5 + (ctx.kids ? 25 : 45))
+              : fndDefault);
+  // G4: a deep U back (cholis, dresses) or an open tie back; not with a collar, yoke or top line.
+  // (A tie back also works with a top line — strapless, sweetheart — the U back does not.)
+  const backStyleAsked =
+    collared || style.yoke || ctx.knit || topLine === 'one_shoulder'
+      ? 'standard'
+      : (style.backStyle ?? 'standard');
+  const backStyle = topLine ? 'standard' : backStyleAsked;
+  const crop = end.kind === 'length' && (end.lengthMm ?? 0) < 20 + m.back_length;
+  const bnd =
+    backStyle !== 'standard'
+      ? Math.round(
+          crop
+            ? Math.min((end.lengthMm ?? 0) - (ctx.kids ? 60 : 90), AD + (ctx.kids ? 20 : 40))
+            : AD + (ctx.kids ? 20 : 40),
+        )
+      : neckline === 'boat'
+        ? 12
+        : neckline === 'scoop'
+          ? 30
+          : 20;
 
   // Shoulder (dropped for relaxed / oversized fits).
   const shBase = m.shoulder;
@@ -249,6 +280,8 @@ export function draftBodice(ctx: Ctx, end: BodiceEnd): BodiceResult {
   // hidden placket doubles it). Front zips and notched lapels have separate facings.
   const buttons = style.closure === 'front_buttons';
   const zip = style.closure === 'front_zip';
+  // G4: choli hooks — an edge-to-edge front opening (faced), hooks and eyes.
+  const hooks = style.closure === 'front_hooks';
   const notched = buttons && style.collar === 'notched';
   const lapelKind = style.lapel ?? 'notched';
   const jacket = ctx.spec.family === 'jacket';
@@ -276,10 +309,13 @@ export function draftBodice(ctx: Ctx, end: BodiceEnd): BodiceResult {
         : style.placket === 'hidden'
           ? baseFacing * 2
           : baseFacing;
-  const opened = buttons || zip;
+  const opened = buttons || zip || hooks;
 
   const neckF = neckCurve(neckline, nw, fnd);
-  const neckB = cubicPts(P(0, bnd), P(nw * 0.6, bnd), P(nw, bnd * 0.35), P(nw, 0), 10);
+  const neckB =
+    backStyle !== 'standard'
+      ? cubicPts(P(0, bnd), P(nw * 0.85, bnd), P(nw * 1.05, bnd * 0.45), P(nw, 0), 14)
+      : cubicPts(P(0, bnd), P(nw * 0.6, bnd), P(nw, bnd * 0.35), P(nw, 0), 10);
   const neckBack = [P(0, bnd), ...neckB];
 
   // ── front ──
@@ -407,6 +443,29 @@ export function draftBodice(ctx: Ctx, end: BodiceEnd): BodiceResult {
   }
   if (zip)
     frontMarks.push(mark('zip', [P(0, fnd + 5), P(0, (isWaist ? yWF : hemF) - 10)], 'front zip'));
+  if (hooks) {
+    const yEnd = (isWaist ? yWF : hemF) - 8;
+    const n = Math.max(3, Math.round((yEnd - fnd) / 25));
+    frontMarks.push(
+      mark('line', [P(0, fnd + 8), P(0, yEnd)], `${n} hooks and eyes (edge to edge)`),
+    );
+  }
+  // G4: a choli (ends above the waist) is shaped by a dart from the hem to the bust point.
+  if (choliDarts && dF && fSide.hemY < yWF - 10) {
+    const t = clamp((fSide.hemY - bp.y) / Math.max(1, yWF - bp.y), 0.3, 1);
+    const amt = Math.round(dF * t);
+    frontMarks.push(
+      dart(
+        P(bp.x - amt / 2, fSide.hemY),
+        P(bp.x, bp.y + 25),
+        P(bp.x + amt / 2, fSide.hemY),
+        'under-bust dart',
+      ),
+    );
+    choliIntake.front = amt;
+    const he = front.edges.find((e) => e.name === 'hem');
+    if (he) he.intakeMm += amt;
+  }
   // Double-breasted buttons: pairs either side of CF (the outer column is the one that fastens).
   const buttonAt = (y: number, label: string | null) =>
     double
@@ -451,8 +510,11 @@ export function draftBodice(ctx: Ctx, end: BodiceEnd): BodiceResult {
   const bSide = sidePts(false);
   // A lace-up back opens at centre back like a zip (G3 part 2). A one-shoulder back is whole
   // (its zip goes in the side seam).
+  // G4: back hooks open like a zip; a tie back is open at centre back (ties, no fastening).
+  const tieBack = backStyleAsked === 'tie_back';
+  const backHooks = style.closure === 'back_hooks' && !tieBack;
   const backZip =
-    (style.closure === 'back_zip' || style.closure === 'lacing') &&
+    (style.closure === 'back_zip' || style.closure === 'lacing' || backHooks || tieBack) &&
     style.neckline !== 'one_shoulder';
   const yokeDepth = style.yoke ? (ctx.kids ? 50 : 75) : 0;
   const bo = new Outline(P(0, bnd));
@@ -483,7 +545,22 @@ export function draftBodice(ctx: Ctx, end: BodiceEnd): BodiceResult {
         ),
       );
   }
-  if (backZip)
+  if (choliDarts && dB && bSide.hemY < yWB - 10) {
+    const cx = Math.min(abX * 0.62, hbB * 0.5);
+    const t = clamp((bSide.hemY - (yU + 10)) / Math.max(1, yWB - yU - 10), 0.3, 1);
+    const amt = Math.round(dB * t);
+    backMarks.push(
+      dart(P(cx - amt / 2, bSide.hemY), P(cx, yU + 10), P(cx + amt / 2, bSide.hemY), 'back dart'),
+    );
+    choliIntake.back = amt;
+    const he = backFull.edges.find((e) => e.name === 'hem');
+    if (he) he.intakeMm += amt;
+  }
+  if (backHooks) {
+    const yEnd = (isWaist ? yWB : bSide.hemY) - 8;
+    const n = Math.max(3, Math.round((yEnd - bnd) / 25));
+    backMarks.push(mark('line', [P(0, bnd + 8), P(0, yEnd)], `${n} hooks and eyes (edge to edge)`));
+  } else if (backZip)
     backMarks.push(
       mark(
         'zip',
@@ -670,6 +747,39 @@ export function draftBodice(ctx: Ctx, end: BodiceEnd): BodiceResult {
         'keyhole slit (faced; button and loop at the neck)',
       ),
     );
+  // G4: kurta necks — a faced slit, or a buttoned half placket (also under a mandarin collar on a
+  // pull-on kurta, which needs an opening to go over the head).
+  const kurtaTop = ctx.spec.family === 'top' && style.topType === 'kurta';
+  const neckOpening: BodiceResult['neckOpening'] =
+    opened || topLine
+      ? null
+      : style.neckline === 'round_slit' && !collared
+        ? { kind: 'slit', length: ctx.kids ? 70 : 120 }
+        : style.neckline === 'v_placket' || (kurtaTop && collared && style.closure === 'none')
+          ? { kind: 'placket', length: ctx.kids ? 100 : 170 }
+          : null;
+  if (neckOpening?.kind === 'slit')
+    frontMarks.push(
+      mark(
+        'line',
+        [P(0, fnd), P(0, fnd + neckOpening.length)],
+        'neck slit (faced; hook or tie at the neck)',
+      ),
+    );
+  if (neckOpening?.kind === 'placket') {
+    const n = style.buttons ?? 3;
+    frontMarks.push(
+      mark('line', [P(0, fnd), P(0, fnd + neckOpening.length)], 'half placket (25 mm wide)'),
+    );
+    for (let i = 0; i < n; i++)
+      frontMarks.push(
+        mark(
+          'button',
+          [P(0, fnd + 15 + ((neckOpening.length - 35) * i) / Math.max(1, n - 1))],
+          i === 0 ? `${n} buttons` : null,
+        ),
+      );
+  }
 
   let yoke: DraftPiece | null = null;
   let back = backFull;
@@ -796,6 +906,15 @@ export function draftBodice(ctx: Ctx, end: BodiceEnd): BodiceResult {
           return { front: f.tri, back: b.tri };
         })()
       : null;
+  if (tieBack) {
+    // Dori at the top edge (the neckline, or the top line) and at the hem.
+    const yTop = (topLines ? topLines.back(0) : bnd) + 8;
+    const yHem = isWaist ? yWB : bSide.hemY;
+    backMarks.push(
+      mark('placement', [P(0, yTop), P(20, yTop)], 'dori tie (top)'),
+      mark('placement', [P(0, yHem - 15), P(20, yHem - 15)], 'dori tie (hem)'),
+    );
+  }
   const frontPiece = piece(isWaist ? 'bodice_front' : 'front', frontName, front, {
     cutQuantity: opened ? 2 : 1,
     mirrored: opened,
@@ -808,9 +927,11 @@ export function draftBodice(ctx: Ctx, end: BodiceEnd): BodiceResult {
       ? ['Cut 2 (left and right fronts); separate front facing; lapel rolls back on the roll line']
       : buttons && facing
         ? ['Cut 2 (left and right fronts); fold the facing back along the fold line']
-        : opened
-          ? ['Cut 2 (left and right fronts)']
-          : [],
+        : hooks
+          ? ['Cut 2 (left and right fronts); face the front edges; hooks on the right front']
+          : opened
+            ? ['Cut 2 (left and right fronts)']
+            : [],
   });
   const backPiece = piece(isWaist ? 'bodice_back' : 'back', backName, back, {
     cutQuantity: backZip ? 2 : 1,
@@ -821,7 +942,13 @@ export function draftBodice(ctx: Ctx, end: BodiceEnd): BodiceResult {
     notches: raglan ? [] : [P(abX, abY - 6), P(abX, abY + 6)],
     markings: backMarks,
     inputs: { armhole: backArmhole },
-    notes: backZip ? ['Cut 2; centre back seam with zip'] : [],
+    notes: tieBack
+      ? ['Cut 2; open at centre back (faced), tied with dori at the top and hem']
+      : backHooks
+        ? ['Cut 2; edge-to-edge centre back (faced), hooks and eyes']
+        : backZip
+          ? ['Cut 2; centre back seam with zip']
+          : [],
   });
   // ── G3 part 2: princess seams / corset panels ──
   const panels = princess
@@ -861,6 +988,8 @@ export function draftBodice(ctx: Ctx, end: BodiceEnd): BodiceResult {
     frontSide: panels?.frontSide ?? null,
     backSide: panels?.backSide ?? null,
     kimono,
+    neckOpening,
+    tieBack,
     raglan,
     yoke,
     frontArmhole,

@@ -261,6 +261,13 @@ export function shapeHems(ctx: Ctx, pieces: DraftPiece[], length: number): Draft
   const hl = ctx.style.hemLine === 'high_low';
   const train = TRAIN[ctx.style.train ?? 'none'] * (ctx.kids ? 0.5 : 1);
   if (!hl && !train) return pieces;
+  // G4: kali skirts are not reshaped yet (every kali would need its own hem).
+  if (pieces.some((p) => /(^|\.)kali$/.test(p.template))) {
+    ctx.notes.push(
+      'Kali skirt: high-low hem and train are not drafted yet — shape the hem on the toile',
+    );
+    return pieces;
+  }
   const rise = hl ? clamp(length * 0.35, ctx.kids ? 60 : 100, ctx.kids ? 250 : 450) : 0;
   const gored = pieces.some((p) => /skirt_side_(front|back)$/.test(p.template));
   return pieces.map((p) => {
@@ -330,25 +337,38 @@ export function reshapeEdge(shape: Shape, name: string, n: number, fn: (q: P) =>
 }
 
 /** Slit marks (G3): side seam, front (in the gore seam or off-centre) or centre back. */
-export function slitMarks(ctx: Ctx, pieces: DraftPiece[], length: number): DraftPiece[] {
+export function slitMarks(
+  ctx: Ctx,
+  pieces: DraftPiece[],
+  length: number,
+  defaultHeight?: number,
+): DraftPiece[] {
   const kind = ctx.style.slit ?? 'none';
   if (kind === 'none') return pieces;
   const h =
-    ctx.style.slitHeightMm ?? clamp(length * 0.4, ctx.kids ? 80 : 120, ctx.kids ? 350 : 700);
-  const label = `${kind} slit (open ${Math.round(h)} mm above the hem; faced)${kind === 'front' ? ' — left front only' : ''}`;
+    ctx.style.slitHeightMm ??
+    defaultHeight ??
+    clamp(length * 0.4, ctx.kids ? 80 : 120, ctx.kids ? 350 : 700);
+  const tpl = (p: DraftPiece) => p.template.slice(p.template.lastIndexOf('.') + 1);
+  // G4: a one-piece body (kurta, shift dress): side slits in both side seams, front and back.
+  const body = !pieces.some((p) => tpl(p).startsWith('skirt_'));
+  const label = `${kind} slit${body && kind === 'side' ? 's, both sides' : ''} (open ${Math.round(h)} mm above the hem; faced)${kind === 'front' ? ' — left front only' : ''}`;
   const gored = pieces.some((p) => p.template.endsWith('skirt_side_front'));
-  const target =
-    kind === 'side'
+  const target = body
+    ? kind === 'back'
+      ? 'back'
+      : 'front'
+    : kind === 'side'
       ? gored
         ? 'skirt_side_front'
         : 'skirt_front'
       : kind === 'front'
         ? 'skirt_front'
         : 'skirt_back';
-  const tpl = (p: DraftPiece) => p.template.slice(p.template.lastIndexOf('.') + 1);
   let done = false;
   const out = pieces.map((p) => {
-    if (done || tpl(p) !== target) return p;
+    const both = body && kind === 'side' && tpl(p) === 'back';
+    if ((done && !both) || (tpl(p) !== target && !both)) return p;
     const hem = p.edges.find((e) => e.name === 'hem');
     if (!hem) return p;
     const hp = edgePoints(p.outline, hem);

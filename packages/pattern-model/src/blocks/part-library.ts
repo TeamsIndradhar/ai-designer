@@ -1,5 +1,6 @@
 import {
   BackPocketOptions,
+  BackStyleOptions,
   BodiceSeamOptions,
   BreastedOptions,
   HemLineOptions,
@@ -97,7 +98,7 @@ export function partOfTemplate(template: string): { id: PartId; garment: string 
             ? 'back'
             : /^yoke/.test(t)
               ? 'yoke'
-              : /^(skirt_|tier_)/.test(t)
+              : /^(skirt_|tier_)|^kali$/.test(t)
                 ? 'skirt'
                 : /^trouser_/.test(t)
                   ? 'legs'
@@ -124,7 +125,17 @@ const KEYS: Record<PartId, (family: string) => string[]> = {
       : f === 'jacket'
         ? ['jacketType', 'collar', 'lapel', 'closure', 'breasted', 'pockets', 'hemShape', 'fit']
         : f === 'top'
-          ? ['topType', 'neckline', 'collar', 'closure', 'fit', 'hemShape', 'darts', 'pockets']
+          ? [
+              'topType',
+              'neckline',
+              'collar',
+              'closure',
+              'fit',
+              'hemShape',
+              'darts',
+              'cups',
+              'pockets',
+            ]
           : [
               'neckline',
               'shoulderSide',
@@ -139,12 +150,12 @@ const KEYS: Record<PartId, (family: string) => string[]> = {
             ],
   back: (f) =>
     f === 'top'
-      ? ['yoke', 'backPleat', 'hemShape', 'fit']
+      ? ['yoke', 'backPleat', 'backStyle', 'hemShape', 'fit']
       : f === 'jacket'
         ? ['hood', 'backBelt', 'fit']
-        : ['closure', 'fit'],
+        : ['closure', 'backStyle', 'fit'],
   yoke: () => ['yoke', 'backPleat'],
-  skirt: () => ['skirt', 'length', 'hemLine', 'train', 'slit', 'pockets'],
+  skirt: () => ['skirt', 'kalis', 'canCan', 'length', 'hemLine', 'train', 'slit', 'pockets'],
   legs: () => ['leg', 'length', 'fit', 'pockets', 'backPockets', 'pleats', 'turnUps'],
   waistband: () => ['waistbandType', 'beltLoops', 'sideAdjusters'],
   pocket: (f) => (f === 'trousers' || f === 'dungarees' ? ['pockets', 'backPockets'] : ['pockets']),
@@ -201,6 +212,10 @@ const OPTIONS: Record<string, readonly (string | boolean | number)[]> = {
   bodiceSeams: BodiceSeamOptions,
   sleeveCut: SleeveCutOptions,
   shoulderSide: ShoulderSideOptions,
+  kalis: [8, 12, 16, 24],
+  canCan: [true, false],
+  backStyle: BackStyleOptions,
+  cups: [true, false],
 };
 
 export const KEY_LABELS: Record<string, string> = {
@@ -240,6 +255,10 @@ export const KEY_LABELS: Record<string, string> = {
   bodiceSeams: 'Shaping',
   sleeveCut: 'Sleeve cut',
   shoulderSide: 'Shoulder',
+  kalis: 'Kalis',
+  canCan: 'Can-can',
+  backStyle: 'Back',
+  cups: 'Bust cups',
 };
 
 const VALUE_LABELS: Record<string, string> = {
@@ -316,6 +335,16 @@ const VALUE_LABELS: Record<string, string> = {
   elastic_back: 'Elastic back',
   grown_on: 'Grown-on',
   tshirt: 'T-shirt',
+  kurta: 'Kurta',
+  choli: 'Choli',
+  kali: 'Kalis',
+  round_slit: 'Round with slit',
+  v_placket: 'V with placket',
+  front_hooks: 'Front hooks',
+  back_hooks: 'Back hooks',
+  standard: 'Standard',
+  deep: 'Deep U back',
+  tie_back: 'Tie back (dori)',
 };
 
 export const optionLabel = (key: string, v: string | boolean | number): string => {

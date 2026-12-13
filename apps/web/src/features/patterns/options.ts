@@ -41,9 +41,12 @@ type Field = {
   kind?: 'boolean' | 'count' | 'multi';
   min?: number;
   max?: number;
+  /** count: step between choices (kalis go in twos); `auto`: offer "Automatic" (absent). */
+  step?: number;
+  auto?: boolean;
   families: readonly PatternFamily[];
   /** Hide unless this predicate holds (e.g. cuff only with sleeves). */
-  when?: (s: PatternStyle) => boolean;
+  when?: (s: PatternStyle, family: PatternFamily) => boolean;
   /** Shown when the option is absent (options added later, e.g. G7 lapel). */
   fallback?: string;
 };
@@ -66,7 +69,13 @@ export const STYLE_FIELDS: readonly Field[] = [
     key: 'topType',
     label: 'Type',
     families: ['top'],
-    options: { blouse: 'Blouse', shirt: 'Shirt', tshirt: 'T-shirt (knit)' },
+    options: {
+      blouse: 'Blouse',
+      shirt: 'Shirt',
+      tshirt: 'T-shirt (knit)',
+      kurta: 'Kurta / anarkali',
+      choli: 'Choli',
+    },
   },
   {
     key: 'jacketType',
@@ -108,6 +117,8 @@ export const STYLE_FIELDS: readonly Field[] = [
       keyhole: 'Keyhole',
       one_shoulder: 'One-shoulder',
       cowl: 'Cowl',
+      round_slit: 'Round with slit (kurta)',
+      v_placket: 'V with placket (kurta)',
     },
     when: (s) => !['shirt', 'mandarin', 'camp', 'notched'].includes(s.collar) && !s.hood,
   },
@@ -257,15 +268,17 @@ export const STYLE_FIELDS: readonly Field[] = [
   {
     key: 'waistPosition',
     label: 'Waist position',
-    families: ['dress'],
+    families: ['dress', 'top'],
     options: { natural: 'Natural', empire: 'Empire', dropped: 'Dropped', basque: 'Basque (V)' },
     fallback: 'natural',
-    when: (s) => s.waistSeam && !s.yoke,
+    when: (s, family) =>
+      family === 'top' ? s.topType === 'kurta' && s.skirt === 'kali' : s.waistSeam && !s.yoke,
   },
   {
     key: 'skirt',
     label: 'Skirt shape',
-    families: ['dress', 'skirt'],
+    families: ['dress', 'skirt', 'top'],
+    when: (s, family) => family !== 'top' || s.topType === 'kurta',
     options: {
       straight: 'Straight',
       pencil: 'Pencil',
@@ -280,7 +293,41 @@ export const STYLE_FIELDS: readonly Field[] = [
       trumpet: 'Trumpet',
       mermaid: 'Mermaid',
       ball_gown: 'Ball gown',
+      kali: 'Kalis (lehenga / anarkali)',
     },
+  },
+  {
+    key: 'kalis',
+    label: 'Kalis',
+    families: ['dress', 'skirt', 'top'],
+    kind: 'count',
+    min: 4,
+    max: 32,
+    step: 2,
+    auto: true,
+    when: (s) => s.skirt === 'kali',
+  },
+  {
+    key: 'canCan',
+    label: 'Can-can underskirt',
+    families: ['dress', 'skirt', 'top'],
+    kind: 'boolean',
+    when: (s) => s.skirt === 'kali',
+  },
+  {
+    key: 'backStyle',
+    label: 'Back',
+    families: ['top', 'dress'],
+    options: { standard: 'Standard', deep: 'Deep U back', tie_back: 'Open, tie back (dori)' },
+    fallback: 'standard',
+    when: (s, family) => family === 'dress' || s.topType === 'choli' || s.topType === 'blouse',
+  },
+  {
+    key: 'cups',
+    label: 'Bust cups',
+    families: ['top'],
+    kind: 'boolean',
+    when: (s) => s.topType === 'choli',
   },
   {
     key: 'hemLine',
@@ -299,9 +346,10 @@ export const STYLE_FIELDS: readonly Field[] = [
   {
     key: 'slit',
     label: 'Slit',
-    families: ['dress', 'skirt'],
+    families: ['dress', 'skirt', 'top'],
     options: { none: 'None', side: 'Side', front: 'Front', back: 'Back' },
     fallback: 'none',
+    when: (s, family) => family !== 'top' || s.topType === 'kurta',
   },
   {
     key: 'tiers',
@@ -357,6 +405,8 @@ export const STYLE_FIELDS: readonly Field[] = [
       front_zip: 'Front zip',
       side_buttons: 'Side buttons',
       lacing: 'Lace-up back',
+      front_hooks: 'Front hooks',
+      back_hooks: 'Back hooks',
     },
   },
   {
@@ -471,7 +521,7 @@ export const STYLE_FIELDS: readonly Field[] = [
 ];
 
 const LENGTHS: Record<PatternFamily, readonly string[]> = {
-  top: ['crop', 'hip', 'tunic'],
+  top: ['crop', 'hip', 'tunic', 'above_knee', 'knee', 'midi', 'ankle', 'floor'],
   dress: ['mini', 'above_knee', 'knee', 'midi', 'ankle', 'floor'],
   skirt: ['mini', 'above_knee', 'knee', 'midi', 'ankle', 'floor'],
   trousers: ['shorts', 'above_knee', 'knee', 'cropped', 'full'],
@@ -480,8 +530,8 @@ const LENGTHS: Record<PatternFamily, readonly string[]> = {
   dungarees: ['shorts', 'above_knee', 'knee', 'cropped', 'full'],
 };
 const CLOSURES: Record<PatternFamily, readonly string[]> = {
-  top: ['none', 'back_zip', 'front_buttons'],
-  dress: ['none', 'back_zip', 'side_zip', 'front_buttons'],
+  top: ['none', 'back_zip', 'front_buttons', 'lacing', 'front_hooks', 'back_hooks'],
+  dress: ['none', 'back_zip', 'side_zip', 'front_buttons', 'lacing'],
   skirt: ['none', 'back_zip', 'side_zip', 'front_buttons'],
   trousers: ['none', 'fly_zip', 'side_zip', 'front_buttons'],
   jumpsuit: ['none', 'back_zip', 'front_buttons', 'front_zip'],
@@ -500,23 +550,29 @@ const POCKETS: Record<PatternFamily, readonly string[]> = {
 
 /** Fields shown for a family, with the options valid for it. */
 export function fieldsFor(family: PatternFamily, style: PatternStyle) {
-  return STYLE_FIELDS.filter((f) => f.families.includes(family) && (!f.when || f.when(style))).map(
-    (f) => {
-      if (!f.options) return f;
-      const allowed =
-        f.key === 'length'
-          ? LENGTHS[family]
-          : f.key === 'closure'
-            ? CLOSURES[family]
-            : f.key === 'pockets'
-              ? POCKETS[family]
-              : null;
-      const options = allowed
-        ? Object.fromEntries(Object.entries(f.options).filter(([k]) => allowed.includes(k)))
-        : f.options;
-      return { ...f, options };
-    },
-  );
+  return STYLE_FIELDS.filter(
+    (f) => f.families.includes(family) && (!f.when || f.when(style, family)),
+  ).map((f) => {
+    if (!f.options) return f;
+    // G4: a kurta's shape below the waist (straight, A-line, flared, or kalis = anarkali).
+    const kurta = family === 'top' && style.topType === 'kurta';
+    const allowed =
+      f.key === 'skirt' && family === 'top'
+        ? ['straight', 'a_line', 'flared', 'kali']
+        : f.key === 'length' && family === 'top' && !kurta
+          ? ['crop', 'hip', 'tunic']
+          : f.key === 'length'
+            ? LENGTHS[family]
+            : f.key === 'closure'
+              ? CLOSURES[family]
+              : f.key === 'pockets'
+                ? POCKETS[family]
+                : null;
+    const options = allowed
+      ? Object.fromEntries(Object.entries(f.options).filter(([k]) => allowed.includes(k)))
+      : f.options;
+    return { ...f, options };
+  });
 }
 
 export function styleSummary(family: PatternFamily, style: PatternStyle): string[] {

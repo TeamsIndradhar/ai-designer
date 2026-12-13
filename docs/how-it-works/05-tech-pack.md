@@ -82,7 +82,7 @@ flowchart TB
 
 ## Sizes (ADR-067)
 
-The dialog asks for the **size standard** (International, UK, US, EU or one of the organization's
+The dialog asks for the **size standard** (International, UK, US, EU, India (provisional, G4) or one of the organization's
 size charts), the **base size** — the design's size converted to that standard; the patterns are
 drawn in it — and the **sizes to produce** (chips, "All sizes" / "Base only"). The API checks every
 size belongs to the standard for the design's wearer, orders them small to large, and copies a

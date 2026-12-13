@@ -327,6 +327,30 @@ function attachTo(g: Group, a: Attach, parent: Group, groups: Map<string, Group>
   return true;
 }
 
+/**
+ * G4: polar frame of a kali (a cone slice, symmetric about x = 0; a centre kali is its right half):
+ * `polar` gives a point's place across the panel (−1 … 1) and its depth below the waist; `hw` the
+ * half width the flat draws at a depth (waist as is, flare × 0.6).
+ */
+function kaliFrame(g: Group) {
+  const e = groupEdge(g, 'side');
+  if (!e || e.pts.length < 2) return null;
+  const a = e.pts[0]!;
+  const b = e.pts[e.pts.length - 1]!;
+  const [s0, s1] = a.y <= b.y ? [a, b] : [b, a];
+  if (Math.abs(s1.x - s0.x) < 0.5 || s0.x < 1) return null;
+  const apexY = s0.y - (s0.x * (s1.y - s0.y)) / (s1.x - s0.x);
+  const R1 = Math.hypot(s0.x, s0.y - apexY);
+  const half = Math.atan2(s0.x, s0.y - apexY);
+  return {
+    polar: (p: Pt) => ({
+      u: Math.atan2(p.x, p.y - apexY) / half,
+      d: Math.hypot(p.x, p.y - apexY) - R1,
+    }),
+    hw: (d: number) => half * (R1 + 0.6 * d),
+  };
+}
+
 // ── sleeves ─────────────────────────────────────────────────────────────────
 
 interface SleeveBuild {
@@ -516,13 +540,10 @@ function draw(pieces: readonly PatternPiece[], view: FlatView, opts: FlatOptions
 
   // G3: side gores hang from the centre gore's side seam (a rigid turn + move, seam on seam).
   // G3 part 2: princess / corset side panels hang from the centre panel's princess seam.
-  for (const [k, to, edgeMine, edgeTheirs] of SIDE_PANELS) {
-    const g = groups.get(k);
-    const parent = groups.get(to);
-    if (!g || g.place || !parent?.place) continue;
+  const hang = (g: Group, parent: Group, edgeMine: string, edgeTheirs: string): boolean => {
     const theirs = flatEdge(parent, edgeTheirs);
     const mine = groupEdge(g, edgeMine);
-    if (!theirs || !mine || theirs.length < 2 || mine.pts.length < 2) continue;
+    if (!theirs || !mine || theirs.length < 2 || mine.pts.length < 2) return false;
     const byY = (pts: Pt[]) => {
       const a = pts[0]!;
       const b = pts[pts.length - 1]!;
@@ -587,9 +608,58 @@ function draw(pieces: readonly PatternPiece[], view: FlatView, opts: FlatOptions
       const s = Math.min(1, dist(q, n.at) / (span * 0.6));
       return add(q, mul(d, 1 - s));
     };
-    order.push(g);
+    return true;
+  };
+  for (const [k, to, edgeMine, edgeTheirs] of SIDE_PANELS) {
+    const g = groups.get(k);
+    const parent = groups.get(to);
+    if (!g || g.place || !parent?.place) continue;
+    if (hang(g, parent, edgeMine, edgeTheirs)) order.push(g);
   }
-
+  // G4: kalis, drawn as worn — the waist straight across, every kali a trapezoid from its waist
+  // width to its hem width (the flare scaled down: a flat does not spread the ghera out flat),
+  // side by side from the centre kali to the side: (N − 2) / 4 kalis a quarter, the last halved
+  // when the side falls in the middle of a kali.
+  const kaliG = groups.get('kali');
+  const centreKali = groups.get(view === 'front' ? 'skirt_front' : 'skirt_back');
+  if (kaliG && centreKali?.place) {
+    const fc = kaliFrame(centreKali);
+    const fk = kaliFrame(kaliG);
+    if (fc && fk) {
+      const base = centreKali.place({ x: 0, y: 0 });
+      const at = (
+        f: ReturnType<typeof kaliFrame> & object,
+        p: Pt,
+        offset: (d: number) => number,
+      ) => {
+        const { u, d } = f.polar(p);
+        return { x: base.x + offset(d) + u * f.hw(d), y: base.y + d };
+      };
+      centreKali.place = (p) => at(fc, p, () => 0);
+      const perQuarter = Math.max(0, kaliG.parts[0]!.piece.cutQuantity ?? 0) / 4;
+      const whole = Math.floor(perQuarter + 1e-6);
+      const halfLast = perQuarter - whole > 0.25;
+      for (let i = 0; i < whole + (halfLast ? 1 : 0); i++) {
+        const last = i === whole;
+        const g: Group =
+          i === 0 && !last
+            ? kaliG
+            : {
+                key: 'kali',
+                parts: last
+                  ? kaliG.parts.map((pt) => ({
+                      ...pt,
+                      // The half towards the centre (its side_b side, x < 0).
+                      outline: clipX(pt.outline.map(mirrorX), 0).map(mirrorX),
+                    }))
+                  : kaliG.parts,
+                place: null,
+              };
+        g.place = (p) => at(fk, p, (d) => fc.hw(d) + (2 * i + 1) * fk.hw(d));
+        order.push(g);
+      }
+    }
+  }
   const right = opts.overlap === 'right';
   const sideUp = (side: 'left' | 'right') => (view === 'front') === (side === 'left');
   const emit = (g: Group, part: Prepared, poly: Pt[], role: FlatRole) => {
@@ -757,12 +827,15 @@ function draw(pieces: readonly PatternPiece[], view: FlatView, opts: FlatOptions
       const side = part.piece.side;
       const own = (q: Pt) => (side && !sideUp(side) ? mirrorX(q) : q);
       lines.push(
-        ...markingLines(part, w).map((l) => ({
-          ...l,
-          over: shapes.length,
-          // A side piece's lines are its own: not mirrored onto the other side.
-          ...(side ? { solo: true, points: l.points.map(own) } : {}),
-        })),
+        ...markingLines(part, w)
+          // (A kali's side opening is in one seam only: not drawn on every kali.)
+          .filter((l) => !(g.key === 'kali' && l.kind === 'zip'))
+          .map((l) => ({
+            ...l,
+            over: shapes.length,
+            // A side piece's lines are its own: not mirrored onto the other side.
+            ...(side ? { solo: true, points: l.points.map(own) } : {}),
+          })),
       );
       marks.push(...markingMarks(part, w).map((m) => (side ? { ...m, at: own(m.at) } : m)));
     }
@@ -776,7 +849,13 @@ function draw(pieces: readonly PatternPiece[], view: FlatView, opts: FlatOptions
         const seam = parent?.place ? flatEdge(parent, a.toEdge) : null;
         if (!seam || drawn.has(g.parts[0]!.piece.pieceId)) continue;
         const c = seam.reduce((m, q) => (Math.abs(q.x) < Math.abs(m.x) ? q : m));
-        const o = seam.reduce((m, q) => (Math.abs(q.x) > Math.abs(m.x) ? q : m));
+        // (Gores and kalis: the band runs across every placed piece of that seam, not only the
+        // centre one.)
+        const level = order
+          .filter((x) => x.place && recipeOf(x.key).role === 'body')
+          .flatMap((x) => flatEdge(x, a.toEdge) ?? [])
+          .filter((q) => Math.abs(q.y - c.y) < 15 && q.x >= -1);
+        const o = [...seam, ...level].reduce((m, q) => (Math.abs(q.x) > Math.abs(m.x) ? q : m));
         const h = bandHeight(g.parts[0]!.piece) * (r.side === 'up' ? -1 : 1);
         // A gathered band (ruffle) flares out a little at its free edge.
         const flare = r.gathered ? Math.abs(h) * 0.35 : 0;

@@ -338,7 +338,7 @@ function Preset({
   );
 }
 
-const STANDARD_SYSTEMS: Exclude<SizeSystem, 'custom'>[] = ['intl', 'uk', 'us', 'eu'];
+const STANDARD_SYSTEMS: Exclude<SizeSystem, 'custom'>[] = ['intl', 'uk', 'us', 'eu', 'in'];
 
 /**
  * Size chart of the tech pack (ADR-067): the standard (or an organization chart), the base size —

@@ -544,3 +544,69 @@ describe('G3 part 2 in the reading (ADR-106)', () => {
     expect(p).toMatch(/cowl = soft draped folds/);
   });
 });
+
+describe('G4 part 1 in the reading (ADR-107)', () => {
+  it('reads a lehenga choli as a choli + lehenga set with kalis and a tie back', () => {
+    const c = sketchClassificationSchema.parse({
+      gender: 'female',
+      garments: [
+        { type: 'Saree blouse', section: 'upper', label: 'Choli' },
+        { type: 'ghagra', section: 'lower', label: 'Lehenga' },
+      ],
+      label: 'Lehenga choli',
+    });
+    expect(c.garments.map((g) => g.type)).toEqual(['choli', 'lehenga']);
+    const d = sketchDetailsSchema.parse({
+      garments: [
+        { index: 0, style: { backStyle: 'tie back', cups: true, closure: 'front hooks' } },
+        { index: 1, style: { skirt: 'kali', kalis: 15, canCan: true, length: 'floor' } },
+      ],
+    });
+    const { spec } = specFromSketch(c, d, { audience: null, size: null });
+    expect(spec.family).toBe('top');
+    expect(spec.style).toMatchObject({
+      topType: 'choli',
+      backStyle: 'tie_back',
+      cups: true,
+      closure: 'front_hooks',
+    });
+    const lehenga = spec.garments[0]!;
+    expect(lehenga.family).toBe('skirt');
+    // An odd count is rounded up to the next even one.
+    expect(lehenga.style).toMatchObject({ skirt: 'kali', kalis: 16, canCan: true });
+    const p = detailsPrompt(c);
+    expect(p).toMatch(/kalis: number of kali panels/);
+    expect(p).toMatch(/tie_back = open back held by ties/);
+  });
+
+  it('reads an anarkali as a kurta on kalis, and keeps slits on a straight kurta', () => {
+    const c = sketchClassificationSchema.parse({
+      gender: 'female',
+      garments: [{ type: 'Anarkali suit', section: 'upper', label: 'Anarkali' }],
+      label: 'Anarkali',
+    });
+    expect(c.garments[0]!.type).toBe('anarkali');
+    const d = sketchDetailsSchema.parse({
+      garments: [{ index: 0, style: { kalis: 20, waistPosition: 'empire' } }],
+    });
+    const { spec } = specFromSketch(c, d, { audience: null, size: null });
+    expect(spec.style).toMatchObject({
+      topType: 'kurta',
+      skirt: 'kali',
+      kalis: 20,
+      waistPosition: 'empire',
+    });
+    const k = sketchClassificationSchema.parse({
+      gender: 'male',
+      garments: [{ type: 'kurta', section: 'upper', label: 'Kurta' }],
+      label: 'Kurta',
+    });
+    const kd = sketchDetailsSchema.parse({
+      garments: [{ index: 0, style: { slit: 'side', collar: 'mandarin', kalis: 12 } }],
+    });
+    const ks = specFromSketch(k, kd, { audience: null, size: null }).spec;
+    expect(ks.style).toMatchObject({ topType: 'kurta', slit: 'side', collar: 'mandarin' });
+    // Kalis only belong to a kali skirt.
+    expect(ks.style.kalis).toBeUndefined();
+  });
+});

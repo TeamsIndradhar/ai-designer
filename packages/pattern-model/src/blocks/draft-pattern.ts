@@ -20,6 +20,7 @@ import {
   draftPatchPocket,
   draftPocketBag,
 } from './collar.js';
+import { cupsMark, draftDori, draftNeckPlacket } from './ethnic.js';
 import {
   draftPleatedSkirt,
   draftRuffles,
@@ -165,7 +166,9 @@ export function draftGarment(spec: PatternSpec): PatternDraft {
     spec.family === 'top'
       ? spec.style.topType === 'tshirt'
         ? 'knit_tshirt'
-        : 'woven_shirt'
+        : spec.style.topType === 'kurta'
+          ? 'dress'
+          : 'woven_shirt'
       : spec.family === 'jacket'
         ? ctx.knit
           ? 'hoodie'
@@ -175,7 +178,9 @@ export function draftGarment(spec: PatternSpec): PatternDraft {
     spec.family === 'top'
       ? spec.style.topType === 'tshirt'
         ? 'tshirt'
-        : 'shirt'
+        : spec.style.topType === 'kurta'
+          ? 'dress'
+          : 'shirt'
       : spec.family === 'jacket' && ctx.knit
         ? 'hoodie'
         : spec.family;
@@ -341,6 +346,12 @@ function upper(
     add('neck_facing', 'facing', facings.length > 1 ? 'Facings' : facings[0]!.name, facings);
   if (style.closure === 'front_buttons' && style.placket === 'separate' && !b.lapel)
     add('placket', 'placket', 'Button placket', [draftButtonPlacket(ctx, b, front)]);
+  // G4: kurta half placket, choli back ties.
+  if (b.neckOpening?.kind === 'placket')
+    add('placket', 'placket', 'Neck placket', [draftNeckPlacket(ctx, b.neckOpening.length)]);
+  if (b.neckOpening?.kind === 'slit')
+    ctx.notes.push('Neck slit: extend the front neck facing 30 mm below the slit');
+  if (b.tieBack) add('dori', 'custom', 'Dori (back ties)', [draftDori(ctx)], 'back');
   if (style.pockets === 'patch') {
     const p = draftPatchPocket(ctx);
     add('pockets', 'pocket', style.pocketCount > 1 ? 'Chest pockets' : 'Chest pocket', [
@@ -411,6 +422,11 @@ function ruffleParts(
 }
 
 function dress(ctx0: Ctx, add: Add) {
+  // G4: the basque dip is not drafted on kalis yet.
+  if (ctx0.style.skirt === 'kali' && ctx0.style.waistPosition === 'basque') {
+    ctx0.notes.push('Kali skirt: the basque dip is not drafted on kalis yet (natural waist line)');
+    ctx0 = { ...ctx0, style: { ...ctx0.style, waistPosition: 'natural' } };
+  }
   const ctx = wrapCtx(ctx0);
   const { style } = ctx;
   const overlap = Math.round((ctx.m.waist + ctx.ease.waist) / 8);
@@ -470,7 +486,12 @@ function dress(ctx0: Ctx, add: Add) {
       );
     if (wb.basque) skirtPieces = basqueSkirt(skirtPieces, wb.basque);
     skirtPieces = slitMarks(ctx, shapeHems(ctx, skirtPieces, L), L);
-    add('skirt', 'skirt_panel', style.skirt === 'tiered' ? 'Tiered skirt' : 'Skirt', skirtPieces);
+    add(
+      'skirt',
+      'skirt_panel',
+      style.skirt === 'tiered' ? 'Tiered skirt' : style.skirt === 'kali' ? 'Kalis' : 'Skirt',
+      skirtPieces,
+    );
     if (style.wrap) add('ties', 'custom', 'Ties', [draftTies(ctx, waistFull)]);
     ruffleParts(ctx, add, {
       hem: skirtPieces.reduce((s, p) => s + 2 * len(p, 'hem'), 0),
@@ -488,9 +509,18 @@ function dress(ctx0: Ctx, add: Add) {
             ? -15
             : 0;
     const b = draftBodice(ctx, { kind: 'length', lengthMm: L, flare });
-    const front = style.wrap ? wrapFront(ctx, b.front, overlap) : b.front;
+    // G4: side slits of a kurta open from the hem to the hip line by default.
+    const hipY = 20 + ctx.m.back_length + ctx.m.waist_to_hip;
+    const [front, back] = slitMarks(
+      ctx,
+      [style.wrap ? wrapFront(ctx, b.front, overlap) : b.front, b.back],
+      L - 20 - ctx.m.back_length,
+      style.topType === 'kurta' && ctx.spec.family === 'top' && L - hipY > 60
+        ? Math.round(L - hipY)
+        : undefined,
+    ) as [DraftPiece, DraftPiece];
     add('front', 'front_body_panel', 'Front', [front]);
-    add('back', 'back_body_panel', 'Back', [b.back]);
+    add('back', 'back_body_panel', 'Back', [back]);
     const u = upper(ctx, add, b, front);
     if (style.wrap) add('ties', 'custom', 'Ties', [draftTies(ctx, ctx.m.waist + ctx.ease.waist)]);
     ruffleParts(ctx, add, {
@@ -504,6 +534,18 @@ function dress(ctx0: Ctx, add: Add) {
 }
 
 function top(ctx0: Ctx, add: Add) {
+  // G4: a kurta is drafted like a dress — one piece with flare, or (kali skirt) an anarkali with a
+  // waist seam.
+  if (ctx0.style.topType === 'kurta') {
+    dress(
+      {
+        ...ctx0,
+        style: { ...ctx0.style, waistSeam: ctx0.style.skirt === 'kali', yoke: false },
+      },
+      add,
+    );
+    return;
+  }
   const ctx = wrapCtx(ctx0);
   const { style } = ctx;
   if (style.peplum) {
@@ -536,8 +578,14 @@ function top(ctx0: Ctx, add: Add) {
   });
   const front = withMarks(
     style.wrap ? wrapFront(ctx, b.front, Math.round((ctx.m.bust + ctx.ease.bust) / 10)) : b.front,
-    chestPocketMarks(ctx, b),
+    [
+      ...chestPocketMarks(ctx, b),
+      // G4: sewn-in cups (cholis).
+      ...(style.cups && ctx.women ? [cupsMark(ctx)] : []),
+    ],
   );
+  if (style.cups && ctx.women)
+    ctx.notes.push('Bust cups: line the choli and sew the cups to the lining');
   add('front', 'front_body_panel', 'Front', [front]);
   add('back', 'back_body_panel', 'Back', [b.back]);
   const u = upper(ctx, add, b, front);
@@ -649,7 +697,12 @@ function skirt(ctx0: Ctx, add: Add) {
       patch,
       'side',
     );
-  add('skirt', 'skirt_panel', style.skirt === 'tiered' ? 'Tiered skirt' : 'Skirt', pieces);
+  add(
+    'skirt',
+    'skirt_panel',
+    style.skirt === 'tiered' ? 'Tiered skirt' : style.skirt === 'kali' ? 'Kalis' : 'Skirt',
+    pieces,
+  );
   if (style.waistband) {
     add('waistband', 'waistband', 'Waistband', draftBottomWaistband(ctx, waistFull));
     const loops = draftBeltLoops(ctx);

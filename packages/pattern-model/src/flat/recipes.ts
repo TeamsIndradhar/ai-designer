@@ -94,6 +94,11 @@ export const RECIPES: Record<string, Recipe> = {
   // G3: side gores of a six-gore skirt, placed on the centre gore's side seam (flat.ts).
   skirt_side_front: { role: 'body', views: F },
   skirt_side_back: { role: 'body', views: B },
+  // G4: kalis are placed in a chain from the centre kali (flat.ts); the kurta half placket is
+  // drawn from its marking, the choli dori are not drawn.
+  kali: { role: 'body', views: FB },
+  neck_placket: { role: 'hidden', views: [] },
+  dori: { role: 'hidden', views: [] },
   petticoat_tier_1: { role: 'hidden', views: [] },
   petticoat_tier_2: { role: 'hidden', views: [] },
   tier_1: {

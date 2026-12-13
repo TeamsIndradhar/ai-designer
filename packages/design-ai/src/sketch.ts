@@ -1,6 +1,7 @@
 import type { AiImageInput, AiProvider, AiUsage } from '@ai-designer/ai';
 import {
   BackPocketOptions,
+  BackStyleOptions,
   BodiceSeamOptions,
   BreastedOptions,
   HemLineOptions,
@@ -38,6 +39,7 @@ import {
 import {
   DEFAULT_SIZE,
   defaultStyle,
+  indianDefaults,
   jacketDefaults,
   kidsSizeForAge,
   measurementsFor,
@@ -122,6 +124,11 @@ export const SKETCH_GARMENT_TYPES = [
   'leggings',
   'shorts',
   'harem_pants',
+  // G4 (ADR-107): Indian garments.
+  'kurta',
+  'anarkali',
+  'choli',
+  'lehenga',
 ] as const;
 export type SketchGarmentType = (typeof SKETCH_GARMENT_TYPES)[number];
 
@@ -142,8 +149,22 @@ const ALIASES: Record<string, SketchGarmentType> = {
   cardigan: 'jacket',
   vest: 'tank_top',
   camisole: 'tank_top',
-  kurta: 'top',
   tunic: 'top',
+  // G4 (ADR-107): Indian garment words.
+  kurti: 'kurta',
+  kameez: 'kurta',
+  kurta_top: 'kurta',
+  anarkali_kurta: 'anarkali',
+  anarkali_suit: 'anarkali',
+  anarkali_gown: 'anarkali',
+  blouse_choli: 'choli',
+  saree_blouse: 'choli',
+  sari_blouse: 'choli',
+  ghagra: 'lehenga',
+  ghagra_skirt: 'lehenga',
+  chaniya: 'lehenga',
+  lehenga_skirt: 'lehenga',
+  lehnga: 'lehenga',
   // G7 (ADR-104): men's tailoring words.
   gilet: 'waistcoat',
   vest_coat: 'waistcoat',
@@ -174,25 +195,33 @@ const garmentType = z
           ? 'waistcoat'
           : /overcoat|topcoat|trench|pea_?coat|greatcoat/.test(s)
             ? 'overcoat'
-            : /harem/.test(s)
-              ? 'harem_pants'
-              : /short/.test(s)
-                ? 'shorts'
-                : /jean/.test(s)
-                  ? 'jeans'
-                  : /trouser|pant/.test(s)
-                    ? 'trousers'
-                    : /skirt/.test(s)
-                      ? 'skirt'
-                      : /dress|gown/.test(s)
-                        ? 'dress'
-                        : /hood/.test(s)
-                          ? 'hoodie'
-                          : /jacket|coat/.test(s)
-                            ? 'jacket'
-                            : /shirt/.test(s)
-                              ? 'shirt'
-                              : 'top')),
+            : /anarkali/.test(s)
+              ? 'anarkali'
+              : /lehen?ga|ghagra/.test(s)
+                ? 'lehenga'
+                : /choli/.test(s)
+                  ? 'choli'
+                  : /kurt/.test(s)
+                    ? 'kurta'
+                    : /harem/.test(s)
+                      ? 'harem_pants'
+                      : /short/.test(s)
+                        ? 'shorts'
+                        : /jean/.test(s)
+                          ? 'jeans'
+                          : /trouser|pant/.test(s)
+                            ? 'trousers'
+                            : /skirt/.test(s)
+                              ? 'skirt'
+                              : /dress|gown/.test(s)
+                                ? 'dress'
+                                : /hood/.test(s)
+                                  ? 'hoodie'
+                                  : /jacket|coat/.test(s)
+                                    ? 'jacket'
+                                    : /shirt/.test(s)
+                                      ? 'shirt'
+                                      : 'top')),
   )
   .catch('top');
 
@@ -380,7 +409,11 @@ export function classifyPrompt(input: {
     '',
     'Cues: a separate waistband line with belt loops below a shirt hem means separate bottoms; a boxy',
     "shirt with a collar and short sleeves on a small figure is a boy's shirt; a frock is a child's",
-    'dress with a yoke or gathered skirt.',
+    'dress with a yoke or gathered skirt. Indian wear: a lehenga choli is two garments (choli =',
+    'short fitted blouse, upper; lehenga = full panelled skirt, lower); an anarkali is a long kurta',
+    'with a fitted bodice and a very full panelled skirt (upper, worn over bottoms); a kurta is a',
+    'tunic (upper). A dupatta or saree is a textile, not a garment: name it in textNotes or the',
+    'description.',
   ]
     .filter((l) => l !== '')
     .join('\n');
@@ -444,6 +477,15 @@ const styleReadingSchema = z
     bodiceSeams: lenient(BodiceSeamOptions),
     sleeveCut: lenient(SleeveCutOptions),
     shoulderSide: lenient(ShoulderSideOptions),
+    kalis: z.coerce
+      .number()
+      .int()
+      .transform((n) => Math.min(48, Math.max(4, n + (n % 2))))
+      .nullable()
+      .catch(null),
+    canCan: bool,
+    backStyle: lenient(BackStyleOptions),
+    cups: bool,
     ribbing: bool,
     peplum: bool,
     wrap: bool,
@@ -681,7 +723,42 @@ const BOTTOM = [
   '  - darts: true | false',
 ];
 
+/** G4 (ADR-107): kali skirts (lehengas, anarkalis). */
+const KALIS = [
+  '  - kalis: number of kali panels (vertical seams fanning out from the waist, count across the front and double it; usually 8–24)',
+  '  - canCan: true when the skirt stands out stiffly (a net underskirt)',
+];
+
 function checklist(type: SketchGarmentType): string[] {
+  if (type === 'kurta' || type === 'anarkali')
+    return [
+      ...UPPER,
+      opt(
+        'skirt',
+        ['straight', 'a_line', 'flared', 'kali'],
+        'the kurta below the waist: kali = a fitted bodice on a very full panelled skirt (anarkali); straight = a straight tunic; a_line / flared = widening without a waist seam',
+      ),
+      ...KALIS,
+      opt(
+        'waistPosition',
+        WaistPositionOptions,
+        'kali only: empire = the panels start under the bust; natural = at the waist',
+      ),
+      opt('length', ['hip', 'tunic', 'above_knee', 'knee', 'midi', 'ankle', 'floor']),
+      opt('slit', SlitOptions, 'side = slits up both side seams from the hem'),
+      '  - neckline also: round_slit = round neck with a slit at centre front; v_placket = V or slit with a buttoned strip',
+    ];
+  if (type === 'choli')
+    return [
+      ...UPPER,
+      opt(
+        'backStyle',
+        BackStyleOptions,
+        'deep = deep U-shaped back neckline; tie_back = open back held by ties (dori, often with tassels)',
+      ),
+      '  - cups: true when the blouse is padded or has shaped cups',
+      '  - closure also: front_hooks = opening down the centre front without buttons; back_hooks = the same at the back',
+    ];
   switch (familyOf(type)) {
     case 'top':
       return [
@@ -739,7 +816,12 @@ function checklist(type: SketchGarmentType): string[] {
       ];
     case 'skirt':
       return [
-        opt('skirt', SkirtShapeOptions),
+        opt(
+          'skirt',
+          SkirtShapeOptions,
+          'kali = many vertical panels fanning out from the waist (lehenga)',
+        ),
+        ...(type === 'lehenga' ? KALIS : []),
         ...HEMS,
         '  - tiers: number (tiered only)',
         opt('length', ['mini', 'above_knee', 'knee', 'midi', 'ankle', 'floor']),
@@ -980,7 +1062,12 @@ export function familyOf(type: SketchGarmentType): PatternFamily {
     case 'blouse':
     case 'top':
     case 'tank_top':
+    case 'kurta':
+    case 'anarkali':
+    case 'choli':
       return 'top';
+    case 'lehenga':
+      return 'skirt';
     case 'hoodie':
     case 'sweatshirt':
     case 'jacket':
@@ -1024,6 +1111,11 @@ function presetFor(type: SketchGarmentType, kids: boolean): PatternStyleInput {
       };
     case 'tank_top':
       return { topType: 'blouse', sleeve: 'none' };
+    case 'kurta':
+    case 'anarkali':
+    case 'choli':
+    case 'lehenga':
+      return indianDefaults(type);
     case 'hoodie':
     case 'sweatshirt':
     case 'blazer':
@@ -1288,9 +1380,17 @@ function fixStyle(
   if (family !== 'jacket') delete style['jacketType'];
   // G3: waist positions belong to dresses, hems / trains / slits to dresses and skirts, straps
   // to strapless and sweetheart tops.
-  if (family !== 'dress') delete style['waistPosition'];
+  // (G4: a kurta with kalis is an anarkali — it has a waist position too.)
+  if (family !== 'dress' && !(family === 'top' && style['topType'] === 'kurta'))
+    delete style['waistPosition'];
   if (family !== 'dress' && family !== 'skirt')
-    for (const k of ['hemLine', 'train', 'slit']) delete style[k];
+    for (const k of ['hemLine', 'train']) delete style[k];
+  if (family !== 'dress' && family !== 'skirt' && style['topType'] !== 'kurta')
+    delete style['slit'];
+  // G4: kalis and can-can only on kali skirts; cups and back style only where there is a bodice.
+  if (style['skirt'] !== 'kali') for (const k of ['kalis', 'canCan']) delete style[k];
+  if (style['kalis'] === null) delete style['kalis'];
+  if (bottoms) for (const k of ['backStyle', 'cups']) delete style[k];
   if (!['strapless', 'sweetheart'].includes(String(style['neckline']))) delete style['straps'];
   // G3 part 2: one-shoulder side only with that neckline; shaping and sleeve cut only where there
   // is a bodice.

@@ -16,6 +16,7 @@ import {
   measurementsForSpec,
   resolve,
   type SeamCheck,
+  PROVISIONAL_SYSTEMS,
   SIZE_SYSTEM_LABELS,
   sizeLabel,
   sizesFor,
@@ -56,7 +57,7 @@ export function useCustomCharts(audience: PatternAudience): CustomSizeChart[] {
     }));
 }
 
-const STANDARD_SYSTEMS: Exclude<SizeSystem, 'custom'>[] = ['intl', 'uk', 'us', 'eu'];
+const STANDARD_SYSTEMS: Exclude<SizeSystem, 'custom'>[] = ['intl', 'uk', 'us', 'eu', 'in'];
 
 /**
  * Garment type, who it is for, size standard and size (ADR-067) — changing the family resets the
@@ -76,7 +77,13 @@ export function GarmentBasics({
   const system = spec.sizeSystem ?? 'intl';
   const systemValue = system === 'custom' ? `custom:${spec.customChart?.id ?? ''}` : system;
   const systemOptions = [
-    ...STANDARD_SYSTEMS.map((s) => ({ value: s, label: SIZE_SYSTEM_LABELS[s] })),
+    ...STANDARD_SYSTEMS.map((s) => ({
+      value: s,
+      // G4 (ADR-107): Indian sizes follow the body chart until a survey source is named.
+      label: PROVISIONAL_SYSTEMS.includes(s)
+        ? `${SIZE_SYSTEM_LABELS[s]} (provisional)`
+        : SIZE_SYSTEM_LABELS[s],
+    })),
     ...custom.map((c) => ({
       value: `custom:${c.id}`,
       label: c.kind === 'dress_form' ? `Dress form · ${c.name}` : c.name,
@@ -244,11 +251,14 @@ export function StyleForm({
                 disabled={disabled}
                 onValueChange={(v) => set(v === 'auto' ? null : Number(v), v)}
                 options={[
-                  ...(f.key === 'buttons' ? [{ value: 'auto', label: 'Automatic' }] : []),
-                  ...Array.from({ length: (f.max ?? 5) - (f.min ?? 0) + 1 }, (_, i) => {
-                    const n = (f.min ?? 0) + i;
-                    return { value: String(n), label: n === 0 ? 'None' : String(n) };
-                  }),
+                  ...(f.key === 'buttons' || f.auto ? [{ value: 'auto', label: 'Automatic' }] : []),
+                  ...Array.from(
+                    { length: Math.floor(((f.max ?? 5) - (f.min ?? 0)) / (f.step ?? 1)) + 1 },
+                    (_, i) => {
+                      const n = (f.min ?? 0) + i * (f.step ?? 1);
+                      return { value: String(n), label: n === 0 ? 'None' : String(n) };
+                    },
+                  ),
                 ]}
               />
             ) : f.kind === 'multi' ? (

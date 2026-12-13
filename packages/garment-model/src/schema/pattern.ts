@@ -84,7 +84,8 @@ export const patternPieceSchema = z.object({
   foldLine: segmentSchema.nullable().default(null),
   notches: z.array(pointSchema).max(60).default([]),
   /** Pieces to cut per garment (e.g. 2 for a pair of cuffs). */
-  cutQuantity: z.number().int().min(1).max(12).default(1),
+  /** Up to 48 (G4: a kali skirt cuts up to 46 identical kalis). */
+  cutQuantity: z.number().int().min(1).max(48).default(1),
   /** Cut as mirrored pairs (left/right). */
   mirrored: z.boolean().default(false),
   /** main · contrast · lining · interfacing · … */

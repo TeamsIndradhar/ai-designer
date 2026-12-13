@@ -163,6 +163,65 @@ export function defaultStyle(
   }
 }
 
+/**
+ * G4 (ADR-107): starting styles for Indian garments (applied when the reading or the editor picks
+ * one). Kurta: straight, knee length, side slits, slit round neck. Anarkali: a kurta with a fitted
+ * bodice and kali skirt to the ankle. Choli: fitted, short sleeves, hooks at the front. Lehenga:
+ * floor-length kali skirt on a drawstring, side opening.
+ */
+export function indianDefaults(
+  kind: 'kurta' | 'anarkali' | 'choli' | 'lehenga',
+): PatternStyleInput {
+  switch (kind) {
+    case 'kurta':
+      return {
+        topType: 'kurta',
+        skirt: 'straight',
+        length: 'knee',
+        neckline: 'round_slit',
+        sleeve: 'three_quarter',
+        sleeveStyle: 'straight',
+        closure: 'none',
+        slit: 'side',
+        darts: true,
+      };
+    case 'anarkali':
+      return {
+        topType: 'kurta',
+        skirt: 'kali',
+        waistSeam: true,
+        waistPosition: 'empire',
+        length: 'ankle',
+        neckline: 'round',
+        sleeve: 'long',
+        sleeveStyle: 'fitted',
+        closure: 'back_zip',
+        slit: 'none',
+        darts: true,
+      };
+    case 'choli':
+      return {
+        topType: 'choli',
+        fit: 'fitted',
+        length: 'crop',
+        neckline: 'scoop',
+        sleeve: 'short',
+        sleeveStyle: 'fitted',
+        closure: 'front_hooks',
+        darts: true,
+      };
+    case 'lehenga':
+      return {
+        skirt: 'kali',
+        length: 'floor',
+        waistband: true,
+        waistbandType: 'drawstring',
+        closure: 'side_zip',
+        canCan: true,
+      };
+  }
+}
+
 /** Jacket defaults by kind (applied when the reading says which jacket it is). */
 export function jacketDefaults(kind: PatternStyle['jacketType']): PatternStyleInput {
   switch (kind) {
@@ -259,7 +318,8 @@ export function garmentName(spec: PatternSpec): string {
   const short = ['shorts', 'mini', 'above_knee', 'knee'].includes(s.length);
   switch (spec.family) {
     case 'top':
-      return { blouse: 'Blouse', shirt: 'Shirt', tshirt: 'T-shirt' }[s.topType];
+      if (s.topType === 'kurta') return s.skirt === 'kali' ? 'Anarkali kurta' : 'Kurta';
+      return { blouse: 'Blouse', shirt: 'Shirt', tshirt: 'T-shirt', choli: 'Choli' }[s.topType];
     case 'trousers':
       return short ? 'Shorts' : 'Trousers';
     case 'jumpsuit':
@@ -277,9 +337,10 @@ export function garmentName(spec: PatternSpec): string {
     case 'dungarees':
       return short ? 'Shortalls' : 'Dungarees';
     case 'skirt':
-      return 'Skirt';
+      return s.skirt === 'kali' ? 'Lehenga' : 'Skirt';
     case 'dress':
     default:
+      if (s.skirt === 'kali' && s.waistSeam) return 'Anarkali dress';
       return spec.audience === 'girls' && s.yoke ? 'Frock' : 'Dress';
   }
 }
@@ -304,6 +365,9 @@ export function lengthFor(ctx: Ctx, kind: 'top' | 'skirt' | 'trousers'): number 
           ? base + 70
           : base + 40;
     }
+    // G4: a choli ends under the bust (whatever the length option); set `lengthMm` for longer.
+    if (ctx.spec.family === 'top' && style.topType === 'choli')
+      return Math.min(waistY - 25, 20 + m.bust_depth + (ctx.kids ? 55 : 85));
     switch (style.length) {
       case 'crop':
         return waistY - 30;
@@ -330,6 +394,12 @@ export function lengthFor(ctx: Ctx, kind: 'top' | 'skirt' | 'trousers'): number 
         return floor - 25;
     }
   }
+  // G4: a kurta's length is measured from the waist like a dress skirt; short kurtis end at the
+  // hip or the thigh.
+  const kurta = ctx.spec.family === 'top' && style.topType === 'kurta';
+  if (kurta && (style.length === 'hip' || style.length === 'crop'))
+    return m.waist_to_hip + (ctx.kids ? 20 : 40);
+  if (kurta && style.length === 'tunic') return m.waist_to_hip + (ctx.kids ? 90 : 170);
   switch (style.length) {
     case 'mini':
       return Math.round(knee * 0.62);

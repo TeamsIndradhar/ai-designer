@@ -53,15 +53,15 @@ full of accessories (bags, shoes, perfume, jewellery); two exact duplicates
 
 ## Requests and build order
 
-| #   | Request                                                                                        | Size | Unlocks        | Status   |
-| --- | ---------------------------------------------------------------------------------------------- | ---- | -------------- | -------- |
-| G1  | Test set + evaluation harness: catalog, expected readings, scorecard per tier                  | S    | measuring all  | done     |
-| G2  | Reading designer inputs: design sheets, dress forms, art styles, back views, notes             | M    | all tiers      | done     |
-| G3  | Western dress & gown vocabulary (necklines, corset, princess, mermaid, ball gown, train, slit) | L    | tier B (women) | done     |
-| G4  | Indian ethnic families (kurta/anarkali, choli, lehenga, bottoms, sherwani, dupatta, saree)     | L    | tier I         | proposed |
-| G5  | **Style recipes** (ADR): replayable, body-anchored pattern changes; AI may output them         | XL   | tier C         | proposed |
-| G6  | Layers, overlays and drapes (lining, tulle, overskirt, cape, ruching, sculptural trims)        | L    | tier C/D       | proposed |
-| G7  | Men's tailoring gaps (waistcoat, double-breasted, shawl/peak lapel, overcoat, harem pants)     | M    | tier B (men)   | done     |
+| #   | Request                                                                                        | Size | Unlocks        | Status                   |
+| --- | ---------------------------------------------------------------------------------------------- | ---- | -------------- | ------------------------ |
+| G1  | Test set + evaluation harness: catalog, expected readings, scorecard per tier                  | S    | measuring all  | done                     |
+| G2  | Reading designer inputs: design sheets, dress forms, art styles, back views, notes             | M    | all tiers      | done                     |
+| G3  | Western dress & gown vocabulary (necklines, corset, princess, mermaid, ball gown, train, slit) | L    | tier B (women) | done                     |
+| G4  | Indian ethnic families (kurta/anarkali, choli, lehenga, bottoms, sherwani, dupatta, saree)     | L    | tier I         | part 1 done; part 2 next |
+| G5  | **Style recipes** (ADR): replayable, body-anchored pattern changes; AI may output them         | XL   | tier C         | proposed                 |
+| G6  | Layers, overlays and drapes (lining, tulle, overskirt, cape, ruching, sculptural trims)        | L    | tier C/D       | proposed                 |
+| G7  | Men's tailoring gaps (waistcoat, double-breasted, shawl/peak lapel, overcoat, harem pants)     | M    | tier B (men)   | done                     |
 
 Order (owner, 2026-12-12): **G1 → G2 → G7 → G3 → G4 → G5 → G6.**
 Projected coverage of the test set: today ≈ 20 % (A); after G3+G4+G7 ≈ 60 % (A+B+I); after G5 ≈ 80 %;
@@ -130,7 +130,16 @@ shoulder or armhole), corset bodice (panels + boning channels + lining, lacing o
 - Checklist questions + visual cues for each; flats (ADR-065) and tech pack labels; BOM picks up
   boning, lining, horsehair braid, petticoat tulle.
 
-### G4 — Indian ethnic families (new families + size notes)
+### G4 — Indian ethnic families (new families + size notes) — part 1 ✅ built (ADR-107)
+
+**Part 1 (built, ADR-107):** kurta (straight / A-line / flared / anarkali), kurta necks
+(`round_slit`, `v_placket`, mandarin with half placket), side slits; choli (under-bust length, darts
+from the hem, front / back hooks, deep U or tie back with dori + latkans, cups); kali skirts
+(lehenga, anarkali kurta, anarkali dress) with ghera and can-can; Indian size standard `in`
+(provisional: bust / chest in inches, the rest from the body chart). Built as `topType` values and a
+skirt shape, not new families (like G7). **Part 2 (next):** bottoms (churidar, salwar, palazzo,
+sharara, gharara, dhoti), men's sherwani / achkan / bandhgala / nehru jacket, dupatta and saree as
+textile items.
 
 - `kurta`: straight / A-line / **anarkali** (fitted bodice + n kali panels to floor), lengths
   short-kurti…floor, side slits (height), neck styles incl. `round_slit`, `v_placket`, `mandarin`.
@@ -202,21 +211,25 @@ Built as jacket kinds (`waistcoat`, `overcoat`) instead of a new family — see 
 5. **Evaluation runs:** the organisation's configured routing (`.env`: Gemini flash first) for the
    baseline; no separate budget was named — the harness prints the call count and needs `--yes`.
 
-## Handoff for the next session (2026-12-12, after G3)
+## Handoff for the next session (2026-12-12, after G4 part 1)
 
-- **G3 is built** (ADR-105 + ADR-106) and committed in the owner's folder. Owner to try: Shaping →
-  Princess seams / Corset (+ Opening → Lace-up back), Neckline → One-shoulder / Cowl, Sleeve cut →
-  Raglan / Kimono. Then `pnpm eval:sketches --yes --folder women-sketch` (baseline still pending).
-- **Next: G4 — Indian ethnic families.** Blocked on one owner input: the **source of the Indian size
-  chart values** (G4 "Size"; doc 14 Answers 3). Ask first; if no source, draft with the existing
-  charts and mark the Indian standard `needs_review`. Build order suggestion: kurta / anarkali (dress
-  bodice + kali panels: reuse the gore engine in `skirt.ts` with n panels), choli (bodice to under
-  the bust = empire cut, hook front/back), lehenga (gored skirt with drawstring / can-can layer =
-  petticoat), bottoms (churidar / salwar / palazzo / sharara / dhoti on the trouser block, harem
-  exists), sherwani / bandhgala / nehru (jacket kinds with mandarin collar; nehru = waistcoat +
-  mandarin), dupatta and saree as textile items in the BOM.
+- **G4 part 1 is built** (ADR-107) and committed in the owner's folder. Owner to try: Top → Type →
+  Kurta / anarkali (Skirt shape → Kalis for an anarkali; Slit → Side; Neckline → Round with slit /
+  V with placket) and Choli (Closure → Front hooks; Back → Deep U / Tie back; Bust cups); Skirt →
+  Skirt shape → Kalis (Kalis, Can-can); Sizes → India (provisional).
+- **Indian sizes are provisional:** no survey source was named, so `in` sizes set only the bust /
+  chest from the label (inches) and take every other measurement from the body chart. When the
+  owner names the source, replace `STANDARDS.in` in `blocks/sizes.ts` and drop it from
+  `PROVISIONAL_SYSTEMS`.
+- **Next: G4 part 2** — bottoms on the trouser block (churidar: bias, extra length gathered at the
+  ankle; salwar: very full, low crotch, gathered into an ankle band — close to `harem`; palazzo =
+  `extra_wide`; sharara: fitted to the knee then a flared joined frill; gharara: joint at the knee;
+  dhoti: pleated front panel), men's jacket kinds (sherwani / achkan: long, mandarin collar, side
+  slits; bandhgala: hip length, mandarin; nehru = waistcoat + mandarin), and dupatta / saree as
+  textile items in the BOM (length × width, border, finish; saree = choli + petticoat + fabric).
 - **Remote session setup:** unchanged (see the G7 notes in PROGRESS).
-- **Known limits:** two-piece and kimono sleeves have no elbow shaping or gussets; the plain
-  T-shirt knit neckband is not drawn on flats (existing gap); flats draw bell sleeves without the
-  elbow shape and mermaid hems with small corners at the gore seams.
+- **Known limits:** kali skirts take no high-low hem, train or basque dip yet (notes say so); side
+  slits are marked on the pattern but not drawn on the flats; flats draw short fitted sleeves wide
+  (existing); two-piece and kimono sleeves have no elbow shaping or gussets; the plain T-shirt knit
+  neckband is not drawn on flats.
 - **Open with the owner:** Indian size chart source (G4); baseline scorecard results (G1).

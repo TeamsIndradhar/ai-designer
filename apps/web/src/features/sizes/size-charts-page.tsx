@@ -33,7 +33,7 @@ const AUDIENCES: { value: PatternAudience; label: string }[] = [
   { value: 'boys', label: 'Boys' },
 ];
 const KEY_MEASUREMENTS: BodyMeasurementKey[] = ['height', 'bust', 'waist', 'hip'];
-const STANDARDS: Exclude<SizeSystem, 'custom'>[] = ['intl', 'uk', 'us', 'eu'];
+const STANDARDS: Exclude<SizeSystem, 'custom'>[] = ['intl', 'uk', 'us', 'eu', 'in'];
 
 interface Draft {
   id: string | null;

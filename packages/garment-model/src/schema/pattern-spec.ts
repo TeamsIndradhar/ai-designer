@@ -86,6 +86,10 @@ export const NecklineOptions = [
   // other arm (`shoulderSide`); cowl = deep scoop with a bias drape sewn into it.
   'one_shoulder',
   'cowl',
+  // G4 (ADR-107), kurtas: round_slit = round neck with a faced slit at centre front; v_placket = a
+  // shallow V that runs into a buttoned half placket.
+  'round_slit',
+  'v_placket',
 ] as const;
 export const CollarOptions = ['none', 'peter_pan', 'shirt', 'mandarin', 'camp', 'notched'] as const;
 export const SleeveLengthOptions = [
@@ -121,6 +125,9 @@ export const ClosureOptions = [
   'side_buttons',
   // G3 part 2: lace-up back (corsets): eyelets either side of centre back + a modesty panel.
   'lacing',
+  // G4 (ADR-107): cholis — edge-to-edge opening at centre front or back, hooks and eyes.
+  'front_hooks',
+  'back_hooks',
 ] as const;
 export const SkirtShapeOptions = [
   'straight',
@@ -138,6 +145,9 @@ export const SkirtShapeOptions = [
   'trumpet',
   'mermaid',
   'ball_gown',
+  // G4 (ADR-107): kali skirt — `kalis` identical flared panels (lehenga, anarkali), the hem as wide
+  // as `hemWidthMm` (the ghera).
+  'kali',
 ] as const;
 export const LengthOptions = [
   'crop',
@@ -153,7 +163,12 @@ export const LengthOptions = [
   'cropped',
   'full',
 ] as const;
-export const TopTypeOptions = ['blouse', 'shirt', 'tshirt'] as const;
+/**
+ * G4 (ADR-107): `kurta` = a long tunic drafted like a dress without a waist seam (straight / A-line /
+ * flared from `skirt`), or with a waist seam and kali panels (anarkali, `skirt: 'kali'`); `choli` =
+ * a short fitted blouse ending under the bust.
+ */
+export const TopTypeOptions = ['blouse', 'shirt', 'tshirt', 'kurta', 'choli'] as const;
 /** `harem` (G7): dropped crotch, full leg gathered into an ankle band; `extra_wide`: palazzo-wide. */
 export const LegShapeOptions = [
   'straight',
@@ -213,6 +228,8 @@ export const BodiceSeamOptions = [
 export const SleeveCutOptions = ['set_in', 'raglan', 'kimono'] as const;
 export const ShoulderSideOptions = ['left', 'right'] as const;
 export const RuffleOptions = ['hem', 'neckline', 'sleeve'] as const;
+/** G4: choli backs — standard, a deep U back, or open with ties (dori) at the back. */
+export const BackStyleOptions = ['standard', 'deep', 'tie_back'] as const;
 
 export const patternStyleSchema = z.object({
   fit: z.enum(FitOptions).default('regular'),
@@ -307,6 +324,18 @@ export const patternStyleSchema = z.object({
   sleeveCut: z.enum(SleeveCutOptions).optional(),
   /** One-shoulder top line: the wearer's shoulder that is covered. */
   shoulderSide: z.enum(ShoulderSideOptions).optional(),
+  // G4 part 1 (ADR-107), optional: absent = 12 kalis, ghera from the length, no can-can,
+  // standard back, no cups.
+  /** Kali skirts: number of panels (even, 4–48). */
+  kalis: z.number().int().min(4).max(48).multipleOf(2).optional(),
+  /** Kali skirts: finished hem circumference (the ghera), mm; null = from the length. */
+  hemWidthMm: z.number().min(600).max(20000).nullable().optional(),
+  /** Lehengas and anarkalis: a can-can (net) underskirt sewn into the waist. */
+  canCan: z.boolean().optional(),
+  /** Cholis: standard back, deep U back, or open back with ties. */
+  backStyle: z.enum(BackStyleOptions).optional(),
+  /** Cholis: sewn-in bust cups (padding). */
+  cups: z.boolean().optional(),
 });
 export type PatternStyle = z.infer<typeof patternStyleSchema>;
 export type PatternStyleInput = z.input<typeof patternStyleSchema>;
@@ -327,7 +356,9 @@ export type SetGarment = z.infer<typeof setGarmentSchema>;
  * the national size labels; `custom` = an organization size chart, copied into the spec so a
  * revision never changes when the chart is edited later.
  */
-export const SizeSystems = ['intl', 'uk', 'us', 'eu', 'custom'] as const;
+/** `in` (G4, ADR-107): Indian sizes — women by bust in inches (28–44), men by chest (36–48),
+ * children by age; provisional until the owner names the body survey to take them from. */
+export const SizeSystems = ['intl', 'uk', 'us', 'eu', 'custom', 'in'] as const;
 export const sizeSystemSchema = z.enum(SizeSystems);
 export type SizeSystem = z.infer<typeof sizeSystemSchema>;
 

@@ -32,10 +32,13 @@ the upper checklist (A), nothing in B, a raglan block that reshapes bodice armho
 
 **Pattern engine**
 
-- Size charts are approximate European charts, one base size; no grading to a size range.
+- Size charts are approximate European charts, one base size; no grading to a size range. Indian
+  sizes (G4) are provisional: bust / chest from the label, the rest from those charts.
 - Blocks are standard flat-pattern drafts: good starting patterns, not fitted production patterns
   (status stays _provisional_ until a pattern maker confirms).
-- Not drafted yet: dolman sleeves with gussets, godets, set-in waistband
+- Not drafted yet: Indian bottoms (churidar, salwar, sharara, dhoti), sherwani, dupatta / saree as
+  textiles (G4 part 2); high-low hems, trains and basque dips on kali skirts; side slits on flats;
+  dolman sleeves with gussets, godets, set-in waistband
   facings for faced waists, jeans back yoke, lapel roll shaping (no elbow dart or pitch
   adjustment on two-piece sleeves), linings with ease details, stretch reductions for knits beyond simple ease.
 - Some details are simplified: pocket bags are standard shapes; the slant pocket bag is not traced

@@ -4,13 +4,13 @@
 
 ## Current pointer
 
-| Field                 | Value                                                                                                           |
-| --------------------- | --------------------------------------------------------------------------------------------------------------- |
-| **Current iteration** | **Designer garments G1–G7** ([`14-designer-garments.md`](14-designer-garments.md)); R4 part 2 waits; I22 paused |
-| Status                | `in_progress` — G1 + G2 built (ADR-101, ADR-103); baseline run by the owner; next **G7** (men's tailoring)      |
-| Branch                | `main`                                                                                                          |
-| Last updated          | 2026-11-02 (AI studio demo track, ADR-056)                                                                      |
-| Blockers              | None. Owner input welcome on ADR-008, ADR-009, ADR-010, ADR-011; please confirm ADR-021 (SeaweedFS).            |
+| Field                 | Value                                                                                                                |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| **Current iteration** | **Designer garments G1–G7** ([`14-designer-garments.md`](14-designer-garments.md)); R4 part 2 waits; I22 paused      |
+| Status                | `in_progress` — G1, G2, G7, G3, G4 part 1 built (ADR-101, 103–107); next **G4 part 2** (bottoms, sherwani, textiles) |
+| Branch                | `main`                                                                                                               |
+| Last updated          | 2026-11-02 (AI studio demo track, ADR-056)                                                                           |
+| Blockers              | None. Owner input welcome on ADR-008, ADR-009, ADR-010, ADR-011; please confirm ADR-021 (SeaweedFS).                 |
 
 ## Status legend
 
@@ -134,6 +134,15 @@ _(date — iteration — what changed — why — ADR link)_
 ## Session log
 
 _Newest first. One entry per session. Keep entries short but sufficient for another machine to resume._
+
+### 2026-12-12 — G4 part 1: kurta, anarkali, choli, kali skirts, Indian sizes (ADR-107)
+
+- Owner said "next" without naming an Indian size chart source: applied the documented default — Indian sizes `in` built as **provisional** (bust / chest from the label, the rest from the body chart), labelled so in the editor.
+- Spec: `topType` kurta / choli, skirt `kali`, necklines `round_slit` / `v_placket`, closures `front_hooks` / `back_hooks`, optional `kalis`, `hemWidthMm`, `canCan`, `backStyle`, `cups`; `indianDefaults()`.
+- Engine: kurta via the dress drafts (one piece or anarkali), side slits both seams, half placket; kali skirt (cone-slice kalis, ghera, can-can, side opening); choli (under-bust length, darts from the hem, hooks, deep U / tie back with dori, cups); seam checks for kalis; flats draw kalis as worn and waistbands across every piece; `cutQuantity` ≤ 48.
+- Reading: types kurta / anarkali / choli / lehenga with aliases and cues; scorecard predicates. BOM: hooks and eyes, latkans, bust cups. Web: new options, count steps, India (provisional) sizes. OpenAPI regenerated (size standard enum).
+- Tests: pattern-model 299 (10 matrix cases, 9 G4 tests), design-ai 62; all 65 lint/typecheck/test tasks green. Flats checked by eye.
+- **Next:** G4 part 2 — bottoms, sherwani / bandhgala / nehru, dupatta and saree (doc 14 handoff).
 
 ### 2026-12-12 — G3 part 2: princess, corset, one-shoulder, cowl, raglan, kimono (ADR-106) — G3 BUILT
 

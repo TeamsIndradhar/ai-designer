@@ -165,6 +165,15 @@ const MEN_INCH = [34, 36, 38, 40, 42, 44, 46, 48].map((i) => menByChestMm(String
 const KID_HEIGHTS = [92, 98, 104, 110, 116, 122, 128, 134, 140, 146, 152, 158, 164];
 const kid = (label: string, h: number): StdSize => ({ label, height: cm(h) });
 
+// G4 (ADR-107): Indian sizes. Women by bust in inches (28–44, the blouse / kurta label), men by
+// chest in inches (36–48), children by age. Only the label's own measurement is set; the rest is
+// interpolated from the body chart. Provisional — to be replaced by an Indian body survey chart
+// once the owner names the source (doc 14, G4 "Size").
+const inWomen = (i: number): StdSize => ({ label: String(i), bust: Math.round(i * 25.4) });
+
+/** Indian sizes are provisional (values follow the body chart, not an Indian survey). */
+export const PROVISIONAL_SYSTEMS: readonly SizeSystem[] = ['in'];
+
 const STANDARDS: Record<
   Exclude<SizeSystem, 'intl' | 'custom'>,
   Record<PatternAudience, StdSize[]>
@@ -180,6 +189,12 @@ const STANDARDS: Record<
     men: MEN_INCH,
     girls: usKids(),
     boys: usKids(),
+  },
+  in: {
+    women: [28, 30, 32, 34, 36, 38, 40, 42, 44].map(inWomen),
+    men: MEN_INCH.slice(1),
+    girls: KID_HEIGHTS.slice(1).map((h, i) => kid(`${i + 2}-${i + 3}y`, h)),
+    boys: KID_HEIGHTS.slice(1).map((h, i) => kid(`${i + 2}-${i + 3}y`, h)),
   },
   eu: {
     women: UK_WOMEN.map(([n, b, w, h]) => women(String(n + 28), b, w, h)),
@@ -211,6 +226,7 @@ export const SIZE_SYSTEM_LABELS: Record<SizeSystem, string> = {
   us: 'US',
   eu: 'EU',
   custom: 'Custom',
+  in: 'India',
 };
 
 const DEFAULTS: Record<Exclude<SizeSystem, 'custom'>, Record<PatternAudience, string>> = {
@@ -218,6 +234,7 @@ const DEFAULTS: Record<Exclude<SizeSystem, 'custom'>, Record<PatternAudience, st
   uk: { women: '12', men: '40', girls: '6-7y', boys: '6-7y' },
   us: { women: '8', men: '40', girls: '6', boys: '6' },
   eu: { women: '40', men: '50', girls: '122', boys: '122' },
+  in: { women: '36', men: '40', girls: '6-7y', boys: '6-7y' },
 };
 
 const kids = (a: PatternAudience) => a === 'girls' || a === 'boys';
