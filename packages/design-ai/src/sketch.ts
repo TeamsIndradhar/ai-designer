@@ -26,6 +26,8 @@ import {
   type PatternSpec,
   patternSpecSchema,
   type PatternStyleInput,
+  type RecipeStep,
+  recipeStepSchema,
   PlacketOptions,
   PleatOptions,
   PocketOptions,
@@ -647,6 +649,8 @@ export const sketchDetailsSchema = z.object({
         details: z.array(z.string().max(200)).max(20).catch([]).default([]),
         /** G2: features no option covers, with where they are and how to make them. */
         unsupported: unsupportedList,
+        /** G5 part 2: recipe steps the AI proposes for those features (validated later). */
+        steps: z.array(z.unknown()).max(12).catch([]).default([]),
       }),
     )
     .catch([])
@@ -935,10 +939,31 @@ export function detailsPrompt(c: SketchClassification, design?: string | null): 
     'boning, an asymmetric hem, a cascade ruffle, a cape, a train, a slit, ruching, bows, embroidery, prints…), each',
     '{ "feature": short name, "where": where on the garment ("left shoulder", "centre front hem"), "suggestion": how to make it }.',
     `suggestion is one of: ${UNSUPPORTED_SUGGESTIONS.map((k) => `${k} (${UNSUPPORTED_SUGGESTION_LABEL[k]})`).join('; ')}.`,
+    ...RECIPE_PROMPT,
   ]
     .filter((l) => l !== null)
     .join('\n');
 }
+
+/** G5 part 2 (ADR-110): how to propose recipe steps (only these ops, pieces, seams, landmarks). */
+const RECIPE_PROMPT = [
+  'steps (optional, at most 6 a garment): for an unsupported feature that is a pattern change, propose recipe steps',
+  'that make it. Each step: { "op", "piece", … } with op one of:',
+  '  style_line { from, to, via?, name } — a seam line cutting the piece (yoke, panel, asymmetric seam);',
+  '  move_dart { dart: 0 | "bust", to } — move a dart to a point on a seam;',
+  '  add_fullness { seam, amountMm, slashes } — flare or gathers spread into a seam;',
+  '  unfold {} — cut the piece whole so left and right can differ (needed before an asymmetric reshape);',
+  '  reshape { seam, through: [anchors] } — redraw a hem or neckline through points;',
+  '  add_panel { kind: ruffle | cascade | godet, from, to, depthMm, name } — a ruffle or cascade sewn along a line, a godet set into a slit up from the hem;',
+  '  join { with, seam, withSeam } — join two pieces along a seam.',
+  'Anchors: { "seam": name, "at": 0–1 } (0 = top of a vertical seam, centre-front end of a horizontal one) or',
+  '{ "landmark": cf_neck | hps | shoulder_point | underarm | side_waist | cf_waist | side_hip | cf_hem | side_hem | bust_point },',
+  'optionally with "offset": { "x", "y" } in mm (y down; front x > 0 is the wearer\'s left after unfold).',
+  'Pieces and seams: dress with a waist seam: bodice_front / bodice_back (neck, shoulder, armhole, side, waist, cf / cb),',
+  'skirt_front / skirt_back (waist, side, hem, cf / cb); tops, jackets, kurtas and shift dresses: front / back (neck,',
+  'shoulder, armhole, side, hem, cf / cb); skirts: skirt_front / skirt_back; trousers: trouser_front / trouser_back',
+  '(waist, outseam, inseam, hem); sleeves: sleeve (cap, underarm, hem). Never invent other names; leave steps out when unsure.',
+];
 
 export const SKETCH_DETAILS_SHAPE = `{
   "garments": [
@@ -1439,6 +1464,14 @@ export function specFromSketch(
       details: leftovers.map((u) => u.feature),
       unsupported: leftovers,
     });
+    // G5 part 2: recipe steps the AI proposed (validated; always `proposed`, rule 3).
+    const steps = aiSteps(d?.steps ?? [], family, style);
+    if (steps.length) {
+      style['recipe'] = [...((style['recipe'] as RecipeStep[] | undefined) ?? []), ...steps];
+      notes.push(
+        `${g.label}: ${steps.length} AI-proposed recipe step${steps.length > 1 ? 's' : ''} — check ${steps.length > 1 ? 'them' : 'it'} in Style → Recipe`,
+      );
+    }
     specs.push({ key, family, style: style as PatternStyleInput });
     if (leftovers.length)
       notes.push(
@@ -1483,6 +1516,51 @@ function uniqueKey(base: string, used: Set<string>): string {
   let k = base;
   for (let i = 2; used.has(k) || k === 'main'; i++) k = `${base}_${i}`;
   return k;
+}
+
+/** The drafting templates a garment of this family and style has (what AI steps may name). */
+function piecesFor(family: PatternFamily, style: Record<string, unknown>): string[] {
+  const waisted =
+    (family === 'dress' && style['waistSeam'] !== false && !style['yoke']) ||
+    (family === 'top' && style['topType'] === 'kurta' && style['skirt'] === 'kali');
+  const sleeve = style['sleeve'] && style['sleeve'] !== 'none' ? ['sleeve'] : [];
+  switch (family) {
+    case 'skirt':
+      return ['skirt_front', 'skirt_back'];
+    case 'trousers':
+    case 'dungarees':
+      return ['trouser_front', 'trouser_back'];
+    case 'jumpsuit':
+      return ['bodice_front', 'bodice_back', 'trouser_front', 'trouser_back', ...sleeve];
+    default:
+      return waisted
+        ? ['bodice_front', 'bodice_back', 'skirt_front', 'skirt_back', ...sleeve]
+        : ['front', 'back', ...sleeve];
+  }
+}
+
+/** Proposed recipe steps from the reading: valid ones only, numbered `ai1…`, at most 6. */
+export function aiSteps(
+  raw: readonly unknown[],
+  family: PatternFamily,
+  style: Record<string, unknown>,
+): RecipeStep[] {
+  const pieces = piecesFor(family, style);
+  const taken = new Set(((style['recipe'] as RecipeStep[] | undefined) ?? []).map((x) => x.id));
+  const out: RecipeStep[] = [];
+  let n = 0;
+  for (const x of raw) {
+    if (out.length >= 6) break;
+    if (!x || typeof x !== 'object') continue;
+    let id = `ai${++n}`;
+    while (taken.has(id)) id = `ai${++n}`;
+    const r = recipeStepSchema.safeParse({ ...x, id, source: 'ai', status: 'proposed' });
+    if (!r.success || !pieces.includes(r.data.piece)) continue;
+    if (r.data.op === 'join' && !pieces.includes(r.data.with)) continue;
+    taken.add(id);
+    out.push(r.data);
+  }
+  return out;
 }
 
 /** Options that do not apply to the family, and combinations the engine needs. */

@@ -36,8 +36,8 @@ the upper checklist (A), nothing in B, a raglan block that reshapes bodice armho
   sizes (G4) are provisional: bust / chest from the label, the rest from those charts.
 - Blocks are standard flat-pattern drafts: good starting patterns, not fitted production patterns
   (status stays _provisional_ until a pattern maker confirms).
-- Style recipes (G5 part 1) have no tool to add steps in the editor yet, no panels (ruffle,
-  cascade, godet) and no AI-proposed steps — part 2.
+- Style recipes (G5) cannot yet be recorded from the editor's tools (part 3); steps come from the AI
+  reading or the spec.
 - Not drafted yet: draped dhotis and pre-stitched sarees (a dhoti is a pleated trouser, a saree a
   textile in the bill of materials); high-low hems, trains and basque dips on kali skirts; side slits
   on flats;

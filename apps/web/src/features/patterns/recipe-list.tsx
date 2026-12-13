@@ -12,6 +12,8 @@ const OP_LABEL: Record<RecipeStep['op'], string> = {
   unfold: 'Unfold',
   reshape: 'Reshape',
   extension: 'Extension',
+  add_panel: 'Panel',
+  join: 'Join',
 };
 
 const human = (s: string) => s.replaceAll('_', ' ');
@@ -34,6 +36,10 @@ export function stepSummary(s: RecipeStep): string {
       return `${on}: ${human(s.seam)} through ${s.through.map(anchor).join(', ')}`;
     case 'extension':
       return `${on}: ${human(s.kind)} on the ${human(s.seam)}`;
+    case 'add_panel':
+      return `${s.name ?? human(s.kind)} on ${on}: ${anchor(s.from)} → ${anchor(s.to)}, ${s.depthMm} mm`;
+    case 'join':
+      return `${human(s.with)} joined to ${on} (${human(s.withSeam)} → ${human(s.seam)})`;
   }
 }
 

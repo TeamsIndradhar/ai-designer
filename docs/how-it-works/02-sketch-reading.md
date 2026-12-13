@@ -92,7 +92,9 @@ kalis, waist position, length to the floor, slits, slit / placket necks), choli 
 and lehenga (skirt: kalis, can-can); a lehenga choli is read as two garments. Part 2 adds churidar,
 salwar, palazzo, sharara, gharara and dhoti (bottoms), sherwani / achkan, bandhgala and nehru jacket;
 a dupatta or saree becomes a textile of the spec (bill of materials) — a saree also brings a choli and
-a drawstring petticoat. Jackets are also asked: lapel (notched · peak · shawl), breasted (single · double), back belt; trousers:
+a drawstring petticoat. G5: for features no option covers, pass 2 may also propose **recipe steps**
+(style line, dart move, fullness, unfold, reshape, panel, join, extension) on the garment's own pieces
+and seams; valid ones are added to the recipe as _proposed_. Jackets are also asked: lapel (notched · peak · shawl), breasted (single · double), back belt; trousers:
 side adjusters; the sleeve style includes two_piece and the leg harem / extra_wide.
 
 ## Pass 2 — the checklist (`sketch_details`)

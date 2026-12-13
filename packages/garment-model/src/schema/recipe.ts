@@ -100,6 +100,31 @@ export const recipeStepSchema = z.discriminatedUnion('op', [
     kind: z.enum(['button_stand', 'grown_on_placket', 'wrap']),
     widthMm: z.number().min(5).max(300).optional(),
   }),
+  /**
+   * G5 part 2: a panel sewn along a line of the piece — a gathered ruffle, a cascade (a circular
+   * flounce narrowing towards its end) or a godet (a flared wedge set into a slit up from the hem).
+   */
+  z.object({
+    ...base,
+    op: z.literal('add_panel'),
+    kind: z.enum(['ruffle', 'cascade', 'godet']),
+    /** The line it is sewn along (a godet: from the top of its slit down to the hem). */
+    from: recipeAnchorSchema,
+    to: recipeAnchorSchema,
+    /** Ruffle / cascade: finished width; godet: width added at the hem. */
+    depthMm: z.number().min(20).max(1500),
+    /** Ruffle: fabric length ÷ line length. */
+    gather: z.number().min(1).max(4).default(2),
+    name: z.string().trim().min(1).max(60).optional(),
+  }),
+  /** Join another piece onto this one along a seam (a yoke back onto its body…). */
+  z.object({
+    ...base,
+    op: z.literal('join'),
+    with: z.string().trim().min(1).max(60),
+    seam: z.string().trim().min(1).max(40),
+    withSeam: z.string().trim().min(1).max(40),
+  }),
 ]);
 export type RecipeStep = z.infer<typeof recipeStepSchema>;
 export type RecipeStepInput = z.input<typeof recipeStepSchema>;

@@ -123,12 +123,16 @@ After the block and the options are drafted, the garment's **recipe** — an ord
 piece along a line; the part beyond it becomes a piece of its own, template `<piece>~<id>`,
 `partOf: <piece>`, new seam `style_<id>` on both sides), **move dart**, **add fullness** (slash and
 spread, slashes placed on the drafted seam and spread from the outside in), **unfold**, **reshape**
-(a smooth curve through anchored points) and **extension**. Every point is an **anchor** — a
+(a smooth curve through anchored points), **extension**, **panel** (a gathered ruffle, a narrowing
+cascade or a godet set into a slit, sewn along an anchored line: a new piece plus a placement line
+on its base, drawn on the flats) and **join** (two pieces become one). Every point is an **anchor** — a
 fraction along a named seam (0 = the top of a vertical seam, the centre-line end of a horizontal one)
 or a landmark (centre-front neck, shoulder point, underarm, side waist, bust point, centre hem…),
 optionally nudged in mm — resolved on the piece as drafted for this size, so a recipe replays on
 every redraft, size change, grading and per-size bill of materials. A step that cannot be applied is
-skipped with a note; AI-proposed steps are drafted but marked _AI proposed — check_ until accepted.
+skipped with a note; AI-proposed steps (the sketch reading may propose up to 6 a garment for features no option covers,
+checked against the garment's pieces and seams) are drafted but marked _AI proposed — check_ until
+accepted.
 Flats and seam checks treat a recipe part as part of its piece.
 
 ## 4. Sets (co-ords)

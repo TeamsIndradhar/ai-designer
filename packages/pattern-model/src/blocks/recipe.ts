@@ -16,10 +16,10 @@ import {
   spreadFrom,
   unfoldPiece,
 } from '../cad/construct.js';
-import { nodesFromPolyline, reshapePiece, splitPiece } from '../cad/ops.js';
+import { joinPieces, nodesFromPolyline, reshapePiece, splitPiece } from '../cad/ops.js';
 import { attachPath } from '../cad/path.js';
 
-import { type DraftPiece, edgePoints, P, quadPts } from './geom.js';
+import { type DraftPiece, edgePoints, mark, Outline, P, piece, quadPts, rect } from './geom.js';
 import type { Ctx } from './resolve.js';
 
 /**
@@ -311,7 +311,131 @@ const LABEL: Record<RecipeStep['op'], string> = {
   unfold: 'unfold',
   reshape: 'reshape',
   extension: 'extension',
+  add_panel: 'panel',
+  join: 'join',
 };
+
+/** Panel kinds as numbers in the panel piece's inputs (the flats draw them by kind). */
+export const PANEL_KINDS = ['ruffle', 'cascade', 'godet'] as const;
+
+/** The line between two anchors: along the seam when both are on the same seam, else straight. */
+function lineBetween(d: DraftPiece, a: RecipeAnchor, A: Pt, B: Pt): Pt[] {
+  void a;
+  for (const e of d.edges) {
+    const run = seamRun(d, e.name);
+    if (!run) continue;
+    const near = (q: Pt) => run.some((x, i) => i > 0 && segDist(q, run[i - 1]!, x) < 0.8);
+    if (!near(A) || !near(B)) continue;
+    // Arc positions of A and B along the run; keep the stretch between them.
+    const pos = (q: Pt) => {
+      let best = 0;
+      let bd = Infinity;
+      let acc = 0;
+      for (let i = 1; i < run.length; i++) {
+        const dd = segDist(q, run[i - 1]!, run[i]!);
+        if (dd < bd) {
+          bd = dd;
+          best = acc + dist(run[i - 1]!, q);
+        }
+        acc += dist(run[i - 1]!, run[i]!);
+      }
+      return best;
+    };
+    const [s0, s1] = [pos(A), pos(B)];
+    const lo = Math.min(s0, s1);
+    const hi = Math.max(s0, s1);
+    const out: Pt[] = [];
+    let acc = 0;
+    for (let i = 0; i < run.length; i++) {
+      if (i) acc += dist(run[i - 1]!, run[i]!);
+      if (acc > lo && acc < hi) out.push(run[i]!);
+    }
+    const pts = [s0 <= s1 ? A : B, ...out, s0 <= s1 ? B : A];
+    return s0 <= s1 ? pts : pts.reverse();
+  }
+  return [A, B];
+}
+
+const polyLen = (pts: readonly Pt[]) =>
+  pts.reduce((t, q, i) => (i ? t + dist(pts[i - 1]!, q) : 0), 0);
+
+/** The panel piece of an `add_panel` step (own coordinates). */
+function panelPiece(
+  step: Extract<RecipeStep, { op: 'add_panel' }>,
+  template: string,
+  L: number,
+  pair: boolean,
+  base: string,
+): DraftPiece {
+  const cut = pair ? 2 : 1;
+  const inputs = {
+    panel: PANEL_KINDS.indexOf(step.kind),
+    length: Math.round(L),
+    depth: step.depthMm,
+  };
+  if (step.kind === 'ruffle') {
+    const w = Math.round(L * step.gather);
+    return piece(
+      template,
+      step.name ?? 'Ruffle',
+      rect(w, step.depthMm, ['seam', 'end', 'edge', 'end_b']),
+      {
+        cutQuantity: cut,
+        grainline: { from: P(20, step.depthMm / 2), to: P(w - 20, step.depthMm / 2) },
+        markings: [mark('gather', [P(15, 0), P(w - 15, 0)], `gather to ${Math.round(L)} mm`)],
+        notes: [
+          `Cut ${cut}; gathered and sewn along the ${step.kind} line on ${base}; edge hemmed`,
+        ],
+        inputs: { ...inputs, gather: step.gather },
+      },
+    );
+  }
+  if (step.kind === 'cascade') {
+    // A spiral flounce: the inner edge (sewn) is the line; the width narrows to 30 % at its end.
+    const turn = Math.PI * 1.5;
+    const r0 = L / turn;
+    const n = 36;
+    const inner: Pt[] = [];
+    const outer: Pt[] = [];
+    for (let i = 0; i <= n; i++) {
+      const t = (turn * i) / n;
+      const w = step.depthMm * (1 - 0.7 * (i / n));
+      inner.push(P(r0 * Math.sin(t), -r0 * Math.cos(t)));
+      outer.push(P((r0 + w) * Math.sin(t), -(r0 + w) * Math.cos(t)));
+    }
+    const o = new Outline(inner[0]!);
+    o.poly('seam', inner.slice(1))
+      .line('end', outer[n]!)
+      .poly('edge', [...outer].reverse().slice(1));
+    const sh = o.close('end_b');
+    return piece(template, step.name ?? 'Cascade', sh, {
+      cutQuantity: cut,
+      grainline: { from: P(0, -r0 - step.depthMm * 0.5), to: P(0, -r0 - step.depthMm * 0.5 + 60) },
+      notes: [
+        `Cut ${cut}; inner edge sewn along the cascade line on ${base} (no gathers); edge rolled`,
+      ],
+      inputs,
+    });
+  }
+  // Godet: a wedge as long as the slit, as wide at the hem as asked.
+  const R = L;
+  const phi = Math.min(Math.PI * 0.9, step.depthMm / Math.max(1, R));
+  const n = 16;
+  const arc: Pt[] = [];
+  for (let i = 0; i <= n; i++) {
+    const t = -phi / 2 + (phi * i) / n;
+    arc.push(P(R * Math.sin(t), R * Math.cos(t)));
+  }
+  const o = new Outline(P(0, 0));
+  o.line('side_b', arc[0]!).poly('hem', arc.slice(1));
+  const sh = o.close('side');
+  return piece(template, step.name ?? 'Godet', sh, {
+    cutQuantity: cut,
+    grainline: { from: P(0, 20), to: P(0, R - 20) },
+    notes: [`Cut ${cut}; set into the godet slit on ${base}, point at the top of the slit`],
+    inputs,
+  });
+}
 
 /** Applies a garment's recipe to its drafted parts (in place). */
 export function applyRecipe(ctx: Ctx, parts: PartLike[]): void {
@@ -440,6 +564,43 @@ export function applyRecipe(ctx: Ctx, parts: PartLike[]): void {
           const r = reshapePiece(pc, nodesFromPolyline(line, 0.3));
           if (!r) return fail('the new line does not fit the piece');
           replace([tag(fromPiece(r.piece, d))]);
+          return;
+        }
+        case 'add_panel': {
+          const a = at(step.from);
+          const b = at(step.to);
+          if (typeof a === 'string') return fail(a);
+          if (typeof b === 'string') return fail(b);
+          const line = lineBetween(d, step.from, a, b);
+          const L = polyLen(line);
+          if (L < 20) return fail('the line is too short');
+          const tplP = `${d.template}~${step.id}`;
+          const pair = !!d.foldLine || d.mirrored;
+          const label =
+            step.kind === 'godet' ? `godet slit [${step.id}]` : `${step.kind} line [${step.id}]`;
+          const based: DraftPiece = { ...d, markings: [...d.markings, mark('line', line, label)] };
+          where.pieces.splice(
+            where.pieces.indexOf(d),
+            1,
+            tag(based),
+            tag(panelPiece(step, tplP, L, pair, d.name)),
+          );
+          return;
+        }
+        case 'join': {
+          const other = parts.flatMap((x) => x.pieces).find((x) => x.template === step.with);
+          if (!other) return fail(`no piece "${step.with}" to join`);
+          const r = joinPieces(pc, toPiece(other), step.seam, step.withSeam);
+          if (!r) return fail('the two seams cannot be joined');
+          for (const x of parts) {
+            const k = x.pieces.indexOf(other);
+            if (k >= 0) x.pieces.splice(k, 1);
+          }
+          replace([tag(fromPiece(r.piece, d, { template: d.template }))]);
+          if (Math.abs(r.lengthDiffMm) > 3)
+            ctx.notes.push(
+              `Recipe step ${i + 1}: the joined seams differ by ${Math.round(r.lengthDiffMm)} mm — ease them`,
+            );
           return;
         }
         case 'extension': {

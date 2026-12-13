@@ -5,6 +5,7 @@ import {
   PatternFamilies,
   type PatternSpec,
   type PatternStyle,
+  type RecipeStep,
 } from '@ai-designer/garment-model';
 import { z } from 'zod';
 
@@ -85,6 +86,8 @@ export function targetFamily(word: string): TargetFamily {
 export function nearestTodayFamily(f: TargetFamily): PatternFamily | null {
   return f in NEAREST_TODAY ? (NEAREST_TODAY[f] ?? null) : (f as PatternFamily);
 }
+
+const hasStep = (s: PatternStyle, f: (x: RecipeStep) => boolean) => (s.recipe ?? []).some(f);
 
 type StylePredicate = (s: PatternStyle, f: PatternFamily, spec: PatternSpec) => boolean;
 
@@ -167,12 +170,21 @@ export const EVAL_FEATURES: Record<string, { words: RegExp; option?: StylePredic
     words: /high[- ]?low|asymmetric(al)? hem|dipped hem/i,
     option: (s, f) => skirted(f) && s.hemLine === 'high_low',
   },
-  asymmetric: { words: /asymmetr/i },
+  // G5 part 2: recipe steps count as drafted options.
+  asymmetric: { words: /asymmetr/i, option: (s) => hasStep(s, (x) => x.op === 'unfold') },
   wrap: { words: /wrap/i, option: (s) => s.wrap },
   drape: { words: /drap|swag|sash|twist/i },
   ruching: { words: /ruch|shirr|gathered bodice/i },
-  cascade_ruffle: { words: /cascad|flounce|waterfall/i },
-  ruffles: { words: /ruffle|frill|flounce/i, option: (s) => s.ruffles.length > 0 },
+  cascade_ruffle: {
+    words: /cascad|flounce|waterfall/i,
+    option: (s) => hasStep(s, (x) => x.op === 'add_panel' && x.kind === 'cascade'),
+  },
+  ruffles: {
+    words: /ruffle|frill|flounce/i,
+    option: (s) =>
+      s.ruffles.length > 0 ||
+      hasStep(s, (x) => x.op === 'add_panel' && (x.kind === 'ruffle' || x.kind === 'cascade')),
+  },
   overskirt: { words: /overskirt|over[- ]?skirt|overlay|open[- ]front skirt/i },
   cape: { words: /cape|cloak/i },
   cape_sleeve: {

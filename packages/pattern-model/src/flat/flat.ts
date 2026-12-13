@@ -870,6 +870,82 @@ function draw(pieces: readonly PatternPiece[], view: FlatView, opts: FlatOptions
       marks.push(...markingMarks(part, w).map((m) => (side ? { ...m, at: own(m.at) } : m)));
     }
 
+  // G5 part 2: recipe panels (ruffle, cascade, godet) along their line on the placed base piece.
+  for (const pp of pieces) {
+    const t = pp.draft?.template ?? '';
+    const kind = pp.draft?.inputs?.['panel'];
+    if (kind === undefined || !t.includes('~') || drawn.has(pp.pieceId)) continue;
+    const id = t.slice(t.lastIndexOf('~') + 1);
+    const g = groups.get(baseTemplate(t.slice(0, t.lastIndexOf('~'))));
+    if (!g?.place) continue;
+    const part = g.parts.find((x) =>
+      (x.piece.markings ?? []).some((m) => (m.label ?? '').endsWith(`[${id}]`)),
+    );
+    const m = part?.piece.markings?.find((x) => (x.label ?? '').endsWith(`[${id}]`));
+    if (!part || !m || m.points.length < 2) continue;
+    const w = compose(part.darts, g.place);
+    const line = m.points.map(w);
+    const depth = pp.draft?.inputs?.['depth'] ?? 100;
+    const base = { pieceId: pp.pieceId, name: pp.name, template: t, role: 'band' as FlatRole };
+    let poly: Pt[];
+    const folds: Pt[][] = [];
+    if (kind === 2) {
+      // Godet: a flared wedge from the top of the slit, wider than the hem it is set into.
+      const apex = line[0]!.y < line[line.length - 1]!.y ? line[0]! : line[line.length - 1]!;
+      const hem = apex === line[0] ? line[line.length - 1]! : line[0]!;
+      const half = Math.min(depth * 0.35, 160);
+      poly = [apex, { x: hem.x + half, y: hem.y + 12 }, { x: hem.x - half, y: hem.y + 12 }];
+      folds.push([apex, { x: hem.x, y: hem.y + 12 }]);
+    } else {
+      const total = polyLength(line);
+      const fine = Array.from({ length: 25 }, (_, i) => pointAlong(line, (total * i) / 24));
+      const a0 = fine[0]!;
+      const a1 = fine[fine.length - 1]!;
+      // Hangs down from a level line; off to the side (away from the centre) from a steep one.
+      const steep = Math.abs(a1.y - a0.y) > Math.abs(a1.x - a0.x);
+      const midX = (a0.x + a1.x) / 2;
+      const off = (q: Pt, i: number, d: number): Pt => {
+        if (!steep) return { x: q.x, y: q.y + d };
+        const p0 = fine[Math.max(0, i - 1)]!;
+        const p1 = fine[Math.min(fine.length - 1, i + 1)]!;
+        const t = norm(sub(p1, p0));
+        let nrm = { x: -t.y, y: t.x };
+        if (Math.sign(nrm.x || 1) !== Math.sign(midX || 1)) nrm = mul(nrm, -1);
+        return add(q, mul(nrm, d));
+      };
+      const lower = fine.map((q, i) =>
+        off(q, i, kind === 1 ? depth * (1 - 0.7 * (i / 24)) : depth),
+      );
+      // A little flare at the free edge of a level ruffle.
+      const cx = fine.reduce((t2, q) => t2 + q.x, 0) / fine.length;
+      const flared = steep ? lower : lower.map((q) => ({ x: cx + (q.x - cx) * 1.08, y: q.y }));
+      poly = [...fine, ...[...flared].reverse()];
+      const k = Math.max(3, Math.round(total / (kind === 0 ? 45 : 140)));
+      const lowLen = polyLength(flared);
+      for (let i = 1; i < k; i++) {
+        const a = pointAlong(fine, (total * i) / k);
+        const b2 = pointAlong(flared, (lowLen * i) / k);
+        folds.push(kind === 0 ? [a, add(a, mul(sub(b2, a), 0.25))] : [a, b2]);
+      }
+    }
+    const copies = emit(
+      g,
+      { ...part, piece: { ...part.piece, pieceId: pp.pieceId, name: pp.name } },
+      poly,
+      'band',
+    ).map((c) => ({ ...c, ...base, points: c.points }));
+    shapes.push(...copies);
+    // (On a whole piece the lines are its own: not mirrored onto the other half.)
+    for (const f of folds)
+      lines.push({
+        kind: kind === 0 ? 'gather' : 'fold',
+        points: f,
+        over: shapes.length,
+        ...(part.half ? {} : { solo: true }),
+      });
+    drawn.add(pp.pieceId);
+  }
+
   // 2. Bands along a seam of a placed piece.
   for (const g of all.filter((x) => recipeOf(x.key).role === 'band')) {
     const r = recipeOf(g.key);

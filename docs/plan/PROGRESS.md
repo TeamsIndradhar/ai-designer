@@ -4,13 +4,13 @@
 
 ## Current pointer
 
-| Field                 | Value                                                                                                                    |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| **Current iteration** | **Designer garments G1–G7** ([`14-designer-garments.md`](14-designer-garments.md)); R4 part 2 waits; I22 paused          |
-| Status                | `in_progress` — G1, G2, G7, G3, G4, G5 part 1 built (ADR-101, 103–109); next **G5 part 2** (panels, recording, AI steps) |
-| Branch                | `main`                                                                                                                   |
-| Last updated          | 2026-11-02 (AI studio demo track, ADR-056)                                                                               |
-| Blockers              | None. Owner input welcome on ADR-008, ADR-009, ADR-010, ADR-011; please confirm ADR-021 (SeaweedFS).                     |
+| Field                 | Value                                                                                                                  |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| **Current iteration** | **Designer garments G1–G7** ([`14-designer-garments.md`](14-designer-garments.md)); R4 part 2 waits; I22 paused        |
+| Status                | `in_progress` — G1, G2, G7, G3, G4, G5 parts 1–2 built (ADR-101, 103–110); next **G5 part 3** (recording, C-tier eval) |
+| Branch                | `main`                                                                                                                 |
+| Last updated          | 2026-11-02 (AI studio demo track, ADR-056)                                                                             |
+| Blockers              | None. Owner input welcome on ADR-008, ADR-009, ADR-010, ADR-011; please confirm ADR-021 (SeaweedFS).                   |
 
 ## Status legend
 
@@ -134,6 +134,14 @@ _(date — iteration — what changed — why — ADR link)_
 ## Session log
 
 _Newest first. One entry per session. Keep entries short but sufficient for another machine to resume._
+
+### 2026-12-13 — G5 part 2: recipe panels, joins, AI-proposed steps (ADR-110)
+
+- `add_panel` (ruffle / cascade / godet along an anchored line; placement marking on the base; panel piece `<piece>~<id>`; flats draw it on the base) and `join` (editor join; joined piece removed).
+- Reading: pass 2 may propose `steps` (prompt lists the ops, anchors, landmarks, pieces and seams); `aiSteps` validates, renumbers `ai1…`, forces `source: ai` / `status: proposed`, adds them to the recipe with a note. Scorecard counts unfold / cascade / ruffle steps.
+- Web: Recipe list labels the new steps.
+- Tests: pattern-model 336 (3 new recipe tests), design-ai 66; all 65 lint/typecheck/test tasks green. Flats checked by eye.
+- **Next:** G5 part 3 — recording editor hand edits as recipe steps; C-tier evaluation (owner runs).
 
 ### 2026-12-13 — G5 part 1: style recipes — design and engine (ADR-109)
 

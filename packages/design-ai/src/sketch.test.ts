@@ -657,3 +657,48 @@ describe('G4 part 2 in the reading (ADR-108)', () => {
     expect(spec.textiles?.map((t) => t.kind)).toEqual(['dupatta']);
   });
 });
+
+describe('AI-proposed recipe steps (ADR-110)', () => {
+  it('keeps valid steps on known pieces, always proposed, and drops the rest', () => {
+    const c = sketchClassificationSchema.parse({
+      gender: 'female',
+      garments: [{ type: 'dress', section: 'full', label: 'Asymmetric dress' }],
+      label: 'Dress',
+    });
+    const d = sketchDetailsSchema.parse({
+      garments: [
+        {
+          index: 0,
+          style: { waistSeam: true, skirt: 'a_line' },
+          unsupported: [
+            { feature: 'Cascade ruffle', where: 'left front skirt', suggestion: 'add_panel' },
+          ],
+          steps: [
+            { op: 'unfold', piece: 'skirt_front' },
+            {
+              op: 'add_panel',
+              kind: 'cascade',
+              piece: 'skirt_front',
+              from: { seam: 'waist', at: 0.8 },
+              to: { landmark: 'cf_hem' },
+              depthMm: 180,
+              status: 'accepted',
+            },
+            { op: 'unfold', piece: 'collar' },
+            { op: 'teleport', piece: 'skirt_front' },
+            'not a step',
+          ],
+        },
+      ],
+    });
+    const { spec, notes } = specFromSketch(c, d, { audience: null, size: null });
+    const recipe = spec.style.recipe!;
+    expect(recipe.map((s) => [s.id, s.op])).toEqual([
+      ['ai1', 'unfold'],
+      ['ai2', 'add_panel'],
+    ]);
+    expect(recipe.every((s) => s.source === 'ai' && s.status === 'proposed')).toBe(true);
+    expect(notes.join(' ')).toMatch(/2 AI-proposed recipe steps/);
+    expect(detailsPrompt(c)).toMatch(/add_panel \{ kind: ruffle \| cascade \| godet/);
+  });
+});

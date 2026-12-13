@@ -183,3 +183,86 @@ describe('style recipes (ADR-109)', () => {
     expect(flats.front.drawn).toContain(part.pieceId);
   });
 });
+
+describe('style recipes part 2 (ADR-110)', () => {
+  const ruffle: RecipeStepInput = {
+    id: 'r1',
+    piece: 'skirt_front',
+    op: 'add_panel',
+    kind: 'ruffle',
+    from: { seam: 'hem', at: 0 },
+    to: { seam: 'hem', at: 1 },
+    depthMm: 120,
+    gather: 2,
+    name: 'Hem ruffle',
+  };
+
+  it('adds a gathered ruffle along the hem, marked on the piece and drawn on the flats', () => {
+    const ps = pieces(skirt([ruffle]));
+    const front = tpl(ps, 'skirt_front')!;
+    const panel = tpl(ps, 'skirt_front~r1')!;
+    expect(panel.name).toBe('Hem ruffle');
+    expect(panel.cutQuantity).toBe(2); // the skirt front is cut on the fold
+    expect(panel.partOf).toBeUndefined();
+    const line = front.markings!.find((m) => m.label === 'ruffle line [r1]')!;
+    const L = line.points.reduce(
+      (t, q, i) =>
+        i ? t + Math.hypot(q.x - line.points[i - 1]!.x, q.y - line.points[i - 1]!.y) : 0,
+      0,
+    );
+    expect(Math.abs(L - edgeLen(front, 'hem'))).toBeLessThan(3);
+    expect(Math.abs(edgeLen(panel, 'seam') - 2 * L)).toBeLessThan(3);
+    const flats = garmentFlats(ps);
+    expect(flats.front.drawn).toContain(panel.pieceId);
+    expect(flats.notDrawn).toEqual([]);
+  });
+
+  it('adds a cascade (narrowing spiral) and a godet set into a slit', () => {
+    const ps = pieces(
+      skirt([
+        {
+          ...ruffle,
+          kind: 'cascade',
+          from: { seam: 'waist', at: 0.8 },
+          to: { landmark: 'cf_hem' },
+        },
+        {
+          id: 'g',
+          piece: 'skirt_back',
+          op: 'add_panel',
+          kind: 'godet',
+          from: { seam: 'side', at: 0.6 },
+          to: { seam: 'side', at: 1 },
+          depthMm: 300,
+        },
+      ]),
+    );
+    const cascade = tpl(ps, 'skirt_front~r1')!;
+    expect(edgeLen(cascade, 'end')).toBeLessThan(120 * 0.35);
+    const godet = tpl(ps, 'skirt_back~g')!;
+    expect(edgeLen(godet, 'hem')).toBeGreaterThan(290);
+    expect(tpl(ps, 'skirt_back')!.markings!.some((m) => m.label === 'godet slit [g]')).toBe(true);
+  });
+
+  it('joins a shirt back yoke onto the back', () => {
+    const spec: PatternSpecInput = {
+      family: 'top',
+      audience: 'men',
+      size: 'L',
+      style: {
+        topType: 'shirt',
+        yoke: true,
+        collar: 'shirt',
+        closure: 'front_buttons',
+        recipe: [
+          { id: 'j', piece: 'back', op: 'join', with: 'yoke', seam: 'seam', withSeam: 'seam' },
+        ],
+      },
+    };
+    const ps = pieces(spec);
+    expect(tpl(ps, 'yoke')).toBeUndefined();
+    const back = tpl(ps, 'back')!;
+    expect(back.edges!.some((e) => e.name === 'shoulder')).toBe(true);
+    expect(bad(spec)).toEqual([]);
+  });
+});
