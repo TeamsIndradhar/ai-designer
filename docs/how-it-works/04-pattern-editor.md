@@ -71,6 +71,12 @@ API `designs/save-points.*` (table `working_copy_checkpoints`) and the restore i
 | → the engine drafts **all** pieces again (`useRedraft` → `draftPattern` → `draftToState` → `set_pattern_draft`) | → only that piece changes (`replace_pattern_pieces`); it becomes **edited** (`source: user`)            |
 | Hand-edited pieces are kept (banner: _Redraft them from the measurements_)                                      | A per-seam allowance change does not mark the piece edited                                              |
 
+**Keep as a recipe step** (G5, ADR-111): after a cut along a line, a cut-away / added area, a dart
+move or split, added fullness, an extension or a join on a piece that was drafted and not yet
+edited, a bar above the canvas asks _keep it as a recipe step?_. Keeping it adds the step to the
+garment's recipe (points tied to seams and landmarks) and redrafts those pieces from it — the change
+then follows every size and style change. A step that would not replay is refused with the reason.
+
 ## The CAD canvas (`features/patterns/cad/`)
 
 - **Real scale**: the canvas works in millimetres; rulers top and left (cm / mm / in); adaptive grid;

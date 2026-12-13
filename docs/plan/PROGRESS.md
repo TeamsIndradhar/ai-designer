@@ -4,13 +4,13 @@
 
 ## Current pointer
 
-| Field                 | Value                                                                                                                  |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| **Current iteration** | **Designer garments G1–G7** ([`14-designer-garments.md`](14-designer-garments.md)); R4 part 2 waits; I22 paused        |
-| Status                | `in_progress` — G1, G2, G7, G3, G4, G5 parts 1–2 built (ADR-101, 103–110); next **G5 part 3** (recording, C-tier eval) |
-| Branch                | `main`                                                                                                                 |
-| Last updated          | 2026-11-02 (AI studio demo track, ADR-056)                                                                             |
-| Blockers              | None. Owner input welcome on ADR-008, ADR-009, ADR-010, ADR-011; please confirm ADR-021 (SeaweedFS).                   |
+| Field                 | Value                                                                                                           |
+| --------------------- | --------------------------------------------------------------------------------------------------------------- |
+| **Current iteration** | **Designer garments G1–G7** ([`14-designer-garments.md`](14-designer-garments.md)); R4 part 2 waits; I22 paused |
+| Status                | `in_progress` — G1, G2, G7, G3, G4, G5 built (ADR-101, 103–111); next **G6** (layers, overlays, drapes)         |
+| Branch                | `main`                                                                                                          |
+| Last updated          | 2026-11-02 (AI studio demo track, ADR-056)                                                                      |
+| Blockers              | None. Owner input welcome on ADR-008, ADR-009, ADR-010, ADR-011; please confirm ADR-021 (SeaweedFS).            |
 
 ## Status legend
 
@@ -134,6 +134,14 @@ _(date — iteration — what changed — why — ADR link)_
 ## Session log
 
 _Newest first. One entry per session. Keep entries short but sufficient for another machine to resume._
+
+### 2026-12-13 — G5 part 3: recording hand edits as recipe steps (ADR-111) — G5 BUILT
+
+- `blocks/record.ts`: `RecordableEdit`, `anchorFor` (seam fraction within 3 mm, else landmark + offset), `cannotRecord`, `recordStep` (adds the step to the piece's garment recipe, refuses one that does not replay).
+- Web: cut / reshape / join (draw tools) and dart move / fullness / extension (construct tools) attach the edit; `useChangePieces` offers it; `RecordStepBar` keeps it and redrafts the changed pieces from the recipe (one undo step).
+- Scorecard: AI-proposed steps per sample and in total (applied / proposed).
+- Tests: pattern-model 340 (4 recording tests), design-ai 67; all 65 lint/typecheck/test tasks green.
+- **Next:** G6 — layers, overlays and drapes (ADR first; doc 14 handoff).
 
 ### 2026-12-13 — G5 part 2: recipe panels, joins, AI-proposed steps (ADR-110)
 

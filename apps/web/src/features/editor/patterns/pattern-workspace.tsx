@@ -85,6 +85,7 @@ import {
   usePatternUi,
   useRedraft,
 } from './pattern-ui';
+import { RecordStepBar } from './record-step';
 import { SketchOptions } from './sketch-panel';
 
 export { PatternUiProvider };
@@ -419,6 +420,7 @@ export function PatternViewport() {
           }
         />
         <div className="relative min-w-0 flex-1">
+          <RecordStepBar />
           <PatternCad
             pieces={pieces}
             unit={unit}

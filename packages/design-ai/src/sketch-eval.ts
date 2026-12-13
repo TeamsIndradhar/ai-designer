@@ -7,6 +7,7 @@ import {
   type PatternStyle,
   type RecipeStep,
 } from '@ai-designer/garment-model';
+import { draftPattern } from '@ai-designer/pattern-model';
 import { z } from 'zod';
 
 import type { SketchAnalysis } from './sketch.js';
@@ -322,6 +323,8 @@ export interface SampleScore {
   sheet: boolean;
   /** G2: designs the reading found (0 or 1 = a single design). */
   designsRead: number;
+  /** G5: recipe steps the AI proposed, and how many of them the drafting engine applied. */
+  steps?: { proposed: number; applied: number };
   error?: string;
 }
 
@@ -395,7 +398,26 @@ export function scoreSketchReading(exp: EvalExpectation, a: SketchAnalysis): Sam
     features,
     sheet: exp.designs > 1,
     designsRead: a.classification.designs?.length ?? 0,
+    steps: aiStepOutcome(a.spec),
   };
+}
+
+/** AI-proposed recipe steps of a reading and how many replay (no "not applied" note). */
+export function aiStepOutcome(spec: PatternSpec): { proposed: number; applied: number } {
+  const proposed = garmentsOf(spec).reduce(
+    (t, g) => t + (g.style.recipe ?? []).filter((x) => x.source === 'ai').length,
+    0,
+  );
+  if (!proposed) return { proposed: 0, applied: 0 };
+  const failed = (() => {
+    try {
+      return draftPattern(spec).notes.filter((n) => /Recipe step \d+ .*was not applied/.test(n))
+        .length;
+    } catch {
+      return proposed;
+    }
+  })();
+  return { proposed, applied: Math.max(0, proposed - failed) };
 }
 
 /** A sample whose reading failed (provider error, unreadable image). */

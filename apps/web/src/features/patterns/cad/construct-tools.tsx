@@ -148,8 +148,12 @@ export function useConstructTools(a: ConstructToolsArgs) {
     if (!target) return [];
     const piece = byId(target.pieceId);
     if (!piece) return [];
-    const one = (next: PatternPiece | null, label: string): PieceChange | null =>
-      next ? { upsert: [next], remove: [], label } : null;
+    const one = (
+      next: PatternPiece | null,
+      label: string,
+      edit?: PieceChange['edit'],
+    ): PieceChange | null =>
+      next ? { upsert: [next], remove: [], label, ...(edit ? { edit } : {}) } : null;
     const darts = dartsOf(piece);
     switch (tool) {
       case 'dart': {
@@ -214,6 +218,13 @@ export function useConstructTools(a: ConstructToolsArgs) {
                 one(
                   moveDart(piece, main.index, target.at),
                   `Move the ${name} of ${piece.name} to the ${edgeName(target.edge!)}`,
+                  {
+                    op: 'move_dart',
+                    pieceId: piece.pieceId,
+                    dart: main.index,
+                    to: target.at,
+                    fraction: 1,
+                  },
                 ),
             },
             {
@@ -223,6 +234,13 @@ export function useConstructTools(a: ConstructToolsArgs) {
                 one(
                   moveDart(piece, main.index, target.at, 0.5),
                   `Split the ${name} of ${piece.name}`,
+                  {
+                    op: 'move_dart',
+                    pieceId: piece.pieceId,
+                    dart: main.index,
+                    to: target.at,
+                    fraction: 0.5,
+                  },
                 ),
             },
           );
@@ -289,7 +307,13 @@ export function useConstructTools(a: ConstructToolsArgs) {
           title: `${amount ? 'Add' : i === 0 ? 'A little' : 'A lot of'} ${what}: +${cm(amt)}`,
           detail: `${slashes} slash${slashes > 1 ? 'es' : ''} spread evenly; the opposite seam stays the same length.`,
           make: () =>
-            one(addFullness(piece, target.edge!, amt, slashes), `Add ${what} to ${piece.name}`),
+            one(addFullness(piece, target.edge!, amt, slashes), `Add ${what} to ${piece.name}`, {
+              op: 'add_fullness',
+              pieceId: piece.pieceId,
+              seam: target.edge!,
+              amountMm: amt,
+              slashes,
+            }),
         }));
       }
       case 'facing': {
@@ -345,6 +369,7 @@ export function useConstructTools(a: ConstructToolsArgs) {
             one(
               addExtension(piece, target.edge!, k, w),
               `Add a ${t.toLowerCase()} to ${piece.name}`,
+              { op: 'extension', pieceId: piece.pieceId, seam: target.edge!, kind: k, widthMm: w },
             ),
         }));
       }
@@ -442,6 +467,13 @@ export function useConstructTools(a: ConstructToolsArgs) {
             upsert: [next],
             remove: [],
             label: `${pending.fraction < 1 ? 'Split' : 'Move'} a dart of ${piece.name} to the ${edgeName(h.edge)}`,
+            edit: {
+              op: 'move_dart',
+              pieceId: piece.pieceId,
+              dart: pending.dart,
+              to: h.at,
+              fraction: pending.fraction,
+            },
           });
       }
       setPending(null);

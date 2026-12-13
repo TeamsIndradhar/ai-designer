@@ -3,10 +3,12 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { FakeProvider } from '@ai-designer/ai';
+import { patternSpecSchema } from '@ai-designer/garment-model';
 import { describe, expect, it } from 'vitest';
 
 import { fakeResponders } from './fake-responders.js';
 import {
+  aiStepOutcome,
   EVAL_FEATURES,
   evalExpectationSchema,
   evalExpectationsSchema,
@@ -123,5 +125,32 @@ describe('sketch evaluation (G1, ADR-101)', () => {
     for (const s of data.samples) expect(existsSync(resolve(samples, s.file)), s.file).toBe(true);
     // Every feature word list is a usable regex.
     for (const f of Object.values(EVAL_FEATURES)) expect(f.words.test('')).toBe(false);
+  });
+});
+
+describe('AI recipe steps in the scorecard (ADR-111)', () => {
+  it('counts the proposed steps and those the drafting engine applied', () => {
+    const spec = patternSpecSchema.parse({
+      family: 'skirt',
+      audience: 'women',
+      size: 'M',
+      style: {
+        skirt: 'a_line',
+        recipe: [
+          { id: 'ai1', piece: 'skirt_front', op: 'unfold', source: 'ai', status: 'proposed' },
+          {
+            id: 'ai2',
+            piece: 'skirt_front',
+            op: 'add_fullness',
+            seam: 'nothere',
+            amountMm: 50,
+            source: 'ai',
+            status: 'proposed',
+          },
+          { id: 'e1', piece: 'skirt_back', op: 'unfold' },
+        ],
+      },
+    });
+    expect(aiStepOutcome(spec)).toEqual({ proposed: 2, applied: 1 });
   });
 });

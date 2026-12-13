@@ -53,15 +53,15 @@ full of accessories (bags, shoes, perfume, jewellery); two exact duplicates
 
 ## Requests and build order
 
-| #   | Request                                                                                        | Size | Unlocks        | Status                      |
-| --- | ---------------------------------------------------------------------------------------------- | ---- | -------------- | --------------------------- |
-| G1  | Test set + evaluation harness: catalog, expected readings, scorecard per tier                  | S    | measuring all  | done                        |
-| G2  | Reading designer inputs: design sheets, dress forms, art styles, back views, notes             | M    | all tiers      | done                        |
-| G3  | Western dress & gown vocabulary (necklines, corset, princess, mermaid, ball gown, train, slit) | L    | tier B (women) | done                        |
-| G4  | Indian ethnic families (kurta/anarkali, choli, lehenga, bottoms, sherwani, dupatta, saree)     | L    | tier I         | done                        |
-| G5  | **Style recipes** (ADR): replayable, body-anchored pattern changes; AI may output them         | XL   | tier C         | parts 1–2 done; part 3 next |
-| G6  | Layers, overlays and drapes (lining, tulle, overskirt, cape, ruching, sculptural trims)        | L    | tier C/D       | proposed                    |
-| G7  | Men's tailoring gaps (waistcoat, double-breasted, shawl/peak lapel, overcoat, harem pants)     | M    | tier B (men)   | done                        |
+| #   | Request                                                                                        | Size | Unlocks        | Status   |
+| --- | ---------------------------------------------------------------------------------------------- | ---- | -------------- | -------- |
+| G1  | Test set + evaluation harness: catalog, expected readings, scorecard per tier                  | S    | measuring all  | done     |
+| G2  | Reading designer inputs: design sheets, dress forms, art styles, back views, notes             | M    | all tiers      | done     |
+| G3  | Western dress & gown vocabulary (necklines, corset, princess, mermaid, ball gown, train, slit) | L    | tier B (women) | done     |
+| G4  | Indian ethnic families (kurta/anarkali, choli, lehenga, bottoms, sherwani, dupatta, saree)     | L    | tier I         | done     |
+| G5  | **Style recipes** (ADR): replayable, body-anchored pattern changes; AI may output them         | XL   | tier C         | done     |
+| G6  | Layers, overlays and drapes (lining, tulle, overskirt, cape, ruching, sculptural trims)        | L    | tier C/D       | proposed |
+| G7  | Men's tailoring gaps (waistcoat, double-breasted, shawl/peak lapel, overcoat, harem pants)     | M    | tier B (men)   | done     |
 
 Order (owner, 2026-12-12): **G1 → G2 → G7 → G3 → G4 → G5 → G6.**
 Projected coverage of the test set: today ≈ 20 % (A); after G3+G4+G7 ≈ 60 % (A+B+I); after G5 ≈ 80 %;
@@ -161,7 +161,7 @@ petticoat).
   men 36–48, kids by age) with measurements from an Indian body survey; source to confirm with the
   owner before drafting values.
 
-### G5 — Style recipes — parts 1–2 ✅ built (ADR-109, ADR-110)
+### G5 — Style recipes — ✅ built (ADR-109, ADR-110, ADR-111)
 
 **Part 1 (built, ADR-109):** the design (ADR-109 amends ADR-102), `style.recipe` with anchors
 (seam fractions, landmarks, offsets), the engine applying `style_line`, `move_dart`,
@@ -169,7 +169,9 @@ petticoat).
 flat and check replays it), recipe parts grouped with their piece (`partOf`), the editor's Recipe
 list (accept, reorder, remove). **Part 2 (built, ADR-110):** `add_panel` (ruffle, cascade, godet along a line; flats draw them),
 `join`, and AI-proposed steps for `unsupported[]` features (validated, always `proposed`).
-**Part 3 (next):** recording an editor hand edit as a recipe step, and the C-tier evaluation.
+**Part 3 (built, ADR-111):** a construction-tool edit of a drafted piece can be kept as a recipe
+step ("Keep as a step" bar; anchors found from the tool's points; checked to replay); the scorecard
+counts AI-proposed steps. The C-tier run with real AI is the owner's.
 Overlays (overskirt, cape) belong to G6 layers.
 
 - A garment = family block **+ an ordered list of recipe steps**, stored in the spec and replayed
@@ -221,22 +223,22 @@ Built as jacket kinds (`waistcoat`, `overcoat`) instead of a new family — see 
 5. **Evaluation runs:** the organisation's configured routing (`.env`: Gemini flash first) for the
    baseline; no separate budget was named — the harness prints the call count and needs `--yes`.
 
-## Handoff for the next session (2026-12-13, after G5 part 2)
+## Handoff for the next session (2026-12-13, after G5)
 
-- **G5 parts 1–2 are built** (ADR-109, ADR-110) and committed in the owner's folder. Recipes are
-  added by the AI reading (proposed steps, accepted in Style → Recipe) or by writing `style.recipe`
-  (examples in `blocks/recipe.test.ts`).
-- **Next: G5 part 3** — (1) **recording**: after the editor's split / move dart / fullness / unfold
-  / reshape / extension / join tools change a drafted piece, offer "Keep as a recipe step" that
-  writes the step (anchors from the tool's points: nearest seam + fraction, else nearest landmark
-  - offset) into the garment's recipe and redrafts, so the change replays on every size and style
-    change; (2) evaluate the C-tier samples (`pnpm eval:sketches --yes --tier C`, owner runs — real
-    AI) and record how many features got options / steps.
-- **Then G6** (layers, overlays, capes, ruching, sculptural trims).
+- **G5 is built** (ADR-109/110/111) and committed in the owner's folder. Owner to try: on a drafted
+  piece, cut along a line / move a dart / add fullness / add an extension / cut away part of a hem
+  → the bar "keep it as a recipe step?" → Keep as a step → change the size: the change follows. Then
+  `pnpm eval:sketches --yes --tier C` (real AI) and read "AI recipe steps" in the summary.
+- **Next: G6 — layers, overlays and drapes** (doc 14 G6): a garment can have layers (shell,
+  lining, underlayer — tulle / can-can / petticoat exist as pieces —, overlay: sheer cape,
+  overskirt, peplum overlay), each with its own pieces, fabric and attachment seam; capes as a
+  part; ruching / draped bodices (base + drape piece widened by a gather ratio, `needs_review` +
+  "make a toile"); sculptural trims (bows, petals, rosettes) as trim components with approximate
+  pieces, always `needs_review`. Suggest an ADR first: where layers live in the spec (a `layers`
+  list per garment vs set garments), how flats draw an overlay over the shell, and the BOM.
 - **Remote session setup:** unchanged (see the G7 notes in PROGRESS). After a reconnect the device
   may need delete permission again before `tar` / `git commit` work.
-- **Known limits:** panels are drawn on flats as simple shapes (a ruffle band, a narrowing cascade,
-  a godet wedge); a reshape across an unfolded piece's centre names the redrawn seam after one half;
-  slash-and-spread curves the waist up at the side; kali skirts take no high-low hem, train or basque
+- **Known limits:** unfold is not recorded from the editor; recording needs a piece not yet edited
+  by hand; panels are simple shapes on flats; kali skirts take no high-low hem, train or basque
   dip; side slits are not drawn on flats.
-- **Open with the owner:** Indian size chart source (G4); baseline scorecard results (G1).
+- **Open with the owner:** Indian size chart source (G4); baseline and C-tier scorecard results.

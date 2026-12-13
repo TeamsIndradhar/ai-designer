@@ -168,13 +168,15 @@ const perSample = scores.map((s) => {
   const f = Object.entries(s.features)
     .map(([k, o]) => `${outcomeMark[o]}${k}`)
     .join(' ');
-  return `| ${s.id} | ${s.tier} | ${s.error ? `failed: ${s.error.slice(0, 60)}` : `${s.audience.read}${s.audience.ok ? '' : ' ✗'}`} | ${s.garments.read_families.join(' + ')} (want ${[...s.garments.nearest, ...s.garments.unsupported].join(' + ')}) | ${f} |`;
+  const st = s.steps?.proposed ? `${s.steps.applied}/${s.steps.proposed}` : '—';
+  return `| ${s.id} | ${s.tier} | ${s.error ? `failed: ${s.error.slice(0, 60)}` : `${s.audience.read}${s.audience.ok ? '' : ' ✗'}`} | ${s.garments.read_families.join(' + ')} (want ${[...s.garments.nearest, ...s.garments.unsupported].join(' + ')}) | ${st} | ${f} |`;
 });
 const summary = [
   `# Sketch evaluation — ${new Date().toISOString().slice(0, 16).replace('T', ' ')} — ${providerName}`,
   '',
   `${scores.length} samples · ${usage.calls} AI calls · ${usage.input} input / ${usage.output} output tokens.`,
   'Feature outcomes: ✓ option (drafted) · ~ flagged (add by hand) · ? described only · ✗ silently dropped.',
+  `AI recipe steps (G5): ${scores.reduce((t, s) => t + (s.steps?.applied ?? 0), 0)} applied of ${scores.reduce((t, s) => t + (s.steps?.proposed ?? 0), 0)} proposed.`,
   '',
   '## Scorecard',
   '',
@@ -188,8 +190,8 @@ const summary = [
   '',
   '## Per sample',
   '',
-  '| Sample | Tier | Audience | Garments read | Features |',
-  '| ------ | ---- | -------- | ------------- | -------- |',
+  '| Sample | Tier | Audience | Garments read | AI steps (applied/proposed) | Features |',
+  '| ------ | ---- | -------- | ------------- | --------------------------- | -------- |',
   ...perSample,
   '',
 ].join('\n');

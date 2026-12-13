@@ -9,7 +9,7 @@ import type {
   PatternPiece,
   PatternSpec,
 } from '@ai-designer/garment-model';
-import { draftPattern, draftToState } from '@ai-designer/pattern-model';
+import { cannotRecord, draftPattern, draftToState } from '@ai-designer/pattern-model';
 import {
   createContext,
   type ReactNode,
@@ -28,6 +28,7 @@ import type { Unit } from '@/features/patterns/options';
 import { useEditor, useEditorStore } from '../store-context';
 
 import { usePatternLeftTab } from './library-store';
+import { useRecordOffer } from './record-step';
 
 /**
  * Pattern editor UI state shared by the canvas, the tool rail and the side panels (ADR-059/062):
@@ -363,6 +364,17 @@ export function useChangePieces() {
   const apply = useEditor((s) => s.apply);
   return (change: PieceChange, group?: string) => {
     const current = store.getState().display.patternPieces ?? [];
+    // G5 part 3: a construction tool's change can be kept as a recipe step (offer it).
+    const offer =
+      change.edit && !cannotRecord(current, change.edit)
+        ? {
+            edit: change.edit,
+            label: change.label,
+            before: current,
+            changed: change.upsert.map((p) => p.pieceId),
+          }
+        : null;
+    useRecordOffer.getState().set(offer);
     const byId = new Map(current.map((p) => [p.pieceId, p]));
     const removed = new Set(change.remove);
     const parts = new Set<string>();
