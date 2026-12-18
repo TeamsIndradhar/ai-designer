@@ -18,6 +18,7 @@ import {
 import { DownloadIcon, ShirtIcon, XIcon } from 'lucide-react';
 import { Fragment, type ReactNode, useMemo, useState } from 'react';
 
+import { choice } from '@/lib/ui-choice';
 import { cn } from '@/lib/utils';
 
 import { PaintDef } from '../surface/paint';
@@ -121,17 +122,18 @@ export function FlatPanel({
           <XIcon className="size-3.5" />
         </button>
       </div>
-      <div className="flex rounded-md border bg-background p-0.5" role="group" aria-label="View">
+      <div
+        className="flex gap-1 rounded-md border bg-background p-0.5"
+        role="group"
+        aria-label="View"
+      >
         {(['both', 'front', 'back'] as const).map((m) => (
           <button
             key={m}
             type="button"
             aria-pressed={mode === m}
             onClick={() => setMode(m)}
-            className={cn(
-              'flex-1 rounded px-2 py-0.5 capitalize',
-              mode === m ? 'bg-primary text-primary-foreground' : 'hover:bg-accent',
-            )}
+            className={cn('flex-1 rounded px-2 py-0.5 capitalize', choice(mode === m))}
             data-testid={`flat-mode-${m}`}
           >
             {m}

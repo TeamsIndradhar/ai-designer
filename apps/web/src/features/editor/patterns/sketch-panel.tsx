@@ -22,10 +22,12 @@ import { Button } from '@/components/ui/button';
 import { SimpleSelect } from '@/components/ui/select';
 import { useOrganization } from '@/features/organizations/organization-provider';
 import { INKS, useSketch } from '@/features/patterns/cad/sketch-store';
+import { CATEGORIES, TOOLS } from '@/features/patterns/cad/tools';
 import { AiRunCalls, AiRunProgress } from '@/features/studio/ai-run';
 import { studioApi } from '@/features/studio/api';
 import { toApiError } from '@/lib/api/errors';
 import { queryKeys } from '@/lib/query/keys';
+import { choice } from '@/lib/ui-choice';
 import { cn } from '@/lib/utils';
 
 import { useEditorNote } from '../messages/messages-context';
@@ -34,6 +36,7 @@ import { useEditor, useEditorStore } from '../store-context';
 
 import { patternEditsApi } from './pattern-edits-api';
 import { useChangePieces, usePatternUi, useSetMarkups } from './pattern-ui';
+import { useSelectedPiece } from './piece-panels';
 import { TrimOptions, TrimsSection } from './trims-panel';
 
 /**
@@ -128,12 +131,7 @@ export function SketchOptions() {
               type="button"
               aria-pressed={sk.areaIntent === x.value}
               onClick={() => sk.set({ areaIntent: x.value })}
-              className={cn(
-                'rounded border px-1.5 py-0.5',
-                sk.areaIntent === x.value
-                  ? 'bg-primary text-primary-foreground'
-                  : 'hover:bg-accent',
-              )}
+              className={cn('rounded border px-1.5 py-0.5', choice(sk.areaIntent === x.value))}
               data-testid={`sketch-intent-${x.value}`}
             >
               {x.label}
@@ -156,10 +154,7 @@ export function SketchOptions() {
           type="button"
           aria-pressed={sk.snap}
           onClick={() => sk.set({ snap: !sk.snap })}
-          className={cn(
-            'flex items-center gap-1 rounded border px-1.5 py-0.5',
-            sk.snap ? 'bg-primary/10 text-primary' : 'hover:bg-accent',
-          )}
+          className={cn('flex items-center gap-1 rounded border px-1.5 py-0.5', choice(sk.snap))}
           title="Snap points to corners and notches"
         >
           <MagnetIcon className="size-3" aria-hidden /> Snap
@@ -201,6 +196,7 @@ function Words({
 }
 
 export function SketchPanel() {
+  const piece = useSelectedPiece();
   const { active } = useOrganization();
   const queryClient = useQueryClient();
   const store = useEditorStore();
@@ -240,9 +236,11 @@ export function SketchPanel() {
   /** The marks of an earlier run that are still in the design (on a piece). */
   const retryMarks = (e: PatternEdit) =>
     e.markupIds.filter((id) => markups.some((m) => m.id === id && m.pieceId));
+  // Requests in words (U5) belong to the prompt bar; this panel shows the marked ones.
+  const marked = (edits.data?.items ?? []).filter((e) => e.markupIds.length > 0);
   const current: PatternEdit | null =
-    edits.data?.items.find((e) => !e.decision && !ended(e)) ??
-    edits.data?.items.find((e) => ended(e) && !e.decision) ??
+    marked.find((e) => !e.decision && !ended(e)) ??
+    marked.find((e) => ended(e) && !e.decision) ??
     null;
   const ready = current?.status === 'succeeded' && current.proposal ? current : null;
   const [showPreview, setShowPreview] = useState(true);
@@ -366,9 +364,43 @@ export function SketchPanel() {
     >
       <p className="flex items-start gap-1.5 px-1 text-[11px] text-muted-foreground">
         <PencilRulerIcon className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-        Draw on the pattern with the Sketch &amp; AI tools, say what you want on each mark, then
-        apply. Marks never change a piece by themselves.
+        Pick a tool, draw on the pattern, say what you want on each mark, then apply. Marks never
+        change a piece by themselves.
       </p>
+      {/* V5 (ADR-120): every Edit tool by name, ready to pick (the top bar shows them as icons). */}
+      <div
+        className="flex flex-col gap-1"
+        role="group"
+        aria-label="Edit tools"
+        data-testid="edit-tools"
+      >
+        {CATEGORIES.find((c) => c.id === 'sketch')!.tools.map((id) => {
+          const t = TOOLS[id];
+          const on = ui.tool === id;
+          const Icon = t.icon;
+          return (
+            <button
+              key={id}
+              type="button"
+              disabled={!canEdit}
+              aria-pressed={on}
+              title={t.hint}
+              onClick={() => {
+                ui.setCategory('sketch');
+                ui.setTool(id);
+              }}
+              className={cn('flex items-start gap-2 rounded-md px-2 py-1.5 text-left', choice(on))}
+              data-testid={`edit-tool-${id}`}
+            >
+              <Icon className="mt-0.5 size-4 shrink-0" aria-hidden />
+              <span className="flex min-w-0 flex-col">
+                <span className="font-medium">{t.label}</span>
+                <span className="line-clamp-2 text-[11px] opacity-90">{t.hint}</span>
+              </span>
+            </button>
+          );
+        })}
+      </div>
       {!markups.length ? (
         <div className="flex flex-col items-start gap-2 rounded-md border border-dashed p-3">
           <span className="text-muted-foreground">No marks yet.</span>
@@ -387,131 +419,134 @@ export function SketchPanel() {
         </div>
       ) : (
         <ol className="flex flex-col gap-1.5" aria-label="Marks" data-testid="sketch-marks">
-          {markups.map((m, i) => (
-            <li
-              key={m.id}
-              className={cn(
-                'flex flex-col gap-1 rounded-md border bg-background p-1.5',
-                sk.selected === m.id && 'border-violet-500',
-              )}
-              data-testid="sketch-mark-row"
-              onClick={() => {
-                sk.set({ selected: m.id });
-                if (m.pieceId) ui.cad.current?.reveal?.(m.pieceId);
-              }}
-            >
-              <div className="flex items-center gap-1.5">
-                <span
-                  className="flex size-4 shrink-0 items-center justify-center rounded-full text-[10px] font-bold text-white"
-                  style={{ background: m.color }}
-                >
-                  {i + 1}
-                </span>
-                <span className="min-w-0 flex-1 truncate font-medium">
-                  {KIND_LABEL[m.kind]}
-                  <span className="font-normal text-muted-foreground">
-                    {' '}
-                    · {m.pieceId ? (names.get(m.pieceId) ?? 'a piece') : 'off the pieces'}
-                  </span>
-                </span>
-                <button
-                  type="button"
-                  className="rounded p-0.5 text-muted-foreground hover:bg-accent disabled:opacity-40"
-                  aria-label={`Remove mark ${i + 1}`}
-                  disabled={!canEdit}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setMarkups(
-                      markups.filter((x) => x.id !== m.id),
-                      'Erase a mark',
-                    );
-                  }}
-                  data-testid="sketch-mark-remove"
-                >
-                  <Trash2Icon className="size-3.5" />
-                </button>
-              </div>
-              {m.kind !== 'text' ? (
-                <div className="flex items-center gap-1">
-                  <div className="min-w-0 flex-1" onClick={(e) => e.stopPropagation()}>
-                    <SimpleSelect
-                      aria-label={`What mark ${i + 1} is for`}
-                      value={m.intent}
-                      disabled={!canEdit}
-                      onValueChange={(v) =>
-                        update(
-                          m.id,
-                          {
-                            intent: v as MarkupIntent,
-                            ...(v === 'fill' && !m.fill ? { fill: sk.fill } : {}),
-                          },
-                          `Mark ${i + 1}: ${INTENTS.find((x) => x.value === v)?.label.toLowerCase()}`,
-                        )
-                      }
-                      options={INTENTS.filter(
-                        (x) =>
-                          m.closed ||
-                          (x.value !== 'remove' && x.value !== 'add' && x.value !== 'fill'),
-                      )}
-                    />
-                  </div>
-                  {m.intent === 'fill' ? (
-                    <input
-                      type="color"
-                      value={m.fill ?? sk.fill}
-                      disabled={!canEdit}
-                      onClick={(e) => e.stopPropagation()}
-                      onChange={(e) =>
-                        update(m.id, { fill: e.target.value }, `Mark ${i + 1}: colour`)
-                      }
-                      aria-label={`Fill colour of mark ${i + 1}`}
-                      className="h-6 w-8 cursor-pointer rounded border bg-transparent"
-                    />
-                  ) : null}
-                </div>
-              ) : null}
-              <div onClick={(e) => e.stopPropagation()}>
-                <Words
-                  value={m.text}
-                  disabled={!canEdit}
-                  onSave={(v) => update(m.id, { text: v }, `Mark ${i + 1}: words`)}
-                  testId="sketch-mark-text"
-                />
-              </div>
-              {(() => {
-                // ADR-086: the same mark on the matching piece (front ↔ back, the other side).
-                const own = m.pieceId ? pieces?.find((p) => p.pieceId === m.pieceId) : undefined;
-                const partners = own && pieces ? partnersOf(pieces, own) : [];
-                if (!own || !partners.length || m.kind === 'text') return null;
-                return (
-                  <div
-                    className="flex flex-wrap items-center gap-1 text-[11px]"
-                    onClick={(e) => e.stopPropagation()}
+          {markups.map((m, i) =>
+            // U2 (ADR-115): with a piece selected only its marks are listed (numbers stay).
+            piece && m.pieceId && m.pieceId !== piece.pieceId ? null : (
+              <li
+                key={m.id}
+                className={cn(
+                  'flex flex-col gap-1 rounded-md border bg-background p-1.5',
+                  sk.selected === m.id && 'border-violet-500',
+                )}
+                data-testid="sketch-mark-row"
+                onClick={() => {
+                  sk.set({ selected: m.id });
+                  if (m.pieceId) ui.cad.current?.reveal?.(m.pieceId);
+                }}
+              >
+                <div className="flex items-center gap-1.5">
+                  <span
+                    className="flex size-4 shrink-0 items-center justify-center rounded-full text-[10px] font-bold text-white"
+                    style={{ background: m.color }}
                   >
-                    <span className="text-muted-foreground">Same on</span>
-                    {partners.map((p) => (
-                      <button
-                        key={p.pieceId}
-                        type="button"
+                    {i + 1}
+                  </span>
+                  <span className="min-w-0 flex-1 truncate font-medium">
+                    {KIND_LABEL[m.kind]}
+                    <span className="font-normal text-muted-foreground">
+                      {' '}
+                      · {m.pieceId ? (names.get(m.pieceId) ?? 'a piece') : 'off the pieces'}
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    className="rounded p-0.5 text-muted-foreground hover:bg-accent disabled:opacity-40"
+                    aria-label={`Remove mark ${i + 1}`}
+                    disabled={!canEdit}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setMarkups(
+                        markups.filter((x) => x.id !== m.id),
+                        'Erase a mark',
+                      );
+                    }}
+                    data-testid="sketch-mark-remove"
+                  >
+                    <Trash2Icon className="size-3.5" />
+                  </button>
+                </div>
+                {m.kind !== 'text' ? (
+                  <div className="flex items-center gap-1">
+                    <div className="min-w-0 flex-1" onClick={(e) => e.stopPropagation()}>
+                      <SimpleSelect
+                        aria-label={`What mark ${i + 1} is for`}
+                        value={m.intent}
                         disabled={!canEdit}
-                        className="rounded border px-1.5 py-0.5 hover:bg-accent disabled:opacity-40"
-                        onClick={() =>
-                          setMarkups(
-                            [...markups, markAcross(own, p, m, newMarkupId())],
-                            `Mark ${i + 1}: same on ${p.name}`,
+                        onValueChange={(v) =>
+                          update(
+                            m.id,
+                            {
+                              intent: v as MarkupIntent,
+                              ...(v === 'fill' && !m.fill ? { fill: sk.fill } : {}),
+                            },
+                            `Mark ${i + 1}: ${INTENTS.find((x) => x.value === v)?.label.toLowerCase()}`,
                           )
                         }
-                        data-testid="sketch-mark-same"
-                        data-piece={p.name}
-                      >
-                        {p.name}
-                      </button>
-                    ))}
+                        options={INTENTS.filter(
+                          (x) =>
+                            m.closed ||
+                            (x.value !== 'remove' && x.value !== 'add' && x.value !== 'fill'),
+                        )}
+                      />
+                    </div>
+                    {m.intent === 'fill' ? (
+                      <input
+                        type="color"
+                        value={m.fill ?? sk.fill}
+                        disabled={!canEdit}
+                        onClick={(e) => e.stopPropagation()}
+                        onChange={(e) =>
+                          update(m.id, { fill: e.target.value }, `Mark ${i + 1}: colour`)
+                        }
+                        aria-label={`Fill colour of mark ${i + 1}`}
+                        className="h-6 w-8 cursor-pointer rounded border bg-transparent"
+                      />
+                    ) : null}
                   </div>
-                );
-              })()}
-            </li>
-          ))}
+                ) : null}
+                <div onClick={(e) => e.stopPropagation()}>
+                  <Words
+                    value={m.text}
+                    disabled={!canEdit}
+                    onSave={(v) => update(m.id, { text: v }, `Mark ${i + 1}: words`)}
+                    testId="sketch-mark-text"
+                  />
+                </div>
+                {(() => {
+                  // ADR-086: the same mark on the matching piece (front ↔ back, the other side).
+                  const own = m.pieceId ? pieces?.find((p) => p.pieceId === m.pieceId) : undefined;
+                  const partners = own && pieces ? partnersOf(pieces, own) : [];
+                  if (!own || !partners.length || m.kind === 'text') return null;
+                  return (
+                    <div
+                      className="flex flex-wrap items-center gap-1 text-[11px]"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <span className="text-muted-foreground">Same on</span>
+                      {partners.map((p) => (
+                        <button
+                          key={p.pieceId}
+                          type="button"
+                          disabled={!canEdit}
+                          className="rounded border px-1.5 py-0.5 hover:bg-accent disabled:opacity-40"
+                          onClick={() =>
+                            setMarkups(
+                              [...markups, markAcross(own, p, m, newMarkupId())],
+                              `Mark ${i + 1}: same on ${p.name}`,
+                            )
+                          }
+                          data-testid="sketch-mark-same"
+                          data-piece={p.name}
+                        >
+                          {p.name}
+                        </button>
+                      ))}
+                    </div>
+                  );
+                })()}
+              </li>
+            ),
+          )}
         </ol>
       )}
 

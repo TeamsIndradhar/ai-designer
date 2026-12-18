@@ -7,7 +7,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { ArrowLeftIcon, SparklesIcon, Trash2Icon } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { PageHeader } from '@/components/shell/page-header';
 import { Button } from '@/components/ui/button';
@@ -25,6 +25,7 @@ import { studioApi } from './api';
 import { BlockStart } from './block-start';
 import { WizardStart } from './design-wizard';
 import { LibraryStart } from './library-start';
+import { SizeStep, useSizeChoice } from './size-choice';
 
 type Role = 'auto' | 'sketch' | 'reference' | 'pattern' | 'fabric';
 
@@ -168,8 +169,14 @@ export function NewAnalysisPage({ projectId }: { projectId: string }) {
   const text = MODE_TEXT[mode];
   const [sketches, setSketches] = useState<Asset[]>([]);
   const [garment, setGarment] = useState('auto');
-  const [audience, setAudience] = useState('auto');
-  const [size, setSize] = useState('auto');
+  // V7 (ADR-120): the wearer and size come from step 1 (the AI reads the rest).
+  const sizeChoice = useSizeChoice((s) => s.choice);
+  const [audience, setAudience] = useState<string>(sizeChoice.audience);
+  const [size, setSize] = useState(sizeChoice.sizeSystem === 'intl' ? sizeChoice.size : 'auto');
+  useEffect(() => {
+    setAudience(sizeChoice.audience);
+    setSize(sizeChoice.sizeSystem === 'intl' ? sizeChoice.size : 'auto');
+  }, [sizeChoice]);
   const [notes, setNotes] = useState('');
   const [provider, setProvider] = useState('');
   const [blankOpen, setBlankOpen] = useState(false);
@@ -222,6 +229,8 @@ export function NewAnalysisPage({ projectId }: { projectId: string }) {
         }
       />
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 p-6">
+        <SizeStep projectId={projectId} />
+        <h2 className="-mb-3 text-sm font-semibold">Step 2 — How do you want to start?</h2>
         <section
           aria-label="How do you want to start?"
           className="grid gap-3 sm:grid-cols-3 lg:grid-cols-4"

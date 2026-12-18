@@ -84,3 +84,13 @@ export async function openCategory(page: Page, id: string): Promise<void> {
   await page.getByTestId('more-tools').click();
   await page.locator(`[role="menuitem"][data-testid="category-${id}"]`).click();
 }
+
+/**
+ * V7 (ADR-120): sizes and garment options live in Global configuration (collapsed sections);
+ * nothing may be selected for the garment-wide tabs to show.
+ */
+export async function openConfigSection(page: Page, section: 'size' | 'style'): Promise<void> {
+  await page.getByRole('tab', { name: 'Global configuration', exact: true }).click();
+  const box = page.getByTestId(`config-${section}`);
+  if ((await box.getAttribute('open')) === null) await box.locator('summary').click();
+}

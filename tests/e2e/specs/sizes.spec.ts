@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test';
 import { createVerifiedAccount, resetRateLimits } from '../support/accounts.js';
 import {
   createOrganizationInOnboarding,
+  openConfigSection,
   openTechPackDialog,
   skipMissingAndUseFlat,
   submitSignIn,
@@ -79,7 +80,7 @@ test('size standards: a custom chart, the standard in the editor, a graded tech 
   await expect(page.getByTestId('pattern-workspace')).toBeVisible({ timeout: 30_000 });
 
   // 3. Sizes tab: switch the standard to UK (same body, UK label), then to the house chart.
-  await page.getByRole('tab', { name: 'Sizes' }).click();
+  await openConfigSection(page, 'size');
   const basics = page.getByTestId('garment-basics');
   await expect(basics.getByLabel('Size', { exact: true })).toContainText('8y');
   await basics.getByLabel('Size standard').click();
@@ -177,7 +178,7 @@ test('dress forms: make one, draft on it, save a design body as one (ADR-080)', 
   await page.getByRole('option', { name: 'Women' }).click();
   await start.getByTestId('block-create').click();
   await expect(page.getByTestId('pattern-workspace')).toBeVisible({ timeout: 30_000 });
-  await page.getByRole('tab', { name: 'Sizes', exact: true }).click();
+  await openConfigSection(page, 'size');
   await page.getByLabel('Size standard').click();
   await page.getByRole('option', { name: 'Dress form · Studio form A' }).click();
   const form = page.getByTestId('measurements-form');

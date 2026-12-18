@@ -13,6 +13,7 @@ import {
 import { CheckIcon, LibraryIcon, XIcon } from 'lucide-react';
 import { type ReactNode, useMemo, useState } from 'react';
 
+import { choice } from '@/lib/ui-choice';
 import { cn } from '@/lib/utils';
 
 /**
@@ -173,10 +174,7 @@ export function usePartLibrary(a: PartLibraryArgs) {
                   setGroup(i);
                   setHot(null);
                 }}
-                className={cn(
-                  'rounded-md px-2 py-0.5',
-                  i === group ? 'bg-primary text-primary-foreground' : 'hover:bg-accent',
-                )}
+                className={cn('rounded-md px-2 py-0.5', choice(i === group))}
                 data-testid={`part-group-${x.key}`}
               >
                 {x.label}

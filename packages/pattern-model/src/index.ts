@@ -51,3 +51,4 @@ export * from './flat/trims.js';
 export * from './cad/point-fit.js';
 export * from './cad/point-suggest.js';
 export * from './cad/measure.js';
+export * from './cad/copies.js';

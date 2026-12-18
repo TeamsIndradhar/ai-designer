@@ -158,7 +158,7 @@ test('pattern editor linked editing: walk seams, seam nudge, linked, square, ble
     );
   const fh = await h('Front');
   const bh = await h('Back');
-  await page.getByTestId('category-size').click();
+  await openCategory(page, 'size');
   await page.getByTestId('tool-lengthen').click();
   const fb = await boxOf('Front');
   await page.mouse.click(fb.x + fb.width / 2, fb.y + fb.height * 0.8);

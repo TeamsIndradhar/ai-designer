@@ -135,19 +135,29 @@ export function MaterialsPanel() {
   );
 }
 
-/** A material being added (S4): its name, picture and the parts it goes on, then Add. */
-function NewMaterialCard({
+/**
+ * A material being added (S4): its name, picture and the parts it goes on, then Add. `forPart`
+ * (V6, ADR-120): added from a selected piece — that part is ticked and named in the note.
+ */
+export function NewMaterialCard({
   type,
   onDone,
+  forPart,
 }: {
   type: MaterialType;
   onDone: (id: string | null) => void;
+  forPart?: { key: string; title: string };
 }) {
   const store = useEditorStore();
   const display = useEditor((s) => s.display);
   const materials = useMaterials();
   const setMaterials = useSetMaterials();
-  const [draft, setDraft] = useState<Material>(() => newMaterial(type));
+  const [draft, setDraft] = useState<Material>(() =>
+    newMaterial(
+      type,
+      forPart && type !== 'fabric' ? { note: `On the ${forPart.title.toLowerCase()}` } : {},
+    ),
+  );
   const garments = useMemo(
     () => (display.patternSpec ? designGarments(display.patternSpec) : []),
     [display.patternSpec],
@@ -158,7 +168,10 @@ function NewMaterialCard({
   );
   const firstFabric = !materials.some((m) => m.type === 'fabric');
   const [parts, setParts] = useState<Set<string>>(
-    () => new Set(type === 'fabric' && firstFabric ? groups.map((g) => g.key) : []),
+    () =>
+      new Set(
+        forPart ? [forPart.key] : type === 'fabric' && firstFabric ? groups.map((g) => g.key) : [],
+      ),
   );
   const closure = type === 'button' || type === 'zip';
   const [useAsClosure, setUseAsClosure] = useState(true);

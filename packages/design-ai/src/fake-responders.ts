@@ -693,7 +693,41 @@ function fakeFabricSuggestions(prompt: string) {
  * line redraws the outline between its ends, an area marked remove / add cuts away / adds
  * (`followMarks`). Enough to test the whole flow offline.
  */
+/**
+ * Prompt mode (U5, ADR-118): "long / short sleeves" → a style change; anything else lengthens the
+ * first piece in scope by 20 mm at its lowest points.
+ */
+function fakePromptEdit(prompt: string) {
+  const ask = /The designer asks: “([\s\S]*?)”/.exec(prompt)?.[1]?.toLowerCase() ?? '';
+  const sleeve = /\b(long|short)[- ]sleeve/.exec(ask)?.[1];
+  if (sleeve)
+    return {
+      summary: `Changed the sleeves to ${sleeve}.`,
+      style: [{ garment: 'main', key: 'sleeve', value: sleeve }],
+      pieces: [],
+      warnings: [],
+    };
+  const data = patternEditData(prompt) as unknown as {
+    pieces: { pieceId: string; name: string; points: { x: number; y: number; edge: string }[] }[];
+  } | null;
+  const piece = data?.pieces[0];
+  if (!piece) return { summary: 'Nothing to change.', pieces: [], warnings: [] };
+  const low = Math.max(...piece.points.map((q) => q.y));
+  return {
+    summary: `Lengthened ${piece.name} by 20 mm.`,
+    pieces: [
+      {
+        pieceId: piece.pieceId,
+        points: piece.points.map((q) => ({ ...q, y: q.y > low - 1 ? q.y + 20 : q.y })),
+        why: 'longer, as asked',
+      },
+    ],
+    warnings: [],
+  };
+}
+
 function fakePatternEdit(prompt: string) {
+  if (prompt.includes('The designer asks:')) return fakePromptEdit(prompt);
   const data = patternEditData(prompt);
   if (!data) return { summary: 'Nothing to change.', pieces: [], warnings: [] };
   const pieces = data.pieces.map(

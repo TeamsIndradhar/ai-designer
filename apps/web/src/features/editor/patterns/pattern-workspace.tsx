@@ -37,7 +37,7 @@ import {
   ScissorsIcon,
   Trash2Icon,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -50,6 +50,8 @@ import { GarmentStyleForms } from '@/features/patterns/garment-forms';
 import { fmt, type Unit } from '@/features/patterns/options';
 import { ChecksList, GarmentBasics, MeasurementsForm } from '@/features/patterns/pattern-forms';
 import { fabricUrlFor } from '@/features/patterns/surface/surface-editor';
+import { CustomSizesButton, SizeTableButton } from '@/features/sizes/size-table-dialogs';
+import { sizeChoiceLabel, takePendingSize, withSizeChoice } from '@/features/studio/size-choice';
 import { useFlag } from '@/lib/flags';
 import { cn } from '@/lib/utils';
 
@@ -58,6 +60,7 @@ import { useFollowUpQuestions } from '../messages/follow-ups';
 import { usePointShapeSuggestions } from '../messages/point-suggestions';
 import { useEditor } from '../store-context';
 
+import { AiPromptBar, usePromptScope } from './ai-prompt-bar';
 import {
   ArrangeOptions,
   CategoryBar,
@@ -85,6 +88,7 @@ import {
   usePatternUi,
   useRedraft,
 } from './pattern-ui';
+import { mentionsPiece } from './piece-panels';
 import { RecordStepBar } from './record-step';
 import { SketchOptions } from './sketch-panel';
 
@@ -209,7 +213,9 @@ export function PatternViewport() {
   const cad = ui.cad;
   const garments = useGarmentPieces();
   const pieces = garments.pieces;
+  const alsoSelected = usePromptScope((s) => s.also);
   useFollowUpQuestions(pieces, canEdit);
+  useStartSize(canEdit);
   usePointShapeSuggestions(state.markups ?? NO_MARKUPS, canEdit);
   const piece = pieces.find((p) => p.pieceId === selected) ?? null;
   const arrange = useArrange(pieces, fabricCm);
@@ -391,6 +397,8 @@ export function PatternViewport() {
       ) : null}
       <CategoryBar canEdit={canEdit} cad={cad} />
       <OptionsStrip>{options}</OptionsStrip>
+      {/* U5 (ADR-118): ask the AI in words; the selection is the scope. */}
+      <AiPromptBar />
       <div className="flex min-h-0 flex-1">
         <ToolRail
           canEdit={canEdit}
@@ -429,7 +437,12 @@ export function PatternViewport() {
             onTool={setTool}
             settings={settings}
             selectedId={selected}
-            onSelect={setSelected}
+            onSelect={(id) => {
+              setSelected(id);
+              usePromptScope.getState().clear();
+            }}
+            alsoSelected={alsoSelected}
+            onToggleAlso={usePromptScope.getState().toggle}
             nodes={nodes}
             onNodes={setNodes}
             onCommit={(p, label, group) => edit(p, label, group)}
@@ -622,8 +635,14 @@ export function PatternSidePanel({ tab }: { tab: 'measure' | 'sizes' | 'style' |
   const redraft = useRedraft();
   const spec = state.patternSpec!;
   const pieces = useMemo(() => state.patternPieces ?? [], [state.patternPieces]);
-  const checks = useMemo(() => seamChecks(pieces, spec), [pieces, spec]);
+  const allChecks = useMemo(() => seamChecks(pieces, spec), [pieces, spec]);
   const piece = pieces.find((p) => p.pieceId === selected) ?? null;
+  // U2 (ADR-115): a selected piece shows the seams it is part of.
+  const checks = useMemo(() => {
+    if (!piece) return allChecks;
+    const own = allChecks.filter((c) => mentionsPiece(c.label, piece));
+    return own.length ? own : allChecks;
+  }, [allChecks, piece]);
   const edited = pieces.filter((p) => p.source === 'user');
   return (
     <div className="min-h-0 flex-1 overflow-auto p-3" data-testid={`side-${tab}`}>
@@ -685,6 +704,15 @@ export function PatternSidePanel({ tab }: { tab: 'measure' | 'sizes' | 'style' |
             disabled={!canEdit}
             onChange={(s, label) => redraft(s, label)}
           />
+          {/* U4 (ADR-117): compare every size of the standard; start custom sizes from one. */}
+          <div className="grid grid-cols-2 gap-2" data-testid="size-table-actions">
+            <SizeTableButton spec={spec} />
+            <CustomSizesButton
+              spec={spec}
+              disabled={!canEdit}
+              onUse={(s, label) => redraft(s, label)}
+            />
+          </div>
           <MeasurementsForm
             spec={spec}
             unit={unit}
@@ -1216,7 +1244,7 @@ function SpreadSection({
       <h3 className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
         Lengthen / widen
       </h3>
-      <div className="flex rounded-md border p-0.5">
+      <div className="flex gap-1 rounded-md border p-0.5">
         {(['lengthen', 'widen'] as const).map((m) => (
           <Button
             key={m}
@@ -1295,4 +1323,31 @@ export function PatternStatusBar() {
       {pending ? <span>{pending} pending</span> : null}
     </>
   );
+}
+
+/**
+ * Size first (V7, ADR-120): the size chosen on the New design page is applied once when the new
+ * design first opens — one undoable change, whichever way the design was started.
+ */
+function useStartSize(canEdit: boolean) {
+  const projectId = useEditor((s) => s.meta.project.id);
+  const createdAt = useEditor((s) => s.meta.design.createdAt);
+  const spec = useEditor((s) => s.display.patternSpec);
+  const redraft = useRedraft();
+  const done = useRef(false);
+  useEffect(() => {
+    if (done.current || !canEdit || !spec) return;
+    done.current = true;
+    const pending = takePendingSize(projectId, createdAt);
+    if (!pending) return;
+    const next = withSizeChoice(spec, pending);
+    if (
+      next === spec ||
+      (next.sizeSystem === spec.sizeSystem &&
+        next.size === spec.size &&
+        (next.customChart?.id ?? null) === (spec.customChart?.id ?? null))
+    )
+      return;
+    redraft(next, `Size chosen at the start: ${sizeChoiceLabel(pending)}`);
+  }, [canEdit, spec, projectId, createdAt, redraft]);
 }

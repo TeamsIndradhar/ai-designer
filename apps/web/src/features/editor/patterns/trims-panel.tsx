@@ -24,6 +24,7 @@ import { useSketch } from '@/features/patterns/cad/sketch-store';
 import { TrimSwatch } from '@/features/patterns/trim-swatch';
 import { toApiError } from '@/lib/api/errors';
 import { queryKeys } from '@/lib/query/keys';
+import { choice } from '@/lib/ui-choice';
 import { cn } from '@/lib/utils';
 
 import { useEditor } from '../store-context';
@@ -452,10 +453,7 @@ function TrimExtras({
                 disabled={!canEdit}
                 aria-pressed={source === v}
                 onClick={() => onChange({ source: v }, v === 'self' ? 'cut from fabric' : 'bought')}
-                className={cn(
-                  'rounded px-1.5 py-0.5 text-[11px]',
-                  source === v ? 'bg-primary text-primary-foreground' : 'hover:bg-accent',
-                )}
+                className={cn('rounded px-1.5 py-0.5 text-[11px]', choice(source === v))}
                 data-testid={`trim-row-source-${v}`}
               >
                 {v === 'self' ? 'Cut from fabric' : 'Bought'}

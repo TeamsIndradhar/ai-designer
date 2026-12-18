@@ -85,9 +85,16 @@ export class PatternEditsService implements OnModuleInit {
       throw new AppError('VALIDATION_FAILED', 'Some marks are not in the design (save first)', {
         issues: [{ path: 'markupIds', message: 'Unknown mark', code: 'unknown_markup' }],
       });
-    if (!marks.some((m) => m.pieceId))
+    if (marks.length && !marks.some((m) => m.pieceId))
       throw new AppError('VALIDATION_FAILED', 'Draw the marks on a piece', {
         issues: [{ path: 'markupIds', message: 'No mark is on a piece', code: 'no_piece' }],
+      });
+    // U5 (ADR-118): a plain-words request names its pieces (or none = the whole garment).
+    const pieceIds = marks.length ? [] : [...new Set(body.pieceIds)];
+    const known = new Set(state.patternPieces.map((p) => p.pieceId));
+    if (pieceIds.some((id) => !known.has(id)))
+      throw new AppError('VALIDATION_FAILED', 'Some selected pieces are not in the design (save first)', {
+        issues: [{ path: 'pieceIds', message: 'Unknown piece', code: 'unknown_piece' }],
       });
     const provider = await this.ai.preflight(ctx, body.provider, 1, ['pattern_interpretation']);
     const id = await this.prisma.$transaction(async (tx) => {
@@ -104,6 +111,7 @@ export class PatternEditsService implements OnModuleInit {
           provider,
           note: body.note,
           markups: JSON.parse(JSON.stringify(marks)) as Prisma.InputJsonValue,
+          pieceIds,
           createdBy: ctx.userId,
         },
       });
@@ -124,7 +132,14 @@ export class PatternEditsService implements OnModuleInit {
           outcome: 'success',
           resourceType: 'pattern_edit',
           resourceId: id,
-          metadata: { designId, provider, marks: marks.length, baseVersion: version },
+          metadata: {
+            designId,
+            provider,
+            marks: marks.length,
+            pieces: pieceIds.length,
+            prompt: !marks.length,
+            baseVersion: version,
+          },
         },
         tx,
       );
@@ -238,6 +253,7 @@ export class PatternEditsService implements OnModuleInit {
       provider: row.provider as PatternEdit['provider'],
       note: row.note,
       markupIds: ((row.markups as { id: string }[] | null) ?? []).map((m) => m.id),
+      pieceIds: row.pieceIds ?? [],
       proposal: proposal?.success ? proposal.data : null,
       decision: (row.decision as PatternEdit['decision']) ?? null,
       error: error

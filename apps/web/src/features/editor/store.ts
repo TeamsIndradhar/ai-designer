@@ -329,7 +329,10 @@ export function createEditorStore(initial: EditorState, deps: EditorDeps): Edito
       if (!s.meta.capabilities.canEdit || s.inspect) return false;
       const parsed = singleClientOperationSchema.safeParse(input);
       if (!parsed.success) {
-        notify.error('This change is not valid', [parsed.error.issues[0]?.message ?? '']);
+        const issue = parsed.error.issues[0];
+        // The field is named so a report says what was refused, not only that something was.
+        const where = issue?.path.length ? ` (${issue.path.join(' › ')})` : '';
+        notify.error('This change is not valid', [`${issue?.message ?? ''}${where}`]);
         return false;
       }
       // Ids are generated here so the optimistic result and the server agree on them.

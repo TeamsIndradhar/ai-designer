@@ -21,7 +21,9 @@ export type PatternSideTab =
   | 'generated'
   | 'messages'
   | 'history'
-  | 'references';
+  | 'references'
+  /** U2: the selected piece's changes in this session. */
+  | 'changes';
 export const usePatternSideTab = createTabStore<PatternSideTab>('pieces');
 /** The same store under its earlier name (the left panel's tabs). */
 export const usePatternLeftTab = usePatternSideTab;

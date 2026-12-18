@@ -1,13 +1,15 @@
 'use client';
 
-import type {
-  GarmentDesignState,
-  Markup,
-  Material,
-  MaterialChoice,
-  Trim,
-  PatternPiece,
-  PatternSpec,
+import {
+  type GarmentDesignState,
+  type Markup,
+  type Material,
+  type MaterialChoice,
+  materialChoiceSchema,
+  materialSchema,
+  type PatternPiece,
+  type PatternSpec,
+  type Trim,
 } from '@ai-designer/garment-model';
 import { cannotRecord, draftPattern, draftToState } from '@ai-designer/pattern-model';
 import {
@@ -178,6 +180,7 @@ export function PatternUiProvider({ children }: { children: ReactNode }) {
     showGrid: true,
     showAllowance: true,
     showDimensions: true,
+    showCopies: true,
     pxPerMm: typeof window === 'undefined' ? DEFAULT_PX_PER_MM : readCalibration(),
   }));
   const setSelected = (id: string | null) => {
@@ -233,16 +236,48 @@ export function usePatternUi(): PatternUi {
  * Materials and the look choices (R5, ADR-097): the whole section, replaced as one undo step.
  * `choice` omitted keeps the current one.
  */
+/**
+ * `value` as `schema` accepts it, after dropping the fields it refuses (deepest first, up to 20);
+ * null when it cannot be made valid (a required field is wrong) or is empty.
+ */
+export function cleaned<T>(
+  schema: {
+    safeParse: (
+      v: unknown,
+    ) =>
+      { success: true; data: T } | { success: false; error: { issues: { path: PropertyKey[] }[] } };
+  },
+  value: unknown,
+): T | null {
+  if (value === null || value === undefined) return null;
+  const v: unknown = structuredClone(value);
+  for (let i = 0; i < 20; i++) {
+    const r = schema.safeParse(v);
+    if (r.success) return r.data;
+    const path = r.error.issues[0]?.path ?? [];
+    if (!path.length) return null;
+    let parent = v as Record<PropertyKey, unknown>;
+    for (const k of path.slice(0, -1)) parent = parent?.[k] as Record<PropertyKey, unknown>;
+    const last = path[path.length - 1]!;
+    if (!parent || typeof parent !== 'object' || !(last in parent)) return null;
+    if (Array.isArray(parent)) parent.splice(Number(last), 1);
+    else delete parent[last];
+  }
+  return null;
+}
+
 export function useSetMaterials() {
   const store = useEditorStore();
   const apply = useEditor((s) => s.apply);
   return (materials: Material[], label: string, choice?: MaterialChoice, groupId?: string) => {
     const state = store.getState().display;
-    const keep = choice ?? state.materialChoice;
+    // A stored value the current rules refuse (an older or hand-typed entry) must not block adding
+    // or changing a material: such fields are dropped one by one, the rest is kept.
+    const keep = cleaned(materialChoiceSchema, choice ?? state.materialChoice) ?? undefined;
     apply(
       {
         type: 'set_materials',
-        materials,
+        materials: materials.map((m) => cleaned(materialSchema, m) ?? m),
         ...(keep ? { materialChoice: keep } : {}),
       },
       { label, ...(groupId ? { groupId } : {}) },

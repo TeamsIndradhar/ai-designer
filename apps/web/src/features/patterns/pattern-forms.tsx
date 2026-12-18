@@ -34,6 +34,7 @@ import { useOrganization } from '@/features/organizations/organization-provider'
 import { sizeChartsApi } from '@/features/sizes/api';
 import { SaveSizeButton } from '@/features/sizes/save-size-dialog';
 import { queryKeys } from '@/lib/query/keys';
+import { choice } from '@/lib/ui-choice';
 import { cn } from '@/lib/utils';
 
 import { AUDIENCE_LABEL, FAMILY_LABEL, fieldsFor, fmt, parseLength, type Unit } from './options';
@@ -278,10 +279,7 @@ export function StyleForm({
                           `${label} ${on ? 'off' : 'on'}`,
                         )
                       }
-                      className={cn(
-                        'h-7 rounded-md border px-2 text-[12px]',
-                        on ? 'border-primary bg-primary/10 text-primary' : 'text-muted-foreground',
-                      )}
+                      className={cn('h-7 rounded-md border px-2 text-[12px]', choice(on))}
                     >
                       {label}
                     </button>
@@ -515,7 +513,7 @@ export function ChecksList({ checks, unit }: { checks: readonly SeamCheck[]; uni
 
 export function UnitToggle({ unit, onChange }: { unit: Unit; onChange: (u: Unit) => void }) {
   return (
-    <div role="group" aria-label="Units" className="flex rounded-md border p-0.5">
+    <div role="group" aria-label="Units" className="flex gap-1 rounded-md border p-0.5">
       {(['cm', 'mm', 'in'] as const).map((u) => (
         <Button
           key={u}

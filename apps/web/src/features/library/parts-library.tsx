@@ -20,6 +20,7 @@ import { SimpleSelect } from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Thumb } from '@/features/patterns/cad/part-library';
 import { BLOCKS, blockSpec } from '@/features/studio/block-start';
+import { choice } from '@/lib/ui-choice';
 import { cn } from '@/lib/utils';
 
 import { SavedPatternsBrowser } from './saved-patterns';
@@ -82,10 +83,7 @@ function PartsCatalogue() {
                 type="button"
                 aria-pressed={b.key === block}
                 onClick={() => setBlock(b.key)}
-                className={cn(
-                  'rounded-full border px-3 py-1 text-sm',
-                  b.key === block ? 'bg-primary text-primary-foreground' : 'hover:bg-accent',
-                )}
+                className={cn('rounded-full border px-3 py-1 text-sm', choice(b.key === block))}
                 data-testid={`library-garment-${b.key}`}
               >
                 {b.label}
@@ -140,10 +138,7 @@ function PartCard({ spec, part }: { spec: PatternSpec; part: PartInfo }) {
                 role="tab"
                 aria-selected={x.key === group.key}
                 onClick={() => setG(i)}
-                className={cn(
-                  'rounded px-2 py-0.5 text-xs',
-                  x.key === group.key ? 'bg-primary text-primary-foreground' : 'hover:bg-accent',
-                )}
+                className={cn('rounded px-2 py-0.5 text-xs', choice(x.key === group.key))}
               >
                 {x.label}
               </button>

@@ -190,7 +190,12 @@ function Editor() {
           validation={<ValidationPanel />}
           validationBadge={<ValidationTabCount />}
           jobs={<Placeholder>Generation jobs (I21).</Placeholder>}
-          statusBar={<PatternStatusBar />}
+          statusBar={
+            <>
+              <PatternStatusBar />
+              <DesignVersions />
+            </>
+          }
         />
         <ConflictDialog />
         <ServerSkewBanner />
@@ -211,7 +216,12 @@ function Editor() {
         validation={<ValidationPanel />}
         validationBadge={<ValidationTabCount />}
         jobs={<Placeholder>Generation jobs (I21).</Placeholder>}
-        statusBar={<StatusBar />}
+        statusBar={
+          <>
+            <StatusBar />
+            <DesignVersions />
+          </>
+        }
       />
       <ConflictDialog />
       <ServerSkewBanner />
@@ -230,7 +240,11 @@ function Hint({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function EditorHeader() {
+/**
+ * Working copy vs latest revision vs approved revision (NFR-PRJ-013, FR-EDT-092). Shown small in
+ * the status bar (V9, ADR-120) so the top strip stays simple.
+ */
+function DesignVersions() {
   const meta = useEditor((s) => s.meta);
   const version = useEditor((s) => s.server.version);
   const uncommitted = useEditor((s) => s.server.hasUncommittedChanges);
@@ -244,17 +258,7 @@ function EditorHeader() {
     : null;
   const approved = revLabel(meta.approvedRevision);
   return (
-    <>
-      <LeaveLink href={`/projects/${meta.project.id}`} label={`Back to ${meta.project.name}`} />
-      <ShirtIcon className="size-4 shrink-0 text-primary" aria-hidden />
-      <div className="flex min-w-0 items-baseline gap-1.5">
-        <h1 className="truncate text-[13px] font-semibold">{meta.design.name}</h1>
-        <span className="truncate text-xs text-muted-foreground">
-          {meta.project.name} · {meta.design.displayId}
-        </span>
-      </div>
-      <Separator orientation="vertical" className="mx-1 h-5" />
-      <WorkflowSteps />
+    <span className="ml-auto flex items-center gap-1.5">
       {/* Working copy vs latest revision vs approved revision (NFR-PRJ-013, FR-EDT-092). */}
       <ul aria-label="Design versions" className="flex items-center gap-1.5">
         <li>
@@ -287,6 +291,22 @@ function EditorHeader() {
           </Badge>
         </Hint>
       ) : null}
+    </span>
+  );
+}
+
+function EditorHeader() {
+  const meta = useEditor((s) => s.meta);
+  return (
+    <>
+      <LeaveLink href={`/projects/${meta.project.id}`} label={`Back to ${meta.project.name}`} />
+      <ShirtIcon className="size-4 shrink-0 text-primary" aria-hidden />
+      {/* V9 (ADR-120): only the garment's name on top; versions are in the status bar. */}
+      <div className="flex min-w-0 items-baseline gap-1.5">
+        <h1 className="truncate text-[13px] font-semibold">{meta.design.name}</h1>
+      </div>
+      <Separator orientation="vertical" className="mx-1 h-5" />
+      <WorkflowSteps />
       {!meta.capabilities.canEdit ? (
         <Hint
           label={

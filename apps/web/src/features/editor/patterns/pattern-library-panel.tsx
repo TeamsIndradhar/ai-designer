@@ -38,6 +38,7 @@ import {
 import { useOrganization } from '@/features/organizations/organization-provider';
 import { Thumb } from '@/features/patterns/cad/part-library';
 import { SurfaceEditor } from '@/features/patterns/surface/surface-editor';
+import { choice } from '@/lib/ui-choice';
 import { cn } from '@/lib/utils';
 
 import { PanelTabContent, PanelTabs } from '../components/panel-tabs';
@@ -46,6 +47,7 @@ import { useEditor } from '../store-context';
 import { usePartFocus, usePatternLeftTab } from './library-store';
 import { ALL_GARMENTS, useGarmentPieces, usePatternUi, useRedraft, useSetSpec } from './pattern-ui';
 import { PatternPieceList } from './pattern-workspace';
+import { pieceProfile, useSelectedPiece } from './piece-panels';
 import { SketchPanel } from './sketch-panel';
 
 /**
@@ -103,7 +105,34 @@ export function PatternLibraryPanel() {
   const parts = useMemo(() => (spec ? libraryParts(spec, garment) : []), [spec, garment]);
   const focus = usePartFocus((s) => s.focus);
   const setFocus = usePartFocus((s) => s.setFocus);
+  // U2 (ADR-115): with a piece selected only its part's styles are shown.
+  const profile = pieceProfile(useSelectedPiece());
   if (!spec) return null;
+  if (profile) {
+    const own = libraryParts(spec, profile.garment).filter((p) => p.id === profile.id);
+    return (
+      <div
+        className="flex h-full min-w-0 flex-col gap-1 overflow-x-hidden overflow-y-auto p-2 text-[12px]"
+        data-testid="pattern-library"
+      >
+        <p className="flex items-center gap-1.5 px-1 text-[11px] text-muted-foreground">
+          <LibraryIcon className="size-3.5" aria-hidden /> Styles for the{' '}
+          {profile.title.toLowerCase()}. Clear the selection to see every part.
+        </p>
+        {own.map((p) => (
+          <PartRow
+            key={`${p.garment}-${p.id}`}
+            part={p}
+            spec={spec}
+            canEdit={canEdit}
+            pieces={garments.pieces}
+            open
+            onToggle={() => undefined}
+          />
+        ))}
+      </div>
+    );
+  }
   return (
     <div
       className="flex h-full min-w-0 flex-col gap-1 overflow-x-hidden overflow-y-auto p-2 text-[12px]"
@@ -121,10 +150,7 @@ export function PatternLibraryPanel() {
               type="button"
               aria-pressed={t.key === garment}
               onClick={() => setPick(t.key)}
-              className={cn(
-                'rounded-md border px-2 py-0.5',
-                t.key === garment ? 'bg-primary text-primary-foreground' : 'hover:bg-accent',
-              )}
+              className={cn('rounded-md border px-2 py-0.5', choice(t.key === garment))}
             >
               {t.name}
             </button>
@@ -209,9 +235,7 @@ function PartRow({
                 onClick={() => setG(i)}
                 className={cn(
                   'rounded px-1.5 py-0.5 text-[11px]',
-                  !colours && x.key === group.key
-                    ? 'bg-primary text-primary-foreground'
-                    : 'hover:bg-accent',
+                  choice(!colours && x.key === group.key),
                 )}
                 data-testid={`library-group-${x.key}`}
               >
@@ -225,7 +249,7 @@ function PartRow({
               onClick={() => setG(-1)}
               className={cn(
                 'flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px]',
-                colours ? 'bg-primary text-primary-foreground' : 'hover:bg-accent',
+                choice(colours),
               )}
               data-testid="library-group-colour"
             >

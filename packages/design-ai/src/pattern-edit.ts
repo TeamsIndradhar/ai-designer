@@ -1,9 +1,12 @@
 import type { AiImageInput, AiProvider } from '@ai-designer/ai';
 import {
+  garmentsOf,
   type Markup,
   type PathNode,
   type PatternPiece,
+  type PatternSpec,
   pathNodeSchema,
+  patternStyleSchema,
 } from '@ai-designer/garment-model';
 import {
   EDGE_LABELS,
@@ -58,6 +61,20 @@ export const patternEditResultSchema = z.object({
     .max(20)
     .default([]),
   warnings: z.array(z.string().max(400)).max(10).default([]),
+  /**
+   * Prompt mode (U5, ADR-118): style options to change instead of outlines (sleeve length,
+   * neckline…). `garment` is "main" or a set garment's key.
+   */
+  style: z
+    .array(
+      z.object({
+        garment: z.string().max(40).default('main'),
+        key: z.string().max(40),
+        value: z.union([z.string().max(60), z.number().finite(), z.boolean(), z.null()]),
+      }),
+    )
+    .max(12)
+    .default([]),
 });
 export type PatternEditResult = z.infer<typeof patternEditResultSchema>;
 
@@ -86,6 +103,18 @@ export const patternEditProposalSchema = z.object({
   warnings: z.array(z.string().max(400)).max(20),
   /** Marks the proposal answers (they are cleared when it is accepted). */
   markupIds: z.array(z.string()).max(200),
+  /** Checked style option changes (U5): applied by redrafting, before any outline change. */
+  styleChanges: z
+    .array(
+      z.object({
+        garment: z.string().max(40),
+        key: z.string().max(40),
+        value: z.union([z.string(), z.number(), z.boolean(), z.null()]),
+        label: z.string().max(200),
+      }),
+    )
+    .max(12)
+    .default([]),
 });
 export type PatternEditProposal = z.infer<typeof patternEditProposalSchema>;
 
@@ -174,6 +203,63 @@ export interface PatternEditInput {
   markups: readonly Markup[];
   /** Extra words for all marks ("make it look like a mandarin collar"). */
   note: string;
+  /**
+   * Prompt mode (owner request U5, ADR-118): no marks; `note` is the designer's request and
+   * `pieceIds` the selection (empty = the whole garment). `spec` lets the AI change style options.
+   */
+  prompt?: { pieceIds: readonly string[]; spec: PatternSpec | null };
+}
+
+/** Style options the AI may change, with their allowed values (from the schema). */
+export function styleVocabulary(): Record<string, unknown> {
+  const json = z.toJSONSchema(patternStyleSchema, { unrepresentable: 'any' }) as {
+    properties?: Record<string, { enum?: unknown[]; type?: unknown; items?: { enum?: unknown[] } }>;
+  };
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(json.properties ?? {}))
+    out[k] = v.enum ?? (v.items?.enum ? { list: v.items.enum } : v.type ?? 'value');
+  return out;
+}
+
+export const PATTERN_PROMPT_SYSTEM =
+  'You are an experienced garment pattern maker working in a pattern CAD program. A designer ' +
+  'describes a change in plain words. If the change matches a style option of the garment ' +
+  '(sleeve length, neckline, collar, skirt shape, length, pockets, closure, fit…), change the ' +
+  'option — the program redrafts every piece from it, so joined pieces follow. Otherwise change ' +
+  'the outlines of the pieces in scope: keep seam names, keep seams that are sewn together the ' +
+  'same length unless the change requires otherwise, keep everything not asked for unchanged, ' +
+  'and say what you could not do. Measurements are in millimetres in each piece’s own ' +
+  'coordinates (x to the right, y down).';
+
+/** The prompt for a plain-words request on the selection or the whole garment (U5). */
+export function patternPromptPrompt(input: PatternEditInput): string {
+  const scope = input.prompt?.pieceIds ?? [];
+  const inScope = scope.length
+    ? input.pieces.filter((p) => scope.includes(p.pieceId))
+    : input.pieces.slice(0, 14);
+  const spec = input.prompt?.spec ?? null;
+  const data = {
+    scope: scope.length ? 'selected pieces' : 'whole garment',
+    garments: spec
+      ? garmentsOf(spec).map((g) => ({ garment: g.key, family: g.family, style: g.style }))
+      : [],
+    styleOptions: spec ? styleVocabulary() : {},
+    pieces: inScope.map(pieceData),
+    otherPieces: input.pieces
+      .filter((p) => !inScope.includes(p))
+      .map((p) => ({ pieceId: p.pieceId, name: p.name })),
+  };
+  return [
+    input.description ? `Garment: ${input.description}` : null,
+    `The designer asks: “${input.note.trim()}”`,
+    scope.length
+      ? `They selected: ${inScope.map((p) => `“${p.name}”`).join(', ')}. Change these first; other pieces only where a joined seam must follow (say so in warnings).`
+      : 'Nothing is selected: the request is about the whole garment.',
+    'What to return: EITHER style option changes in "style" ([{ "garment": "main", "key": "sleeve", "value": "long" }], only keys and values listed in styleOptions) — preferred whenever an option expresses the change — OR, when no option fits, for every piece that must change its WHOLE new outline as points in order (piece mm), each point with the seam ("edge") that starts at it (use the seam names given; a new seam may be "style_seam"). Never both. Do not move or scale a piece. Leave out pieces that stay the same.',
+    `<<<DATA\n${JSON.stringify(data)}\nDATA>>>`,
+  ]
+    .filter(Boolean)
+    .join('\n\n');
 }
 
 /** The prompt (the designer never sees or writes it). Includes the data as one JSON block. */
@@ -293,12 +379,21 @@ export function markedPieceSvg(
 export function toPatternEditProposal(
   pieces: readonly PatternPiece[],
   markups: readonly Markup[],
-  result: PatternEditResult,
+  answer: z.input<typeof patternEditResultSchema>,
+  spec: PatternSpec | null = null,
 ): PatternEditProposal {
+  const result = patternEditResultSchema.parse(answer);
   const byId = new Map(pieces.map((p) => [p.pieceId, p]));
   const warnings = [...result.warnings];
   const out: PatternEditProposal['pieces'] = [];
-  for (const r of result.pieces) {
+  const styleChanges = spec ? checkStyleChanges(spec, result.style, warnings) : [];
+  if (!spec && result.style.length)
+    warnings.push('The AI suggested style option changes, which are not possible here — ignored.');
+  if (styleChanges.length && result.pieces.length)
+    warnings.push(
+      'The AI also changed outlines; only the style change is proposed — ask again for the outline change after accepting it.',
+    );
+  for (const r of styleChanges.length ? [] : result.pieces) {
     const piece = byId.get(r.pieceId);
     if (!piece) {
       warnings.push(`The AI changed a piece that is not in the design (${r.pieceId}) — ignored.`);
@@ -346,16 +441,57 @@ export function toPatternEditProposal(
       areaChangeMm2: Math.round(Math.abs(polygonArea(edited.outline)) - before),
     });
   }
-  if (!out.length && !warnings.length)
+  if (!out.length && !styleChanges.length && !warnings.length)
     warnings.push(
-      'The AI did not change any piece — try describing the change in words on the mark.',
+      markups.length
+        ? 'The AI did not change any piece — try describing the change in words on the mark.'
+        : 'The AI did not change anything — try describing the change differently.',
     );
   return {
     summary: result.summary,
     pieces: out,
     warnings: warnings.slice(0, 20),
     markupIds: markups.map((m) => m.id),
+    styleChanges,
   };
+}
+
+const optionWords = (v: unknown) =>
+  typeof v === 'string' ? v.replaceAll('_', ' ') : v === null ? 'none' : String(v);
+
+/** Keeps the style changes that name a garment of the design, a known option and a valid value. */
+export function checkStyleChanges(
+  spec: PatternSpec,
+  changes: PatternEditResult['style'],
+  warnings: string[],
+): PatternEditProposal['styleChanges'] {
+  const garments = new Map(garmentsOf(spec).map((g) => [g.key, g]));
+  const shape = patternStyleSchema.shape as Record<string, unknown>;
+  const out: PatternEditProposal['styleChanges'] = [];
+  for (const c of changes) {
+    const g = garments.get(c.garment);
+    if (!g) {
+      warnings.push(`The AI named a garment the design does not have (${c.garment}) — ignored.`);
+      continue;
+    }
+    if (!(c.key in shape)) {
+      warnings.push(`“${c.key}” is not a style option — ignored.`);
+      continue;
+    }
+    const parsed = patternStyleSchema.safeParse({ ...g.style, [c.key]: c.value });
+    if (!parsed.success) {
+      warnings.push(`“${optionWords(c.value)}” is not a possible ${c.key} — ignored.`);
+      continue;
+    }
+    if (JSON.stringify(g.style[c.key as keyof typeof g.style]) === JSON.stringify(c.value)) continue;
+    out.push({
+      garment: g.key,
+      key: c.key,
+      value: c.value,
+      label: `${garments.size > 1 ? `${g.key}: ` : ''}${c.key.replace(/([A-Z])/g, ' $1').toLowerCase()} → ${optionWords(c.value)}`,
+    });
+  }
+  return out;
 }
 
 /** Run the AI on the marks (the worker renders the pictures and stores the proposal). */
@@ -364,14 +500,20 @@ export async function proposePatternEdit(
   images: readonly AiImageInput[],
   deps: { provider: AiProvider },
 ): Promise<PatternEditProposal> {
+  const prompted = !!input.prompt && !input.markups.length;
   const res = await deps.provider.generateStructured({
     task: 'pattern_edit',
-    system: PATTERN_EDIT_SYSTEM,
-    prompt: patternEditPrompt(input),
+    system: prompted ? PATTERN_PROMPT_SYSTEM : PATTERN_EDIT_SYSTEM,
+    prompt: prompted ? patternPromptPrompt(input) : patternEditPrompt(input),
     images,
     schema: patternEditResultSchema,
     shapeHint: PATTERN_EDIT_SHAPE,
     temperature: 0.2,
   });
-  return toPatternEditProposal(input.pieces, input.markups, res.data);
+  return toPatternEditProposal(
+    input.pieces,
+    input.markups,
+    res.data,
+    input.prompt?.spec ?? null,
+  );
 }

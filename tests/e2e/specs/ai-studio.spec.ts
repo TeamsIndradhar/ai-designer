@@ -4,10 +4,11 @@ import { createVerifiedAccount, resetRateLimits } from '../support/accounts.js';
 import {
   createOrganizationInOnboarding,
   enableFlags,
+  openCategory,
+  openConfigSection,
   openTechPackDialog,
   skipMissingAndUseFlat,
   submitSignIn,
-  openCategory,
 } from '../support/ui.js';
 
 /**
@@ -112,14 +113,14 @@ test('AI studio: sketch → patterns → pattern editor → tech pack (ADR-058)'
   const w0 = (await backWidth.textContent()) ?? '';
 
   // Change a body measurement: the pattern is redrafted.
-  await page.getByRole('tab', { name: 'Sizes' }).click();
+  await openConfigSection(page, 'size');
   const bust = page.getByTestId('body-bust');
   await bust.fill(String(Number(await bust.inputValue()) + 8));
   await bust.press('Enter');
   await expect(backWidth).not.toHaveText(w0);
 
   // Change a style option: parts are added / removed.
-  await page.getByRole('tab', { name: 'Style' }).click();
+  await openConfigSection(page, 'style');
   await page.getByLabel('Collar', { exact: true }).click();
   await page.getByRole('option', { name: 'None' }).click();
   await page.getByRole('tab', { name: 'Pieces' }).click();
@@ -188,7 +189,7 @@ test('AI studio: sketch → patterns → pattern editor → tech pack (ADR-058)'
     page.getByTestId('export-dxf').click(),
   ]);
   expect(dxf.suggestedFilename()).toMatch(/\.dxf$/);
-  await page.getByRole('tab', { name: 'Fit' }).click();
+  await page.getByRole('tab', { name: 'Fit defects' }).click();
   await expect(page.getByTestId('seam-checks')).toBeVisible();
 
   // 4. Tech pack (owner request R7): Generate menu; the edits are committed as R002 in the same
@@ -284,7 +285,7 @@ test('AI studio: a shirt + shorts sketch becomes a co-ord set with every bottom 
     'Back patch pocket',
   ])
     await expect(page.getByTestId('piece-list-item').filter({ hasText: name })).toHaveCount(1);
-  await page.getByRole('tab', { name: 'Style' }).click();
+  await openConfigSection(page, 'style');
   await page.getByTestId('garment-shorts').getByLabel('Belt loops').click();
   await page.getByRole('option', { name: 'None' }).click();
   await expect(

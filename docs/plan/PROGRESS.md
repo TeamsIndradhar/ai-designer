@@ -4,13 +4,13 @@
 
 ## Current pointer
 
-| Field                 | Value                                                                                                           |
-| --------------------- | --------------------------------------------------------------------------------------------------------------- |
-| **Current iteration** | **Designer garments G1–G7** ([`14-designer-garments.md`](14-designer-garments.md)); R4 part 2 waits; I22 paused |
-| Status                | G1–G7 built (ADR-101, 103–113); next: the owner's evaluation runs decide the next round (doc 14 handoff)        |
-| Branch                | `main`                                                                                                          |
-| Last updated          | 2026-11-02 (AI studio demo track, ADR-056)                                                                      |
-| Blockers              | None. Owner input welcome on ADR-008, ADR-009, ADR-010, ADR-011; please confirm ADR-021 (SeaweedFS).            |
+| Field                 | Value                                                                                                |
+| --------------------- | ---------------------------------------------------------------------------------------------------- |
+| **Current iteration** | **Owner requests round 4 V1–V9** ([`16-owner-requests-r4.md`](16-owner-requests-r4.md))              |
+| Status                | V1–V9 built (ADR-119, ADR-120); next: owner's review; I22 paused                                     |
+| Branch                | `main`                                                                                               |
+| Last updated          | 2026-11-02 (AI studio demo track, ADR-056)                                                           |
+| Blockers              | None. Owner input welcome on ADR-008, ADR-009, ADR-010, ADR-011; please confirm ADR-021 (SeaweedFS). |
 
 ## Status legend
 
@@ -134,6 +134,32 @@ _(date — iteration — what changed — why — ADR link)_
 ## Session log
 
 _Newest first. One entry per session. Keep entries short but sufficient for another machine to resume._
+
+### 2026-12-18 (night) — Fabric add: "Request body too large" (ADR-122) — DONE
+
+- Cause: API on express's default 100 kB JSON limit; putting a fabric on parts sends the whole pattern. Now 8 MB (`apps/api/src/http-app.ts`). 600 kB passes, 9 MB → 413. API lint + 102 unit tests pass.
+- Owner: rebuild and restart the API (`pnpm build`, restart `pnpm dev`), commit.
+
+### 2026-12-18 (late) — Top bar groups + fabric add error (ADR-121) — DONE
+
+- W1: Points & curves and View & output on the top bar; Shape & Size into More tools. W2: fabric add error — not reproducible on fresh designs; owner's API log shows the failure was the browser-side check (no save sent). `cleaned()` now drops refused stored fields before `set_materials`; the error names the field. Details: doc 16 "Follow-up".
+- Checks: web tsc + eslint clean, web vitest 98 pass (new `cleaned.test.ts`), fabric add re-checked in the browser (garment + piece, with picture, 3-garment set).
+- Owner: `pnpm db:migrate` (the `pattern_edits.piece_ids` migration was missing earlier today), `pnpm build`, restart `pnpm dev`, commit. If the fabric error still shows, send the text from the Messages panel — it now names the field.
+
+### 2026-12-18 (evening) — Owner requests round 4 V1–V9 (ADR-119, ADR-120) — DONE
+
+- V1 button gaps, V2 dialogs (ADR-119); V3 print copies, V4 renames, V5 Edit tools by name, V6 materials per piece, V7 size first (New design step 1; Sizes/Style tabs → Global configuration sections), V8 tech pack choice + set-up + Materials and costs, V9 simple top strip (ADR-120).
+- Checked on screen in the cloud workspace (app running against local Postgres/Redis/moto); found and fixed: copies hidden under neighbours (layout now leaves room).
+- E2E specs updated for renames, not run (need the worker). Verify green except sketch-eval (images).
+- **Owner actions:** `pnpm build`, restart `pnpm dev`, commit; Arrange → Tidy by part on older designs.
+
+### 2026-12-18 — Owner requests round 3 U1–U5 (ADR-114–118) — DONE
+
+- U1 blue buttons (`lib/ui-choice.ts`, `Button` variants, hand-made chips via `choice()`); U2 sidebar follows the selection (`pattern-right-panel.tsx`, `piece-panels.tsx`, new Changes tab); U3 mirror images and fold halves on the canvas (`pattern-model/src/cad/copies.ts`, `PieceCopyOutline`, View → Show every piece to cut); U4 size table pop-up and Create custom sizes (`features/sizes/size-table*.ts(x)`, editor Sizes tab + Settings); U5 prompt bar (`ai-prompt-bar.tsx`, Ctrl/⌘-click multi-select, `pattern.edit` in words with `pieceIds`, style changes or outlines, `design-ai` `patternPromptPrompt` / `checkStyleChanges`).
+- Migration `20261218090000_pattern_edit_prompt` (column `pattern_edits.piece_ids`). OpenAPI regenerated.
+- Verify green except `sketch-eval` (sample images not in the cloud copy). Not checked in a browser.
+- **Owner actions:** `pnpm db:migrate`, `pnpm build`, restart `pnpm dev`; commit (`feat(U1–U5): …`).
+- **Next:** the owner's renaming round and flow review; follow-ups in doc 15 handoff.
 
 ### 2026-12-13 — G6 part 2: ruching and sculptural trims (ADR-113) — G SERIES BUILT
 

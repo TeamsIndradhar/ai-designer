@@ -699,7 +699,7 @@ export function ReconstructionCanvas() {
       data-testid="reconstruction-view"
     >
       <div className="flex flex-wrap items-center gap-1 border-b bg-panel/95 px-2 py-1 text-xs">
-        <div role="group" aria-label="Side" className="flex rounded-md border p-0.5">
+        <div role="group" aria-label="Side" className="flex gap-1 rounded-md border p-0.5">
           {(['front', 'back'] as const).map((v) => (
             <Button
               key={v}
@@ -716,7 +716,7 @@ export function ReconstructionCanvas() {
         <div
           role="group"
           aria-label="Compare with original"
-          className="flex rounded-md border p-0.5"
+          className="flex gap-1 rounded-md border p-0.5"
         >
           {(['off', 'overlay', 'side'] as const).map((c) => (
             <Button

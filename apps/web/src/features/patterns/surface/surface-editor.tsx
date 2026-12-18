@@ -13,6 +13,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Input } from '@/components/ui/input';
 import { assetContentUrl } from '@/features/assets/api';
 import { useUpload } from '@/features/assets/use-upload';
+import { choice } from '@/lib/ui-choice';
 import { cn } from '@/lib/utils';
 
 import { SurfaceSwatch } from './paint';
@@ -207,10 +208,7 @@ export function SurfaceEditor({
                     color: base.color ?? '#ffffff',
                   })
                 }
-                className={cn(
-                  'rounded border px-1.5 py-0.5 text-[11px]',
-                  on ? 'bg-primary text-primary-foreground' : 'hover:bg-accent',
-                )}
+                className={cn('rounded border px-1.5 py-0.5 text-[11px]', choice(on))}
                 data-testid={`surface-print-${k}`}
               >
                 {PRINT_LABELS[k]}
@@ -267,12 +265,7 @@ export function SurfaceEditor({
                     type="button"
                     aria-pressed={print.direction === d}
                     onClick={() => set({ print: { ...print, direction: d } })}
-                    className={cn(
-                      'rounded px-1 py-0.5 capitalize',
-                      print.direction === d
-                        ? 'bg-primary text-primary-foreground'
-                        : 'hover:bg-accent',
-                    )}
+                    className={cn('rounded px-1 py-0.5 capitalize', choice(print.direction === d))}
                   >
                     {d}
                   </button>

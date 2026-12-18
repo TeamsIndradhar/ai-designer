@@ -1050,6 +1050,8 @@ model PatternEdit {
   note           String       @default("")
   /// The marks as sent (snapshot).
   markups        Json         @default("[]")
+  /// Owner request U5 (ADR-118): pieces a plain-words request is about (empty = whole garment).
+  pieceIds       String[]     @default([]) @map("piece_ids")
   /// { summary, pieces: [{ pieceId, name, path, why, areaChangeMm2 }], warnings, markupIds }
   proposal       Json?
   /// applied | discarded (null while undecided)

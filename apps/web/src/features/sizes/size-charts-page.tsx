@@ -25,6 +25,7 @@ import { queryKeys } from '@/lib/query/keys';
 import { cn } from '@/lib/utils';
 
 import { sizeChartsApi } from './api';
+import { CustomSizesButton } from './size-table-dialogs';
 
 const AUDIENCES: { value: PatternAudience; label: string }[] = [
   { value: 'women', label: 'Women' },
@@ -174,6 +175,8 @@ export function SizeChartsPage() {
         actions={
           canEdit ? (
             <div className="flex flex-wrap gap-2">
+              {/* U4 (ADR-117): a new chart from a standard, every value and size name editable. */}
+              <CustomSizesButton className="w-auto" />
               <Button
                 size="sm"
                 variant="outline"

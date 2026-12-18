@@ -151,3 +151,16 @@
     @apply bg-primary/30;
   }
 }
+
+/* V1 (ADR-119): buttons in a group (toggle groups, toolbars, tab rows) never touch. Utilities such as
+   gap-2 still win because :where() has no specificity. */
+@layer base {
+  :where(
+    .flex[role='group'],
+    .flex[role='toolbar'],
+    .flex[role='tablist'],
+    .inline-flex[role='group']
+  ) {
+    gap: 0.25rem;
+  }
+}

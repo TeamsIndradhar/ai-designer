@@ -1,9 +1,11 @@
 'use client';
 
 import { LibraryIcon, RulerIcon } from 'lucide-react';
+import { useEffect } from 'react';
 
 import { assetContentUrl } from '@/features/assets/api';
 import { useOrganization } from '@/features/organizations/organization-provider';
+import { choice } from '@/lib/ui-choice';
 import { cn } from '@/lib/utils';
 
 import { PanelTabContent, PanelTabs } from '../components/panel-tabs';
@@ -19,6 +21,7 @@ import { MaterialsPanel } from './materials-panel';
 import { PatternLibraryPanel } from './pattern-library-panel';
 import { usePatternUi } from './pattern-ui';
 import { PatternPieceList, PatternSidePanel, useFitIssueCount } from './pattern-workspace';
+import { PieceChanges, PieceMaterials, useSelectedPiece } from './piece-panels';
 import { SketchPanel } from './sketch-panel';
 
 /**
@@ -32,29 +35,85 @@ import { SketchPanel } from './sketch-panel';
 export const usePatternRightTab = usePatternSideTab;
 const TABS: readonly { id: PatternSideTab; label: string; testId?: string }[] = [
   { id: 'pieces', label: 'Pieces' },
-  { id: 'measure', label: 'Measure', testId: 'tab-measure' },
+  // V4 (ADR-120): owner's names. Sizes and Style left the sidebar (V7); Looks and Generated are
+  // one tab, "Generated output".
+  { id: 'measure', label: 'Measurement', testId: 'tab-measure' },
   { id: 'sizes', label: 'Sizes' },
   { id: 'style', label: 'Style' },
-  { id: 'fit', label: 'Fit' },
+  { id: 'fit', label: 'Fit defects' },
   { id: 'library', label: 'Library' },
-  { id: 'sketch', label: 'Sketch' },
-  { id: 'configuration', label: 'Configuration' },
+  { id: 'sketch', label: 'Edit output' },
+  { id: 'configuration', label: 'Global configuration' },
   { id: 'materials', label: 'Materials' },
-  { id: 'looks', label: 'Looks' },
+  { id: 'looks', label: 'Generated output' },
   { id: 'generated', label: 'Generated' },
   { id: 'messages', label: 'Messages' },
   { id: 'history', label: 'History' },
   { id: 'references', label: 'Reference' },
+  { id: 'changes', label: 'Changes' },
 ];
+
+/**
+ * The sidebar follows the selection (owner request U2, ADR-115): a selected piece shows only its
+ * own panels; with nothing selected only the garment-wide ones.
+ */
+const PIECE_TABS: readonly PatternSideTab[] = [
+  'measure',
+  'fit',
+  'library',
+  'materials',
+  'sketch',
+  'changes',
+];
+const GARMENT_TABS: readonly PatternSideTab[] = [
+  'pieces',
+  'fit',
+  'library',
+  'configuration',
+  'materials',
+  'sketch',
+  'looks',
+  'messages',
+  'history',
+  'references',
+];
+/** Where to go when the selection changes and the open tab is not shown any more. */
+const NEAREST: Partial<Record<PatternSideTab, PatternSideTab>> = {
+  pieces: 'measure',
+  configuration: 'materials',
+  looks: 'materials',
+  messages: 'changes',
+  history: 'changes',
+  references: 'measure',
+  measure: 'pieces',
+  changes: 'history',
+  // Tabs that left the sidebar (V7) or were merged (V4).
+  sizes: 'configuration',
+  style: 'library',
+  generated: 'looks',
+};
+
+/** The tabs shown now, and the open tab moved to the nearest shown one when needed. */
+function useVisibleTabs() {
+  const piece = useSelectedPiece();
+  const { tab, setTab } = usePatternSideTab();
+  const ids = piece ? PIECE_TABS : GARMENT_TABS;
+  useEffect(() => {
+    if (!ids.includes(tab))
+      setTab(NEAREST[tab] && ids.includes(NEAREST[tab]) ? NEAREST[tab] : ids[0]!);
+  }, [ids, tab, setTab]);
+  return TABS.filter((t) => ids.includes(t.id));
+}
 
 export function PatternRightTabs() {
   const open = useOpenMessageCount();
   const fit = useFitIssueCount();
+  const tabs = useVisibleTabs();
   return (
     <PanelTabs
       name="pattern-right"
       label="Sidebar"
-      tabs={TABS}
+      tabs={tabs}
       store={usePatternSideTab}
       badges={{ messages: open, fit }}
       chips
@@ -76,9 +135,7 @@ function SelectedPieceActions() {
   const btn = (active: boolean) =>
     cn(
       'flex min-h-8 flex-1 items-center justify-center gap-1.5 rounded-md border px-2 py-1 text-center text-[11px] leading-tight font-medium',
-      active
-        ? 'border-primary bg-primary/10 text-primary'
-        : 'border-border bg-background hover:bg-accent',
+      choice(active),
     );
   return (
     <div className="flex flex-col gap-1.5 border-b p-2" data-testid="piece-actions">
@@ -106,6 +163,7 @@ function SelectedPieceActions() {
 }
 
 export function PatternRightContent() {
+  const piece = useSelectedPiece();
   return (
     <div className="flex h-full min-h-0 flex-col">
       <SelectedPieceActions />
@@ -125,11 +183,27 @@ export function PatternRightContent() {
             ) : tab === 'configuration' ? (
               <ConfigurationPanel />
             ) : tab === 'materials' ? (
-              <MaterialsPanel />
+              piece ? (
+                <PieceMaterials piece={piece} />
+              ) : (
+                <MaterialsPanel />
+              )
+            ) : tab === 'changes' ? (
+              piece ? (
+                <PieceChanges piece={piece} />
+              ) : (
+                <HistoryPanel />
+              )
             ) : tab === 'generated' ? (
               <GeneratedPanel />
             ) : tab === 'looks' ? (
-              <LooksPanel />
+              // V4: Looks and Generated in one tab, "Generated output".
+              <div className="flex h-full min-h-0 flex-col overflow-auto">
+                <LooksPanel />
+                <div className="border-t">
+                  <GeneratedPanel />
+                </div>
+              </div>
             ) : tab === 'history' ? (
               <HistoryPanel />
             ) : tab === 'references' ? (

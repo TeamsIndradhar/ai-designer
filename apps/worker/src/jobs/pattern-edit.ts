@@ -38,7 +38,7 @@ export function patternEditHandler(deps: AiStudioDeps): JobHandler {
       await stage(text);
     };
     try {
-      await step(1, 'Reading the marks');
+      await step(1, 'Reading the request');
       const wc = await prisma.workingCopy.findFirst({
         where: { organizationId: row.organizationId, designId: row.designId },
       });
@@ -49,10 +49,23 @@ export function patternEditHandler(deps: AiStudioDeps): JobHandler {
         markupSchema.parse(m),
       );
       const numbers = new Map(markups.map((m, i) => [m.id, i + 1]));
+      // U5 (ADR-118): without marks the request is in words; the selected pieces (or none = the
+      // whole garment) are drawn so the model sees them.
+      const prompted = markups.length === 0;
+      const scope = row.pieceIds ?? [];
       const marked = pieces
-        .filter((p) => markups.some((m) => m.pieceId === p.pieceId))
+        .filter((p) =>
+          prompted
+            ? scope.length
+              ? scope.includes(p.pieceId)
+              : true
+            : markups.some((m) => m.pieceId === p.pieceId),
+        )
         .slice(0, MAX_PICTURES);
-      await step(2, `Drawing ${marked.length} marked piece${marked.length === 1 ? '' : 's'}`);
+      await step(
+        2,
+        `Drawing ${marked.length} ${prompted ? '' : 'marked '}piece${marked.length === 1 ? '' : 's'}`,
+      );
       const images: AiImageInput[] = [];
       for (const p of marked) {
         const png = await sharp(Buffer.from(markedPieceSvg(p, markups, numbers)))
@@ -62,7 +75,7 @@ export function patternEditHandler(deps: AiStudioDeps): JobHandler {
         images.push({
           mediaType: 'image/png',
           data: new Uint8Array(png),
-          label: `${p.name} with the designer's marks`,
+          label: prompted ? p.name : `${p.name} with the designer's marks`,
         });
       }
       const provider = await studioProvider(deps, row.organizationId, row.provider, {
@@ -71,7 +84,15 @@ export function patternEditHandler(deps: AiStudioDeps): JobHandler {
       });
       await step(3, 'Asking the AI to change the pattern');
       const proposal = await proposePatternEdit(
-        { description: patternDescription(state), pieces, markups, note: row.note },
+        {
+          description: patternDescription(state),
+          pieces,
+          markups,
+          note: row.note,
+          ...(prompted
+            ? { prompt: { pieceIds: scope, spec: state.patternSpec ?? null } }
+            : {}),
+        },
         images,
         { provider },
       );

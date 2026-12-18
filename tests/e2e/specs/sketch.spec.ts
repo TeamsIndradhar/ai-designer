@@ -139,7 +139,7 @@ test('sketch on the pattern and apply the changes with AI (ADR-082)', async ({ p
   await expect(page.getByTestId('seam-nudge')).toHaveCount(0);
 
   // Words on the pencil line, then Apply changes with AI (offline demo AI).
-  await page.getByRole('tab', { name: 'Sketch', exact: true }).click();
+  await page.getByRole('tab', { name: 'Edit output', exact: true }).click();
   await panel.getByTestId('sketch-mark-text').first().fill('new hem line here');
   // ADR-088: a slow run shows its progress and what was sent, and Stop ends it.
   await panel.getByTestId('sketch-note-all').click();

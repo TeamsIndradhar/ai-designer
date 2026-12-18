@@ -25,6 +25,7 @@ import { useCustomCharts } from '@/features/patterns/pattern-forms';
 import { studioApi } from '@/features/studio/api';
 import { toApiError } from '@/lib/api/errors';
 import { queryKeys } from '@/lib/query/keys';
+import { choice } from '@/lib/ui-choice';
 import { cn } from '@/lib/utils';
 
 import { useRevisionsApi } from '../revisions/use-revisions';
@@ -209,10 +210,7 @@ function TechPackDialog({ onClose }: { onClose: () => void }) {
                   role="radio"
                   aria-checked={images === v}
                   onClick={() => setImages(v)}
-                  className={cn(
-                    'rounded-md border px-2 py-1',
-                    images === v ? 'bg-primary text-primary-foreground' : 'hover:bg-accent',
-                  )}
+                  className={cn('rounded-md border px-2 py-1', choice(images === v))}
                   data-testid={`techpack-images-${v}`}
                 >
                   {label}

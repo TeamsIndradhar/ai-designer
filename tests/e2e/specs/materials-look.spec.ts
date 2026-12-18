@@ -217,7 +217,7 @@ test('materials and the preview look: model, fabrics per part, buttons (ADR-097)
   await page.goBack();
   await expect(page.getByTestId('pattern-workspace')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId('canvas-look-image')).toBeVisible();
-  await page.getByRole('tab', { name: 'Configuration' }).click();
+  await page.getByRole('tab', { name: 'Global configuration' }).click();
   const cfg = page.getByTestId('configuration-panel');
   const qty = cfg.locator('[data-testid^="config-qty-"]');
   await qty.nth(0).fill('200');

@@ -16,6 +16,7 @@ import { PatternPreview } from '@/features/patterns/cad/pattern-preview';
 import { cn } from '@/lib/utils';
 
 import { studioApi } from './api';
+import { useSizeChoice, withSizeChoice } from './size-choice';
 
 /**
  * Start from garment blocks (ADR-073): no sketch and no AI. Pick the garment — or a set such as a
@@ -151,15 +152,22 @@ export function BlockStart({ projectId }: { projectId: string }) {
   const { active, can } = useOrganization();
   const router = useRouter();
   const [chosen, setChosen] = useState<string[]>(['shirt']);
-  const [audience, setAudience] = useState<PatternAudience>('men');
+  // V7 (ADR-120): starts from the size chosen in step 1.
+  const sizeChoice = useSizeChoice((s) => s.choice);
+  const [audience, setAudience] = useState<PatternAudience>(sizeChoice.audience);
   const sizes = sizesFor(audience);
-  const [size, setSize] = useState<string>('');
+  const [size, setSize] = useState<string>(sizeChoice.sizeSystem === 'intl' ? sizeChoice.size : '');
   const sz = sizes.includes(size) ? size : (sizes[Math.floor(sizes.length / 2)] ?? sizes[0]!);
   const [name, setName] = useState('');
   const key = useRef(newIdempotencyKey());
   const spec = useMemo(
-    () => (chosen.length ? blockSpec(chosen, audience, sz) : null),
-    [chosen, audience, sz],
+    () =>
+      chosen.length
+        ? sizeChoice.sizeSystem !== 'intl' && sizeChoice.audience === audience
+          ? withSizeChoice(blockSpec(chosen, audience, sz), sizeChoice)
+          : blockSpec(chosen, audience, sz)
+        : null,
+    [chosen, audience, sz, sizeChoice],
   );
   const preview = useMemo(() => {
     if (!spec) return null;

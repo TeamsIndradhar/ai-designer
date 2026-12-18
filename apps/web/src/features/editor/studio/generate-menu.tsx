@@ -47,6 +47,7 @@ import { queryKeys } from '@/lib/query/keys';
 import { cn } from '@/lib/utils';
 
 import { LookDialog } from '../looks/look-button';
+import { TechPackSettings } from '../patterns/configuration-panel';
 import { newMaterial, useMaterials } from '../patterns/materials-panel';
 import { useSetMaterials } from '../patterns/pattern-ui';
 import { useRevisionsApi } from '../revisions/use-revisions';
@@ -74,6 +75,8 @@ const TITLES: Record<TechPackKind, string> = {
 export function GenerateMenu() {
   const { can } = useOrganization();
   const [open, setOpen] = useState<TechPackKind | 'look' | null>(null);
+  // V8 (ADR-120): "tech pack with / without cost" first asks: Global configuration or set up now.
+  const [choose, setChoose] = useState<null | { withCost: boolean }>(null);
   const quickLook = useQuickLook();
   const quickTechPack = useQuickTechPack();
   const quickTechPackNoCost = useQuickTechPack('techpack', false);
@@ -111,14 +114,14 @@ export function GenerateMenu() {
           </DropdownMenuItem>
           <DropdownMenuItem
             disabled={busy}
-            onSelect={() => quickTechPack.mutate()}
+            onSelect={() => setChoose({ withCost: true })}
             data-testid="menu-quick-techpack"
           >
             <FileTextIcon aria-hidden /> Generate tech pack with cost
           </DropdownMenuItem>
           <DropdownMenuItem
             disabled={busy}
-            onSelect={() => quickTechPackNoCost.mutate()}
+            onSelect={() => setChoose({ withCost: false })}
             data-testid="menu-quick-techpack-nocost"
           >
             <FileTextIcon aria-hidden /> Generate tech pack without cost
@@ -156,6 +159,17 @@ export function GenerateMenu() {
         <span role="alert" className="text-[11px] text-destructive" data-testid="quick-error">
           {toApiError(quickError).message}
         </span>
+      ) : null}
+      {choose ? (
+        <TechPackChoiceDialog
+          withCost={choose.withCost}
+          busy={busy}
+          onGenerate={() => {
+            (choose.withCost ? quickTechPack : quickTechPackNoCost).mutate();
+            setChoose(null);
+          }}
+          onClose={() => setChoose(null)}
+        />
       ) : null}
       {open === 'look' ? <LookDialog onClose={() => setOpen(null)} /> : null}
       {open && open !== 'look' ? (
@@ -589,5 +603,110 @@ function MissingRow({
         Skip
       </label>
     </div>
+  );
+}
+
+/**
+ * V8 (ADR-120): before a tech pack — use the Global configuration as it is, or set it up now
+ * (sizes, cover, cutting layouts, material costs, specifications, quantities). The set-up screen
+ * edits the same saved settings, so Global configuration shows what was used.
+ */
+function TechPackChoiceDialog({
+  withCost,
+  busy,
+  onGenerate,
+  onClose,
+}: {
+  withCost: boolean;
+  busy: boolean;
+  onGenerate: () => void;
+  onClose: () => void;
+}) {
+  const [step, setStep] = useState<'choose' | 'setup'>('choose');
+  const display = useEditor((s) => s.display);
+  const cfg = display.materialChoice;
+  const materials = display.materials ?? [];
+  const sizes = cfg?.techpackSizes ?? Object.keys(cfg?.production ?? {});
+  const unpriced = materials.filter((m) => m.price === null).length;
+  const title = `Tech pack ${withCost ? 'with' : 'without'} cost`;
+  return (
+    <Dialog open onOpenChange={(o) => (o ? undefined : onClose())}>
+      <DialogContent
+        className={step === 'setup' ? 'sm:max-w-2xl' : 'sm:max-w-xl'}
+        data-testid="techpack-choice"
+      >
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>
+            {step === 'choose'
+              ? 'Use the settings saved in Global configuration, or set them up now.'
+              : 'These settings are saved with the design (Global configuration shows the same).'}
+          </DialogDescription>
+        </DialogHeader>
+        {step === 'choose' ? (
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="flex flex-col gap-2 rounded-md border p-3 text-[12px]">
+              <span className="font-semibold">Use Global configuration</span>
+              <ul className="flex flex-col gap-0.5 text-muted-foreground">
+                <li>Sizes: base{sizes.length ? ` + ${sizes.join(', ')}` : ' only'}</li>
+                <li>Cover: {cfg?.cover === 'flat' ? 'the flat' : 'the look'}</li>
+                <li>Cutting layouts: {cfg?.cuttingLayout === false ? 'no' : 'yes'}</li>
+                {withCost ? (
+                  <li>
+                    Materials: {materials.length}
+                    {unpriced ? ` (${unpriced} without a price)` : ''}
+                  </li>
+                ) : null}
+              </ul>
+              <Button
+                size="sm"
+                className="mt-auto"
+                disabled={busy}
+                onClick={onGenerate}
+                data-testid="techpack-use-config"
+              >
+                Generate now
+              </Button>
+            </div>
+            <div className="flex flex-col gap-2 rounded-md border p-3 text-[12px]">
+              <span className="font-semibold">Set up now</span>
+              <p className="text-muted-foreground">
+                Choose the sizes, the bill of materials and{withCost ? ' material costs,' : ''} the
+                cover and other details before the tech pack is made.
+              </p>
+              <Button
+                size="sm"
+                className="mt-auto"
+                onClick={() => setStep('setup')}
+                data-testid="techpack-setup"
+              >
+                Set up the tech pack
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <div className="flex max-h-[60vh] min-w-0 flex-col gap-4 overflow-auto pr-1 text-[12px]">
+            <TechPackSettings withCost={withCost} />
+          </div>
+        )}
+        <DialogFooter>
+          {step === 'setup' ? (
+            <>
+              <Button size="sm" onClick={() => setStep('choose')}>
+                Back
+              </Button>
+              <Button
+                size="sm"
+                disabled={busy}
+                onClick={onGenerate}
+                data-testid="techpack-setup-generate"
+              >
+                Generate the tech pack
+              </Button>
+            </>
+          ) : null}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

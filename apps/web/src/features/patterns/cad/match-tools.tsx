@@ -26,6 +26,7 @@ import {
 import { CheckCircle2Icon, FootprintsIcon, XIcon } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 
+import { ACTION_CLASS } from '@/lib/ui-choice';
 import { cn } from '@/lib/utils';
 
 import { fmt, type Unit } from '../options';
@@ -591,7 +592,7 @@ function Card({
 function PanelButton({
   children,
   onClick,
-  primary,
+  primary: _primary,
   testId,
 }: {
   children: ReactNode;
@@ -603,10 +604,7 @@ function PanelButton({
     <button
       type="button"
       onClick={onClick}
-      className={cn(
-        'h-6 rounded-md border px-2 text-[12px]',
-        primary ? 'border-primary bg-primary text-primary-foreground' : 'hover:bg-accent',
-      )}
+      className={cn('h-6 rounded-md border px-2 text-[12px]', ACTION_CLASS)}
       data-testid={testId}
     >
       {children}

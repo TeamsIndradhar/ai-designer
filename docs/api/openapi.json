@@ -22163,6 +22163,13 @@
                               "type": "string"
                             }
                           },
+                          "pieceIds": {
+                            "default": [],
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
                           "proposal": {
                             "anyOf": [
                               {
@@ -22285,13 +22292,47 @@
                                     "items": {
                                       "type": "string"
                                     }
+                                  },
+                                  "styleChanges": {
+                                    "default": [],
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "garment": {
+                                          "type": "string"
+                                        },
+                                        "key": {
+                                          "type": "string"
+                                        },
+                                        "value": {
+                                          "type": [
+                                            "string",
+                                            "number",
+                                            "boolean",
+                                            "null"
+                                          ]
+                                        },
+                                        "label": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "garment",
+                                        "key",
+                                        "value",
+                                        "label"
+                                      ],
+                                      "additionalProperties": false
+                                    }
                                   }
                                 },
                                 "required": [
                                   "summary",
                                   "pieces",
                                   "warnings",
-                                  "markupIds"
+                                  "markupIds",
+                                  "styleChanges"
                                 ],
                                 "additionalProperties": false
                               },
@@ -22380,6 +22421,7 @@
                           "provider",
                           "note",
                           "markupIds",
+                          "pieceIds",
                           "proposal",
                           "decision",
                           "error",
@@ -22505,7 +22547,7 @@
                 "type": "object",
                 "properties": {
                   "markupIds": {
-                    "minItems": 1,
+                    "default": [],
                     "maxItems": 50,
                     "type": "array",
                     "items": {
@@ -22518,6 +22560,15 @@
                     "type": "string",
                     "maxLength": 2000
                   },
+                  "pieceIds": {
+                    "default": [],
+                    "maxItems": 30,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^pat_[a-z0-9]{8,32}$"
+                    }
+                  },
                   "provider": {
                     "type": "string",
                     "enum": [
@@ -22526,10 +22577,7 @@
                       "fake"
                     ]
                   }
-                },
-                "required": [
-                  "markupIds"
-                ]
+                }
               }
             }
           }
@@ -22588,6 +22636,13 @@
                       "type": "string"
                     },
                     "markupIds": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "pieceIds": {
+                      "default": [],
                       "type": "array",
                       "items": {
                         "type": "string"
@@ -22715,13 +22770,47 @@
                               "items": {
                                 "type": "string"
                               }
+                            },
+                            "styleChanges": {
+                              "default": [],
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "garment": {
+                                    "type": "string"
+                                  },
+                                  "key": {
+                                    "type": "string"
+                                  },
+                                  "value": {
+                                    "type": [
+                                      "string",
+                                      "number",
+                                      "boolean",
+                                      "null"
+                                    ]
+                                  },
+                                  "label": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "garment",
+                                  "key",
+                                  "value",
+                                  "label"
+                                ],
+                                "additionalProperties": false
+                              }
                             }
                           },
                           "required": [
                             "summary",
                             "pieces",
                             "warnings",
-                            "markupIds"
+                            "markupIds",
+                            "styleChanges"
                           ],
                           "additionalProperties": false
                         },
@@ -22810,6 +22899,7 @@
                     "provider",
                     "note",
                     "markupIds",
+                    "pieceIds",
                     "proposal",
                     "decision",
                     "error",
@@ -32322,6 +32412,13 @@
                         "type": "string"
                       }
                     },
+                    "pieceIds": {
+                      "default": [],
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
                     "proposal": {
                       "anyOf": [
                         {
@@ -32444,13 +32541,47 @@
                               "items": {
                                 "type": "string"
                               }
+                            },
+                            "styleChanges": {
+                              "default": [],
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "garment": {
+                                    "type": "string"
+                                  },
+                                  "key": {
+                                    "type": "string"
+                                  },
+                                  "value": {
+                                    "type": [
+                                      "string",
+                                      "number",
+                                      "boolean",
+                                      "null"
+                                    ]
+                                  },
+                                  "label": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "garment",
+                                  "key",
+                                  "value",
+                                  "label"
+                                ],
+                                "additionalProperties": false
+                              }
                             }
                           },
                           "required": [
                             "summary",
                             "pieces",
                             "warnings",
-                            "markupIds"
+                            "markupIds",
+                            "styleChanges"
                           ],
                           "additionalProperties": false
                         },
@@ -32539,6 +32670,7 @@
                     "provider",
                     "note",
                     "markupIds",
+                    "pieceIds",
                     "proposal",
                     "decision",
                     "error",
@@ -33109,6 +33241,13 @@
                         "type": "string"
                       }
                     },
+                    "pieceIds": {
+                      "default": [],
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
                     "proposal": {
                       "anyOf": [
                         {
@@ -33231,13 +33370,47 @@
                               "items": {
                                 "type": "string"
                               }
+                            },
+                            "styleChanges": {
+                              "default": [],
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "garment": {
+                                    "type": "string"
+                                  },
+                                  "key": {
+                                    "type": "string"
+                                  },
+                                  "value": {
+                                    "type": [
+                                      "string",
+                                      "number",
+                                      "boolean",
+                                      "null"
+                                    ]
+                                  },
+                                  "label": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "garment",
+                                  "key",
+                                  "value",
+                                  "label"
+                                ],
+                                "additionalProperties": false
+                              }
                             }
                           },
                           "required": [
                             "summary",
                             "pieces",
                             "warnings",
-                            "markupIds"
+                            "markupIds",
+                            "styleChanges"
                           ],
                           "additionalProperties": false
                         },
@@ -33326,6 +33499,7 @@
                     "provider",
                     "note",
                     "markupIds",
+                    "pieceIds",
                     "proposal",
                     "decision",
                     "error",
@@ -33496,6 +33670,13 @@
                         "type": "string"
                       }
                     },
+                    "pieceIds": {
+                      "default": [],
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
                     "proposal": {
                       "anyOf": [
                         {
@@ -33618,13 +33799,47 @@
                               "items": {
                                 "type": "string"
                               }
+                            },
+                            "styleChanges": {
+                              "default": [],
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "garment": {
+                                    "type": "string"
+                                  },
+                                  "key": {
+                                    "type": "string"
+                                  },
+                                  "value": {
+                                    "type": [
+                                      "string",
+                                      "number",
+                                      "boolean",
+                                      "null"
+                                    ]
+                                  },
+                                  "label": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "garment",
+                                  "key",
+                                  "value",
+                                  "label"
+                                ],
+                                "additionalProperties": false
+                              }
                             }
                           },
                           "required": [
                             "summary",
                             "pieces",
                             "warnings",
-                            "markupIds"
+                            "markupIds",
+                            "styleChanges"
                           ],
                           "additionalProperties": false
                         },
@@ -33713,6 +33928,7 @@
                     "provider",
                     "note",
                     "markupIds",
+                    "pieceIds",
                     "proposal",
                     "decision",
                     "error",

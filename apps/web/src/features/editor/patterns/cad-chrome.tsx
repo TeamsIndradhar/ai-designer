@@ -4,6 +4,7 @@ import type { PatternPiece, PatternSpec, Trim } from '@ai-designer/garment-model
 import {
   foldPiece,
   layoutCanvas,
+  withCopiesFootprint,
   type Lever,
   mirrorPiece,
   packCanvas,
@@ -16,6 +17,7 @@ import {
   solveLever,
   suggestLevers,
   symmetryAxis,
+  printablePieces,
   tiledPrintHtml,
   unfoldPiece,
 } from '@ai-designer/pattern-model';
@@ -30,6 +32,7 @@ import {
   ImageIcon,
   LayoutGridIcon,
   Link2Icon,
+  CopyIcon,
   Link2OffIcon,
   MagnetIcon,
   MinusIcon,
@@ -56,6 +59,7 @@ import type { CadApi, CadSettings } from '@/features/patterns/cad/pattern-cad';
 import { CATEGORIES, type CadTool, MAIN_CATEGORIES, TOOLS } from '@/features/patterns/cad/tools';
 import { fmt, parseLength, type Unit } from '@/features/patterns/options';
 import { UnitToggle } from '@/features/patterns/pattern-forms';
+import { ACTIVE_CLASS, choice } from '@/lib/ui-choice';
 import { cn } from '@/lib/utils';
 
 import { useEditPiece, useEditPieces, usePatternUi, useRedraft } from './pattern-ui';
@@ -66,7 +70,8 @@ import { useEditPiece, useEditPieces, usePatternUi, useRedraft } from './pattern
  * output). Tools themselves live in the canvas (`PatternCad`).
  */
 
-type SettingKey = 'snapGrid' | 'snapPoints' | 'showGrid' | 'showAllowance' | 'showDimensions';
+type SettingKey =
+  'snapGrid' | 'snapPoints' | 'showGrid' | 'showAllowance' | 'showDimensions' | 'showCopies';
 
 export function CategoryBar({
   canEdit,
@@ -94,9 +99,7 @@ export function CategoryBar({
               onClick={() => setCategory(c.id)}
               className={cn(
                 'flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-[12px] shadow-xs transition-colors disabled:opacity-40',
-                category === c.id
-                  ? 'border-primary bg-primary text-primary-foreground'
-                  : 'border-border bg-background text-muted-foreground hover:bg-accent hover:text-foreground',
+                choice(category === c.id),
               )}
               data-testid={`category-${c.id}`}
             >
@@ -122,7 +125,7 @@ export function CategoryBar({
           {linked ? 'Linked' : 'Not linked'}
         </Button>
         <UnitToggle unit={unit} onChange={setUnit} />
-        <div className="flex rounded-md border p-0.5" role="group" aria-label="Zoom">
+        <div className="flex gap-1 rounded-md border p-0.5" role="group" aria-label="Zoom">
           <Button
             size="sm"
             variant="ghost"
@@ -177,9 +180,7 @@ function MoreTools({ canEdit }: { canEdit: boolean }) {
           type="button"
           className={cn(
             'flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-[12px] shadow-xs transition-colors',
-            current
-              ? 'border-primary bg-primary text-primary-foreground'
-              : 'border-border bg-background text-muted-foreground hover:bg-accent hover:text-foreground',
+            choice(!!current),
           )}
           data-testid="more-tools"
         >
@@ -223,15 +224,12 @@ export function ToolRail({ canEdit, actions }: { canEdit: boolean; actions?: Rea
           <Button
             key={t}
             size="icon-sm"
-            variant="ghost"
+            variant="default"
             title={d.key ? `${d.label} (${d.key})` : d.label}
             aria-label={d.label}
             aria-pressed={tool === t}
             disabled={!canEdit && d.edits}
-            className={cn(
-              'size-8',
-              tool === t && 'bg-accent text-accent-foreground ring-1 ring-primary/40',
-            )}
+            className={cn('size-8', tool === t && ACTIVE_CLASS)}
             onClick={() => setTool(t)}
             data-testid={`tool-${t}`}
           >
@@ -263,7 +261,7 @@ export function RailAction({
   return (
     <Button
       size="icon-sm"
-      variant="ghost"
+      variant="default"
       className="size-8"
       title={label}
       aria-label={label}
@@ -412,7 +410,11 @@ export function OptionsStrip({ children }: { children?: ReactNode }) {
 export function useArrange(pieces: readonly PatternPiece[], fabricCm: number) {
   const editMany = useEditPieces();
   const packed = useMemo(
-    () => packCanvas(pieces, { widthMm: fabricCm * 10, gapMm: 20 }),
+    () =>
+      packCanvas(
+        pieces.map((p) => withCopiesFootprint(p)),
+        { widthMm: fabricCm * 10, gapMm: 20 },
+      ),
     [pieces, fabricCm],
   );
   const pack = () => {
@@ -423,7 +425,9 @@ export function useArrange(pieces: readonly PatternPiece[], fabricCm: number) {
     editMany(moved, `Pack pieces on ${fabricCm} cm fabric`);
   };
   const tidy = () => {
-    const fresh = layoutCanvas(pieces.map(({ canvas: _c, ...rest }) => rest as PatternPiece));
+    const fresh = layoutCanvas(
+      pieces.map(({ canvas: _c, ...rest }) => withCopiesFootprint(rest as PatternPiece)),
+    );
     editMany(
       pieces.map((p) => ({ ...p, canvas: fresh.get(p.pieceId)! })),
       'Tidy layout',
@@ -539,28 +543,34 @@ export function ViewOptions({
     ['showGrid', 'Show grid', Grid3x3Icon],
     ['showAllowance', 'Show seam allowance', SquareDashedIcon],
     ['showDimensions', 'Show dimensions on all pieces', RulerDimensionLineIcon],
+    ['showCopies', 'Show every piece to cut', CopyIcon],
   ];
   return (
     <>
-      <div className="flex rounded-md border p-0.5" role="group" aria-label="Snapping and display">
-        {toggles.map(([k, label, Icon]) => (
-          <Button
-            key={k}
-            size="sm"
-            variant="ghost"
-            className={cn(
-              'h-6 gap-1 px-2 text-xs',
-              settings[k] && 'bg-accent text-accent-foreground',
-            )}
-            title={label}
-            aria-label={label}
-            aria-pressed={settings[k]}
-            onClick={() => onSettings({ ...settings, [k]: !settings[k] })}
-            data-testid={`toggle-${k}`}
-          >
-            <Icon /> {label.replace('Show ', '').replace(' on all pieces', '')}
-          </Button>
-        ))}
+      <div
+        className="flex gap-1 rounded-md border p-0.5"
+        role="group"
+        aria-label="Snapping and display"
+      >
+        {toggles.map(([k, label, Icon]) => {
+          // `showCopies` is on unless switched off (older saved settings lack it).
+          const on = k === 'showCopies' ? settings[k] !== false : !!settings[k];
+          return (
+            <Button
+              key={k}
+              size="sm"
+              variant="ghost"
+              className={cn('h-6 gap-1 px-2 text-xs', on && ACTIVE_CLASS)}
+              title={label}
+              aria-label={label}
+              aria-pressed={on}
+              onClick={() => onSettings({ ...settings, [k]: !on })}
+              data-testid={`toggle-${k}`}
+            >
+              <Icon /> {label.replace('Show ', '').replace(' on all pieces', '')}
+            </Button>
+          );
+        })}
       </div>
       {sizes && onNested ? (
         <div
@@ -571,7 +581,7 @@ export function ViewOptions({
           <Button
             size="sm"
             variant="ghost"
-            className={cn('h-6 px-2 text-xs', nested && 'bg-accent text-accent-foreground')}
+            className={cn('h-6 px-2 text-xs', nested && ACTIVE_CLASS)}
             aria-pressed={!!nested}
             onClick={() => onNested(nested ? null : sizes.all.filter((s) => s !== sizes.base))}
             title="Draw every size on top of the pattern (graded)"
@@ -591,11 +601,7 @@ export function ViewOptions({
                   }
                   className={cn(
                     'h-6 rounded px-1.5 text-[11px]',
-                    s === sizes.base
-                      ? 'font-semibold text-foreground'
-                      : nested.includes(s)
-                        ? 'bg-primary/15 text-primary'
-                        : 'text-muted-foreground hover:bg-accent',
+                    s === sizes.base ? 'font-semibold text-foreground' : choice(nested.includes(s)),
                   )}
                   data-testid={`nested-size-${s}`}
                 >
@@ -610,7 +616,7 @@ export function ViewOptions({
         <Button
           size="sm"
           variant="ghost"
-          className={cn('h-6 gap-1 px-2 text-xs', flatOpen && 'bg-accent text-accent-foreground')}
+          className={cn('h-6 gap-1 px-2 text-xs', flatOpen && ACTIVE_CLASS)}
           aria-pressed={!!flatOpen}
           onClick={onFlat}
           title="Front and back flat of the garment, drawn live from the pieces"
@@ -809,12 +815,16 @@ export function PrintDialog({
   const [paper, setPaper] = useState<'a4' | 'letter'>('a4');
   const [orientation, setOrientation] = useState<'auto' | 'portrait' | 'landscape'>('auto');
   const [skipBlank, setSkipBlank] = useState(true);
-  const list =
+  // V3 (ADR-120): mirror images and opened fold pieces are printed unless switched off.
+  const [copies, setCopies] = useState(true);
+  const list = printablePieces(
     which === 'selected' && selected
       ? [selected]
       : which === 'garment' && garmentPieces
         ? garmentPieces
-        : pieces;
+        : pieces,
+    copies,
+  );
   const plan = useMemo(
     () => (list.length ? printPlan(list, { paper, orientation, skipBlank }) : null),
     [list, paper, orientation, skipBlank],
@@ -881,6 +891,15 @@ export function PrintDialog({
         />
         Leave out empty sheets
       </label>
+      <label className="flex items-center gap-1.5">
+        <input
+          type="checkbox"
+          checked={copies}
+          onChange={(e) => setCopies(e.target.checked)}
+          data-testid="print-copies"
+        />
+        Include mirror images (other side) and opened fold pieces
+      </label>
       {plan ? (
         <p className="rounded-md bg-muted px-2 py-1.5" data-testid="print-summary">
           <strong>
@@ -944,7 +963,12 @@ export function OverviewDialog({
   const [which, setWhich] = useState<'garment' | 'all'>(garmentPieces ? 'garment' : 'all');
   const [paper, setPaper] = useState<'a4' | 'letter'>('a4');
   const [showAllowance, setShowAllowance] = useState(true);
-  const list = which === 'garment' && garmentPieces ? garmentPieces : pieces;
+  // V3 (ADR-120): mirror images and opened fold pieces are printed unless switched off.
+  const [copies, setCopies] = useState(true);
+  const list = printablePieces(
+    which === 'garment' && garmentPieces ? garmentPieces : pieces,
+    copies,
+  );
   const plan = useMemo(
     () => (list.length ? overviewPlan(list, { paper, showAllowance }) : null),
     [list, paper, showAllowance],
@@ -998,6 +1022,15 @@ export function OverviewDialog({
           onChange={(e) => setShowAllowance(e.target.checked)}
         />
         Show the cutting line (seam allowance included)
+      </label>
+      <label className="flex items-center gap-1.5">
+        <input
+          type="checkbox"
+          checked={copies}
+          onChange={(e) => setCopies(e.target.checked)}
+          data-testid="overview-copies"
+        />
+        Include mirror images (other side) and opened fold pieces
       </label>
       {plan ? (
         <p className="rounded-md bg-muted px-2 py-1.5" data-testid="overview-summary">

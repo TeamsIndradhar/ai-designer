@@ -32,6 +32,7 @@ import { ValueStatusBadge } from '@/components/value-status-badge';
 import { PreferenceKeys, preferenceStorage } from '@/lib/local-preferences';
 import { formatCombo } from '@/lib/shortcuts';
 import { useShortcut } from '@/lib/shortcuts-provider';
+import { ACTIVE_CLASS } from '@/lib/ui-choice';
 import { useIsClient } from '@/lib/use-is-client';
 import { cn } from '@/lib/utils';
 
@@ -114,7 +115,7 @@ export function ToolButton({
           size="icon-sm"
           aria-label={label}
           {...(pressed === undefined ? {} : { 'aria-pressed': pressed })}
-          className={cn(pressed && 'bg-accent text-accent-foreground')}
+          className={cn(pressed && ACTIVE_CLASS)}
           disabled={disabled}
           onClick={onClick}
         >

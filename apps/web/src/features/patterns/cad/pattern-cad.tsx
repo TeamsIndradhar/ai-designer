@@ -14,6 +14,8 @@ import {
   ensurePath,
   insertNode,
   layoutCanvas,
+  pieceCopies,
+  withCopiesFootprint,
   linkedPieces,
   mapAcross,
   matchSeamLength,
@@ -77,6 +79,7 @@ import {
   useState,
 } from 'react';
 
+import { ACTION_CLASS } from '@/lib/ui-choice';
 import { cn } from '@/lib/utils';
 
 import { fmt, type Unit } from '../options';
@@ -108,6 +111,11 @@ export interface CadSettings {
   showAllowance: boolean;
   /** Seam names and lengths on every piece (otherwise only the selected one). */
   showDimensions: boolean;
+  /**
+   * Every piece to cut (owner request U3, ADR-116): mirror images of pairs and fold halves opened
+   * out, drawn from their piece. Absent = shown.
+   */
+  showCopies?: boolean;
   /** Screen pixels per millimetre at 100 % (calibration). */
   pxPerMm: number;
 }
@@ -190,6 +198,8 @@ export function PatternCad({
   trims,
   onTrims,
   highlight,
+  alsoSelected,
+  onToggleAlso,
 }: {
   pieces: readonly PatternPiece[];
   unit: Unit;
@@ -199,6 +209,12 @@ export function PatternCad({
   settings: CadSettings;
   selectedId: string | null;
   onSelect: (id: string | null) => void;
+  /**
+   * Owner request U5 (ADR-118): more pieces picked with Ctrl / ⌘-click with the select tool, so a
+   * request to the AI can be about several pieces.
+   */
+  alsoSelected?: readonly string[];
+  onToggleAlso?: (id: string) => void;
   nodes: readonly number[];
   onNodes: (n: number[]) => void;
   onCommit: (piece: PatternPiece, label: string, group?: string) => void;
@@ -283,7 +299,13 @@ export function PatternCad({
     return () => ro.disconnect();
   }, []);
 
-  const layout = useMemo(() => layoutCanvas(pieces), [pieces]);
+  const showCopies = settings.showCopies !== false;
+  // U3: a piece's copies take room on the canvas, so the layout places the piece with them.
+  const footprints = useMemo(
+    () => (showCopies ? pieces.map((p) => withCopiesFootprint(p)) : pieces),
+    [pieces, showCopies],
+  );
+  const layout = useMemo(() => layoutCanvas(footprints), [footprints]);
   const shown = useMemo(
     () => pieces.map((p) => (draft && p.pieceId === draft.pieceId ? draft : p)),
     [pieces, draft],
@@ -301,7 +323,7 @@ export function PatternCad({
     let y0 = Infinity;
     let x1 = -Infinity;
     let y1 = -Infinity;
-    for (const p of pieces) {
+    for (const p of footprints) {
       const o = layout.get(p.pieceId) ?? { x: 0, y: 0 };
       const b = pieceBounds(p);
       x0 = Math.min(x0, b.x + o.x);
@@ -316,7 +338,7 @@ export function PatternCad({
       y1 = Math.max(y1, fabric.y + fabric.length);
     }
     return Number.isFinite(x0) ? { x0, y0, x1, y1 } : { x0: 0, y0: 0, x1: 1000, y1: 800 };
-  }, [pieces, layout, fabric]);
+  }, [footprints, layout, fabric]);
 
   // A typical piece's size (mm), so "fit" never shrinks pieces below a readable size (R10).
   const typical = useMemo(() => {
@@ -688,6 +710,10 @@ export function PatternCad({
         return;
       }
       case 'select': {
+        if (piece && onToggleAlso && (e.ctrlKey || e.metaKey) && selectedId) {
+          if (piece.pieceId !== selectedId) onToggleAlso(piece.pieceId);
+          return;
+        }
         choose(piece);
         if (!piece) return startPan();
         if (editable)
@@ -1629,7 +1655,7 @@ export function PatternCad({
         ) : null}
         {shown.map((p) => {
           const o = offset(p);
-          const isSel = p.pieceId === selectedId;
+          const isSel = p.pieceId === selectedId || !!alsoSelected?.includes(p.pieceId);
           const show = spreadPreview && spreadPreview.pieceId === p.pieceId ? spreadPreview : p;
           return (
             <g
@@ -1639,6 +1665,11 @@ export function PatternCad({
               data-piece-name={p.name}
               data-testid="pattern-piece"
             >
+              {showCopies
+                ? pieceCopies(show).map((c) => (
+                    <PieceCopyOutline key={c.kind} copy={c} k={1 / v.z} fs={fs} selected={isSel} />
+                  ))
+                : null}
               <PieceVector
                 piece={show}
                 selected={isSel}
@@ -2089,7 +2120,7 @@ function FloatingBar({ children, testId }: { children: ReactNode; testId?: strin
 function BarButton({
   children,
   onClick,
-  primary,
+  primary: _primary,
   testId,
   title,
 }: {
@@ -2103,10 +2134,7 @@ function BarButton({
     <button
       type="button"
       title={title}
-      className={cn(
-        'rounded px-2 py-0.5',
-        primary ? 'bg-primary text-primary-foreground' : 'border hover:bg-accent',
-      )}
+      className={cn('rounded px-2 py-0.5', ACTION_CLASS)}
       onClick={onClick}
       data-testid={testId}
     >
@@ -2592,5 +2620,64 @@ function Rulers({
         ) : null}
       </svg>
     </>
+  );
+}
+
+/**
+ * A piece's copy (owner request U3, ADR-116): the mirror image of a pair or the other half of a
+ * fold piece, drawn dashed from the piece itself. Clicking it selects the piece (it sits in the
+ * piece's group); to change one side only, split the pair.
+ */
+function PieceCopyOutline({
+  copy,
+  k,
+  fs,
+  selected,
+}: {
+  copy: ReturnType<typeof pieceCopies>[number];
+  k: number;
+  fs: number;
+  selected: boolean;
+}) {
+  const b = pieceBounds(copy.piece);
+  const points = copy.piece.outline.map((p) => `${p.x},${p.y}`).join(' ');
+  return (
+    <g data-testid={`piece-copy-${copy.kind}`} aria-label={copy.label}>
+      <polygon
+        points={points}
+        fill={copy.kind === 'fold' ? 'none' : selected ? '#dbeafe' : '#f1f5f9'}
+        fillOpacity={0.6}
+        stroke={selected ? '#2563eb' : '#64748b'}
+        strokeWidth={1.2}
+        strokeDasharray="8 5"
+        vectorEffect="non-scaling-stroke"
+      />
+      {copy.kind === 'mirror' ? (
+        <text
+          x={b.x + b.width / 2}
+          y={b.y + b.height / 2}
+          fontSize={fs}
+          textAnchor="middle"
+          fill="#475569"
+          style={{ pointerEvents: 'none' }}
+        >
+          <tspan x={b.x + b.width / 2}>{copy.label.split(' · ')[0]}</tspan>
+          <tspan x={b.x + b.width / 2} dy={fs * 1.3} fontSize={fs * 0.85}>
+            mirror image · other side
+          </tspan>
+        </text>
+      ) : (
+        <text
+          x={b.x + b.width - 8 * k}
+          y={b.y + fs * 1.2}
+          fontSize={fs * 0.85}
+          textAnchor="end"
+          fill="#475569"
+          style={{ pointerEvents: 'none' }}
+        >
+          other half (cut on the fold)
+        </text>
+      )}
+    </g>
   );
 }

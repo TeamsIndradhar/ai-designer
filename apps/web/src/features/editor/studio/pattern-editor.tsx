@@ -68,7 +68,7 @@ export function PatternEditor() {
         <div
           role="group"
           aria-label="Pattern pieces shown"
-          className="flex rounded-md border p-0.5"
+          className="flex gap-1 rounded-md border p-0.5"
         >
           <Button
             size="sm"

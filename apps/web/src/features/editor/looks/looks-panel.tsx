@@ -260,7 +260,7 @@ function LookViewer({ look, index, onClose }: { look: Look; index: number; onClo
   const current = look.views[shown];
   return (
     <Dialog open onOpenChange={(o) => (o ? null : onClose())}>
-      <DialogContent className="max-w-3xl" data-testid="look-viewer">
+      <DialogContent className="sm:max-w-3xl" data-testid="look-viewer">
         <DialogHeader>
           <DialogTitle>
             {look.displayId} · {current ? `${caption(look, current)} view` : ''}

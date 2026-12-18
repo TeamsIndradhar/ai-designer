@@ -1,7 +1,12 @@
 import { expect, test } from '@playwright/test';
 
 import { createVerifiedAccount, resetRateLimits } from '../support/accounts.js';
-import { createOrganizationInOnboarding, submitSignIn, openCategory } from '../support/ui.js';
+import {
+  createOrganizationInOnboarding,
+  openCategory,
+  openConfigSection,
+  submitSignIn,
+} from '../support/ui.js';
 
 /**
  * Grading (ADR-072): a hand-edited piece follows a size change (graded, the edit kept), and the
@@ -61,7 +66,7 @@ test('pattern editor sizes: hand-edited pieces are graded, all sizes on top (ADR
 
   // Lengthen the skirt front by 4 cm (a hand edit).
   const h0 = await dim('Skirt front', 'height');
-  await page.getByTestId('category-size').click();
+  await openCategory(page, 'size');
   await page.getByTestId('tool-lengthen').click();
   const b = (await canvas
     .locator('[data-piece-name="Skirt front"] [data-testid="cut-line"]')
@@ -75,7 +80,7 @@ test('pattern editor sizes: hand-edited pieces are graded, all sizes on top (ADR
   const back0 = await dim('Skirt back', 'width');
 
   // A bigger size: the edited skirt front grows with it and keeps its extra 4 cm.
-  await page.getByRole('tab', { name: 'Sizes' }).click();
+  await openConfigSection(page, 'size');
   await expect(page.getByTestId('edited-banner')).toContainText('graded');
   const basics = page.getByTestId('garment-basics');
   await basics.getByLabel('Size', { exact: true }).click();

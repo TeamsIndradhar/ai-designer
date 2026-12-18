@@ -8,8 +8,9 @@ import {
   LookModels,
   type MaterialChoice,
   patternSpecSchema,
+  type PatternSpec,
 } from '@ai-designer/garment-model';
-import { designGarments, sizesFor } from '@ai-designer/pattern-model';
+import { designGarments, SIZE_SYSTEM_LABELS, sizesFor } from '@ai-designer/pattern-model';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronDownIcon, FileTextIcon, ShirtIcon } from 'lucide-react';
 import { useMemo } from 'react';
@@ -27,6 +28,8 @@ import { useOrganization } from '@/features/organizations/organization-provider'
 import { studioApi } from '@/features/studio/api';
 import { toApiError } from '@/lib/api/errors';
 import { queryKeys } from '@/lib/query/keys';
+import { choice as choiceClass } from '@/lib/ui-choice';
+import { cn } from '@/lib/utils';
 
 import {
   applyFabrics,
@@ -42,6 +45,7 @@ import { useQuickLook, useQuickTechPack } from '../studio/quick-generate';
 import { usePatternSideTab } from './library-store';
 import { MATERIAL_LABELS, MaterialThumb, useMaterials } from './materials-panel';
 import { useSetMaterials } from './pattern-ui';
+import { PatternSidePanel } from './pattern-workspace';
 
 /**
  * Configuration (owner request S5): everything the Preview look and the Tech pack need, saved with
@@ -100,12 +104,6 @@ export function ConfigurationPanel() {
     on
       ? 'flex-1 rounded border border-primary bg-primary/10 px-2 py-1 font-medium text-primary'
       : 'flex-1 rounded border px-2 py-1 hover:bg-accent';
-  const sizes = sizesFor(
-    spec.audience,
-    spec.sizeSystem,
-    spec.sizeSystem === 'custom' ? (spec.customChart ?? null) : null,
-  );
-
   const saveChoice = (patch: Partial<MaterialChoice>, label: string) =>
     setMaterials(store.getState().display.materials ?? [], label, { ...choice, ...patch });
   const saveFabrics = (value: LookSetupValue, label: string) => {
@@ -126,12 +124,6 @@ export function ConfigurationPanel() {
     );
   };
   const nameOf = (id: string | null) => materials.find((m) => m.id === id)?.name ?? 'a fabric';
-  const total = Object.values(choice.production).reduce((a, b) => a + b, 0);
-  const tpSizes =
-    choice.techpackSizes ??
-    Object.entries(choice.production)
-      .filter(([sz, n]) => n > 0 && sz !== spec.size)
-      .map(([sz]) => sz);
   const error = look.error ?? techPack.error ?? techPackNoCost.error;
   const generating = look.isPending || techPack.isPending || techPackNoCost.isPending;
 
@@ -143,6 +135,25 @@ export function ConfigurationPanel() {
       <p className="text-[11px] text-muted-foreground">
         Saved with the design. The preview look and the tech pack use these settings.
       </p>
+
+      {/* V7 (ADR-120): the size is chosen when the design starts; it can be changed here. */}
+      <details className="rounded-md border" data-testid="config-size">
+        <summary className="cursor-pointer px-2 py-1.5 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
+          Size · {sizeLabel(spec)}
+        </summary>
+        <div className="border-t">
+          <PatternSidePanel tab="sizes" />
+        </div>
+      </details>
+      {/* V7: the garment's options (collar, closures, pockets…), also changed through the library. */}
+      <details className="rounded-md border" data-testid="config-style">
+        <summary className="cursor-pointer px-2 py-1.5 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
+          Garment options
+        </summary>
+        <div className="border-t">
+          <PatternSidePanel tab="style" />
+        </div>
+      </details>
 
       <Section title="Model">
         <SimpleSelect
@@ -370,6 +381,114 @@ export function ConfigurationPanel() {
         </Row>
       </Section>
 
+      {/* V8 (ADR-120): the tech pack settings, shared with the "set up now" screen. */}
+      <TechPackSettings withCost />
+
+      {missing.length ? (
+        <Section title="Still missing">
+          <ul className="flex flex-col gap-0.5" data-testid="config-missing">
+            {missing.map((m) => (
+              <li key={m.key}>• {m.label}</li>
+            ))}
+          </ul>
+          <p className="text-[11px] text-muted-foreground">
+            Shown as “to be specified” in the tech pack until added.
+          </p>
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-7 self-start text-xs"
+            onClick={() => setTab('materials')}
+          >
+            Add in Materials
+          </Button>
+        </Section>
+      ) : null}
+
+      <div className="flex flex-col gap-1.5 border-t pt-3">
+        <Button
+          size="sm"
+          className="h-8"
+          disabled={generating}
+          onClick={() => look.mutate()}
+          data-testid="quick-look"
+        >
+          <ShirtIcon /> {look.isPending ? 'Starting the look…' : 'Generate preview look'}
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          className="h-8"
+          disabled={generating}
+          onClick={() => techPack.mutate()}
+          data-testid="quick-techpack"
+        >
+          <FileTextIcon />{' '}
+          {techPack.isPending ? 'Building the tech pack…' : 'Generate tech pack with cost'}
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          className="h-8"
+          disabled={generating}
+          onClick={() => techPackNoCost.mutate()}
+          data-testid="quick-techpack-nocost"
+        >
+          <FileTextIcon />{' '}
+          {techPackNoCost.isPending ? 'Building the tech pack…' : 'Generate tech pack without cost'}
+        </Button>
+        {error ? (
+          <p role="alert" className="text-destructive">
+            {toApiError(error).message}
+          </p>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+/** "Size · UK 12" — the design's standard and size. */
+function sizeLabel(spec: PatternSpec): string {
+  const std =
+    spec.sizeSystem === 'custom'
+      ? (spec.customChart?.name ?? 'Custom')
+      : SIZE_SYSTEM_LABELS[spec.sizeSystem ?? 'intl'];
+  return `${std} ${spec.size}`;
+}
+
+/**
+ * The tech pack settings (owner request V8, ADR-120): sizes, cover, cutting layouts, materials
+ * and costs, specifications, production quantities. Used in Global configuration and in the
+ * "set up now" screen of the tech pack; both save into the design, so they always agree.
+ */
+export function TechPackSettings({ withCost }: { withCost: boolean }) {
+  const store = useEditorStore();
+  const display = useEditor((s) => s.display);
+  const canEdit = useEditor((s) => s.meta.capabilities.canEdit);
+  const setMaterials = useSetMaterials();
+  const spec = useMemo(
+    () => (display.patternSpec ? patternSpecSchema.parse(display.patternSpec) : null),
+    [display.patternSpec],
+  );
+  if (!spec) return null;
+  const choice: MaterialChoice = { ...EMPTY, ...display.materialChoice };
+  const chip = (on: boolean) =>
+    cn('flex-1 rounded px-2 py-1', on ? 'font-medium' : '', choiceClass(on));
+  const sizes = sizesFor(
+    spec.audience,
+    spec.sizeSystem,
+    spec.sizeSystem === 'custom' ? (spec.customChart ?? null) : null,
+  );
+  const saveChoice = (patch: Partial<MaterialChoice>, label: string) =>
+    setMaterials(store.getState().display.materials ?? [], label, { ...choice, ...patch });
+  const total = Object.values(choice.production).reduce((a, b) => a + b, 0);
+  const tpSizes =
+    choice.techpackSizes ??
+    Object.entries(choice.production)
+      .filter(([sz, n]) => n > 0 && sz !== spec.size)
+      .map(([sz]) => sz);
+  return (
+    <>
       <Section title="Tech pack">
         <span className="text-[11px] text-muted-foreground">
           Sizes (base {spec.size} always included)
@@ -472,66 +591,88 @@ export function ConfigurationPanel() {
         </p>
       </Section>
 
-      {missing.length ? (
-        <Section title="Still missing">
-          <ul className="flex flex-col gap-0.5" data-testid="config-missing">
-            {missing.map((m) => (
-              <li key={m.key}>• {m.label}</li>
-            ))}
-          </ul>
-          <p className="text-[11px] text-muted-foreground">
-            Shown as “to be specified” in the tech pack until added.
-          </p>
-          <Button
-            size="sm"
-            variant="outline"
-            className="h-7 self-start text-xs"
-            onClick={() => setTab('materials')}
-          >
-            Add in Materials
-          </Button>
-        </Section>
-      ) : null}
+      {withCost ? <MaterialsCosts /> : null}
+    </>
+  );
+}
 
-      <div className="flex flex-col gap-1.5 border-t pt-3">
-        <Button
-          size="sm"
-          className="h-8"
-          disabled={generating}
-          onClick={() => look.mutate()}
-          data-testid="quick-look"
-        >
-          <ShirtIcon /> {look.isPending ? 'Starting the look…' : 'Generate preview look'}
-        </Button>
-        <Button
-          size="sm"
-          variant="outline"
-          className="h-8"
-          disabled={generating}
-          onClick={() => techPack.mutate()}
-          data-testid="quick-techpack"
-        >
-          <FileTextIcon />{' '}
-          {techPack.isPending ? 'Building the tech pack…' : 'Generate tech pack with cost'}
-        </Button>
-        <Button
-          size="sm"
-          variant="outline"
-          className="h-8"
-          disabled={generating}
-          onClick={() => techPackNoCost.mutate()}
-          data-testid="quick-techpack-nocost"
-        >
-          <FileTextIcon />{' '}
-          {techPackNoCost.isPending ? 'Building the tech pack…' : 'Generate tech pack without cost'}
-        </Button>
-        {error ? (
-          <p role="alert" className="text-destructive">
-            {toApiError(error).message}
-          </p>
-        ) : null}
-      </div>
-    </div>
+/** Materials and costs (V8): the price of every material of the design, used for the costing. */
+export function MaterialsCosts() {
+  const store = useEditorStore();
+  const canEdit = useEditor((s) => s.meta.capabilities.canEdit);
+  const materials = useMaterials();
+  const setMaterials = useSetMaterials();
+  const save = (id: string, patch: Partial<Material>, label: string) =>
+    setMaterials(
+      (store.getState().display.materials ?? []).map((m) => (m.id === id ? { ...m, ...patch } : m)),
+      label,
+    );
+  const missing = materials.filter((m) => m.price === null).length;
+  return (
+    <Section title="Materials and costs">
+      {materials.length ? (
+        <table className="w-full text-[12px]" data-testid="config-costs">
+          <thead>
+            <tr className="text-left text-[11px] text-muted-foreground">
+              <th className="py-1 font-medium">Material</th>
+              <th className="py-1 font-medium">Price</th>
+              <th className="py-1 font-medium">Currency</th>
+            </tr>
+          </thead>
+          <tbody>
+            {materials.map((m) => (
+              <tr key={m.id} className="border-t">
+                <td className="py-1 pr-2">
+                  <span className="block truncate font-medium">{m.name}</span>
+                  <span className="text-[11px] text-muted-foreground">
+                    {MATERIAL_LABELS[m.type]} · per{' '}
+                    {['fabric', 'trim', 'lining', 'interfacing'].includes(m.type)
+                      ? 'metre'
+                      : 'piece'}
+                  </span>
+                </td>
+                <td className="w-24 py-1 pr-1">
+                  <NumberInput
+                    value={m.price}
+                    min={0}
+                    max={1_000_000}
+                    step={0.01}
+                    disabled={!canEdit}
+                    onCommit={(n) => save(m.id, { price: n }, `Cost of ${m.name}`)}
+                    testId={`config-price-${m.id}`}
+                  />
+                </td>
+                <td className="w-20 py-1">
+                  <Input
+                    aria-label={`Currency of ${m.name}`}
+                    defaultValue={m.currency ?? ''}
+                    key={m.currency ?? ''}
+                    maxLength={3}
+                    placeholder="INR"
+                    disabled={!canEdit}
+                    className="h-7 text-[12px] uppercase"
+                    onBlur={(e) => {
+                      const v = e.target.value.trim().toUpperCase();
+                      const next = /^[A-Z]{3}$/.test(v) ? v : null;
+                      if (next !== m.currency)
+                        save(m.id, { currency: next }, `Currency of ${m.name}`);
+                    }}
+                  />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <p className="text-muted-foreground">No materials yet — add them in Materials.</p>
+      )}
+      {missing ? (
+        <p className="text-[11px] text-status-needs-review">
+          {missing} material{missing === 1 ? ' has' : 's have'} no price yet — the costing shows
+          them as “to be priced”.
+        </p>
+      ) : null}
+    </Section>
   );
 }
 

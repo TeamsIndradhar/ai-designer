@@ -506,13 +506,19 @@ export interface CategoryDef {
 }
 
 /** Groups shown in the bar (owner request S1); the others are under “More tools”. */
-export const MAIN_CATEGORIES: readonly ToolCategory[] = ['select', 'sketch', 'details', 'size'];
+export const MAIN_CATEGORIES: readonly ToolCategory[] = [
+  'select',
+  'sketch',
+  'details',
+  'points',
+  'view',
+];
 
 export const CATEGORIES: CategoryDef[] = [
   { id: 'select', label: 'Select', icon: SquareMousePointerIcon, tools: ['select', 'pan'] },
   {
     id: 'sketch',
-    label: 'AI Pencil',
+    label: 'Edit',
     icon: BrushIcon,
     tools: [
       'sketch',

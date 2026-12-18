@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react';
 import { create, type StoreApi, type UseBoundStore } from 'zustand';
 
+import { choice } from '@/lib/ui-choice';
 import { cn } from '@/lib/utils';
 
 export interface PanelTab<T extends string> {
@@ -76,9 +77,7 @@ export function PanelTabs<T extends string>({
               ? 'flex h-6 items-center rounded border px-2 text-[11px] font-semibold tracking-wide whitespace-nowrap uppercase'
               : '-mb-px shrink-0 border-b-2 pb-1.5 text-[11px] font-semibold tracking-wide whitespace-nowrap uppercase',
             chips
-              ? tab === t.id
-                ? 'border-primary bg-primary/10 text-primary'
-                : 'border-border text-muted-foreground hover:bg-accent hover:text-foreground'
+              ? choice(tab === t.id)
               : tab === t.id
                 ? 'border-primary text-foreground'
                 : 'border-transparent text-muted-foreground hover:text-foreground',

@@ -16,6 +16,7 @@ import {
   SCHEMA_VERSION,
 } from '@ai-designer/garment-model';
 
+import { withCopiesFootprint } from '../cad/copies.js';
 import { gradePiece, onlyFitChanged } from '../cad/grading.js';
 import { attachPath, scalePiece } from '../cad/path.js';
 import { layoutCanvas } from '../cut.js';
@@ -176,7 +177,8 @@ export function draftToState(
         kept.push(p.name);
       }
   }
-  const layout = layoutCanvas(pieces);
+  // U3 / V3: leave room for each piece's mirror image or opened-out fold half (ADR-116).
+  const layout = layoutCanvas(pieces.map((p) => withCopiesFootprint(p)));
   const placed = pieces.map((p) => (p.canvas ? p : { ...p, canvas: layout.get(p.pieceId)! }));
   return { components, patternPieces: placed, kept };
 }

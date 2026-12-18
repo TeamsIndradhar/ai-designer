@@ -38,6 +38,7 @@ import { useOrganization } from '@/features/organizations/organization-provider'
 import { Thumb } from '@/features/patterns/cad/part-library';
 import { FlatSvg } from '@/features/patterns/flat/flat-view';
 import { fabricUrlFor, SurfaceEditor } from '@/features/patterns/surface/surface-editor';
+import { choice } from '@/lib/ui-choice';
 import { cn } from '@/lib/utils';
 
 import { studioApi } from './api';
@@ -468,10 +469,7 @@ function PartStep({
               role="tab"
               aria-selected={x.key === group.key}
               onClick={() => setG(j)}
-              className={cn(
-                'rounded px-2 py-0.5 text-[12px]',
-                x.key === group.key ? 'bg-primary text-primary-foreground' : 'hover:bg-accent',
-              )}
+              className={cn('rounded px-2 py-0.5 text-[12px]', choice(x.key === group.key))}
             >
               {x.label}
             </button>
@@ -579,10 +577,7 @@ function ColoursStep({
                 setGk(g.key);
                 setTarget(null);
               }}
-              className={cn(
-                'rounded-md border px-2 py-0.5 text-[12px]',
-                g.key === garment ? 'bg-primary text-primary-foreground' : 'hover:bg-accent',
-              )}
+              className={cn('rounded-md border px-2 py-0.5 text-[12px]', choice(g.key === garment))}
             >
               {g.name}
             </button>
