@@ -3,7 +3,6 @@
 import { LOOK_STYLE_VIEWS, type LookView } from '@ai-designer/contracts';
 import { neededMaterials } from '@ai-designer/design-ai';
 import {
-  DEFAULT_CURRENCY,
   type LookModel,
   type Material,
   LookModels,
@@ -41,12 +40,13 @@ import {
   partGroups,
 } from '../looks/look-setup';
 import { useEditor, useEditorStore } from '../store-context';
+import { CostPreview, MaterialLines, useCostLayouts } from '../studio/cost-lines';
 import { ProductionOrderFields } from '../studio/production-order';
 import { useQuickLook, useQuickTechPack } from '../studio/quick-generate';
 
 import { usePatternSideTab } from './library-store';
 import { MATERIAL_LABELS, MaterialThumb, useMaterials } from './materials-panel';
-import { useSetMaterials } from './pattern-ui';
+import { patchMaterial, useSetMaterials } from './pattern-ui';
 import { PatternSidePanel } from './pattern-workspace';
 
 /**
@@ -576,90 +576,32 @@ export function TechPackSettings({ withCost }: { withCost: boolean }) {
   );
 }
 
-/** Materials and costs (V8): the price of every material of the design, used for the costing. */
-export function MaterialsCosts() {
+/**
+ * Materials and costs (V8, ADR-128): the quantity and price of every material the garment uses,
+ * with the cost worked out on demand.
+ */
+function MaterialsCosts() {
   const store = useEditorStore();
+  const display = useEditor((s) => s.display);
   const canEdit = useEditor((s) => s.meta.capabilities.canEdit);
-  const materials = useMaterials();
   const setMaterials = useSetMaterials();
-  const save = (id: string, patch: Partial<Material>, label: string) =>
-    setMaterials(
-      (store.getState().display.materials ?? []).map((m) => (m.id === id ? { ...m, ...patch } : m)),
-      label,
-    );
-  const missing = materials.filter((m) => m.price === null).length;
+  const layouts = useCostLayouts(display);
   return (
     <Section title="Materials and costs">
-      {materials.length ? (
-        <table className="w-full text-[12px]" data-testid="config-costs">
-          <thead>
-            <tr className="text-left text-[11px] text-muted-foreground">
-              <th className="py-1 font-medium">Material</th>
-              <th className="py-1 font-medium">Price</th>
-              <th className="py-1 font-medium">Currency</th>
-            </tr>
-          </thead>
-          <tbody>
-            {materials.map((m) => (
-              <tr key={m.id} className="border-t">
-                <td className="py-1 pr-2">
-                  <span className="block truncate font-medium">{m.name}</span>
-                  <span className="text-[11px] text-muted-foreground">
-                    {MATERIAL_LABELS[m.type]} · per{' '}
-                    {['fabric', 'trim', 'lining', 'interfacing'].includes(m.type)
-                      ? 'metre'
-                      : 'piece'}
-                  </span>
-                </td>
-                <td className="w-24 py-1 pr-1">
-                  <NumberInput
-                    value={m.price}
-                    min={0}
-                    max={1_000_000}
-                    step={0.01}
-                    disabled={!canEdit}
-                    onCommit={(n) =>
-                      save(
-                        m.id,
-                        { price: n, currency: m.currency ?? DEFAULT_CURRENCY },
-                        `Cost of ${m.name}`,
-                      )
-                    }
-                    testId={`config-price-${m.id}`}
-                  />
-                </td>
-                <td className="w-20 py-1">
-                  <Input
-                    aria-label={`Currency of ${m.name}`}
-                    defaultValue={m.currency ?? DEFAULT_CURRENCY}
-                    key={m.currency ?? ''}
-                    maxLength={3}
-                    placeholder={DEFAULT_CURRENCY}
-                    disabled={!canEdit}
-                    className="h-7 text-[12px] uppercase"
-                    onBlur={(e) => {
-                      const v = e.target.value.trim().toUpperCase();
-                      const next = /^[A-Z]{3}$/.test(v) ? v : null;
-                      if (next !== m.currency)
-                        save(m.id, { currency: next }, `Currency of ${m.name}`);
-                    }}
-                  />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      ) : (
-        <p className="text-muted-foreground">
-          No materials yet — add them in Fabric and Materials.
-        </p>
-      )}
-      {missing ? (
-        <p className="text-[11px] text-status-needs-review">
-          {missing} material{missing === 1 ? ' has' : 's have'} no price yet — the costing shows
-          them as “to be priced”.
-        </p>
-      ) : null}
+      <MaterialLines
+        state={display}
+        layouts={layouts}
+        disabled={!canEdit}
+        onChange={(id, patch, label) => {
+          const all = store.getState().display.materials ?? [];
+          const name = all.find((m) => m.id === id)?.name ?? 'material';
+          setMaterials(
+            all.map((m) => (m.id === id ? patchMaterial(m, patch) : m)),
+            `${name}: ${label}`,
+          );
+        }}
+      />
+      <CostPreview state={display} layouts={layouts} />
     </Section>
   );
 }

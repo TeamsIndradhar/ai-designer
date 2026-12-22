@@ -107,16 +107,8 @@ test('wizard → coloured design → colours in the editor (ADR-079)', async ({ 
   await sleeve.getByTestId('surface-reset').click();
   await expect(front.locator('polygon[data-role="sleeve"][data-fill="#1e3a8a"]')).toHaveCount(0);
 
-  // The wizard inside the editor, prefilled: change the garment colour and apply.
-  await page.getByTestId('wizard-open').click();
-  const dialog = page.getByRole('dialog', { name: 'Design wizard' });
-  await dialog.getByTestId('wizard-skip').click();
-  await dialog.getByTestId('surface-color').and(page.getByLabel('Lavender')).click();
-  await dialog.getByTestId('wizard-next').click();
-  await dialog.getByTestId('wizard-finish').click();
-  await expect(dialog).toHaveCount(0);
-  await sideTab(page, 'library').click();
-  await expect(library.getByTestId('library-garment-colour')).toContainText('Lavender');
+  // The pattern editor has no wizard (ADR-128): the sidebar changes the garment.
+  await expect(page.getByTestId('wizard-open')).toHaveCount(0);
 });
 
 test('a blank design gets its patterns from the wizard (ADR-079)', async ({ page }) => {

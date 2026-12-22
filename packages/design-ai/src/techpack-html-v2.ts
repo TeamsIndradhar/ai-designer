@@ -269,6 +269,9 @@ export function techPackV2Html(
     ),
   );
 
+  if (doc.sewingInstructions)
+    sections.push(section('Garment details & sewing instructions', sewingHtml(doc)));
+
   // ── one cutting layout per fabric (two to a page when they fit) ──
   const fm = doc.fabricMarkers;
   if (fm?.markers.length)
@@ -359,7 +362,7 @@ function costingProduction(ct: Costing): string {
   return `<table class="data grade cost" data-costing="production"><thead><tr><th>Whole order</th>${ct.sizes.map((s) => `<th class="r">${esc(s)}</th>`).join('')}<th class="r body">Total</th></tr></thead><tbody>
       <tr><td>Garments</td>${ct.production.map((q) => `<td class="r">${q}</td>`).join('')}<td class="r body">${garments}</td></tr>
       <tr><td>Cost of one garment</td>${ct.unitCost.map((c) => `<td class="r">${money(c)}</td>`).join('')}<td class="r body"></td></tr>
-      ${row('Materials', 'materials')}${row(`Wastage (${ct.wastagePct} %)`, 'wastage')}${row('Making (cutting, stitching, finishing, packing, other)', 'making')}${row(`Overhead (${ct.overheadPct} %)`, 'overhead')}${row('Production cost', 'cost', true)}${ct.marginPct ? row(`Margin (${ct.marginPct} %)`, 'margin') + row('Order value', 'price', true) : ''}
+      ${row('Materials', 'materials')}${row(`Wastage (${ct.wastagePct} %)`, 'wastage')}${row('Making and other costs', 'making')}${row(`Overhead (${ct.overheadPct} %)`, 'overhead')}${row('Production cost', 'cost', true)}${ct.marginPct ? row(`Margin (${ct.marginPct} %)`, 'margin') + row('Order value', 'price', true) : ''}
     </tbody></table>
     <p class="total-line"><strong>Total production cost: ${money(ct.total)}</strong> · ${garments} garments</p>
     <p class="fine">${costingNotes(ct)}</p>`;
@@ -386,13 +389,10 @@ export function bodyMeasurementsHtml(doc: TechPackDocument): string {
   ]);
 }
 
-/** Garment details & sewing instructions: construction order, stitching, finishing, quality. */
-export function garmentDetailsHtml(doc: TechPackDocument): string {
-  const h = doc.header;
+/** Construction order, stitching, finishing, quality: a page of the tech pack or its own document. */
+function sewingHtml(doc: TechPackDocument): string {
   const k = doc.construction;
-  return page(`${h.designName} — garment details`, [
-    `<section class="flow"><header class="sec"><span class="num">01</span><h2>Garment details &amp; sewing instructions</h2></header>
-      <p class="muted">${esc(h.designName)} · ${esc(h.revisionLabel)}</p>
+  return `<div class="flow" data-sewing>
       ${k.aiDrafted ? '<p class="fine">Drafted with AI — review before production.</p>' : ''}
       <h3>Construction order</h3>
       <ol class="steps">${k.steps.map((s) => `<li><strong>${esc(s.title)}</strong>${s.details ? `<span>${esc(s.details)}</span>` : ''}</li>`).join('')}</ol>
@@ -403,6 +403,16 @@ export function garmentDetailsHtml(doc: TechPackDocument): string {
         ${doc.care.length ? `<div><h3>Care</h3><ul>${doc.care.map((c) => `<li>${esc(c)}</li>`).join('')}</ul></div>` : ''}
       </div>
       ${doc.trims?.length ? `<h3>Trims</h3><ul class="trims">${doc.trims.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
+    </div>`;
+}
+
+/** Garment details & sewing instructions as a document of their own. */
+export function garmentDetailsHtml(doc: TechPackDocument): string {
+  const h = doc.header;
+  return page(`${h.designName} — garment details`, [
+    `<section class="flow"><header class="sec"><span class="num">01</span><h2>Garment details &amp; sewing instructions</h2></header>
+      <p class="muted">${esc(h.designName)} · ${esc(h.revisionLabel)}</p>
+      ${sewingHtml(doc)}
     </section>`,
   ]);
 }

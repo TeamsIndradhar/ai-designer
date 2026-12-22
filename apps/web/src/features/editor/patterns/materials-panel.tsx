@@ -1,6 +1,6 @@
 'use client';
 
-import { neededMaterials } from '@ai-designer/design-ai';
+import { materialQuantity, materialUnit, neededMaterials } from '@ai-designer/design-ai';
 import {
   DEFAULT_CURRENCY,
   type Material,
@@ -32,7 +32,7 @@ import { cn } from '@/lib/utils';
 import { applyFabrics, initialSetup, partGroups } from '../looks/look-setup';
 import { useEditor, useEditorStore } from '../store-context';
 
-import { useSetMaterials } from './pattern-ui';
+import { patchMaterial, useSetMaterials } from './pattern-ui';
 
 /**
  * Materials of the design (owner request R5, ADR-097): fabrics, buttons, zips, labels, threads,
@@ -361,6 +361,12 @@ export function NewMaterialCard({
           </div>
         </div>
       ) : null}
+      {type !== 'fabric' ? (
+        <QuantityField
+          material={parts.size ? { ...draft, parts: [...parts] } : draft}
+          onChange={(patch) => setDraft((d) => patchMaterial(d, patch))}
+        />
+      ) : null}
       {closure ? (
         <label className="flex items-center gap-1.5 text-[11px]">
           <input
@@ -440,7 +446,7 @@ function MaterialRow({
   const setMaterials = useSetMaterials();
   const save = (patch: Partial<Material>, label: string) =>
     setMaterials(
-      materials.map((x) => (x.id === m.id ? materialSchema.parse({ ...x, ...patch }) : x)),
+      materials.map((x) => (x.id === m.id ? materialSchema.parse(patchMaterial(x, patch)) : x)),
       `${m.name}: ${label}`,
     );
   return (
@@ -529,6 +535,7 @@ function MaterialRow({
             </Field>
           ) : null}
           {m.type !== 'fabric' ? <PartsField material={m} onChange={save} /> : null}
+          {m.type !== 'fabric' ? <QuantityField material={m} onChange={save} /> : null}
           <Field label="Supplier">
             <Commit
               value={m.supplier ?? ''}
@@ -541,7 +548,7 @@ function MaterialRow({
               onCommit={(v) => save({ article: v.trim() || null }, 'article')}
             />
           </Field>
-          <Field label={m.type === 'fabric' || m.type === 'trim' ? 'Price / m' : 'Price / piece'}>
+          <Field label={materialUnit(m.type) === 'm' ? 'Price / m' : 'Price / piece'}>
             <Commit
               value={m.price !== null ? String(m.price) : ''}
               placeholder="0.00"
@@ -619,6 +626,90 @@ function PartsField({
           </label>
         ))}
       </div>
+    </div>
+  );
+}
+
+/**
+ * How much of a material one garment needs (ADR-128): one number, or one per part it goes on. Empty
+ * = what the pattern says, shown in grey.
+ */
+export function QuantityField({
+  material: m,
+  onChange,
+  only,
+}: {
+  material: Material;
+  onChange: (patch: Partial<Material>, label: string) => void;
+  /** Just this part (the highlighted piece's). */
+  only?: string;
+}) {
+  const display = useEditor((s) => s.display);
+  const groups = useGroups();
+  const all = display.materials ?? [];
+  const state = {
+    ...display,
+    materials: all.some((x) => x.id === m.id)
+      ? all.map((x) => (x.id === m.id ? m : x))
+      : [...all, m],
+  };
+  const auto = materialQuantity(state, m);
+  const unit = materialUnit(m.type) === 'm' ? 'm' : 'pc';
+  const parts = groups.filter((g) => m.parts?.includes(g.key) && (!only || g.key === only));
+  const read = (v: string): number | null | undefined => {
+    if (!v.trim()) return null;
+    const n = Number(v.replace(',', '.'));
+    return Number.isFinite(n) && n >= 0 && n <= 100_000 ? n : undefined;
+  };
+  if (!parts.length)
+    return only ? null : (
+      <Field label="Quantity">
+        <Commit
+          value={typeof m.quantity === 'number' ? String(m.quantity) : ''}
+          placeholder={
+            auto.n === null
+              ? 'How many'
+              : `${auto.n} ${auto.source === 'pattern' ? 'on the pattern' : ''}`
+          }
+          onCommit={(v) => {
+            const n = read(v);
+            if (n !== undefined) onChange({ quantity: n }, 'quantity');
+          }}
+          testId="material-quantity"
+        />
+        <span className="shrink-0 text-[11px] text-muted-foreground">{unit} per garment</span>
+      </Field>
+    );
+  const set = (key: string, v: string) => {
+    const n = read(v);
+    if (n === undefined) return;
+    const { [key]: _old, ...rest } = m.partQuantities ?? {};
+    const next = n === null ? rest : { ...rest, [key]: n };
+    onChange(
+      { partQuantities: Object.keys(next).length ? next : undefined, quantity: undefined },
+      'quantity',
+    );
+  };
+  return (
+    <div className="flex flex-col gap-1" data-testid="material-quantities">
+      {parts.map((g) => (
+        <Field key={g.key} label={only ? 'Quantity' : g.title}>
+          <Commit
+            value={m.partQuantities?.[g.key] !== undefined ? String(m.partQuantities[g.key]) : ''}
+            placeholder="How many"
+            onCommit={(v) => set(g.key, v)}
+            testId={`material-quantity-${g.key}`}
+          />
+          <span className="shrink-0 text-[11px] text-muted-foreground">
+            {unit} on the {g.title.toLowerCase()}
+          </span>
+        </Field>
+      ))}
+      <span className="text-[11px] text-muted-foreground" data-testid="material-quantity-total">
+        {auto.n === null
+          ? 'Enter how many: it is not in the cost yet.'
+          : `${auto.n} ${unit} for one garment${auto.source === 'pattern' ? ', from the pattern' : ''}`}
+      </span>
     </div>
   );
 }

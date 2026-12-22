@@ -16,12 +16,18 @@ export function PieceBadges({
   bounds,
   k,
   strong,
+  onPoint,
 }: {
   badges: readonly PieceBadge[];
   bounds: { x: number; y: number; width: number };
   /** Millimetres per screen pixel: the icons keep their size at every zoom. */
   k: number;
   strong: boolean;
+  /**
+   * The pointer is on the icons (`hover`), left them (`leave`) or clicked them. Null while a drawing
+   * tool is active: then clicks go to the piece underneath.
+   */
+  onPoint?: ((what: 'hover' | 'leave' | 'click', at: DOMRect) => void) | null;
 }) {
   const size = 16;
   const gap = 4;
@@ -37,10 +43,25 @@ export function PieceBadges({
     <g
       transform={`translate(${bounds.x} ${bounds.y}) scale(${k})`}
       opacity={strong ? 1 : 0.85}
-      // Never in the way of the tools: clicks and drawing go to the piece underneath.
-      pointerEvents="none"
+      pointerEvents={onPoint ? 'all' : 'none'}
+      style={onPoint ? { cursor: 'pointer' } : undefined}
+      onPointerEnter={(e) => onPoint?.('hover', e.currentTarget.getBoundingClientRect())}
+      onPointerLeave={(e) => onPoint?.('leave', e.currentTarget.getBoundingClientRect())}
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={(e) => {
+        e.stopPropagation();
+        onPoint?.('click', e.currentTarget.getBoundingClientRect());
+      }}
       data-testid="piece-badges"
     >
+      {/* One target for the row, gaps included. */}
+      <rect
+        x={-3}
+        y={-size - 21}
+        width={list.length * (size + gap) + 2}
+        height={size + 6}
+        fill="transparent"
+      />
       {list.map((b, i) => (
         <g
           key={b.key}

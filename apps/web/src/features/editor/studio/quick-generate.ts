@@ -4,13 +4,13 @@ import { LOOK_STYLE_VIEWS, type LookView } from '@ai-designer/contracts';
 import { neededMaterials } from '@ai-designer/design-ai';
 import { patternSpecSchema } from '@ai-designer/garment-model';
 import { sizesFor } from '@ai-designer/pattern-model';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { useRef } from 'react';
 
 import { newIdempotencyKey } from '@/features/designs/api';
 import { useOrganization } from '@/features/organizations/organization-provider';
-import { studioApi } from '@/features/studio/api';
+import { aiSettingsApi, studioApi } from '@/features/studio/api';
 import { toApiError } from '@/lib/api/errors';
 import { queryKeys } from '@/lib/query/keys';
 
@@ -24,6 +24,41 @@ import { useEditorStore } from '../store-context';
  * committed first (the look and the tech pack are always made from a revision); nothing to commit
  * is fine.
  */
+
+type Provider = 'gemini' | 'openai' | 'fake';
+const PROVIDERS: Record<Provider, string> = { gemini: 'Gemini', openai: 'OpenAI', fake: 'Demo' };
+
+const modelRef = (value: string) => {
+  const at = value.indexOf(':');
+  return { provider: value.slice(0, at) as Provider, model: value.slice(at + 1) };
+};
+
+/** The connected models that can write the tech pack's text, and the one used by default (ADR-128). */
+export function useTextModels() {
+  const { active } = useOrganization();
+  const settings = useQuery({
+    queryKey: queryKeys.org(active.id).aiSettings(),
+    queryFn: ({ signal }) => aiSettingsApi.get(active.id, signal),
+  });
+  const op = settings.data?.operations.find((o) => o.operation === 'techpack_documentation');
+  const names = new Map(
+    (settings.data?.providers ?? []).flatMap((p) =>
+      p.models.map((m) => [`${p.provider}:${m.id}`, m.displayName] as const),
+    ),
+  );
+  const label = (r: { provider: Provider; model: string }) =>
+    `${PROVIDERS[r.provider]} · ${names.get(`${r.provider}:${r.model}`) ?? r.model}`;
+  const first = op?.effective[0];
+  return {
+    /** Sent with the request, so the model named here is the one that runs. */
+    defaultValue: first ? `${first.provider}:${first.model}` : null,
+    default: first ? label(first) : settings.data ? 'demo, no AI key yet' : null,
+    options: (op?.compatible ?? []).map((r) => ({
+      value: `${r.provider}:${r.model}`,
+      label: label(r),
+    })),
+  };
+}
 
 /** Saves and commits the working copy when it has changes; true when there is a revision. */
 function useCommitFirst() {
@@ -104,7 +139,13 @@ export function useQuickTechPack() {
   const commitFirst = useCommitFirst();
   const key = useRef(newIdempotencyKey());
   return useMutation({
-    mutationFn: async (opts: { withCost: boolean; bodyMeasurements?: boolean }) => {
+    mutationFn: async (opts: {
+      withCost: boolean;
+      bodyMeasurements?: boolean;
+      /** AI-written sewing instructions (default yes) and the model, `provider:model` (default: the organization's). */
+      sewing?: boolean;
+      model?: string;
+    }) => {
       if (!(await commitFirst('Patterns for the tech pack')))
         throw new Error('Commit the patterns first.');
       const s = store.getState();
@@ -142,6 +183,8 @@ export function useQuickTechPack() {
           cuttingLayout: cfg?.cuttingLayout !== false,
           costing: opts.withCost,
           bodyMeasurements: opts.bodyMeasurements === true,
+          sewingInstructions: opts.sewing !== false,
+          ...(opts.sewing !== false && opts.model ? { model: modelRef(opts.model) } : {}),
           toBeSpecified: missing,
           cover: cover && cfg?.cover !== 'flat' ? 'look' : 'flat',
         },

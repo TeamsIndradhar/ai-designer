@@ -57,6 +57,12 @@ design. With an order, the bill of materials and the costing each have two table
 base size, and the whole order (what to buy and how much). The Generate menu has three items: with
 cost, without cost, with body measurements. The cover shows no Fabric or Revision.
 
+### Quantities, cost preview and sewing instructions (ADR-128)
+
+Each material has a quantity per garment (typed, or read from the pattern). **Preview cost** in the
+Production order, the tech pack window and Global configuration runs the same `costing()` as the tech
+pack, in the browser. Sewing instructions are the only AI-written part; the window chooses the model.
+
 ## The rule
 
 A tech pack **documents one committed revision** — never the draft — and never changes the design.

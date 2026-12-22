@@ -17,8 +17,14 @@ import { applyFabrics, initialSetup } from '../looks/look-setup';
 import { useEditor, useEditorStore } from '../store-context';
 
 import { pieceNeeds } from './material-status';
-import { MATERIAL_LABELS, MaterialThumb, NewMaterialCard, useGroups } from './materials-panel';
-import { usePatternUi, useSetMaterials } from './pattern-ui';
+import {
+  MATERIAL_LABELS,
+  MaterialThumb,
+  NewMaterialCard,
+  QuantityField,
+  useGroups,
+} from './materials-panel';
+import { patchMaterial, usePatternUi, useSetMaterials } from './pattern-ui';
 
 /**
  * Sidebar panels for one selected piece (owner request U2, ADR-115): the sidebar shows only what
@@ -205,10 +211,19 @@ export function PieceMaterials({ piece }: { piece: PatternPiece }) {
     const parts = on
       ? m.parts!.filter((k) => k !== profile.key)
       : [...(m.parts ?? []), profile.key];
-    const { parts: _old, ...rest } = m;
+    const { parts: _old, partQuantities, ...rest } = m;
+    const kept = Object.fromEntries(
+      Object.entries(partQuantities ?? {}).filter(([k]) => parts.includes(k)),
+    );
     setMaterials(
       (store.getState().display.materials ?? []).map((x) =>
-        x.id === m.id ? { ...rest, ...(parts.length ? { parts } : {}) } : x,
+        x.id === m.id
+          ? {
+              ...rest,
+              ...(parts.length ? { parts } : {}),
+              ...(Object.keys(kept).length ? { partQuantities: kept } : {}),
+            }
+          : x,
       ),
       `${m.name} ${on ? 'off' : 'on'} the ${profile.title.toLowerCase()}`,
     );
@@ -240,14 +255,31 @@ export function PieceMaterials({ piece }: { piece: PatternPiece }) {
       ) : others.length ? (
         <div className="flex flex-col gap-1.5" role="group" aria-label="Materials">
           {others.map((m) => (
-            <PickRow
-              key={m.id}
-              material={m}
-              on={fixed.has(m.id) || !!m.parts?.includes(profile.key)}
-              disabled={!canEdit || fixed.has(m.id)}
-              onClick={() => toggle(m)}
-              testId={`piece-material-${m.id}`}
-            />
+            <div key={m.id} className="flex flex-col gap-1">
+              <PickRow
+                material={m}
+                on={fixed.has(m.id) || !!m.parts?.includes(profile.key)}
+                disabled={!canEdit || (fixed.has(m.id) && !m.parts?.includes(profile.key))}
+                onClick={() => toggle(m)}
+                testId={`piece-material-${m.id}`}
+              />
+              {m.parts?.includes(profile.key) ? (
+                <div className={canEdit ? 'pl-2' : 'pointer-events-none pl-2 opacity-60'}>
+                  <QuantityField
+                    material={m}
+                    only={profile.key}
+                    onChange={(patch, label) =>
+                      setMaterials(
+                        (store.getState().display.materials ?? []).map((x) =>
+                          x.id === m.id ? patchMaterial(x, patch) : x,
+                        ),
+                        `${m.name}: ${label}`,
+                      )
+                    }
+                  />
+                </div>
+              ) : null}
+            </div>
           ))}
         </div>
       ) : (

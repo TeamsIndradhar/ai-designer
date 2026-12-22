@@ -98,7 +98,7 @@ const libraryAssets = (item: LibraryItem): string[] => {
 
 /** What a design's material looks like in the library. */
 export function libraryBody(m: Material): CreateLibraryItemRequest {
-  const { id: _id, parts: _parts, name, ...data } = m;
+  const { id: _id, parts: _parts, quantity: _q, partQuantities: _pq, name, ...data } = m;
   return {
     kind: m.type === 'fabric' ? 'fabric' : 'material',
     name,

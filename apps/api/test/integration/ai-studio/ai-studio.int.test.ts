@@ -1,4 +1,4 @@
-import { FakeProvider } from '@ai-designer/ai';
+import { FAKE_MODELS, FakeProvider, supports } from '@ai-designer/ai';
 import type {
   AiStatus,
   Analysis,
@@ -414,6 +414,27 @@ describe('AI studio: analyzer and tech packs (integration)', () => {
       sizing: { system: 'uk', baseSize: '7-8y', sizes: ['M'] },
     });
     expect(badSize.status).toBe(400);
+    // ADR-128: the model for the sewing instructions is kept; one that is not connected is refused.
+    const fakeModel = {
+      provider: 'fake',
+      model: FAKE_MODELS.find((m) => supports(m, 'techpack_documentation'))!.id,
+    };
+    const withModel = await designer.post(tpBase, {
+      kind: 'techpack',
+      sewingInstructions: true,
+      model: fakeModel,
+    });
+    expect(withModel.status, await withModel.clone().text()).toBe(201);
+    const withModelRow = await prisma.techPack.findUnique({
+      where: { id: (await json<{ id: string }>(withModel)).id },
+    });
+    expect(withModelRow!.options).toMatchObject({ sewingInstructions: true, model: fakeModel });
+    const unknown = await designer.post(tpBase, {
+      kind: 'techpack',
+      sewingInstructions: true,
+      model: { provider: 'fake', model: 'no-such-model' },
+    });
+    expect(unknown.ok).toBe(false);
     const graded = await designer.post(tpBase, {
       provider: 'fake',
       sizing: { system: 'uk', baseSize: '7-8y', sizes: ['9-10y', '5-6y', '7-8y'] },

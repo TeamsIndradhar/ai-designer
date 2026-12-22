@@ -50,6 +50,13 @@ export const materialSchema = z.object({
    * Fabrics are put on parts through the part surfaces instead.
    */
   parts: z.array(z.string().max(60)).max(40).optional(),
+  /**
+   * How many (or how many metres) one garment needs, typed by the designer (ADR-128). Absent: the
+   * sum of `partQuantities`, else what the pattern says (button marks, zips).
+   */
+  quantity: z.number().min(0).max(100_000).nullable().optional(),
+  /** Per part of `parts`: 6 on the front, 2 on the sleeves. */
+  partQuantities: z.record(z.string().max(60), z.number().min(0).max(100_000)).optional(),
 });
 export type Material = z.infer<typeof materialSchema>;
 export type MaterialInput = z.input<typeof materialSchema>;
@@ -90,6 +97,16 @@ export const productionOrderSchema = z.object({
   finishing: cost,
   packing: cost,
   other: cost,
+  /** More costs per garment with their own names: embroidery, printing, transport… (ADR-128). */
+  extra: z
+    .array(
+      z.object({
+        name: z.string().trim().min(1).max(60),
+        amount: z.number().min(0).max(10_000_000),
+      }),
+    )
+    .max(20)
+    .optional(),
   /** Extra material bought for cutting loss and defects. */
   wastagePct: z.number().min(0).max(100).nullable().optional(),
   overheadPct: z.number().min(0).max(1000).nullable().optional(),

@@ -267,7 +267,11 @@ test('pencil edits and trims reach the flat, the look and the tech pack (ADR-085
     frame.locator('[data-bom="production"] tbody tr').filter({ hasText: 'Lace edging' }).first(),
   ).toContainText(/\d+\.\d0? m/);
   await expect(lace.first()).toContainText('Lace & Co');
-  await expect(bom.locator('tbody tr').filter({ hasText: 'Trims — estimated cost' })).toBeVisible();
+  // Its price is in the costing (ADR-128), not in the bill of materials.
+  await expect(bom).not.toContainText('estimated cost');
+  await expect(
+    frame.locator('[data-costing="single"] tbody tr').filter({ hasText: 'Lace edging' }).first(),
+  ).toContainText(/\d\/m/);
   // The pattern overview carries the trim and the edited front.
   await expect(frame.locator('figure.overview [data-trim="lace_edging"]')).toBeAttached();
   // Owner request R1: every piece with its size, at one scale.

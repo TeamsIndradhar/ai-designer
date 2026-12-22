@@ -18,6 +18,7 @@ import { TopLabel } from './components/top-label';
 import { useEditor, useEditorStore } from './store-context';
 
 /**
+ * Design wizard for a design without patterns yet — the pattern editor no longer has it (ADR-128).
  * Design wizard inside the editor (ADR-079): prefilled from the design's patterns (or from scratch
  * for a blank design); finishing redrafts the patterns from the choices as one undoable change —
  * pieces edited by hand stay as they are.
@@ -37,11 +38,11 @@ export function WizardButton() {
         className="h-7 gap-1 px-2 text-xs"
         onClick={() => setOpen(true)}
         data-testid="wizard-open"
-        aria-label="Design wizard"
-        title="Design wizard: who, garment, parts, colours"
+        aria-label="Choose the garment"
+        title="Who it is for, the garment, its parts and colours"
       >
         <WandSparklesIcon className="size-4" />
-        <TopLabel>Wizard</TopLabel>
+        <TopLabel main>Choose the garment</TopLabel>
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-h-[90vh] overflow-auto sm:max-w-5xl">

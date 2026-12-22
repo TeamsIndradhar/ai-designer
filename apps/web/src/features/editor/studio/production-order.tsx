@@ -5,6 +5,7 @@ import {
   type MaterialChoice,
   type ProductionOrder,
 } from '@ai-designer/garment-model';
+import { PlusIcon, XIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 import { Input } from '@/components/ui/input';
@@ -37,6 +38,7 @@ export function ProductionOrderFields({
   sizes,
   baseSize,
   withCost = true,
+  materials,
   disabled,
 }: {
   value: OrderValue;
@@ -45,6 +47,8 @@ export function ProductionOrderFields({
   baseSize: string;
   /** Show the costs per garment. */
   withCost?: boolean;
+  /** The list of materials with their quantities (ADR-128). */
+  materials?: React.ReactNode;
   disabled?: boolean;
 }) {
   const { order, production } = value;
@@ -98,7 +102,14 @@ export function ProductionOrderFields({
     </Cell>
   );
   const total = orderTotal(production);
-  const making = COSTS.reduce((a, [k]) => a + (order[k] ?? 0), 0);
+  const extra = order.extra ?? [];
+  const setExtra = (i: number, next: { name: string; amount: number } | null) =>
+    set(
+      { extra: extra.flatMap((x, k) => (k === i ? (next ? [next] : []) : [x])) },
+      next ? next.name : 'remove a cost',
+    );
+  const making =
+    COSTS.reduce((a, [k]) => a + (order[k] ?? 0), 0) + extra.reduce((a, x) => a + x.amount, 0);
   return (
     <div className="@container flex flex-col gap-4 text-[12px]" data-testid="production-order">
       <Group title={`Quantity per size${total ? ` · ${total} garments` : ''}`}>
@@ -143,6 +154,7 @@ export function ProductionOrderFields({
           {number('wastagePct', 'Wastage (%)', 100)}
         </div>
       </Group>
+      {materials ? <Group title="Materials needed">{materials}</Group> : null}
       {withCost ? (
         <Group
           title={`Cost per garment, besides materials${making ? ` · ${currency} ${making.toFixed(2)}` : ''}`}
@@ -164,6 +176,65 @@ export function ProductionOrderFields({
             {number('overheadPct', 'Overhead (%)', 1000)}
             {number('marginPct', 'Margin (%)', 1000)}
           </div>
+          {/* ADR-128: costs with their own names. */}
+          {extra.length ? (
+            <ul className="flex flex-col gap-1.5" data-testid="po-extra">
+              {extra.map((x, i) => (
+                <li key={i} className="flex items-center gap-2">
+                  <Commit
+                    id={`po-extra-name-${i}`}
+                    ariaLabel="Name of the cost"
+                    value={x.name}
+                    maxLength={60}
+                    disabled={disabled}
+                    onCommit={(v) => {
+                      if (!v.trim()) return false;
+                      setExtra(i, { ...x, name: v.trim() });
+                      return true;
+                    }}
+                    testId={`po-extra-name-${i}`}
+                  />
+                  <Commit
+                    id={`po-extra-amount-${i}`}
+                    ariaLabel={`${x.name} per garment`}
+                    value={x.amount ? String(x.amount) : ''}
+                    inputMode="decimal"
+                    placeholder="0"
+                    disabled={disabled}
+                    onCommit={(v) => {
+                      const n = v.trim() ? Number(v.replace(',', '.')) : 0;
+                      if (!Number.isFinite(n) || n < 0 || n > 10_000_000) return false;
+                      setExtra(i, { ...x, amount: n });
+                      return true;
+                    }}
+                    testId={`po-extra-amount-${i}`}
+                  />
+                  <button
+                    type="button"
+                    className="shrink-0 rounded p-1 hover:bg-accent"
+                    aria-label={`Remove ${x.name}`}
+                    disabled={disabled}
+                    onClick={() => setExtra(i, null)}
+                  >
+                    <XIcon className="size-3.5" aria-hidden />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {extra.length < 20 ? (
+            <button
+              type="button"
+              className="flex items-center gap-1 self-start rounded border px-2 py-1 text-[12px] hover:bg-accent disabled:opacity-50"
+              disabled={disabled}
+              onClick={() =>
+                set({ extra: [...extra, { name: 'Another cost', amount: 0 }] }, 'add a cost')
+              }
+              data-testid="po-extra-add"
+            >
+              <PlusIcon className="size-3.5" aria-hidden /> Add another cost
+            </button>
+          ) : null}
         </Group>
       ) : null}
       <Cell label="Notes for the factory" id="po-notes">
@@ -200,15 +271,18 @@ function Cell({ label, id, children }: { label: string; id: string; children: Re
 }
 
 /** A field that takes its value on blur or Enter; a refused value goes back to the last one. */
-function Commit({
+export function Commit({
   value,
   onCommit,
   testId,
+  ariaLabel,
   ...input
 }: {
   value: string;
   onCommit: (v: string) => boolean | void;
   testId?: string;
+  /** When there is no visible label. */
+  ariaLabel?: string;
   id: string;
   disabled?: boolean | undefined;
   maxLength?: number;
@@ -229,6 +303,7 @@ function Commit({
       onKeyDown={(e) => {
         if (e.key === 'Enter') e.currentTarget.blur();
       }}
+      aria-label={ariaLabel}
       data-testid={testId}
     />
   );

@@ -1,7 +1,12 @@
 'use client';
 
 import { neededMaterials } from '@ai-designer/design-ai';
-import { patternSpecSchema } from '@ai-designer/garment-model';
+import {
+  type GarmentDesignState,
+  type Material,
+  type MaterialChoice,
+  patternSpecSchema,
+} from '@ai-designer/garment-model';
 import { sizesFor } from '@ai-designer/pattern-model';
 import {
   CheckCircle2Icon,
@@ -28,16 +33,19 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { Label } from '@/components/ui/label';
+import { SimpleSelect } from '@/components/ui/select';
 import { useOrganization } from '@/features/organizations/organization-provider';
 import { toApiError } from '@/lib/api/errors';
 
 import { TopLabel } from '../components/top-label';
 import { TechPackSettings } from '../patterns/configuration-panel';
-import { useSetMaterials } from '../patterns/pattern-ui';
+import { patchMaterial, useSetMaterials } from '../patterns/pattern-ui';
 import { useEditor, useEditorStore } from '../store-context';
 
+import { CostPreview, MaterialLines, useCostLayouts } from './cost-lines';
 import { orderTotal, type OrderValue, ProductionOrderFields } from './production-order';
-import { useQuickTechPack } from './quick-generate';
+import { useQuickTechPack, useTextModels } from './quick-generate';
 
 /**
  * Generate and Production order (owner request 2026-12-22, ADR-126). Generate offers the tech pack
@@ -45,6 +53,15 @@ import { useQuickTechPack } from './quick-generate';
  * Global configuration and the production order, where everything can still be changed. Saving a
  * production order offers the same three.
  */
+const NO_CHOICE: MaterialChoice = {
+  model: null,
+  buttons: null,
+  zip: null,
+  zipLengthCm: null,
+  notes: null,
+  production: {},
+};
+
 type Variant = 'cost' | 'nocost' | 'body';
 
 const VARIANTS: readonly {
@@ -159,23 +176,33 @@ function ProductionOrderDialog({
   onGenerate: (v: Variant) => void;
 }) {
   const store = useEditorStore();
+  const display = useEditor((s) => s.display);
   const setMaterials = useSetMaterials();
   const { spec, sizes } = useSizes();
   const [value, setValue] = useState<OrderValue>(() => {
     const cfg = store.getState().display.materialChoice;
     return { production: cfg?.production ?? {}, order: cfg?.order ?? {} };
   });
+  // Quantities and prices typed here are saved with the order (ADR-128).
+  const [materials, setDraft] = useState<Material[]>(
+    () => store.getState().display.materials ?? [],
+  );
+  const draft = useMemo<GarmentDesignState>(
+    () => ({
+      ...display,
+      materials,
+      materialChoice: { ...NO_CHOICE, ...display.materialChoice, ...value },
+    }),
+    [display, materials, value],
+  );
+  const layouts = useCostLayouts(draft);
   const [saved, setSaved] = useState(false);
   if (!spec) return null;
   const total = orderTotal(value.production);
   const save = () => {
     const st = store.getState().display;
-    setMaterials(st.materials ?? [], `Production order: ${total} garments`, {
-      model: null,
-      buttons: null,
-      zip: null,
-      zipLengthCm: null,
-      notes: null,
+    setMaterials(materials, `Production order: ${total} garments`, {
+      ...NO_CHOICE,
       ...st.materialChoice,
       ...value,
     });
@@ -192,7 +219,7 @@ function ProductionOrderDialog({
           <DialogDescription>
             {saved
               ? `${total} garments. Generate the tech pack for this order now?`
-              : 'How many garments of each size, for whom and when, and what each costs to make besides its materials.'}
+              : 'How many garments of each size, the materials they need, for whom and when, and what each costs.'}
           </DialogDescription>
         </DialogHeader>
         {saved ? (
@@ -211,13 +238,23 @@ function ProductionOrderDialog({
             ))}
           </div>
         ) : (
-          <div className="min-h-0 flex-1 overflow-y-auto pr-1">
+          <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pr-1 text-[12px]">
             <ProductionOrderFields
               value={value}
               onChange={(next) => setValue(next)}
               sizes={sizes}
               baseSize={spec.size}
+              materials={
+                <MaterialLines
+                  state={draft}
+                  layouts={layouts}
+                  onChange={(id, patch) =>
+                    setDraft((all) => all.map((m) => (m.id === id ? patchMaterial(m, patch) : m)))
+                  }
+                />
+              }
             />
+            <CostPreview state={draft} layouts={layouts} />
           </div>
         )}
         <DialogFooter>
@@ -241,6 +278,9 @@ function TechPackDialog({ variant, onClose }: { variant: Variant; onClose: () =>
   const [withCost, setWithCost] = useState(variant === 'cost');
   const [withBody, setWithBody] = useState(variant === 'body');
   const generate = useQuickTechPack();
+  const models = useTextModels();
+  // '' = the default model; 'none' = leave the sewing instructions out.
+  const [model, setModel] = useState('');
   const missing = useMemo(() => neededMaterials(display).filter((n) => !n.found), [display]);
   return (
     <Dialog open onOpenChange={(o) => (o ? undefined : onClose())}>
@@ -278,6 +318,29 @@ function TechPackDialog({ variant, onClose }: { variant: Variant; onClose: () =>
               Include the body measurements of every size
             </label>
           </div>
+          {/* ADR-128: the one part of the tech pack an AI writes. */}
+          <div className="flex flex-col gap-1">
+            <Label htmlFor="tp-model" className="text-[12px]">
+              Sewing instructions written by
+            </Label>
+            <SimpleSelect
+              id="tp-model"
+              value={model || 'default'}
+              onValueChange={(v) => setModel(v === 'default' ? '' : v)}
+              options={[
+                {
+                  value: 'default',
+                  label: `Default model${models.default ? ` (${models.default})` : ''}`,
+                },
+                ...models.options,
+                { value: 'none', label: 'No AI — leave them out' },
+              ]}
+              data-testid="tp-model"
+            />
+            <p className="text-[11px] text-muted-foreground">
+              Sizes, materials and costs are worked out by the app and are not sent to the model.
+            </p>
+          </div>
           {missing.length ? (
             <p
               className="rounded-md border border-status-needs-review/60 bg-status-needs-review/5 p-2"
@@ -304,7 +367,15 @@ function TechPackDialog({ variant, onClose }: { variant: Variant; onClose: () =>
             onClick={() => {
               // A field still being typed in is saved when it loses the focus.
               (document.activeElement as HTMLElement | null)?.blur();
-              generate.mutate({ withCost, bodyMeasurements: withBody });
+              generate.mutate({
+                withCost,
+                bodyMeasurements: withBody,
+                ...(model === 'none'
+                  ? { sewing: false }
+                  : model || models.defaultValue
+                    ? { model: model || models.defaultValue! }
+                    : {}),
+              });
             }}
             data-testid="techpack-setup-generate"
           >

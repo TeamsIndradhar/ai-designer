@@ -6,8 +6,8 @@
 
 | Field                 | Value                                                                                                |
 | --------------------- | ---------------------------------------------------------------------------------------------------- |
-| **Current iteration** | **Owner requests round 5 X1–X6** ([`17-owner-requests-r5.md`](17-owner-requests-r5.md))              |
-| Status                | X1–X6 built (ADR-123–127); next: owner's review; I22 paused                                          |
+| **Current iteration** | **Owner requests round 6 Y1–Y6** ([`18-owner-requests-r6.md`](18-owner-requests-r6.md))              |
+| Status                | Y1–Y6 built (ADR-128); next: owner's review; I22 paused                                              |
 | Branch                | `main`                                                                                               |
 | Last updated          | 2026-12-22 (owner requests round 5)                                                                  |
 | Blockers              | None. Owner input welcome on ADR-008, ADR-009, ADR-010, ADR-011; please confirm ADR-021 (SeaweedFS). |

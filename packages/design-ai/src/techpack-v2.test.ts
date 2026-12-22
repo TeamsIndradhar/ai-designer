@@ -11,6 +11,7 @@ import {
   buildDocumentV2,
   costing,
   fabricMarkers,
+  materialQuantity,
   neededMaterials,
   usedMaterials,
 } from './techpack-v2.js';
@@ -346,5 +347,69 @@ describe('tech pack refinements (owner request S6)', () => {
       '15 January 2027',
     ])
       expect(html).toContain(text);
+  });
+
+  it('counts typed quantities and named costs (ADR-128)', () => {
+    const s = shirt();
+    const button = s.materials.find((m) => m.type === 'button')!;
+    const marks = materialQuantity(s, button);
+    expect(marks.source).toBe('pattern');
+    const parts = ['main:front', 'main:sleeve'];
+    // Per part, then a typed total over it.
+    const perPart = { ...button, parts, partQuantities: { 'main:front': 7, 'main:sleeve': 4 } };
+    expect(materialQuantity(s, perPart)).toEqual({ n: 11, source: 'entered' });
+    expect(materialQuantity(s, { ...perPart, quantity: 9 }).n).toBe(9);
+    // Another button on a part is counted beside the closure.
+    const spare = { ...button, id: 'mtl_spare000001', name: 'Spare button', quantity: 2, price: 5 };
+    const thread = {
+      ...button,
+      id: 'mtl_thread00001',
+      type: 'thread' as const,
+      name: 'Thread',
+      quantity: 0.5,
+      price: 40,
+      currency: 'INR',
+    };
+    const st = {
+      ...s,
+      materials: [
+        ...s.materials.map((m) =>
+          m.id === button.id ? { ...perPart, price: 2, currency: 'INR' } : { ...m, price: null },
+        ),
+        { ...spare, currency: 'INR' },
+        thread,
+      ],
+      materialChoice: materialChoiceSchema.parse({
+        buttons: button.id,
+        production: { M: 10 },
+        order: { stitching: 50, extra: [{ name: 'Embroidery', amount: 30 }] },
+      }),
+    };
+    const layouts = fabricMarkers(st, null);
+    const ct = costing(st, layouts);
+    const b = ct.breakdown![0]!;
+    expect(b.materials).toBe(11 * 2 + 2 * 5 + 0.5 * 40);
+    expect(b.making).toBe(80);
+    expect(ct.making).toContainEqual({ label: 'Embroidery', amount: 30 });
+    expect(ct.total).toBe((52 + 80) * 10);
+    const doc = buildDocumentV2(input(st), { kind: 'techpack', sewingInstructions: true });
+    const row = doc.productionBom!.rows.find((r) => r.name === button.name)!;
+    expect(row.needed).toBe(110);
+    const html = documentHtml(
+      doc,
+      () => null,
+      () => null,
+    );
+    expect(html).toContain('Embroidery');
+    expect(html).toContain('Front (7), Sleeve (4)');
+    expect(html).toContain('data-sewing');
+    const plain = buildDocumentV2(input(st), { kind: 'techpack', withCosting: false });
+    expect(
+      documentHtml(
+        plain,
+        () => null,
+        () => null,
+      ),
+    ).not.toContain('Embroidery');
   });
 });

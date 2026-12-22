@@ -170,6 +170,12 @@ export const createTechPackRequestSchema = z.object({
   costing: z.boolean().default(true),
   /** Tech pack that also has the body measurements of every size (ADR-126). */
   bodyMeasurements: z.boolean().default(false),
+  /** Tech pack that also has sewing instructions, written by an AI text model (ADR-128). */
+  sewingInstructions: z.boolean().default(false),
+  /** The model that writes them; absent = the organization's default. Costs never go to a model. */
+  model: z
+    .object({ provider: aiProviderNameSchema, model: z.string().trim().min(1).max(200) })
+    .optional(),
   /** R7: needed materials skipped when generating — shown as "to be specified" in the BOM. */
   toBeSpecified: z.array(z.string().trim().min(1).max(80)).max(20).default([]),
   /** R7: the cover image — the tech pack's look, or the coloured flat when there is none. */

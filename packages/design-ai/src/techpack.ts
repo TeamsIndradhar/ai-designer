@@ -180,6 +180,8 @@ export interface TechPackDocument {
   productionBom?: ProductionBom;
   /** Also print the body measurements of every size (ADR-126). */
   bodyMeasurements?: boolean;
+  /** Also print the garment details & sewing instructions (ADR-128). */
+  sewingInstructions?: boolean;
   fabricMarkers?: { sizes: string[]; markers: FabricMarker[] };
   /** Costing table (owner request S6). */
   costing?: Costing;

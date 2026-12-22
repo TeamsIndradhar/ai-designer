@@ -121,7 +121,16 @@ function MoreTools({ canEdit }: { canEdit: boolean }) {
           <ChevronDownIcon className="size-3.5" aria-hidden />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="min-w-48">
+      <DropdownMenuContent
+        align="start"
+        className="min-w-48"
+        onCloseAutoFocus={(e) => {
+          // Already working on the canvas: leave the focus there (Enter applies, not reopens).
+          const now = document.activeElement;
+          if (now && now !== document.body && !(e.currentTarget as Node).contains(now))
+            e.preventDefault();
+        }}
+      >
         {rest.map((c) => (
           <DropdownMenuItem
             key={c.id}

@@ -123,12 +123,20 @@ export class TechPacksService implements OnModuleInit {
           ? await this.sizing(ctx, state.patternSpec, body.sizing)
           : null;
     const project = await this.projects.get(ctx, design.projectId);
-    // The build-only tech pack and the body measurements use no AI; the details draft the text.
+    // The build-only documents use no AI, except for the sewing instructions' text (ADR-128).
     const provider = !kind
       ? await this.ai.preflight(ctx, body.provider, expectedCalls(body), ['techpack_documentation'])
       : kind === 'details'
         ? await this.ai.preflight(ctx, body.provider, 1, ['techpack_documentation'])
-        : await this.ai.preflight(ctx, body.provider, 0, []);
+        : kind === 'techpack' && body.sewingInstructions
+          ? await this.ai.preflight(
+              ctx,
+              body.model?.provider ?? body.provider,
+              1,
+              ['techpack_documentation'],
+              body.model,
+            )
+          : await this.ai.preflight(ctx, body.provider, 0, []);
     const look =
       kind === 'techpack' && body.cover === 'look'
         ? await this.looks.techPackLook(ctx, designId)
@@ -163,6 +171,8 @@ export class TechPacksService implements OnModuleInit {
                   cuttingLayout: body.cuttingLayout,
                   costing: body.costing,
                   bodyMeasurements: body.bodyMeasurements,
+                  sewingInstructions: kind === 'techpack' && body.sewingInstructions,
+                  ...(body.sewingInstructions && body.model ? { model: body.model } : {}),
                   toBeSpecified: body.toBeSpecified,
                   cover: look
                     ? { lookId: look.id, lookDisplayId: look.displayId, assetId: look.assetId }

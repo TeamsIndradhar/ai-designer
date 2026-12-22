@@ -166,11 +166,58 @@ test('materials and the preview look: model, fabrics per part, buttons (ADR-097)
     'Generate tech pack without cost',
     'Generate tech pack with body measurements',
   ]);
-  await page.getByTestId('menu-quick-body').click();
+  await page.keyboard.press('Escape');
+
+  // ADR-128: the icons on a piece say what is on it; a click keeps the card open.
+  await page.getByTestId('category-select').click();
+  await zoomFit(page);
+  const icons = canvas.locator('[data-piece-name="Front"] [data-testid="piece-badges"]');
+  await icons.hover();
+  const pieceCard = page.getByTestId('piece-card');
+  await expect(pieceCard).toContainText('Striped poplin');
+  await expect(pieceCard).toContainText('Shell buttons');
+  await icons.click();
+  await pieceCard.getByTestId('piece-card-materials').click();
+  await expect(page.getByTestId('piece-materials')).toBeVisible();
+  await expect(pieceCard).toHaveCount(0);
+
+  // The reference sketch is small, and opens large.
+  await sideTab(page, 'references').click();
+  await page.getByTestId('references-panel').getByTestId('reference-thumb').first().click();
+  await expect(page.getByTestId('reference-large')).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  // Production order: quantity and price of the buttons, a named cost, and the cost at once.
+  await page.getByTestId('production-order-button').click();
+  const po = page.getByTestId('production-order-dialog');
+  const line = po.getByRole('row').filter({ hasText: 'Shell buttons' });
+  await line.locator('[data-testid^="line-qty-"]').fill('9');
+  await line.locator('[data-testid^="line-qty-"]').press('Enter');
+  await line.locator('[data-testid^="config-price-"]').fill('2.5');
+  await line.locator('[data-testid^="config-price-"]').press('Enter');
+  await po.locator('[data-testid^="config-qty-"]').first().fill('10');
+  await po.locator('[data-testid^="config-qty-"]').first().press('Enter');
+  await expect(line.locator('[data-testid^="line-buy-"]')).toHaveText('90 pc');
+  await po.getByTestId('po-stitching').fill('50');
+  await po.getByTestId('po-stitching').press('Enter');
+  await po.getByTestId('po-extra-add').click();
+  await po.getByTestId('po-extra-name-0').fill('Embroidery');
+  await po.getByTestId('po-extra-name-0').press('Enter');
+  await po.getByTestId('po-extra-amount-0').fill('30');
+  await po.getByTestId('po-extra-amount-0').press('Enter');
+  await po.getByTestId('preview-cost').click();
+  const cost = po.getByTestId('cost-preview');
+  await expect(cost).toContainText('Embroidery');
+  await expect(cost).toContainText('INR 102.50');
+  await expect(cost.getByTestId('cost-total')).toHaveText('INR 1,025.00');
+  await po.getByTestId('production-order-save').click();
+  await page.getByTestId('order-then-body').click();
   const tp = page.getByTestId('techpack-setup');
   await expect(tp.getByTestId('techpack-missing')).toContainText('size label, care label');
   await expect(tp.getByTestId('tp-with-cost')).not.toBeChecked();
   await expect(tp.getByTestId('tp-with-body')).toBeChecked();
+  // The model for the sewing instructions: the default is chosen.
+  await expect(tp.getByTestId('tp-model')).toContainText('Default model');
   await tp.getByTestId('techpack-setup-generate').click();
   await expect(page.getByTestId('techpack-document')).toBeVisible({ timeout: 120_000 });
   const doc = page.frameLocator('[data-testid="techpack-document"]');
@@ -178,6 +225,8 @@ test('materials and the preview look: model, fabrics per part, buttons (ADR-097)
   await expect(doc.locator('.cover2 [data-cover="look"] img')).toBeAttached();
   await expect(doc.getByText('Body (cm)')).toBeVisible();
   await expect(doc.getByRole('heading', { name: /^Costing/ })).toHaveCount(0);
+  await expect(doc.locator('[data-sewing]')).toContainText('Construction order');
+  await expect(doc.locator('[data-bom="production"]')).toContainText('90');
   const bomRows = doc.locator('[data-bom="single"] tbody tr');
   await expect(bomRows.filter({ hasText: 'Striped poplin' }).locator('td.pic img')).toBeAttached();
   await expect(bomRows.filter({ hasText: 'Main label' })).toHaveAttribute(
@@ -194,7 +243,7 @@ test('materials and the preview look: model, fabrics per part, buttons (ADR-097)
   await expect(doc.getByRole('heading', { name: 'Cutting layout — Plain white' })).toBeVisible();
   const pages = await doc.locator('body > section').count();
   expect(pages).toBeGreaterThanOrEqual(6);
-  expect(pages).toBeLessThanOrEqual(10);
+  expect(pages).toBeLessThanOrEqual(11);
 
   // Owner requests S5/S6: the look shows beside the canvas; the Configuration tab keeps the
   // production per size and the specifications; Generate tech pack runs in one click and prints the

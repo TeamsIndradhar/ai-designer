@@ -315,7 +315,7 @@ function EditorHeader() {
 
 /**
  * The pattern editor's one top bar (owner request 2026-12-22, ADR-127): back, the name, undo / redo;
- * then printing, preview and history; then the tech pack, the production order and the final commit.
+ * then printing; the preview look beside Generate, the production order, the final commit; history last.
  */
 function PatternHeader() {
   const meta = useEditor((s) => s.meta);
@@ -355,12 +355,11 @@ function PatternHeader() {
           'All pieces scaled down on 1–3 A4 sheets, with their sizes and seam lengths',
           'print-overview',
         )}
-        <WizardButton />
-        <LookButton />
-        <HistoryButton />
         <Separator orientation="vertical" className="mx-0.5 h-5" />
+        <LookButton />
         <TechPackButton />
         <CommitButton />
+        <HistoryButton />
       </div>
     </>
   );

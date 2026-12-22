@@ -25746,6 +25746,32 @@
                     "default": false,
                     "type": "boolean"
                   },
+                  "sewingInstructions": {
+                    "default": false,
+                    "type": "boolean"
+                  },
+                  "model": {
+                    "type": "object",
+                    "properties": {
+                      "provider": {
+                        "type": "string",
+                        "enum": [
+                          "gemini",
+                          "openai",
+                          "fake"
+                        ]
+                      },
+                      "model": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      }
+                    },
+                    "required": [
+                      "provider",
+                      "model"
+                    ]
+                  },
                   "toBeSpecified": {
                     "default": [],
                     "maxItems": 20,

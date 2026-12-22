@@ -13,6 +13,7 @@ import {
   FAKE_MODELS,
   healthFrom,
   type ModelPreferences,
+  type AiOperation,
   type ModelRef,
   planChain,
   readAiEnv,
@@ -311,6 +312,8 @@ export async function studioProvider(
     stage: (text: string) => Promise<void>;
     trace?: CallTracer;
     signal?: AbortSignal;
+    /** The model the user picked for one operation; the usual fallbacks stay behind it. */
+    prefer?: { operation: AiOperation; ref: ModelRef } | null;
   },
 ): Promise<AiProvider & { history: AttemptRecord[]; chains: Partial<Record<AiTask, ModelRef[]>> }> {
   const env = deps.aiEnv ?? readAiEnv(process.env);
@@ -333,7 +336,10 @@ export async function studioProvider(
   ]);
   const plan = {
     catalog,
-    preferences: (settings?.preferences as ModelPreferences | undefined) ?? {},
+    preferences: {
+      ...((settings?.preferences as ModelPreferences | undefined) ?? {}),
+      ...(opts.prefer ? { [opts.prefer.operation]: opts.prefer.ref } : {}),
+    },
     provider: requested as AiProviderName,
     env,
     health: healthFrom(recent),
@@ -982,6 +988,9 @@ interface TechPackOptions {
   costing?: boolean;
   /** Also the body measurements of every size (ADR-126). */
   bodyMeasurements?: boolean;
+  /** Also the sewing instructions, by this model or the default (ADR-128). */
+  sewingInstructions?: boolean;
+  model?: ModelRef;
   toBeSpecified?: string[];
   cover?: { lookId: string; lookDisplayId: string; assetId: string } | null;
   designerName?: string | null;
@@ -1091,6 +1100,7 @@ export function techPackHandler(deps: AiStudioDeps): JobHandler {
       const provider = await studioProvider(deps, row.organizationId, row.provider, {
         ...aiRun(deps, ctx, row.organizationId, { type: 'tech_pack', id: row.id }),
         stage,
+        prefer: options.model ? { operation: 'techpack_documentation', ref: options.model } : null,
       });
       const projectId = design?.projectId ?? null;
       if (options.kind)
@@ -1525,7 +1535,7 @@ export async function renderPdf(
  * The build-only documents (owner request R7, ADR-098). The tech pack and the body measurements
  * use no AI: cover with the tech pack's look (or the coloured flat), garment size chart, bill of
  * materials with pictures, patterns, one cutting layout per fabric. The garment details draft their
- * construction notes with AI (generic steps when that fails).
+ * construction notes with AI (generic steps when that fails); a tech pack can have them too (ADR-128).
  */
 async function buildOnly(
   deps: AiStudioDeps,
@@ -1558,7 +1568,8 @@ async function buildOnly(
   };
   const patternFirst = !!state.patternSpec;
   let text: TechPackText | null = null;
-  if (kind === 'details') {
+  const writes = kind === 'details' || options.sewingInstructions === true;
+  if (writes) {
     await steps.next('Drafting the sewing instructions');
     try {
       text = (
@@ -1618,7 +1629,7 @@ async function buildOnly(
         revisionId: row.revisionId,
         projectName: options.projectName ?? '',
         generatedAt: new Date().toISOString(),
-        provider: kind === 'details' ? `${provider.name} (${provider.models.text})` : 'none',
+        provider: writes ? `${provider.name} (${provider.models.text})` : 'none',
       },
       artifacts,
       text,
@@ -1632,16 +1643,16 @@ async function buildOnly(
       cuttingLayout: options.cuttingLayout !== false,
       withCosting: options.costing !== false,
       bodyMeasurements: options.bodyMeasurements === true,
+      sewingInstructions: options.sewingInstructions === true,
       look: look ? { assetId: look.assetId, title: look.lookDisplayId } : null,
       flatSvg: flats[0]?.svg ?? null,
       designerName: options.designerName ?? null,
       company: org ? { name: org.name, logoAssetId } : null,
     },
   );
-  const finalDocument =
-    kind === 'details'
-      ? { ...document, processing: { chains: provider.chains, history: provider.history } }
-      : document;
+  const finalDocument = writes
+    ? { ...document, processing: { chains: provider.chains, history: provider.history } }
+    : document;
   await steps.next('Printing the PDF');
   const pdf = await printPdf(deps, row, finalDocument, options, dataUris, ctx.job.id, ctx.logger);
   await prisma.techPack.update({

@@ -198,6 +198,9 @@ test('AI studio: sketch → patterns → pattern editor → tech pack (ADR-058)'
   const tpDialog = await openTechPackDialog(page);
   await expect(tpDialog.getByTestId('techpack-missing')).toContainText('care label');
   await expect(tpDialog.getByTestId('tp-with-cost')).toBeChecked();
+  // ADR-128: without AI there are no sewing instructions.
+  await page.getByTestId('tp-model').click();
+  await page.getByRole('option', { name: /^No AI/ }).click();
   await tpDialog.getByTestId('techpack-setup-generate').click();
   await expect(page.getByRole('heading', { level: 1, name: /^Tech pack/ })).toBeVisible();
   await expect(page.getByTestId('techpack-document')).toBeVisible({ timeout: 120_000 });

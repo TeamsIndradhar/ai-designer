@@ -282,6 +282,14 @@ export function cleaned<T>(
   return null;
 }
 
+/** A material with a change; a field set to undefined is removed. */
+export function patchMaterial(m: Material, patch: Partial<Material>): Material {
+  const next = { ...m, ...patch };
+  for (const k of Object.keys(next) as (keyof Material)[])
+    if (next[k] === undefined) delete next[k];
+  return next;
+}
+
 export function useSetMaterials() {
   const store = useEditorStore();
   const apply = useEditor((s) => s.apply);

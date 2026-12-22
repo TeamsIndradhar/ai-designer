@@ -2,8 +2,6 @@
 
 import { useEffect, useRef } from 'react';
 
-import { assetContentUrl } from '@/features/assets/api';
-import { useOrganization } from '@/features/organizations/organization-provider';
 import { choice } from '@/lib/ui-choice';
 import { cn } from '@/lib/utils';
 
@@ -24,6 +22,7 @@ import { PatternLibraryPanel } from './pattern-library-panel';
 import { WholeGarment } from './pattern-ui';
 import { PatternPieceList, PatternSidePanel, useFitIssueCount } from './pattern-workspace';
 import { PieceChanges, PieceFabric, PieceMaterials, useSelectedPiece } from './piece-panels';
+import { ReferenceImages } from './reference-images';
 import { SketchPanel } from './sketch-panel';
 
 /**
@@ -242,24 +241,11 @@ const NO_SOURCES: never[] = [];
 
 function References() {
   const sources = useEditor((s) => s.display.sources) ?? NO_SOURCES;
-  const { active } = useOrganization();
   if (!sources.length)
     return <p className="p-3 text-[12px] text-muted-foreground">No reference images.</p>;
   return (
-    <div className="flex h-full flex-col gap-3 overflow-auto p-3" data-testid="references-panel">
-      {sources.map((s) => (
-        <figure key={s.assetId} className="flex flex-col gap-1">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={assetContentUrl(active.id, s.assetId, 'preview_1024')}
-            alt={s.label ?? 'Reference'}
-            className="w-full rounded-md border bg-white object-contain"
-          />
-          <figcaption className="text-[11px] text-muted-foreground">
-            {s.label ?? s.role} · {s.role}
-          </figcaption>
-        </figure>
-      ))}
+    <div className="h-full overflow-auto p-3" data-testid="references-panel">
+      <ReferenceImages images={sources} className="grid-cols-3" />
     </div>
   );
 }

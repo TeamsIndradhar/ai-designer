@@ -9,6 +9,7 @@ import {
 import {
   buildMarker,
   gradeDesign,
+  metresToBuy,
   markerSvg,
   PART_TITLES,
   type PartId,
@@ -16,6 +17,7 @@ import {
   specForSize,
   templateOf,
   trimStripPieces,
+  trimUses,
 } from '@ai-designer/pattern-model';
 
 import type { TechPackSizing } from './techpack-sizes.js';
@@ -83,6 +85,20 @@ export function pieceMaterialId(state: GarmentDesignState, piece: PatternPiece):
   return (part ? g?.parts[part.id]?.materialId : null) ?? g?.base?.materialId ?? null;
 }
 
+/** A bought trim on the pattern (lace, piping…): metres per size and its price (ADR-128). */
+export interface TrimCost {
+  name: string;
+  metres: (number | null)[];
+  price: number | null;
+  currency: string;
+}
+
+export interface Layouts {
+  sizes: string[];
+  markers: FabricMarker[];
+  trims?: TrimCost[];
+}
+
 export interface FabricMarker {
   /** Material id, or the fabric role (`main`, `lining`, `interfacing`) without one. */
   key: string;
@@ -107,7 +123,7 @@ const ROLE_NAMES: Record<string, string> = {
 export function fabricMarkers(
   state: GarmentDesignState,
   sizing: TechPackSizing | null | undefined,
-): { sizes: string[]; markers: FabricMarker[] } {
+): Layouts {
   const pieces = state.patternPieces ?? [];
   if (!pieces.length || !state.patternSpec) return { sizes: [], markers: [] };
   const drawn = patternSpecSchema.parse(state.patternSpec);
@@ -133,10 +149,17 @@ export function fabricMarkers(
   };
   const widthOf = (key: string) =>
     key === 'interfacing' ? 900 : (mats.get(key)?.widthCm ?? 150) * 10;
-  const perSize = sizes.map((size) => {
-    if (size === baseSize) return groupsFor(pieces, state.trims);
+  const usesOf = (list: readonly PatternPiece[], trims: GarmentDesignState['trims']) =>
+    trimUses(list, trims ?? []).filter((u) => u.source !== 'self');
+  const uses: (ReturnType<typeof usesOf> | null)[] = sizes.map(() => null);
+  const perSize = sizes.map((size, i) => {
+    if (size === baseSize) {
+      uses[i] = usesOf(pieces, state.trims);
+      return groupsFor(pieces, state.trims);
+    }
     try {
       const g = gradeDesign(pieces, state.trims, drawn, specForSize(chart, size));
+      uses[i] = usesOf(g.pieces, g.trims);
       return groupsFor(g.pieces, g.trims);
     } catch {
       return null;
@@ -163,7 +186,28 @@ export function fabricMarkers(
       svg: markerSvg({ ...layout, fabricRole: m?.name ?? ROLE_NAMES[key] ?? key }),
     };
   });
-  return { sizes, markers };
+  // The same trim (kind, colour, width, article, price) is one row, as in the bill of materials.
+  const trimKey = (u: ReturnType<typeof usesOf>[number]) =>
+    [
+      u.kind,
+      u.color,
+      Math.round(u.widthMm),
+      u.name,
+      u.supplier,
+      u.article,
+      u.pricePerMetre,
+      u.currency,
+    ].join('|');
+  const trims = (uses[sizes.indexOf(baseSize)] ?? []).map((u): TrimCost => ({
+    name: u.name ? `${u.label} — ${u.name}` : u.label,
+    metres: uses.map((list) => {
+      const v = list?.find((x) => trimKey(x) === trimKey(u));
+      return v ? metresToBuy(v.lengthMm) : null;
+    }),
+    price: u.pricePerMetre,
+    currency: u.currency,
+  }));
+  return { sizes, markers, trims };
 }
 
 export interface MaterialBomRow {
@@ -182,19 +226,114 @@ export interface MaterialBomRow {
   buyNotes?: string;
 }
 
-/** "Front, Sleeve": the parts a material was put on (ADR-125). */
+/** "Front (6), Sleeve (2)": the parts a material was put on (ADR-125), with typed quantities. */
 const partNames = (m: Material) =>
   (m.parts ?? [])
-    .map((k) => PART_TITLES[k.slice(k.indexOf(':') + 1) as PartId])
-    .filter(Boolean)
+    .flatMap((k) => {
+      const title = PART_TITLES[k.slice(k.indexOf(':') + 1) as PartId];
+      if (!title) return [];
+      const n = typeof m.quantity === 'number' ? undefined : m.partQuantities?.[k];
+      return [
+        n === undefined ? title : `${title} (${n}${materialUnit(m.type) === 'm' ? ' m' : ''})`,
+      ];
+    })
     .join(', ');
 
-const PER: Partial<Record<Material['type'], string>> = { fabric: 'm', trim: 'm' };
+const PER: Partial<Record<Material['type'], string>> = { fabric: 'm', trim: 'm', interfacing: 'm' };
+
+/** What a material is counted and priced in. */
+export const materialUnit = (type: Material['type']): 'm' | 'pc' =>
+  PER[type] === 'm' ? 'm' : 'pc';
+
+const partKey = (p: PatternPiece): string | null => {
+  const t = templateOf(p);
+  const part = t ? partOfTemplate(t) : null;
+  return part ? `${part.garment}:${part.id}` : null;
+};
+
+/** Where a quantity comes from: typed, counted on the pattern, one by default, or not known. */
+export type QuantitySource = 'entered' | 'pattern' | 'assumed' | 'unknown';
+
+/**
+ * How much of a material one garment needs (ADR-128; fabrics come from their cutting layout). A
+ * typed total wins, then the typed quantities per part; else the button and zip marks of the
+ * pattern, one piece for labels and per part, and unknown for metres and thread.
+ */
+export function materialQuantity(
+  state: Pick<GarmentDesignState, 'materials' | 'patternPieces' | 'materialChoice'>,
+  m: Material,
+): { n: number | null; source: QuantitySource } {
+  if (typeof m.quantity === 'number') return { n: m.quantity, source: 'entered' };
+  const marks = (part?: string) =>
+    (state.patternPieces ?? [])
+      .filter((p) => !part || partKey(p) === part)
+      .reduce((a, p) => a + (p.markings ?? []).filter((x) => x.kind === m.type).length, 0);
+  const parts = m.parts ?? [];
+  const typed = m.partQuantities ?? {};
+  if (parts.some((k) => typed[k] !== undefined)) {
+    const each = parts.map(
+      (k) =>
+        typed[k] ??
+        (m.type === 'button' || m.type === 'zip'
+          ? marks(k)
+          : materialUnit(m.type) === 'm' || m.type === 'thread'
+            ? 0
+            : 1),
+    );
+    return { n: round2(each.reduce((a, b) => a + b, 0)), source: 'entered' };
+  }
+  if (m.type === 'button' || m.type === 'zip') {
+    const main = closureId(state, m.type);
+    if (main && main !== m.id && parts.length) return { n: parts.length, source: 'assumed' };
+    // The closure takes every mark, except those on parts another button or zip was put on.
+    const elsewhere = new Set(
+      (state.materials ?? [])
+        .filter((x) => x.type === m.type && x.id !== m.id)
+        .flatMap((x) => x.parts ?? []),
+    );
+    const n = marks() - [...elsewhere].reduce((a, k) => a + marks(k), 0);
+    if (n > 0) return { n, source: 'pattern' };
+    return m.type === 'zip' ? { n: 1, source: 'assumed' } : { n: null, source: 'unknown' };
+  }
+  if (m.type === 'label' || (m.type === 'other' && parts.length))
+    return { n: Math.max(1, parts.length), source: 'assumed' };
+  return { n: null, source: 'unknown' };
+}
+
+/** The button or zip that closes the garment: the chosen one, else the first. */
+function closureId(
+  state: Pick<GarmentDesignState, 'materials' | 'materialChoice'>,
+  type: 'button' | 'zip',
+): string | null {
+  const all = (state.materials ?? []).filter((m) => m.type === type);
+  const chosen = type === 'button' ? state.materialChoice?.buttons : state.materialChoice?.zip;
+  return (all.find((m) => m.id === chosen) ?? all[0])?.id ?? null;
+}
+
+/** The quantity of a material in every size: fabric and interfacing from the layouts. */
+function quantities(state: GarmentDesignState, m: Material, layouts: Layouts): (number | null)[] {
+  const n = Math.max(1, layouts.sizes.length);
+  const metres = (key: string) => {
+    const x = layouts.markers.find((l) => l.key === key);
+    return x ? Array.from({ length: n }, (_, i) => x.metres[i] ?? null) : null;
+  };
+  if (m.type === 'fabric') return metres(m.id) ?? Array.from({ length: n }, () => null);
+  const q = materialQuantity(state, m);
+  if (q.n === null && m.type === 'interfacing' && firstInterfacing(state)?.id === m.id) {
+    const laid = metres('interfacing');
+    if (laid) return laid;
+  }
+  return Array.from({ length: n }, () => q.n);
+}
+
+/** The interfacing the interfacing pieces are cut from. */
+const firstInterfacing = (state: GarmentDesignState) =>
+  usedMaterials(state).find((m) => m.type === 'interfacing') ?? null;
 
 /**
  * The materials the garment actually uses (owner request S6), not every one added to the design:
  * fabrics cut for at least one piece; the buttons / zip chosen in the configuration (else the only
- * one, when the pattern has buttons / a zip); labels, thread, interfacing, trims and other items as
+ * one, when the pattern has buttons / a zip) and any other put on a part or given a quantity; labels, thread, interfacing, trims and other items as
  * they are listed.
  */
 export function usedMaterials(state: GarmentDesignState): Material[] {
@@ -211,20 +350,25 @@ export function usedMaterials(state: GarmentDesignState): Material[] {
     if (chosen && all.some((m) => m.id === chosen)) return new Set([chosen]);
     return new Set(needed && all.length ? [all[0]!.id] : []);
   };
+  // Other buttons and zips count when they are put on a part or have a quantity (ADR-128).
+  const placed = (m: Material) =>
+    !!m.parts?.length || (typeof m.quantity === 'number' && m.quantity > 0);
   const buttons = closure('button', hasButtons, choice?.buttons);
   const zips = closure('zip', hasZip || !!choice?.zip, choice?.zip);
   return mats.filter((m) =>
     m.type === 'fabric'
       ? cut.has(m.id)
       : m.type === 'button'
-        ? buttons.has(m.id)
+        ? buttons.has(m.id) || placed(m)
         : m.type === 'zip'
-          ? zips.has(m.id)
+          ? zips.has(m.id) || placed(m)
           : !choice?.extras || choice.extras.includes(m.id),
   );
 }
 
 export interface CostingRow {
+  /** The design's material; null for a trim drawn on the pattern. */
+  materialId?: string | null;
   name: string;
   type: Material['type'];
   /** What one unit is (m, piece). */
@@ -240,7 +384,7 @@ export interface CostBreakdown {
   materials: number;
   /** Extra material for cutting loss and defects. */
   wastage: number;
-  /** Cutting, stitching, finishing, packing, other. */
+  /** Cutting, stitching, finishing, packing, other and the named extra costs. */
   making: number;
   overhead: number;
   /** Everything above: what one garment costs to make. */
@@ -286,31 +430,25 @@ const MAKING: readonly [keyof ProductionOrder, string][] = [
  * production order's making costs and percentages — for one garment of every size, and for the
  * quantities to produce. The currency is the order's, else the materials' own, else INR.
  */
-export function costing(
-  state: GarmentDesignState,
-  layouts: { sizes: string[]; markers: FabricMarker[] },
-): Costing {
+export function costing(state: GarmentDesignState, layouts: Layouts): Costing {
   const base = state.patternSpec ? patternSpecSchema.parse(state.patternSpec).size : '—';
   const sizes = layouts.sizes.length ? layouts.sizes : [base];
-  const marks = (state.patternPieces ?? []).flatMap((p) => p.markings ?? []);
-  const buttons = marks.filter((m) => m.kind === 'button').length;
   const used = usedMaterials(state);
+  const trims = layouts.trims ?? [];
   const order = state.materialChoice?.order ?? {};
-  const currencies = [...new Set(used.map((m) => m.currency).filter(Boolean))] as string[];
+  const currencies = [
+    ...new Set(
+      [...used, ...trims.filter((t) => t.price !== null)].map((m) => m.currency).filter(Boolean),
+    ),
+  ] as string[];
   const currency = order.currency ?? (currencies.length === 1 ? currencies[0]! : DEFAULT_CURRENCY);
-  const foreign = (m: Material) => m.price !== null && !!m.currency && m.currency !== currency;
+  const foreign = (m: { price: number | null; currency: string | null }) =>
+    m.price !== null && !!m.currency && m.currency !== currency;
   const rows: CostingRow[] = used.map((m) => {
-    const layout = layouts.markers.find((x) => x.key === m.id);
-    const qty: (number | null)[] =
-      m.type === 'fabric'
-        ? sizes.map((_, i) => layout?.metres[i] ?? null)
-        : m.type === 'button'
-          ? sizes.map(() => (buttons ? buttons : null))
-          : m.type === 'zip' || m.type === 'label'
-            ? sizes.map(() => 1)
-            : sizes.map(() => null);
+    const qty = quantities(state, m, layouts);
     const rate = foreign(m) ? null : m.price;
     return {
+      materialId: m.id,
       name: m.name,
       type: m.type,
       unit: PER[m.type] ?? 'pc',
@@ -319,10 +457,24 @@ export function costing(
       cost: qty.map((q) => (q !== null && rate !== null ? round2(q * rate) : null)),
     };
   });
+  for (const t of trims) {
+    const rate = foreign(t) ? null : t.price;
+    rows.push({
+      materialId: null,
+      name: t.name,
+      type: 'trim',
+      unit: 'm',
+      qty: t.metres,
+      rate,
+      cost: t.metres.map((q) => (q !== null && rate !== null ? round2(q * rate) : null)),
+    });
+  }
   const making = MAKING.flatMap(([k, label]) => {
     const amount = order[k];
     return typeof amount === 'number' && amount > 0 ? [{ label, amount }] : [];
   });
+  for (const x of order.extra ?? [])
+    if (x.amount > 0) making.push({ label: x.name, amount: x.amount });
   const makingSum = round2(making.reduce((a, x) => a + x.amount, 0));
   const wastagePct = order.wastagePct ?? 0;
   const overheadPct = order.overheadPct ?? 0;
@@ -355,7 +507,8 @@ export function costing(
       ? round2(unitCost.reduce<number>((a, u, i) => a + (u ?? 0) * production[i]!, 0))
       : null
     : null;
-  const others = used.filter(foreign).map((m) => `${m.name} (${m.currency})`);
+  const priced = [...used, ...trims];
+  const others = priced.filter(foreign).map((m) => `${m.name} (${m.currency})`);
   return {
     currency,
     sizes,
@@ -364,7 +517,7 @@ export function costing(
     production,
     total,
     noRate: rows
-      .filter((r, i) => !foreign(used[i]!) && (r.rate === null || r.qty.every((q) => q === null)))
+      .filter((r, i) => !foreign(priced[i]!) && (r.rate === null || r.qty.every((q) => q === null)))
       .map((r) => r.name),
     baseSize: sizes.includes(base) ? base : sizes[0]!,
     making,
@@ -487,7 +640,7 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
  */
 export function materialsBom(
   state: GarmentDesignState,
-  layouts: { sizes: string[]; markers: FabricMarker[] },
+  layouts: Layouts,
   toBeSpecified: readonly string[] = [],
 ): { sizes: string[]; rows: MaterialBomRow[] } {
   const sizes = layouts.sizes.length
@@ -503,35 +656,27 @@ export function materialsBom(
   const rows: MaterialBomRow[] = usedMaterials(state).map((m) => {
     const layout = layouts.markers.find((x) => x.key === m.id);
     const used = m.type === 'fabric' ? piecesOf(m.id) : [];
-    const each = (q: string) => sizes.map(() => q);
-    const perSize =
-      m.type === 'fabric'
-        ? layout
-          ? layout.metres.map((x) => (x === null ? '—' : `${x.toFixed(2)} m`))
-          : each('—')
-        : m.type === 'button'
-          ? each(buttons.length ? String(buttons.length) : '—')
-          : m.type === 'zip'
-            ? each(zips.length ? String(zips.length) : '1')
-            : m.type === 'label'
-              ? each('1')
-              : each('—');
+    const perSize = quantities(state, m, layouts).map((q) =>
+      q === null ? '—' : materialUnit(m.type) === 'm' ? `${q.toFixed(2)} m` : String(q),
+    );
     const placement =
       m.type === 'fabric'
         ? used.length
           ? [...new Set(used)].join(', ')
           : 'Not assigned to a part'
-        : m.type === 'button'
-          ? [...new Set(buttons.map((x) => x.p.name))].join(', ') || '—'
-          : m.type === 'zip'
-            ? [...new Set(zips.map((x) => x.p.name))].join(', ') || '—'
-            : m.type === 'label'
-              ? /care|wash/i.test(m.name)
-                ? 'Left side seam'
-                : /size/i.test(m.name)
-                  ? 'Centre back, under the main label'
-                  : 'Centre back neck'
-              : partNames(m) || '—';
+        : m.parts?.length && m.type !== 'label'
+          ? partNames(m)
+          : m.type === 'button'
+            ? [...new Set(buttons.map((x) => x.p.name))].join(', ') || '—'
+            : m.type === 'zip'
+              ? [...new Set(zips.map((x) => x.p.name))].join(', ') || '—'
+              : m.type === 'label'
+                ? /care|wash/i.test(m.name)
+                  ? 'Left side seam'
+                  : /size/i.test(m.name)
+                    ? 'Centre back, under the main label'
+                    : 'Centre back neck'
+                : partNames(m) || '—';
     const what = [
       m.composition,
       m.widthCm ? `${m.widthCm} cm wide` : null,
@@ -568,7 +713,10 @@ export function materialsBom(
   });
   // Layouts of pieces with no material chosen (main fabric, lining, interfacing): their metres.
   const known = new Set((state.materials ?? []).map((m) => m.id));
-  const unchosen = layouts.markers.filter((l) => !known.has(l.key));
+  const cutsInterfacing = !!firstInterfacing(state);
+  const unchosen = layouts.markers.filter(
+    (l) => !known.has(l.key) && !(l.key === 'interfacing' && cutsInterfacing),
+  );
   for (const l of unchosen)
     rows.push({
       materialId: null,
@@ -618,6 +766,8 @@ export interface TechPackV2Options {
   withCosting?: boolean;
   /** Add the body measurements of every size (ADR-126). */
   bodyMeasurements?: boolean;
+  /** Add the garment details & sewing instructions (ADR-128). */
+  sewingInstructions?: boolean;
   /** The look on the cover (asset id of its front view) and its name. */
   look?: { assetId: string; title: string } | null;
   /** No look: the coloured flat on the cover. */
@@ -667,7 +817,7 @@ export function buildDocumentV2(input: TechPackInput, opts: TechPackV2Options): 
   // Trims on the pattern (lace, piping…) with their metres per size and prices (ADR-084/085).
   // (Buttons, zips and labels come from the materials instead.)
   for (const r of base.bomBySize?.rows ?? [])
-    if (r.type === 'trim' && !/^(buttons?|zip|thread)\b|label/i.test(r.item))
+    if (r.type === 'trim' && !/^(buttons?|zip|thread)\b|label|estimated cost/i.test(r.item))
       bom.rows.push({
         materialId: null,
         type: 'trim',
@@ -678,7 +828,8 @@ export function buildDocumentV2(input: TechPackInput, opts: TechPackV2Options): 
         supplier: '',
         price: '',
         status: 'specified',
-        notes: r.notes,
+        // Prices belong to the costing only.
+        notes: r.notes.replace(/ [A-Z]{3} [\d.]+\/m\./, ''),
       });
   return {
     ...base,
@@ -700,6 +851,7 @@ export function buildDocumentV2(input: TechPackInput, opts: TechPackV2Options): 
     materialsBom: bom,
     productionBom: productionBom(state, bom),
     bodyMeasurements: opts.bodyMeasurements === true,
+    sewingInstructions: opts.sewingInstructions === true,
     fabricMarkers: layouts,
     ...(opts.withCosting !== false
       ? {

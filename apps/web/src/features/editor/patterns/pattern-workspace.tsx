@@ -41,7 +41,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { assetContentUrl } from '@/features/assets/api';
 import { useOrganization } from '@/features/organizations/organization-provider';
 import { type CadSettings, PatternCad } from '@/features/patterns/cad/pattern-cad';
 import { type CadTool, TOOLS } from '@/features/patterns/cad/tools';
@@ -90,8 +89,10 @@ import {
   usePatternUi,
   useRedraft,
 } from './pattern-ui';
+import { PieceCard, usePieceCard } from './piece-card';
 import { mentionsPiece } from './piece-panels';
 import { RecordStepBar } from './record-step';
+import { ReferenceImages } from './reference-images';
 import { SketchOptions } from './sketch-panel';
 
 export { PatternUiProvider };
@@ -291,21 +292,18 @@ export function PatternViewport() {
   };
   const { printing, setPrinting } = ui;
   const lookViews = useLookViews();
-  const references = sources.map((s) => (
-    <figure key={s.assetId} className="flex flex-col gap-1">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={assetContentUrl(active.id, s.assetId, 'preview_1024')}
-        alt={s.label ?? 'Reference sketch'}
-        className="w-full rounded-md border bg-white object-contain"
-      />
-      <figcaption className="text-[11px] text-muted-foreground">{s.label ?? 'Sketch'}</figcaption>
-    </figure>
-  ));
+  const card = usePieceCard(setSelected);
+  const looksShown = !!lookViews.views.length || lookViews.drawing;
   // Garment flat drawn live from the pieces (ADR-065), one per garment on the All tab.
   // Switched off for now (owner request R8); `flag('garmentFlat')` brings it back.
   const flatEnabled = useFlag('garmentFlat');
   const [flatOpen, setFlatOpen] = useState(true);
+  const references = (
+    <ReferenceImages
+      images={sources}
+      className={looksShown || (flatEnabled && flatOpen) ? 'grid-cols-3' : 'grid-cols-1'}
+    />
+  );
   // Flat ↔ editor (ADR-077): the selected piece's part is highlighted in the flat; a click on the
   // flat selects that piece, brings it into view and opens its styles.
   const setFocus = usePartFocus((s) => s.setFocus);
@@ -482,6 +480,7 @@ export function PatternViewport() {
             markups={state.markups ?? NO_MARKUPS}
             onMarkups={setMarkups}
             badges={badges}
+            onBadges={card.onBadges}
             trims={state.trims ?? NO_MARKUPS}
             onTrims={setTrims}
             linked={ui.linked}
@@ -568,9 +567,12 @@ export function PatternViewport() {
               </section>
             ) : null}
           </FlatPanel>
-        ) : refOpen && (sources.length || lookViews.views.length || lookViews.drawing) ? (
+        ) : refOpen && (sources.length || looksShown) ? (
           <aside
-            className="flex w-56 shrink-0 flex-col gap-3 overflow-auto border-l bg-muted/30 p-2"
+            className={cn(
+              'flex shrink-0 flex-col gap-3 overflow-auto border-l bg-muted/30 p-2',
+              looksShown ? 'w-56' : 'w-24',
+            )}
             aria-label="Reference"
             data-testid="reference-panel"
           >
@@ -578,6 +580,7 @@ export function PatternViewport() {
             {references}
           </aside>
         ) : null}
+        <PieceCard card={card} />
       </div>
     </div>
   );

@@ -159,6 +159,8 @@ interface Spread {
 const NO_MARKUPS: readonly Markup[] = [];
 const NO_TRIMS: readonly Trim[] = [];
 
+/** Kept free above the pieces: the ruler and one row of material icons. */
+const TOP_PX = 64;
 /**
  * Readable canvas (owner request R10): "fit" keeps a typical piece at least this many pixels
  * tall; dimensions are drawn only on pieces at least DETAIL_PX on screen (or selected); below
@@ -202,6 +204,7 @@ export function PatternCad({
   alsoSelected,
   onToggleAlso,
   badges,
+  onBadges,
 }: {
   pieces: readonly PatternPiece[];
   unit: Unit;
@@ -247,6 +250,8 @@ export function PatternCad({
   onMarkups?: (next: Markup[], label: string, group?: string) => void;
   /** Small icons on each piece: its materials, and the ones still missing (ADR-125). */
   badges?: ReadonlyMap<string, readonly PieceBadge[]>;
+  /** The pointer on a piece's icons (select tool only). */
+  onBadges?: (pieceId: string, what: 'hover' | 'leave' | 'click', at: DOMRect) => void;
   /** Trims on the pieces (ADR-083). */
   trims?: readonly Trim[];
   onTrims?: (next: Trim[], label: string, group?: string) => void;
@@ -361,18 +366,20 @@ export function PatternCad({
       const pad = 60;
       const fitZ = Math.min(
         size.w / (extent.x1 - extent.x0 + pad * 2),
-        size.h / (extent.y1 - extent.y0 + pad * 2),
+        (size.h - TOP_PX) / (extent.y1 - extent.y0 + pad),
       );
       // Everything fits when that keeps a typical piece at least READABLE_PX on screen; otherwise
       // show the start of the layout at a readable size and let the designer scroll.
       const z = readable && typical > 0 ? Math.max(fitZ, Math.min(READABLE_PX / typical, 1)) : fitZ;
+      // The ruler and the material icons of the top row need their room at every zoom.
+      const top = Math.max(pad, TOP_PX / z);
       setView(
         z > fitZ * 1.02
-          ? { z, x: extent.x0 - pad, y: extent.y0 - pad }
+          ? { z, x: extent.x0 - pad, y: extent.y0 - top }
           : {
               z,
               x: extent.x0 - pad - (size.w / z - (extent.x1 - extent.x0 + pad * 2)) / 2,
-              y: extent.y0 - pad,
+              y: extent.y0 - top,
             },
       );
     },
@@ -1693,6 +1700,11 @@ export function PatternCad({
                   bounds={pieceBounds(show)}
                   k={1 / v.z}
                   strong={isSel}
+                  onPoint={
+                    onBadges && tool === 'select'
+                      ? (what, at) => onBadges(p.pieceId, what, at)
+                      : null
+                  }
                 />
               ) : null}
             </g>
