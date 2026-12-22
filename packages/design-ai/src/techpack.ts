@@ -29,7 +29,7 @@ import { type BomBySize, bomBySize } from './techpack-bom.js';
 import { type PatternSection, patternSection } from './techpack-pattern.js';
 import { type SizeChartSection, sizeChartSection, type TechPackSizing } from './techpack-sizes.js';
 import { surfaceLines } from './techpack-surface.js';
-import type { Costing, FabricMarker, MaterialBomRow } from './techpack-v2.js';
+import type { Costing, FabricMarker, MaterialBomRow, ProductionBom } from './techpack-v2.js';
 import { componentShapeSvg, pieceDetailSvg } from './techpack-vector.js';
 
 /**
@@ -176,6 +176,10 @@ export interface TechPackDocument {
     facts: { label: string; value: string }[];
   };
   materialsBom?: { sizes: string[]; rows: MaterialBomRow[] };
+  /** What to buy for the production order (ADR-126); its presence splits the bill of materials and costing. */
+  productionBom?: ProductionBom;
+  /** Also print the body measurements of every size (ADR-126). */
+  bodyMeasurements?: boolean;
   fabricMarkers?: { sizes: string[]; markers: FabricMarker[] };
   /** Costing table (owner request S6). */
   costing?: Costing;

@@ -330,6 +330,7 @@ model Organization {
   looks                 DesignLook[]
   patternEdits          PatternEdit[]
   sizeCharts            SizeChart[]
+  libraryItems          LibraryItem[]
   patternLibraryItems   PatternLibraryItem[]
   aiUsageRecords        AiUsageRecord[]
   aiCalls               AiCall[]
@@ -1073,6 +1074,26 @@ model PatternEdit {
 
 /// Organization size charts (ADR-067): named custom charts (sizes with body measurements) that
 /// designs and tech packs can use. Designs keep a copy of the chart they use.
+model LibraryItem {
+  id             String       @id @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  /// garment_photo | sketch | fabric | material (ADR-125)
+  kind           String
+  name           String
+  /// The picture (an uploaded asset; no foreign key: the assets module owns that table).
+  assetId        String?      @map("asset_id") @db.Uuid
+  /// Fabrics and materials: their details (composition, width, supplier, price…).
+  data           Json         @default("{}")
+  createdBy      String?      @map("created_by") @db.Uuid
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, kind, createdAt])
+  @@index([organizationId, assetId])
+  @@map("library_items")
+}
+
 model SizeChart {
   id             String       @id @db.Uuid
   organizationId String       @map("organization_id") @db.Uuid

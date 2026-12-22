@@ -135,7 +135,7 @@ export function SaveSizeButton({
 
   const manage = (
     <Link
-      href="/settings/sizes"
+      href="/body-measurements"
       target="_blank"
       className="text-[11px] text-muted-foreground underline-offset-2 hover:underline"
       data-testid="manage-sizes"

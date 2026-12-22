@@ -217,7 +217,7 @@ export function styleVocabulary(): Record<string, unknown> {
   };
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(json.properties ?? {}))
-    out[k] = v.enum ?? (v.items?.enum ? { list: v.items.enum } : v.type ?? 'value');
+    out[k] = v.enum ?? (v.items?.enum ? { list: v.items.enum } : (v.type ?? 'value'));
   return out;
 }
 
@@ -483,7 +483,8 @@ export function checkStyleChanges(
       warnings.push(`“${optionWords(c.value)}” is not a possible ${c.key} — ignored.`);
       continue;
     }
-    if (JSON.stringify(g.style[c.key as keyof typeof g.style]) === JSON.stringify(c.value)) continue;
+    if (JSON.stringify(g.style[c.key as keyof typeof g.style]) === JSON.stringify(c.value))
+      continue;
     out.push({
       garment: g.key,
       key: c.key,
@@ -510,10 +511,5 @@ export async function proposePatternEdit(
     shapeHint: PATTERN_EDIT_SHAPE,
     temperature: 0.2,
   });
-  return toPatternEditProposal(
-    input.pieces,
-    input.markups,
-    res.data,
-    input.prompt?.spec ?? null,
-  );
+  return toPatternEditProposal(input.pieces, input.markups, res.data, input.prompt?.spec ?? null);
 }

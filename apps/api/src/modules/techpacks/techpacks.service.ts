@@ -162,6 +162,7 @@ export class TechPacksService implements OnModuleInit {
                   kind,
                   cuttingLayout: body.cuttingLayout,
                   costing: body.costing,
+                  bodyMeasurements: body.bodyMeasurements,
                   toBeSpecified: body.toBeSpecified,
                   cover: look
                     ? { lookId: look.id, lookDisplayId: look.displayId, assetId: look.assetId }

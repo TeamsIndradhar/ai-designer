@@ -2,13 +2,12 @@
 
 import type { SavePoint } from '@ai-designer/contracts';
 import type { GarmentDesignState } from '@ai-designer/garment-model';
-import { BookmarkIcon, GitCompareIcon, PencilIcon, Trash2Icon, Undo2Icon } from 'lucide-react';
+import { GitCompareIcon, PencilIcon, Trash2Icon, Undo2Icon } from 'lucide-react';
 import { useState } from 'react';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { toApiError } from '@/lib/api/errors';
 
 import { useEditor, useEditorStore } from '../store-context';
@@ -31,67 +30,6 @@ const REASONS: Record<SavePoint['reason'], string> = {
   interval: 'auto · 10 min',
   leave: 'auto · on leave',
 };
-
-/** Next to the save chip: make a save point now, with an optional name (Enter confirms). */
-export function SavePointButton() {
-  const canEdit = useEditor((s) => s.meta.capabilities.canEdit && !s.inspect);
-  const { create } = useSavePoints();
-  const [open, setOpen] = useState(false);
-  const [name, setName] = useState('');
-  const [busy, setBusy] = useState(false);
-  if (!canEdit) return null;
-  const make = async () => {
-    setBusy(true);
-    await create({ name });
-    setBusy(false);
-    setName('');
-    setOpen(false);
-  };
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button
-          size="sm"
-          variant="ghost"
-          className="h-7 gap-1 px-2 text-xs"
-          title="Save point (Ctrl+S): a snapshot you can go back to — not a commit"
-          data-testid="save-point-button"
-        >
-          <BookmarkIcon aria-hidden className="size-3.5" /> Save point
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent align="end" className="flex w-72 flex-col gap-2 text-[12px]">
-        <span className="font-medium">New save point</span>
-        <Input
-          autoFocus
-          value={name}
-          placeholder="Name (optional) — e.g. sleeve reshaped"
-          onChange={(e) => setName(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault();
-              void make();
-            }
-          }}
-          maxLength={120}
-          data-testid="save-point-name"
-        />
-        <span className="text-[11px] text-muted-foreground">
-          Kept until deleted. Ctrl+S makes one at once with the time and your last changes as its
-          name.
-        </span>
-        <Button
-          size="sm"
-          disabled={busy}
-          onClick={() => void make()}
-          data-testid="save-point-confirm"
-        >
-          {busy ? 'Saving…' : 'Make save point'}
-        </Button>
-      </PopoverContent>
-    </Popover>
-  );
-}
 
 /** History panel: the save points, newest first (R2). */
 export function SavePointsSection() {

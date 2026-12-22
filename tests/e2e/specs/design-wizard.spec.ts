@@ -1,7 +1,12 @@
 import { expect, test } from '@playwright/test';
 
 import { createVerifiedAccount, resetRateLimits } from '../support/accounts.js';
-import { createOrganizationInOnboarding, enableFlags, submitSignIn } from '../support/ui.js';
+import {
+  createOrganizationInOnboarding,
+  enableFlags,
+  submitSignIn,
+  sideTab,
+} from '../support/ui.js';
 
 /**
  * Design wizard and colours (ADR-079): build a girl's dress step by step — parts, a pink floral
@@ -34,6 +39,7 @@ test('wizard → coloured design → colours in the editor (ADR-079)', async ({ 
   await page.getByRole('link', { name: 'New design with AI' }).first().click();
 
   await page.getByTestId('start-wizard').click();
+  await page.getByTestId('wizard-section').locator('summary').click();
   const wiz = page.getByTestId('design-wizard');
   // Who → a girl.
   await wiz.getByTestId('wizard-who-girls').click();
@@ -80,7 +86,7 @@ test('wizard → coloured design → colours in the editor (ADR-079)', async ({ 
   );
 
   // Library tab → Sleeve → Colour & print: navy sleeves (own colour over the garment's).
-  await page.getByRole('tab', { name: 'Library', exact: true }).click();
+  await sideTab(page, 'library').click();
   const library = page.getByTestId('pattern-library');
   await expect(library.getByTestId('library-garment-colour')).toContainText('Pink');
   const sleeve = library.getByTestId('library-part-sleeve');
@@ -109,7 +115,7 @@ test('wizard → coloured design → colours in the editor (ADR-079)', async ({ 
   await dialog.getByTestId('wizard-next').click();
   await dialog.getByTestId('wizard-finish').click();
   await expect(dialog).toHaveCount(0);
-  await page.getByRole('tab', { name: 'Library', exact: true }).click();
+  await sideTab(page, 'library').click();
   await expect(library.getByTestId('library-garment-colour')).toContainText('Lavender');
 });
 

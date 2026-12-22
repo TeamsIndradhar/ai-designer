@@ -511,7 +511,7 @@ export function trimUses(pieces: readonly PatternPiece[], trims: readonly Trim[]
     const supplier = t.supplier ?? '';
     const article = t.article ?? '';
     const price = t.pricePerMetre ?? null;
-    const currency = t.currency ?? 'EUR';
+    const currency = t.currency ?? 'INR';
     const key = [
       t.kind,
       t.color,

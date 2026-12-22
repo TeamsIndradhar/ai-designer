@@ -50,6 +50,13 @@ the committed revision (listed and downloaded like tech packs).
 - Patterns, cutting list and cutting layouts are unchanged. The tech pack's sizes are the base size
   plus every size with a production quantity when generated in one click.
 
+### One piece and production (ADR-126)
+
+The editor's **Production order** (quantity per size, wastage, costs; INR by default) is saved on the
+design. With an order, the bill of materials and the costing each have two tables: one garment in the
+base size, and the whole order (what to buy and how much). The Generate menu has three items: with
+cost, without cost, with body measurements. The cover shows no Fabric or Revision.
+
 ## The rule
 
 A tech pack **documents one committed revision** — never the draft — and never changes the design.

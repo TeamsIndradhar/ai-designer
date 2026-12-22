@@ -3,27 +3,34 @@
 import {
   garmentSpec,
   garmentsOf,
-  type PatternFamily,
   type PatternSpec,
   patternSpecSchema,
   type SetGarment,
 } from '@ai-designer/garment-model';
-import { defaultStyle, garmentName } from '@ai-designer/pattern-model';
-import { PlusIcon, Trash2Icon } from 'lucide-react';
+import {
+  GARMENT_TYPE_LABEL,
+  garmentFamily,
+  garmentName,
+  type GarmentType,
+  garmentTypeOf,
+  withGarmentType,
+} from '@ai-designer/pattern-model';
+import { Trash2Icon } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { SimpleSelect } from '@/components/ui/select';
+import { cn } from '@/lib/utils';
 
-import { LayersForm } from './layers-form';
-import { FAMILY_LABEL } from './options';
-import { OrnamentsForm } from './ornaments-form';
-import { StyleForm } from './pattern-forms';
+import { LayersForm, splitLayers } from './layers-form';
+import { GARMENT_TYPE_OPTIONS } from './options';
+import { OrnamentsForm, splitOrnaments } from './ornaments-form';
+import { splitFields, StyleForm } from './pattern-forms';
 import { RecipeList } from './recipe-list';
 import { TextilesForm } from './textiles-form';
 
 /**
  * Style of every garment of the design (ADR-061): one section per garment of a co-ord set, each
- * with its own type and options; garments can be added to or removed from the set. The first
+ * with its own type and options: what it has on top, what it could have below; garments can be added to or removed from the set. The first
  * garment's type is chosen in "Garment basics".
  */
 export function GarmentStyleForms({
@@ -43,73 +50,109 @@ export function GarmentStyleForms({
   const garments = garmentsOf(spec);
   const set = garments.length > 1;
   const update = (key: string, next: PatternSpec, label: string) => {
-    if (key === 'main') onChange({ ...spec, family: next.family, style: next.style }, label);
+    if (key === 'main')
+      onChange(
+        {
+          ...spec,
+          family: next.family,
+          style: next.style,
+          ...(next.garmentType ? { garmentType: next.garmentType } : {}),
+        },
+        label,
+      );
     else
       onChange(
         {
           ...spec,
           garments: spec.garments.map((g) =>
-            g.key === key ? { ...g, family: next.family, style: next.style } : g,
+            g.key === key
+              ? {
+                  ...g,
+                  family: next.family,
+                  style: next.style,
+                  ...(next.garmentType ? { garmentType: next.garmentType } : {}),
+                }
+              : g,
           ),
         },
         label,
       );
   };
-  const addGarment = (family: PatternFamily) => {
-    const used = new Set(garments.map((g) => g.key));
-    let key: string = family === 'trousers' ? 'bottoms' : family;
-    for (let i = 2; used.has(key); i++) key = `${family}_${i}`;
-    const g: SetGarment = {
-      key,
-      family,
-      style: patternSpecSchema.parse({
-        family,
+  const addGarment = (type: GarmentType) => {
+    const made = withGarmentType(
+      patternSpecSchema.parse({
+        family: garmentFamily(type),
         audience: spec.audience,
         size: spec.size,
-        style: defaultStyle(family, spec.audience),
-      }).style,
-    };
+      }),
+      type,
+    );
+    const used = new Set(garments.map((g) => g.key));
+    const base: string = made.family === 'trousers' ? 'bottoms' : made.family;
+    let key = base;
+    for (let i = 2; used.has(key); i++) key = `${base}_${i}`;
+    const g: SetGarment = { key, family: made.family, garmentType: type, style: made.style };
     onChange(
       { ...spec, garments: [...spec.garments, g] },
-      `Add ${FAMILY_LABEL[family]} to the set`,
+      `Add ${GARMENT_TYPE_LABEL[type]} to the set`,
     );
   };
   return (
-    <div className="flex flex-col gap-4" data-testid="garment-style-forms">
+    <div className="@container flex flex-col gap-5" data-testid="garment-style-forms">
       {garments.map((g) => {
         const gs = garmentSpec(spec, g.key);
         const name = garmentName(gs);
+        const change = (next: PatternSpec, label: string) =>
+          update(g.key, next, set ? `${name}: ${label}` : label);
+        const fields = splitFields(gs);
+        const layers = splitLayers(gs);
+        const ornaments = splitOrnaments(gs);
+        const textiles = g.key === 'main' ? (spec.textiles ?? []).length : 0;
+        const used = fields.used.length + layers.used.length + ornaments.used.length + textiles;
+        const forms = (part: 'used' | 'unused') => (
+          <>
+            <StyleForm
+              spec={gs}
+              part={part}
+              disabled={disabled}
+              highlight={new Set(highlight?.[g.key] ?? [])}
+              unsure={new Set(unsure?.[g.key] ?? [])}
+              onChange={change}
+            />
+            <LayersForm spec={gs} part={part} disabled={disabled} onChange={change} />
+            <OrnamentsForm spec={gs} part={part} disabled={disabled} onChange={change} />
+            {g.key === 'main' ? (
+              <TextilesForm spec={spec} part={part} disabled={disabled} onChange={onChange} />
+            ) : null}
+          </>
+        );
         return (
-          <section key={g.key} className="flex flex-col gap-2" data-testid={`garment-${g.key}`}>
+          <section
+            key={g.key}
+            className={cn('flex flex-col gap-3', set && 'rounded-lg border bg-muted/20 p-3')}
+            data-testid={`garment-${g.key}`}
+          >
             {set ? (
-              <div className="flex items-center gap-2">
-                <h3 className="text-[12px] font-semibold">{name}</h3>
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-[13px] font-semibold">{name}</h3>
                 {g.key !== 'main' ? (
                   <>
-                    <SimpleSelect
-                      aria-label={`${name} type`}
-                      value={g.family}
-                      disabled={disabled}
-                      onValueChange={(v) => {
-                        const family = v as PatternFamily;
-                        update(
-                          g.key,
-                          {
-                            ...gs,
-                            family,
-                            style: {
-                              ...gs.style,
-                              ...defaultStyle(family, spec.audience),
-                            } as PatternSpec['style'],
-                          },
-                          `${name}: ${FAMILY_LABEL[family]}`,
-                        );
-                      }}
-                      options={Object.entries(FAMILY_LABEL).map(([value, label]) => ({
-                        value,
-                        label,
-                      }))}
-                    />
+                    <div className="w-44">
+                      <SimpleSelect
+                        aria-label={`${name} type`}
+                        value={garmentTypeOf(gs)}
+                        disabled={!!disabled}
+                        onValueChange={(v) => {
+                          const type = v as GarmentType;
+                          update(
+                            g.key,
+                            withGarmentType(gs, type),
+                            `${name}: ${GARMENT_TYPE_LABEL[type]}`,
+                          );
+                        }}
+                        options={GARMENT_TYPE_OPTIONS}
+                      />
+                    </div>
                     <Button
                       size="icon-sm"
                       variant="ghost"
@@ -128,50 +171,44 @@ export function GarmentStyleForms({
                 ) : null}
               </div>
             ) : null}
-            <StyleForm
-              spec={gs}
-              disabled={disabled}
-              highlight={new Set(highlight?.[g.key] ?? [])}
-              unsure={new Set(unsure?.[g.key] ?? [])}
-              onChange={(next, label) => update(g.key, next, set ? `${name}: ${label}` : label)}
-            />
-            <LayersForm
-              spec={gs}
-              disabled={disabled}
-              onChange={(next, label) => update(g.key, next, set ? `${name}: ${label}` : label)}
-            />
-            <OrnamentsForm
-              spec={gs}
-              disabled={disabled}
-              onChange={(next, label) => update(g.key, next, set ? `${name}: ${label}` : label)}
-            />
-            <RecipeList
-              spec={gs}
-              disabled={disabled}
-              onChange={(next, label) => update(g.key, next, set ? `${name}: ${label}` : label)}
-            />
+            <div className="flex flex-col gap-2" data-testid="options-used">
+              <h4 className="text-[13px] font-medium">
+                In this garment <span className="text-muted-foreground">· {used}</span>
+              </h4>
+              <div className="columns-1 gap-3 *:mb-3 @lg:columns-2 @4xl:columns-3">
+                {forms('used')}
+              </div>
+            </div>
+            <div
+              className="flex flex-col gap-2 rounded-lg border border-dashed p-3"
+              data-testid="options-unused"
+            >
+              <h4 className="text-[13px] font-medium">Not in this garment</h4>
+              <p className="text-[12px] text-muted-foreground">
+                Choose an option to add it; it then moves up to the garment.
+              </p>
+              <div className="grid grid-cols-2 gap-x-3 gap-y-2 @2xl:grid-cols-4 @4xl:grid-cols-5">
+                {forms('unused')}
+              </div>
+            </div>
+            <RecipeList spec={gs} disabled={!!disabled} onChange={change} />
           </section>
         );
       })}
       {garments.length < 4 ? (
-        <div className="flex flex-wrap items-center gap-1.5 text-[12px] text-muted-foreground">
-          <span className="w-full">Add a garment to make a set:</span>
-          {(['trousers', 'skirt', 'top', 'jacket'] as PatternFamily[]).map((f) => (
-            <Button
-              key={f}
-              size="sm"
-              variant="outline"
-              className="h-6 gap-1 px-2 text-xs"
-              disabled={disabled}
-              onClick={() => addGarment(f)}
-              data-testid={`add-garment-${f}`}
-            >
-              <PlusIcon /> {FAMILY_LABEL[f]}
-            </Button>
-          ))}
+        <div className="flex max-w-xs flex-col gap-1">
+          <span className="text-[12px] font-medium">Make it a set</span>
+          <SimpleSelect
+            aria-label="Add a garment to the set"
+            data-testid="add-garment"
+            value=""
+            placeholder="Add another garment…"
+            disabled={!!disabled}
+            onValueChange={(v) => addGarment(v as GarmentType)}
+            options={GARMENT_TYPE_OPTIONS}
+          />
         </div>
       ) : null}
-      <TextilesForm spec={spec} disabled={disabled} onChange={onChange} />
     </div>
   );
 }

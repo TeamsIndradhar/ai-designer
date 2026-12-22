@@ -29,15 +29,17 @@ export type AiStatus = z.infer<typeof aiStatusSchema>;
 export const AnalysisInputRoles = ['auto', 'sketch', 'reference', 'pattern', 'fabric'] as const;
 export const analysisInputRoleSchema = z.enum(AnalysisInputRoles);
 
-export const AnalysisModes = ['images', 'sketch', 'photo', 'fabric'] as const;
+export const AnalysisModes = ['images', 'sketch', 'photo', 'fabric', 'prompt'] as const;
 export const analysisModeSchema = z.enum(AnalysisModes);
 export type AnalysisMode = z.infer<typeof analysisModeSchema>;
 
-export const createAnalysisRequestSchema = z.object({
+const createAnalysisBodySchema = z.object({
+  /** The images; none for `prompt`. */
   inputs: z
     .array(z.object({ assetId: z.uuid(), role: analysisInputRoleSchema.default('auto') }))
-    .min(1, { message: 'Add at least one image' })
-    .max(10),
+    .max(10)
+    .default([]),
+  /** The user's own words: instructions for the AI; for `prompt`, the garment to design. */
   notes: z.string().trim().max(1000).optional(),
   garmentHint: z.string().trim().max(120).optional(),
   audience: z.enum(['men', 'women', 'kids', 'unisex', 'girls', 'boys']).optional(),
@@ -46,11 +48,19 @@ export const createAnalysisRequestSchema = z.object({
    * How the design starts (ADR-058, ADR-066): `sketch` = the AI reads a sketch and the pattern
    * engine drafts editable flat patterns; `photo` = a garment photo is first redrawn as a line
    * sketch; `fabric` = garments are suggested for a fabric, the chosen one is drawn as a design and a
-   * line sketch; `images` = the earlier component analysis.
+   * line sketch; `prompt` = the garment described in `notes` is drawn as a line sketch (ADR-124);
+   * `images` = the earlier component analysis.
    */
   mode: analysisModeSchema.default('images'),
   /** Size chart entry for sketch mode (e.g. `M`, `6y`); default per audience. */
   size: z.string().trim().min(1).max(20).optional(),
+});
+export const createAnalysisRequestSchema = createAnalysisBodySchema.superRefine((body, ctx) => {
+  if (body.mode === 'prompt') {
+    if (!body.notes)
+      ctx.addIssue({ code: 'custom', path: ['notes'], message: 'Describe the garment' });
+  } else if (!body.inputs.length)
+    ctx.addIssue({ code: 'custom', path: ['inputs'], message: 'Add at least one image' });
 });
 export type CreateAnalysisRequest = z.input<typeof createAnalysisRequestSchema>;
 
@@ -158,6 +168,8 @@ export const createTechPackRequestSchema = z.object({
   cuttingLayout: z.boolean().default(true),
   /** Tech pack with the costing table (rates, unit and production cost) or without it. */
   costing: z.boolean().default(true),
+  /** Tech pack that also has the body measurements of every size (ADR-126). */
+  bodyMeasurements: z.boolean().default(false),
   /** R7: needed materials skipped when generating — shown as "to be specified" in the BOM. */
   toBeSpecified: z.array(z.string().trim().min(1).max(80)).max(20).default([]),
   /** R7: the cover image — the tech pack's look, or the coloured flat when there is none. */

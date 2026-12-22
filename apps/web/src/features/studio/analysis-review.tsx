@@ -141,9 +141,11 @@ export function AnalysisReviewPage({
               ? 'AI redraws the garment in your photo as a black-and-white line sketch, then reads the sketch to draft the patterns.'
               : a.mode === 'fabric'
                 ? 'AI reads the fabric and suggests garments that suit it; for the one you pick it draws the design and its line sketch.'
-                : a.mode === 'sketch'
-                  ? 'AI reads the sketch: who it is for, each garment, then a checklist of its details.'
-                  : 'The analyzer looks at all images together, compares each component with your library and only asks AI for details of components it does not know yet.'}
+                : a.mode === 'prompt'
+                  ? 'AI draws a line sketch from your description, then reads it to draft the patterns.'
+                  : a.mode === 'sketch'
+                    ? 'AI reads the sketch: who it is for, each garment, then a checklist of its details.'
+                    : 'The analyzer looks at all images together, compares each component with your library and only asks AI for details of components it does not know yet.'}
           </p>
           <AiRunProgress
             orgId={active.id}
@@ -200,7 +202,7 @@ export function AnalysisReviewPage({
     return <FabricSuggestionsReview analysis={a} back={back} />;
   if (a.mode === 'sketch' && kind === 'sketch_sheet')
     return <SketchSheetReview analysis={a} back={back} />;
-  if (a.mode === 'sketch' || a.mode === 'photo' || a.mode === 'fabric')
+  if (['sketch', 'photo', 'fabric', 'prompt'].includes(a.mode))
     return <SketchReview projectId={projectId} analysis={a} back={back} />;
   return <Review projectId={projectId} analysis={a} back={back} />;
 }

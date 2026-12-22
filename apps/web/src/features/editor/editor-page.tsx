@@ -5,11 +5,12 @@ import { peekRedo, TOOL_LABELS, zoomLabel } from '@ai-designer/editor-core';
 import { useQuery } from '@tanstack/react-query';
 import {
   ArrowLeftIcon,
+  FileStackIcon,
   HandIcon,
   LockIcon,
   MousePointer2Icon,
+  PrinterIcon,
   Redo2Icon,
-  ShirtIcon,
   Undo2Icon,
 } from 'lucide-react';
 import Link from 'next/link';
@@ -40,6 +41,7 @@ import { SceneProvider } from './canvas/scene-context';
 import { ConflictDialog } from './components/conflict-dialog';
 import { SaveStatusChip } from './components/save-status';
 import { ServerSkewBanner } from './components/server-skew';
+import { TopLabel } from './components/top-label';
 import { Placeholder, ToolButton, WorkspaceLayout } from './editor-workspace';
 import { useEditorShortcuts } from './hooks/use-editor-shortcuts';
 import { useUnsavedGuard } from './hooks/use-unsaved-guard';
@@ -49,13 +51,14 @@ import { messagesApi } from './messages/api';
 import { MessagesProvider } from './messages/messages-context';
 import { createMessagesStore, type MessagesStore } from './messages/messages-store';
 import { PatternRightContent, PatternRightTabs } from './patterns/pattern-right-panel';
+import { usePatternUi } from './patterns/pattern-ui';
 import { PatternStatusBar, PatternUiProvider, PatternViewport } from './patterns/pattern-workspace';
 import { CommitButton } from './revisions/commit-dialog';
+import { HistoryButton } from './revisions/history-button';
 import { RevisionInspector } from './revisions/revision-inspector';
 import { useRevisionSnapshot } from './revisions/use-revisions';
 import { RightPanelContent, RightPanelTabs } from './right-panel';
 import { SavePointsProvider, useAutomaticSavePoints } from './save-points/save-points-context';
-import { SavePointButton } from './save-points/save-points-ui';
 import {
   createEditorStore,
   type EditorStore,
@@ -179,17 +182,14 @@ function Editor() {
     return (
       <PatternUiProvider>
         <WorkspaceLayout
-          header={<EditorHeader />}
-          tools={<EditorTools />}
+          header={<PatternHeader />}
+          tools={null}
           hierarchy={null}
           viewport={<PatternViewport />}
           properties={<PatternRightContent />}
           propertiesHeader={<PatternRightTabs />}
           takeover={inspect ? <RevisionInspector inspect={inspect} /> : undefined}
-          operations={<HistoryList />}
-          validation={<ValidationPanel />}
-          validationBadge={<ValidationTabCount />}
-          jobs={<Placeholder>Generation jobs (I21).</Placeholder>}
+          operations={null}
           statusBar={
             <>
               <PatternStatusBar />
@@ -295,35 +295,17 @@ function DesignVersions() {
   );
 }
 
+/** The components editor's header (designs without patterns). */
 function EditorHeader() {
   const meta = useEditor((s) => s.meta);
   return (
     <>
       <LeaveLink href={`/projects/${meta.project.id}`} label={`Back to ${meta.project.name}`} />
-      <ShirtIcon className="size-4 shrink-0 text-primary" aria-hidden />
-      {/* V9 (ADR-120): only the garment's name on top; versions are in the status bar. */}
-      <div className="flex min-w-0 items-baseline gap-1.5">
-        <h1 className="truncate text-[13px] font-semibold">{meta.design.name}</h1>
-      </div>
-      <Separator orientation="vertical" className="mx-1 h-5" />
-      <WorkflowSteps />
-      {!meta.capabilities.canEdit ? (
-        <Hint
-          label={
-            meta.readOnlyReason === 'project_status'
-              ? 'This project is not active, so its designs are read-only.'
-              : 'You can view this design but not edit it.'
-          }
-        >
-          <Badge variant="outline" className="gap-1" data-testid="read-only-badge">
-            <LockIcon aria-hidden /> Read-only
-          </Badge>
-        </Hint>
-      ) : null}
+      <DesignName />
+      <ReadOnlyBadge />
       <div className="ml-auto flex items-center gap-2">
         <SaveStatusConnected />
         <WizardButton />
-        <LookButton />
         <TechPackButton />
         <CommitButton />
       </div>
@@ -332,46 +314,88 @@ function EditorHeader() {
 }
 
 /**
- * Pattern-first flow (ADR-058/060): sketch → patterns (this editor) → tech pack. Only shown for
- * pattern-first designs; the tech pack step is the "Create tech pack" button on the right.
+ * The pattern editor's one top bar (owner request 2026-12-22, ADR-127): back, the name, undo / redo;
+ * then printing, preview and history; then the tech pack, the production order and the final commit.
  */
-function WorkflowSteps() {
-  const patternFirst = useEditor((s) => !!s.display.patternSpec);
-  const fromSketch = useEditor((s) => (s.display.sources ?? []).some((x) => x.role === 'sketch'));
-  if (!patternFirst) return null;
-  const steps = [
-    { label: fromSketch ? 'Sketch' : 'Start', state: 'done' as const },
-    { label: 'Patterns', state: 'current' as const },
-    { label: 'Tech pack', state: 'next' as const },
-  ];
-  return (
-    <ol
-      aria-label="Design steps"
-      className="hidden items-center gap-1 text-[11px] whitespace-nowrap min-[1400px]:flex"
-      data-testid="workflow-steps"
+function PatternHeader() {
+  const meta = useEditor((s) => s.meta);
+  const { setPrinting } = usePatternUi();
+  const print = (what: 'actual' | 'overview', label: string, title: string, testId: string) => (
+    <Button
+      size="sm"
+      variant="outline"
+      className="h-7 gap-1 px-2 text-xs"
+      aria-label={label}
+      title={title}
+      onClick={() => setPrinting(what)}
+      data-testid={testId}
     >
-      {steps.map((st, i) => (
-        <li key={st.label} className="flex items-center gap-1">
-          {i ? (
-            <span className="text-muted-foreground" aria-hidden>
-              ›
-            </span>
-          ) : null}
-          <span
-            aria-current={st.state === 'current' ? 'step' : undefined}
-            className={cn(
-              'rounded-full px-2 py-0.5',
-              st.state === 'done' && 'bg-status-confirmed/15 text-status-confirmed',
-              st.state === 'current' && 'bg-primary text-primary-foreground',
-              st.state === 'next' && 'border text-muted-foreground',
-            )}
-          >
-            {st.state === 'done' ? '✓ ' : `${i + 1} `}
-            {st.label}
-          </span>
-        </li>
-      ))}
-    </ol>
+      {what === 'actual' ? <PrinterIcon aria-hidden /> : <FileStackIcon aria-hidden />}
+      <TopLabel>{label}</TopLabel>
+    </Button>
+  );
+  return (
+    <>
+      <LeaveLink href={`/projects/${meta.project.id}`} label={`Back to ${meta.project.name}`} />
+      <DesignName />
+      <Separator orientation="vertical" className="mx-0.5 h-5" />
+      <UndoRedo />
+      <ReadOnlyBadge />
+      <SaveStatusConnected />
+      <div className="ml-auto flex items-center gap-1.5">
+        {print(
+          'actual',
+          'Print actual size',
+          'Print at real size on A4 or Letter sheets to tape together',
+          'print-a4',
+        )}
+        {print(
+          'overview',
+          'Print overview (A4)',
+          'All pieces scaled down on 1–3 A4 sheets, with their sizes and seam lengths',
+          'print-overview',
+        )}
+        <WizardButton />
+        <LookButton />
+        <HistoryButton />
+        <Separator orientation="vertical" className="mx-0.5 h-5" />
+        <TechPackButton />
+        <CommitButton />
+      </div>
+    </>
+  );
+}
+
+/** The design's name, short; the whole name opens out while the pointer is on it. */
+function DesignName() {
+  const name = useEditor((s) => s.meta.design.name);
+  return (
+    <h1
+      title={name}
+      tabIndex={0}
+      className="max-w-32 shrink-0 truncate rounded text-[13px] font-semibold transition-[max-width] duration-200 outline-none hover:max-w-96 focus-visible:max-w-96 focus-visible:ring-2 focus-visible:ring-ring"
+      data-testid="design-name"
+    >
+      {name}
+    </h1>
+  );
+}
+
+function ReadOnlyBadge() {
+  const meta = useEditor((s) => s.meta);
+  if (meta.capabilities.canEdit) return null;
+  return (
+    <Hint
+      label={
+        meta.readOnlyReason === 'project_status'
+          ? 'This project is not active, so its designs are read-only.'
+          : 'You can view this design but not edit it.'
+      }
+    >
+      <Badge variant="outline" className="gap-1" data-testid="read-only-badge">
+        <LockIcon aria-hidden /> Read-only
+      </Badge>
+    </Hint>
   );
 }
 
@@ -388,7 +412,6 @@ function SaveStatusConnected() {
         onRetry={() => void flush()}
         onResolve={() => openConflict(true)}
       />
-      <SavePointButton />
     </span>
   );
 }
@@ -436,15 +459,37 @@ function LeaveLink({ href, label }: { href: string; label: string }) {
 
 // ── toolbar ──────────────────────────────────────────────────────────────────
 
-function EditorTools() {
+function UndoRedo() {
   const canUndo = useEditor(selectCanUndo);
   const canRedo = useEditor(selectCanRedo);
   const undoLabel = useEditor(selectUndoLabel);
   const redoLabel = useEditor(selectRedoLabel);
-  const tool = useEditor((s) => s.tool.active);
-  const { undo, redo, setTool } = useEditor(
-    useShallow((s) => ({ undo: s.undo, redo: s.redo, setTool: s.setTool })),
+  const { undo, redo } = useEditor(useShallow((s) => ({ undo: s.undo, redo: s.redo })));
+  return (
+    <>
+      <ToolButton
+        icon={Undo2Icon}
+        label="Undo"
+        combo="mod+z"
+        tooltip={undoLabel ? `Undo ${undoLabel}` : 'Undo'}
+        disabled={!canUndo}
+        onClick={() => void undo()}
+      />
+      <ToolButton
+        icon={Redo2Icon}
+        label="Redo"
+        combo="mod+shift+z"
+        tooltip={redoLabel ? `Redo ${redoLabel}` : 'Redo'}
+        disabled={!canRedo}
+        onClick={() => void redo()}
+      />
+    </>
   );
+}
+
+function EditorTools() {
+  const tool = useEditor((s) => s.tool.active);
+  const setTool = useEditor((s) => s.setTool);
   return (
     <>
       <ToolButton
@@ -462,22 +507,7 @@ function EditorTools() {
         onClick={() => setTool('pan')}
       />
       <Separator orientation="vertical" className="mx-1 h-5" />
-      <ToolButton
-        icon={Undo2Icon}
-        label="Undo"
-        combo="mod+z"
-        tooltip={undoLabel ? `Undo ${undoLabel}` : 'Undo'}
-        disabled={!canUndo}
-        onClick={() => void undo()}
-      />
-      <ToolButton
-        icon={Redo2Icon}
-        label="Redo"
-        combo="mod+shift+z"
-        tooltip={redoLabel ? `Redo ${redoLabel}` : 'Redo'}
-        disabled={!canRedo}
-        onClick={() => void redo()}
-      />
+      <UndoRedo />
       <Separator orientation="vertical" className="mx-1 h-5" />
     </>
   );

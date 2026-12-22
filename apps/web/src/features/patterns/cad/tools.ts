@@ -206,7 +206,7 @@ export const TOOLS: Record<CadTool, ToolDef> = {
     icon: MousePointer2Icon,
     category: 'select',
     edits: false,
-    hint: 'Click a piece to select it, drag to move it (Shift: straight), arrows nudge 1 mm (Shift 10, Alt 0.1).',
+    hint: 'Click a piece to select it, drag to move it (Shift: straight), arrows nudge 1 mm (Shift 10, Alt 0.1). Zoom with + and −; 0 shows everything.',
   },
   pan: {
     id: 'pan',
@@ -506,16 +506,10 @@ export interface CategoryDef {
 }
 
 /** Groups shown in the bar (owner request S1); the others are under “More tools”. */
-export const MAIN_CATEGORIES: readonly ToolCategory[] = [
-  'select',
-  'sketch',
-  'details',
-  'points',
-  'view',
-];
+export const MAIN_CATEGORIES: readonly ToolCategory[] = ['select', 'sketch', 'points', 'view'];
 
 export const CATEGORIES: CategoryDef[] = [
-  { id: 'select', label: 'Select', icon: SquareMousePointerIcon, tools: ['select', 'pan'] },
+  { id: 'select', label: 'Arrow', icon: SquareMousePointerIcon, tools: ['select', 'pan'] },
   {
     id: 'sketch',
     label: 'Edit',
@@ -575,7 +569,7 @@ export const CATEGORIES: CategoryDef[] = [
     tools: ['measure', 'seam', 'notch', 'grain'],
   },
   { id: 'arrange', label: 'Arrange', icon: LayoutGridIcon, tools: ['select'] },
-  { id: 'view', label: 'View & output', icon: EyeIcon, tools: ['select', 'pan'] },
+  { id: 'view', label: 'Show and hide', icon: EyeIcon, tools: ['select', 'pan'] },
 ];
 
 /** Tools that show the points of the selected piece. */

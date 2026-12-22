@@ -9,12 +9,16 @@ test.describe('M1 walking skeleton', () => {
       'Home',
       'Projects',
       'Library',
+      'Body measurements',
+      'Photo library',
+      'Fabric library',
+      'Material library',
       'Billing',
       'Settings',
       'Admin',
       'System status',
     ]) {
-      await expect(nav.getByRole('link', { name: label })).toBeVisible();
+      await expect(nav.getByRole('link', { name: label, exact: true })).toBeVisible();
     }
     await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible();
     await expect(page.getByRole('button', { name: /search/i })).toBeVisible();

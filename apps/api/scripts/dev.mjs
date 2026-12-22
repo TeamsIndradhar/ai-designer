@@ -5,7 +5,8 @@
 // restart it keeps the old modules in memory — e.g. an old `patternSpecSchema` silently drops new
 // fields and every change to them is refused as "would not change anything".
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, watch } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, readdirSync, readFileSync, statSync, watch } from 'node:fs';
 import { connect } from 'node:net';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -42,6 +43,54 @@ function stop() {
   }
 }
 
+// What each compiled file looked like when the running API loaded it (ADR-123). A file event alone is
+// no reason to restart: every package's `tsc --watch` rewrites its output unchanged when `pnpm dev`
+// starts, and on Windows an event also fires when a file is only read (last access time) — e.g. when
+// Next.js compiles a page. Each needless restart takes the API away (ECONNREFUSED on port 4000).
+const known = new Map(); // path → { mtimeMs, size, hash }
+
+function remember(path) {
+  try {
+    const { mtimeMs, size } = statSync(path);
+    known.set(path, {
+      mtimeMs,
+      size,
+      hash: createHash('sha1').update(readFileSync(path)).digest('hex'),
+    });
+  } catch {
+    known.delete(path);
+  }
+}
+
+/** Whether the file's contents differ from what the API loaded. Reads it only when it was written. */
+function reallyChanged(path) {
+  const before = known.get(path);
+  let now;
+  try {
+    now = statSync(path);
+  } catch {
+    return false; // Removed, or being rewritten: its next event decides.
+  }
+  if (before && before.mtimeMs === now.mtimeMs && before.size === now.size) return false;
+  remember(path);
+  return known.get(path)?.hash !== before?.hash;
+}
+
+const touched = new Map(); // path → package
+let checkTimer = null;
+
+/** Collects events until the compiler is quiet, then restarts once if something really changed. */
+function check(path, name) {
+  touched.set(path, name);
+  clearTimeout(checkTimer);
+  checkTimer = setTimeout(() => {
+    const changed = new Set();
+    for (const [file, pkg] of touched) if (reallyChanged(file)) changed.add(pkg);
+    touched.clear();
+    if (changed.size) restart([...changed].map((n) => `packages/${n}`).join(', '));
+  }, 1500);
+}
+
 function restart(why) {
   clearTimeout(timer);
   timer = setTimeout(() => {
@@ -68,15 +117,17 @@ function restart(why) {
     };
     if (child && child.exitCode === null) child.once('exit', go);
     else go();
-  }, 1500);
+  }, 0);
 }
 
 for (const name of existsSync(packages) ? readdirSync(packages) : []) {
   const dist = join(packages, name, 'dist');
   if (!existsSync(dist)) continue;
+  for (const file of readdirSync(dist, { recursive: true }))
+    if (/\.(js|json)$/.test(String(file))) remember(join(dist, String(file)));
   try {
     watch(dist, { recursive: true }, (_e, file) => {
-      if (file && /\.(js|json)$/.test(String(file))) restart(`packages/${name}`);
+      if (file && /\.(js|json)$/.test(String(file))) check(join(dist, String(file)), name);
     });
   } catch {
     // Recursive watching unsupported here: restart the API by hand after rebuilding packages.

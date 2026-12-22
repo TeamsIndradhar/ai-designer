@@ -63,6 +63,9 @@ export interface PatternUi {
   setGarmentTab: (v: string | null) => void;
   /** The canvas (zoom, reveal a piece, open a part's styles), shared with the side panels. */
   cad: RefObject<CadApi | null>;
+  /** Print dialogs, opened from the top bar (owner request 2026-12-22). */
+  printing: 'actual' | 'overview' | null;
+  setPrinting: (v: 'actual' | 'overview' | null) => void;
   /** A measurement row the pointer is over (R4): its edge or point is highlighted on the canvas. */
   measureHover: MeasureHover | null;
   setMeasureHover: (h: MeasureHover | null) => void;
@@ -156,6 +159,7 @@ export function PatternUiProvider({ children }: { children: ReactNode }) {
   const [nested, setNested] = useState<string[] | null>(null);
   const [garmentTab, setGarmentTab] = useState<string | null>(null);
   const [measureHover, setMeasureHover] = useState<MeasureHover | null>(null);
+  const [printing, setPrinting] = useState<'actual' | 'overview' | null>(null);
   const cad = useRef<CadApi | null>(null);
   // Sketching shows its marks in the left panel (ADR-082).
   const sketchTab = (c: ToolCategory) => {
@@ -217,6 +221,8 @@ export function PatternUiProvider({ children }: { children: ReactNode }) {
         garmentTab,
         setGarmentTab,
         cad,
+        printing,
+        setPrinting,
         measureHover,
         setMeasureHover,
       }}
@@ -224,6 +230,16 @@ export function PatternUiProvider({ children }: { children: ReactNode }) {
       {children}
     </Ctx.Provider>
   );
+}
+
+/**
+ * The sidebar's whole-garment panels while a piece stays selected (ADR-127): inside, nothing counts
+ * as selected, so every panel shows the garment.
+ */
+export function WholeGarment({ children }: { children: ReactNode }) {
+  const ui = usePatternUi();
+  const value = useMemo(() => ({ ...ui, selected: null }), [ui]);
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
 export function usePatternUi(): PatternUi {

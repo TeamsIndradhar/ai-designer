@@ -9,6 +9,7 @@ import type {
 } from '@ai-designer/garment-model';
 import { SIZE_SYSTEM_LABELS, sizesFor } from '@ai-designer/pattern-model';
 import { useQuery } from '@tanstack/react-query';
+import Link from 'next/link';
 import { useEffect } from 'react';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
@@ -134,14 +135,18 @@ export function SizeStep({ projectId }: { projectId: string }) {
   return (
     <section
       className="flex flex-col gap-3 rounded-lg border p-4"
-      aria-label="Size"
+      aria-label="Body measurement"
       data-testid="size-step"
     >
       <div>
-        <h2 className="text-sm font-semibold">Step 1 — Size</h2>
+        <h2 className="text-sm font-semibold">Step 1 — Body measurement</h2>
         <p className="text-[12px] text-muted-foreground">
-          Who the garment is for and the size the patterns are drafted in. You can change it later
-          in Global configuration.
+          Who the garment is for and the size the patterns are drafted in. See and organize all your
+          sizes in{' '}
+          <Link href="/body-measurements" className="underline underline-offset-2">
+            Body measurements
+          </Link>
+          .
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="For">

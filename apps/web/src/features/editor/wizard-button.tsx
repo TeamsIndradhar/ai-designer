@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/dialog';
 import { DesignWizard } from '@/features/studio/design-wizard';
 
+import { TopLabel } from './components/top-label';
 import { useEditor, useEditorStore } from './store-context';
 
 /**
@@ -33,13 +34,14 @@ export function WizardButton() {
       <Button
         size="sm"
         variant="outline"
+        className="h-7 gap-1 px-2 text-xs"
         onClick={() => setOpen(true)}
         data-testid="wizard-open"
         aria-label="Design wizard"
         title="Design wizard: who, garment, parts, colours"
       >
         <WandSparklesIcon className="size-4" />
-        <span className="hidden 2xl:inline">Wizard</span>
+        <TopLabel>Wizard</TopLabel>
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-h-[90vh] overflow-auto sm:max-w-5xl">

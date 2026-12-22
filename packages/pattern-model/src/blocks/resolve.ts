@@ -400,6 +400,12 @@ export function jacketDefaults(kind: PatternStyle['jacketType']): PatternStyleIn
   }
 }
 
+/** Names of garments that share a cut with another and are only told apart by the chosen type. */
+const CHOSEN_NAMES: Record<string, string> = {
+  frock: 'Frock',
+  gown: 'Gown',
+};
+
 /** Display name of a drafted garment (`Shorts` for short trousers, `Romper` for a short jumpsuit…). */
 export function garmentName(spec: PatternSpec): string {
   const s = spec.style;
@@ -440,7 +446,10 @@ export function garmentName(spec: PatternSpec): string {
     case 'dress':
     default:
       if (s.skirt === 'kali' && s.waistSeam) return 'Anarkali dress';
-      return spec.audience === 'girls' && s.yoke ? 'Frock' : 'Dress';
+      return (
+        CHOSEN_NAMES[spec.garmentType ?? ''] ??
+        (spec.audience === 'girls' && s.yoke ? 'Frock' : 'Dress')
+      );
   }
 }
 

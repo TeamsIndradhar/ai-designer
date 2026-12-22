@@ -1,7 +1,12 @@
 import { expect, test } from '@playwright/test';
 
 import { createVerifiedAccount, resetRateLimits } from '../support/accounts.js';
-import { createOrganizationInOnboarding, submitSignIn, openCategory } from '../support/ui.js';
+import {
+  createOrganizationInOnboarding,
+  submitSignIn,
+  openCategory,
+  zoomFit,
+} from '../support/ui.js';
 
 /**
  * Smart drawing tools of the pattern editor (ADR-068): the pencil reads what a line is for and
@@ -53,7 +58,7 @@ test('pattern editor drawing: pencil suggestions, cut, join, pen pocket (ADR-068
   const canvas = page.getByTestId('pattern-canvas');
   const cad = page.getByTestId('pattern-cad');
   const pieces = canvas.getByTestId('pattern-piece');
-  await page.getByTestId('zoom-fit').click();
+  await zoomFit(page);
   const n0 = await pieces.count();
   const boxOf = async (name: string) =>
     (await canvas
@@ -106,7 +111,7 @@ test('pattern editor drawing: pencil suggestions, cut, join, pen pocket (ADR-068
 
   // Join: the yoke back onto the back (the matching new seam is found and suggested).
   await page.getByTestId('tool-join').click();
-  await page.getByTestId('zoom-fit').click();
+  await zoomFit(page);
   b = await boxOf('Back upper panel');
   await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
   await expect(canvas.getByTestId('join-first')).toHaveCount(1);

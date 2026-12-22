@@ -65,7 +65,7 @@ export function HistoryPanel() {
               : 'Same as the latest revision.'}
         </span>
         <div className="flex flex-wrap gap-1">
-          <CommitButton size="sm" />
+          <CommitButton size="sm" inBar={false} />
           {meta.headRevision && uncommitted ? (
             <Button
               size="sm"

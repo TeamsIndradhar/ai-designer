@@ -93,9 +93,13 @@ export class PatternEditsService implements OnModuleInit {
     const pieceIds = marks.length ? [] : [...new Set(body.pieceIds)];
     const known = new Set(state.patternPieces.map((p) => p.pieceId));
     if (pieceIds.some((id) => !known.has(id)))
-      throw new AppError('VALIDATION_FAILED', 'Some selected pieces are not in the design (save first)', {
-        issues: [{ path: 'pieceIds', message: 'Unknown piece', code: 'unknown_piece' }],
-      });
+      throw new AppError(
+        'VALIDATION_FAILED',
+        'Some selected pieces are not in the design (save first)',
+        {
+          issues: [{ path: 'pieceIds', message: 'Unknown piece', code: 'unknown_piece' }],
+        },
+      );
     const provider = await this.ai.preflight(ctx, body.provider, 1, ['pattern_interpretation']);
     const id = await this.prisma.$transaction(async (tx) => {
       const id = newId();

@@ -66,6 +66,8 @@ const BODIES: Record<string, unknown> = {
     audience: 'boys',
     sizes: [{ label: 'S', body: { height: 1160 } }],
   },
+  'POST /v1/orgs/:orgId/library-items': { kind: 'fabric', name: 'Probe fabric' },
+  'PATCH /v1/orgs/:orgId/library-items/:itemId': { name: 'Hijacked' },
   'PUT /v1/orgs/:orgId/ai/providers/key': { provider: 'gemini', apiKey: 'AIza-isolation-probe' },
   'POST /v1/orgs/:orgId/ai/providers/key/remove': { provider: 'gemini' },
   'POST /v1/orgs/:orgId/ai/providers/refresh': { provider: 'gemini' },
@@ -293,6 +295,10 @@ describe('cross-tenant isolation', () => {
         contentHash: itemId,
         payload: {},
       },
+    });
+    // A fabric library entry under the same id (`:itemId` of both routes, ADR-125).
+    await prisma.libraryItem.create({
+      data: { id: itemId, organizationId: t.orgId, kind: 'fabric', name: 'Probe' },
     });
     itemIds.set(t.orgId, itemId);
   }

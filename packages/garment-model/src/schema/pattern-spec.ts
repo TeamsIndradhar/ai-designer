@@ -363,6 +363,12 @@ export const patternStyleSchema = z.object({
 export type PatternStyle = z.infer<typeof patternStyleSchema>;
 export type PatternStyleInput = z.input<typeof patternStyleSchema>;
 
+/**
+ * The garment the designer named (`frock`, `gown`, `jeans`…, ADR-124), more exact than the drafting
+ * family; the list is `GARMENT_TYPES` in `@ai-designer/pattern-model`. Optional: older specs lack it.
+ */
+export const garmentTypeKeySchema = z.string().regex(/^[a-z][a-z0-9_]{0,30}$/);
+
 /** Another garment of a co-ord set (shirt + shorts…): same wearer and measurements, own style. */
 export const setGarmentSchema = z.object({
   key: z
@@ -370,6 +376,7 @@ export const setGarmentSchema = z.object({
     .regex(/^[a-z][a-z0-9_]{0,23}$/)
     .refine((k) => k !== 'main', 'reserved'),
   family: z.enum(PatternFamilies),
+  garmentType: garmentTypeKeySchema.optional(),
   style: patternStyleSchema.default(patternStyleSchema.parse({})),
 });
 export type SetGarment = z.infer<typeof setGarmentSchema>;
@@ -431,6 +438,7 @@ export type CustomSizeChart = z.infer<typeof customSizeChartSchema>;
 export const patternSpecSchema = z.looseObject({
   version: z.literal(1).default(1),
   family: z.enum(PatternFamilies),
+  garmentType: garmentTypeKeySchema.optional(),
   audience: z.enum(PatternAudiences),
   /** Size chart entry the measurements started from, e.g. `M`, `UK 12` → `12`, `6y`. */
   size: z.string().trim().min(1).max(20),
@@ -470,7 +478,15 @@ export type PatternSpecInput = z.input<typeof patternSpecSchema>;
 
 /** Every garment of a spec, the first one keyed `main` (one entry unless it is a co-ord set). */
 export function garmentsOf(spec: PatternSpec): SetGarment[] {
-  return [{ key: 'main', family: spec.family, style: spec.style } as SetGarment, ...spec.garments];
+  return [
+    {
+      key: 'main',
+      family: spec.family,
+      ...(spec.garmentType ? { garmentType: spec.garmentType } : {}),
+      style: spec.style,
+    } as SetGarment,
+    ...spec.garments,
+  ];
 }
 
 /** The spec of one garment of a set (shared wearer, size, body and allowances; no `garments`). */
@@ -482,5 +498,13 @@ export function garmentSpec(spec: PatternSpec, key: string): PatternSpec {
   if (key === 'main') return { ...rest, garments: [], ...surface };
   const g = spec.garments.find((x) => x.key === key);
   if (!g) throw new Error(`No garment ${key} in the spec`);
-  return { ...rest, family: g.family, style: g.style, garments: [], ...surface };
+  const { garmentType: _main, ...shared } = rest;
+  return {
+    ...shared,
+    family: g.family,
+    ...(g.garmentType ? { garmentType: g.garmentType } : {}),
+    style: g.style,
+    garments: [],
+    ...surface,
+  };
 }

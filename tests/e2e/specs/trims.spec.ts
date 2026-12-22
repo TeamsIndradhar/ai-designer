@@ -5,8 +5,8 @@ import {
   createOrganizationInOnboarding,
   enableFlags,
   openTechPackDialog,
-  skipMissingAndUseFlat,
   submitSignIn,
+  zoomFit,
 } from '../support/ui.js';
 
 /**
@@ -38,6 +38,7 @@ async function newSkirt(page: Page) {
   await page.getByRole('tab', { name: 'Designs' }).click();
   await page.getByRole('link', { name: 'New design with AI' }).first().click();
   await page.getByTestId('start-blocks').click();
+  await page.getByTestId('garment-library-standard').click();
   const start = page.getByTestId('block-start');
   // The shirt is picked to begin with: just a skirt.
   await start.getByTestId('block-shirt').click();
@@ -50,7 +51,7 @@ test('lace, piping and ribbon trims on the pattern and the flat (ADR-083)', asyn
   test.setTimeout(180_000);
   await newSkirt(page);
   const canvas = page.getByTestId('pattern-canvas');
-  await page.getByTestId('zoom-fit').click();
+  await zoomFit(page);
   const front = async () =>
     (await canvas
       .locator('[data-piece-name="Front"] [data-testid="seam-line"]')
@@ -132,7 +133,7 @@ test('self-fabric ruffle strips and the trim library with prices (ADR-084)', asy
   test.setTimeout(180_000);
   await newSkirt(page);
   const canvas = page.getByTestId('pattern-canvas');
-  await page.getByTestId('zoom-fit').click();
+  await zoomFit(page);
   const front = async () =>
     (await canvas
       .locator('[data-piece-name="Front"] [data-testid="seam-line"]')
@@ -163,7 +164,7 @@ test('self-fabric ruffle strips and the trim library with prices (ADR-084)', asy
   await rows.first().getByTestId('trim-row-supplier').press('Enter');
   await rows.first().getByTestId('trim-row-price').fill('3.5');
   await rows.first().getByTestId('trim-row-price').press('Enter');
-  await expect(rows.first().getByTestId('trim-row-details')).toHaveText('EUR 3.50/m');
+  await expect(rows.first().getByTestId('trim-row-details')).toHaveText('INR 3.50/m');
   await rows.first().getByTestId('trim-row-name').fill('White cotton ruffle');
   await rows.first().getByTestId('trim-row-name').press('Enter');
 
@@ -173,7 +174,7 @@ test('self-fabric ruffle strips and the trim library with prices (ADR-084)', asy
   await expect(rows.first().getByTestId('trim-row-in-library')).toBeVisible();
   const lib = page.getByTestId('trim-library');
   await expect(lib).toBeVisible();
-  await lib.selectOption({ label: 'White cotton ruffle · EUR 3.50/m' });
+  await lib.selectOption({ label: 'White cotton ruffle · INR 3.50/m' });
   await expect(page.getByTestId('trim-kind')).toHaveValue('ruffle');
   // Attach it to the waist: it comes with its supplier and price.
   b = await front();
@@ -181,7 +182,7 @@ test('self-fabric ruffle strips and the trim library with prices (ADR-084)', asy
   await page.mouse.click(b.x + b.width * 0.5, b.y + 1);
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(1)).toContainText('waist');
-  await expect(rows.nth(1).getByTestId('trim-row-details')).toHaveText('EUR 3.50/m');
+  await expect(rows.nth(1).getByTestId('trim-row-details')).toHaveText('INR 3.50/m');
   await expect(rows.nth(1).getByTestId('trim-row-in-library')).toBeVisible();
 
   // The Library page shows it with its price.
@@ -190,7 +191,7 @@ test('self-fabric ruffle strips and the trim library with prices (ADR-084)', asy
   await page.getByRole('tab', { name: 'Trims' }).click();
   const card = page.getByTestId('artifact-card').filter({ hasText: 'White cotton ruffle' });
   await expect(card).toBeVisible({ timeout: 15_000 });
-  await expect(card.getByTestId('artifact-trim')).toContainText('Frill Works · EUR 3.50/m');
+  await expect(card.getByTestId('artifact-trim')).toContainText('Frill Works · INR 3.50/m');
 });
 
 test('pencil edits and trims reach the flat, the look and the tech pack (ADR-085)', async ({
@@ -199,7 +200,7 @@ test('pencil edits and trims reach the flat, the look and the tech pack (ADR-085
   test.setTimeout(240_000);
   await newSkirt(page);
   const canvas = page.getByTestId('pattern-canvas');
-  await page.getByTestId('zoom-fit').click();
+  await zoomFit(page);
   const front = async () =>
     (await canvas
       .locator('[data-piece-name="Front"] [data-testid="seam-line"]')
@@ -246,29 +247,25 @@ test('pencil edits and trims reach the flat, the look and the tech pack (ADR-085
 
   // Tech pack (owner request R7), three sizes: committed in the same step.
   const tpDialog = await openTechPackDialog(page);
-  const sizing = tpDialog.getByTestId('techpack-sizing');
-  const options = sizing.locator('button[data-testid^="tp-size-"]:not([disabled])');
-  const n = await options.count();
   // Two more sizes next to the base size, whichever they are.
-  let added = 0;
-  for (let i = 0; i < n && added < 2; i++) {
-    const o = options.nth(i);
-    if ((await o.getAttribute('aria-pressed')) === 'true') continue;
-    await o.click();
-    added++;
-  }
-  await skipMissingAndUseFlat(page);
-  await tpDialog.getByTestId('generate-techpack').click();
+  const boxes = tpDialog.locator('[data-testid^="config-tp-size-"]:not([disabled]):not(:checked)');
+  for (let i = 0; i < 2; i++) await boxes.first().check();
+  // One of them on order: the production list needs a quantity.
+  await tpDialog.locator('[data-testid^="config-qty-"]').first().fill('10');
+  await tpDialog.locator('[data-testid^="config-qty-"]').first().press('Enter');
+  await tpDialog.getByTestId('techpack-setup-generate').click();
   await expect(page.getByTestId('techpack-document')).toBeVisible({ timeout: 120_000 });
   const frame = page.frameLocator('[data-testid="techpack-document"]');
   // The cover is the coloured flat (no look yet), with the lace.
   await expect(frame.locator('.cover2 [data-trim="lace_edging"]').first()).toBeAttached();
   // Bill of materials per size, with the lace and its cost.
-  await expect(frame.getByRole('heading', { name: 'Bill of materials' })).toBeVisible();
-  const bom = frame.locator('table.bom');
-  await expect(bom.locator('thead th.r')).toHaveCount(3);
+  const bom = frame.locator('[data-bom="single"]');
+  await expect(bom.locator('thead th.r')).toHaveCount(1);
   const lace = bom.locator('tbody tr').filter({ hasText: 'Lace edging' });
-  await expect(lace.first().locator('td.r')).toHaveText(Array(3).fill(/\d+\.\d m/));
+  await expect(lace.first().locator('td.r')).toHaveText(/\d+\.\d m/);
+  await expect(
+    frame.locator('[data-bom="production"] tbody tr').filter({ hasText: 'Lace edging' }).first(),
+  ).toContainText(/\d+\.\d0? m/);
   await expect(lace.first()).toContainText('Lace & Co');
   await expect(bom.locator('tbody tr').filter({ hasText: 'Trims — estimated cost' })).toBeVisible();
   // The pattern overview carries the trim and the edited front.

@@ -3,6 +3,10 @@ import {
   CreditCardIcon,
   FileImageIcon,
   FolderKanbanIcon,
+  ImagesIcon,
+  LayersIcon,
+  PackageIcon,
+  RulerIcon,
   HomeIcon,
   LibraryIcon,
   type LucideIcon,
@@ -22,6 +26,11 @@ export const PRIMARY_NAV: NavItem[] = [
   { href: '/', label: 'Home', icon: HomeIcon },
   { href: '/projects', label: 'Projects', icon: FolderKanbanIcon },
   { href: '/library', label: 'Library', icon: LibraryIcon },
+  // ADR-125: every size standard, and the libraries of uploads.
+  { href: '/body-measurements', label: 'Body measurements', icon: RulerIcon },
+  { href: '/photos', label: 'Photo library', icon: ImagesIcon },
+  { href: '/fabrics', label: 'Fabric library', icon: LayersIcon },
+  { href: '/materials', label: 'Material library', icon: PackageIcon },
   // I09 dev page; merged into project sources in I10.
   { href: '/files', label: 'Files', icon: FileImageIcon },
 ];

@@ -1,7 +1,12 @@
 import { expect, test } from '@playwright/test';
 
 import { createVerifiedAccount, resetRateLimits } from '../support/accounts.js';
-import { createOrganizationInOnboarding, submitSignIn } from '../support/ui.js';
+import {
+  createOrganizationInOnboarding,
+  submitSignIn,
+  zoomFit,
+  openCategory,
+} from '../support/ui.js';
 
 /**
  * Markings tools (ADR-071): buttons spaced on the centre front (with a button stand added when
@@ -56,7 +61,7 @@ test('pattern editor markings: buttons, drill holes, label, note, topstitch (ADR
       .first()
       .boundingBox())!;
   const zoomOn = async (name: string) => {
-    await page.getByTestId('zoom-fit').click();
+    await zoomFit(page);
     const b = await box(name);
     await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
     for (let i = 0; i < 3; i++) {
@@ -71,7 +76,7 @@ test('pattern editor markings: buttons, drill holes, label, note, topstitch (ADR
   const card = page.getByTestId('mark-suggestions');
   const ops = page.getByText(/^(Place|Add|Topstitch)/);
 
-  await page.getByTestId('category-details').click();
+  await openCategory(page, 'details');
   for (const t of ['buttons', 'drill', 'placement', 'note', 'stitch'])
     await expect(page.getByTestId(`tool-${t}`)).toBeVisible();
 

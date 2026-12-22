@@ -1,7 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 
 import { createVerifiedAccount, resetRateLimits } from '../support/accounts.js';
-import { createOrganizationInOnboarding, submitSignIn } from '../support/ui.js';
+import { createOrganizationInOnboarding, submitSignIn, zoomFit, sideTab } from '../support/ui.js';
 
 /**
  * Sketch & AI (ADR-082): pencil marks on the pattern with a tip size, point-to-point lines, an
@@ -27,6 +27,7 @@ async function newSkirt(page: Page) {
   await page.getByRole('tab', { name: 'Designs' }).click();
   await page.getByRole('link', { name: 'New design with AI' }).first().click();
   await page.getByTestId('start-blocks').click();
+  await page.getByTestId('garment-library-standard').click();
   const start = page.getByTestId('block-start');
   await start.getByTestId('block-shirt').click();
   await start.getByTestId('block-skirt').click();
@@ -38,7 +39,7 @@ test('sketch on the pattern and apply the changes with AI (ADR-082)', async ({ p
   test.setTimeout(180_000);
   await newSkirt(page);
   const canvas = page.getByTestId('pattern-canvas');
-  await page.getByTestId('zoom-fit').click();
+  await zoomFit(page);
   // The garment flat is off by default (owner request R8): the canvas is wide.
   await expect(page.getByTestId('flat-panel')).toHaveCount(0);
   await expect(page.getByTestId('flat-toggle')).toHaveCount(0);
@@ -139,7 +140,7 @@ test('sketch on the pattern and apply the changes with AI (ADR-082)', async ({ p
   await expect(page.getByTestId('seam-nudge')).toHaveCount(0);
 
   // Words on the pencil line, then Apply changes with AI (offline demo AI).
-  await page.getByRole('tab', { name: 'Edit output', exact: true }).click();
+  await sideTab(page, 'sketch').click();
   await panel.getByTestId('sketch-mark-text').first().fill('new hem line here');
   // ADR-088: a slow run shows its progress and what was sent, and Stop ends it.
   await panel.getByTestId('sketch-note-all').click();

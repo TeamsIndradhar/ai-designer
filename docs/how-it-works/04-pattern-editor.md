@@ -49,11 +49,11 @@ sequenceDiagram
 
 ### Three ways to keep work safe (ADR-094)
 
-| Safety     | What                                                                                                                                                                                                                          |
-| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Undo       | steps of your own changes — this session and after a reload                                                                                                                                                                   |
-| Save point | **Ctrl+S** or the **Save point** button by the save chip: a snapshot of the working copy, named after the time and your last changes (or your own name). Kept until deleted; listed in **History → Save points** for the team |
-| Commit     | an immutable revision (approvals, tech packs)                                                                                                                                                                                 |
+| Safety     | What                                                                                                                                                                            |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Undo       | steps of your own changes — this session and after a reload                                                                                                                     |
+| Save point | **Ctrl+S**: a snapshot of the working copy, named after the time and your last changes (or your own name). Kept until deleted; listed in **History → Save points** for the team |
+| Commit     | an immutable revision (approvals, tech packs)                                                                                                                                   |
 
 The editor also makes **automatic** save points (switch in the Save points list): before an AI
 sketch change is accepted, before a revision or a save point is restored, every 10 minutes of
@@ -328,6 +328,12 @@ then follows every size and style change. A step that would not replay is refuse
 
 ## The sidebar (one, on the right — owner request S2, ADR-100)
 
+> **Since 2026-12-22 (ADR-127):** always open, in two groups. **Highlighted piece:** Measurement, Fit
+> defects, Edit pattern, Library, Fabric, Materials, View changes. **Whole garment:** Pieces, Global
+> configuration, Fit defects, Edit pattern, Library, Fabric, Materials, Generated output, Messages,
+> Reference. There is no bottom bar: history is in the top bar, the last change is named on Undo, and
+> findings show in Final commit. Icons on a piece show its fabric and materials (ADR-125).
+
 The toolbar above the canvas shows **Select**, **AI Pencil** (the Sketch & AI tools), **Markings** and
 **Shape & Size**; every other tool group is under **More tools ▾**. There is no left panel: all tabs
 are in one sidebar on the right, as small bordered tabs that wrap onto two or three rows.
@@ -349,7 +355,7 @@ a piece only selects it.
 | **Materials**                                       | fabrics, buttons, zips, labels… (ADR-097). Adding one opens a small card: name, picture and — for a fabric — the parts it goes on; for buttons / a zip, whether the garment uses them                                                                                                                                                                                                                                                      |
 | **Looks**, **Messages**, **History**, **Reference** | look previews, questions and notes, revisions, the reference images                                                                                                                                                                                                                                                                                                                                                                        |
 
-This session's operations (undo/redo) and the validation findings are in the bottom bar
+Before ADR-127, this session's operations (undo/redo) and the validation findings were in the bottom bar
 (**Operations**, **Validation**). Right of the canvas: the **newest preview look** (arrows step through
 the others) above the **sketch** as reference (toggle in View).
 

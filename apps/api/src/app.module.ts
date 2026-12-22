@@ -11,6 +11,7 @@ import { DevExamplesModule } from './modules/dev-examples/dev-examples.module.js
 import { EditorMessagesModule } from './modules/editor-messages/editor-messages.module.js';
 import { IdentityModule } from './modules/identity/identity.module.js';
 import { JobsModule } from './modules/jobs/jobs.module.js';
+import { LibraryItemsModule } from './modules/library-items/library-items.module.js';
 import { LooksModule } from './modules/looks/looks.module.js';
 import { OperationsModule } from './modules/operations/operations.module.js';
 import { OrganizationsModule } from './modules/organizations/organizations.module.js';
@@ -52,6 +53,7 @@ const FEATURE_MODULES: DynamicModule['imports'] = [
   PatternEditsModule,
   JobsModule,
   EditorMessagesModule,
+  LibraryItemsModule,
   SizeChartsModule,
   PatternLibraryModule,
   OrganizationsModule,

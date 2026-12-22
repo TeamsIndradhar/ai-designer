@@ -27,17 +27,11 @@ import {
   FlipHorizontal2Icon,
   FlipVertical2Icon,
   FoldHorizontalIcon,
-  Grid2x2CheckIcon,
   Grid3x3Icon,
   ImageIcon,
   LayoutGridIcon,
-  Link2Icon,
   CopyIcon,
-  Link2OffIcon,
-  MagnetIcon,
-  MinusIcon,
   PackageIcon,
-  PlusIcon,
   PrinterIcon,
   RotateCcwIcon,
   RotateCwIcon,
@@ -55,10 +49,9 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import type { CadApi, CadSettings } from '@/features/patterns/cad/pattern-cad';
+import type { CadSettings } from '@/features/patterns/cad/pattern-cad';
 import { CATEGORIES, type CadTool, MAIN_CATEGORIES, TOOLS } from '@/features/patterns/cad/tools';
 import { fmt, parseLength, type Unit } from '@/features/patterns/options';
-import { UnitToggle } from '@/features/patterns/pattern-forms';
 import { ACTIVE_CLASS, choice } from '@/lib/ui-choice';
 import { cn } from '@/lib/utils';
 
@@ -70,17 +63,10 @@ import { useEditPiece, useEditPieces, usePatternUi, useRedraft } from './pattern
  * output). Tools themselves live in the canvas (`PatternCad`).
  */
 
-type SettingKey =
-  'snapGrid' | 'snapPoints' | 'showGrid' | 'showAllowance' | 'showDimensions' | 'showCopies';
+type SettingKey = 'showGrid' | 'showAllowance' | 'showDimensions' | 'showCopies';
 
-export function CategoryBar({
-  canEdit,
-  cad,
-}: {
-  canEdit: boolean;
-  cad: React.RefObject<CadApi | null>;
-}) {
-  const { category, setCategory, unit, setUnit, linked, setLinked } = usePatternUi();
+export function CategoryBar({ canEdit }: { canEdit: boolean }) {
+  const { category, setCategory } = usePatternUi();
   return (
     <div
       className="flex flex-wrap items-center gap-1 border-b bg-panel/95 px-2 py-1 text-xs"
@@ -110,60 +96,6 @@ export function CategoryBar({
         })}
       </div>
       <MoreTools canEdit={canEdit} />
-      <div className="ml-auto flex items-center gap-1">
-        <Button
-          size="sm"
-          variant={linked ? 'default' : 'outline'}
-          className="h-7 gap-1 px-2 text-xs"
-          aria-pressed={linked}
-          disabled={!canEdit}
-          title="Linked: lengthen, widen, scale, seam lengths and square corners change the front and back together"
-          onClick={() => setLinked(!linked)}
-          data-testid="linked-toggle"
-        >
-          {linked ? <Link2Icon className="size-3.5" /> : <Link2OffIcon className="size-3.5" />}
-          {linked ? 'Linked' : 'Not linked'}
-        </Button>
-        <UnitToggle unit={unit} onChange={setUnit} />
-        <div className="flex gap-1 rounded-md border p-0.5" role="group" aria-label="Zoom">
-          <Button
-            size="sm"
-            variant="ghost"
-            className="h-6 px-2 text-xs"
-            title="Fit all (0)"
-            onClick={() => cad.current?.zoomTo('fit')}
-            data-testid="zoom-fit"
-          >
-            Fit
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            className="h-6 px-2 text-xs"
-            title="True size (1)"
-            onClick={() => cad.current?.zoomTo('actual')}
-            data-testid="zoom-actual"
-          >
-            1:1
-          </Button>
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            aria-label="Zoom out"
-            onClick={() => cad.current?.zoomTo('out')}
-          >
-            <MinusIcon />
-          </Button>
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            aria-label="Zoom in"
-            onClick={() => cad.current?.zoomTo('in')}
-          >
-            <PlusIcon />
-          </Button>
-        </div>
-      </div>
     </div>
   );
 }
@@ -378,7 +310,7 @@ export function OptionsStrip({ children }: { children?: ReactNode }) {
     category === 'arrange'
       ? 'Lay the pieces out tightly within a fabric width (grain kept straight), or tidy them in rows by garment part. One undo step.'
       : category === 'view'
-        ? 'What the canvas shows, true-size calibration and true-size outputs.'
+        ? 'What the canvas shows. Printing is in the top bar.'
         : TOOLS[tool].hint;
   return (
     <div
@@ -389,7 +321,7 @@ export function OptionsStrip({ children }: { children?: ReactNode }) {
         {category === 'arrange'
           ? 'Arrange'
           : category === 'view'
-            ? 'View & output'
+            ? 'Show and hide'
             : TOOLS[tool].label}
       </span>
       {/* One line (full hint on hover): switching tools must not move the canvas. */}
@@ -508,8 +440,6 @@ export function ArrangeOptions({
 export function ViewOptions({
   settings,
   onSettings,
-  onPrint,
-  onOverview,
   onDxf,
   refOpen,
   onRef,
@@ -529,17 +459,12 @@ export function ViewOptions({
   onNested?: (v: string[] | null) => void;
   settings: CadSettings;
   onSettings: (s: CadSettings) => void;
-  onPrint: () => void;
-  /** Pattern overview on A4 (owner request R1). */
-  onOverview?: () => void;
   onDxf: () => void;
   refOpen: boolean;
   onRef: () => void;
   hasRef: boolean;
 }) {
-  const toggles: [SettingKey, string, typeof MagnetIcon][] = [
-    ['snapPoints', 'Snap to points', MagnetIcon],
-    ['snapGrid', 'Snap to grid', Grid2x2CheckIcon],
+  const toggles: [SettingKey, string, typeof Grid3x3Icon][] = [
     ['showGrid', 'Show grid', Grid3x3Icon],
     ['showAllowance', 'Show seam allowance', SquareDashedIcon],
     ['showDimensions', 'Show dimensions on all pieces', RulerDimensionLineIcon],
@@ -547,11 +472,7 @@ export function ViewOptions({
   ];
   return (
     <>
-      <div
-        className="flex gap-1 rounded-md border p-0.5"
-        role="group"
-        aria-label="Snapping and display"
-      >
+      <div className="flex gap-1 rounded-md border p-0.5" role="group" aria-label="Show and hide">
         {toggles.map(([k, label, Icon]) => {
           // `showCopies` is on unless switched off (older saved settings lack it).
           const on = k === 'showCopies' ? settings[k] !== false : !!settings[k];
@@ -623,28 +544,6 @@ export function ViewOptions({
           data-testid="flat-toggle"
         >
           <ShirtIcon /> Garment flat
-        </Button>
-      ) : null}
-      <Button
-        size="sm"
-        variant="outline"
-        className="h-6 gap-1 px-2 text-xs"
-        onClick={onPrint}
-        title="Print at real size on A4 or Letter sheets to tape together"
-        data-testid="print-a4"
-      >
-        <PrinterIcon /> Actual Size Print…
-      </Button>
-      {onOverview ? (
-        <Button
-          size="sm"
-          variant="outline"
-          className="h-6 gap-1 px-2 text-xs"
-          onClick={onOverview}
-          title="All pieces scaled down on 1–3 A4 sheets, with their sizes and seam lengths"
-          data-testid="print-overview"
-        >
-          <PrinterIcon /> Pattern overview (A4)…
         </Button>
       ) : null}
       <Button

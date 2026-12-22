@@ -1,7 +1,13 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
 
 import { createVerifiedAccount, resetRateLimits } from '../support/accounts.js';
-import { createOrganizationInOnboarding, submitSignIn } from '../support/ui.js';
+import {
+  createOrganizationInOnboarding,
+  submitSignIn,
+  zoomFit,
+  openCategory,
+  sideTab,
+} from '../support/ui.js';
 
 /**
  * Materials and the rebuilt preview look (owner request R5, ADR-097): fabrics and buttons in the
@@ -59,12 +65,12 @@ test('materials and the preview look: model, fabrics per part, buttons (ADR-097)
 
   // Buttons on the front (the look will ask which buttons).
   const canvas = page.getByTestId('pattern-canvas');
-  await page.getByTestId('zoom-fit').click();
+  await zoomFit(page);
   const front = (await canvas
     .locator('[data-piece-name="Front"] [data-testid="cut-line"]')
     .first()
     .boundingBox())!;
-  await page.getByTestId('category-details').click();
+  await openCategory(page, 'details');
   await page.getByTestId('tool-buttons').click();
   await page.mouse.click(front.x + front.width * 0.55, front.y + front.height * 0.55);
   await page.keyboard.press('Enter');
@@ -74,10 +80,9 @@ test('materials and the preview look: model, fabrics per part, buttons (ADR-097)
   await page.getByTestId('category-select').click();
 
   // Materials: a striped fabric with a picture, a plain fabric, and buttons.
-  await page.getByRole('tab', { name: 'Materials' }).click();
-  const panel = page.getByTestId('materials-panel');
+  await sideTab(page, 'fabric').click();
+  let panel = page.getByTestId('fabric-panel');
   await expect(panel.getByTestId('materials-empty')).toBeVisible();
-  const rows = panel.getByTestId('material-row');
   const addNamed = async (type: string, name: string) => {
     // S4: a new material asks for its name, picture and parts before it is added.
     await panel.getByTestId(`material-add-${type}`).click();
@@ -85,7 +90,7 @@ test('materials and the preview look: model, fabrics per part, buttons (ADR-097)
     await card.getByTestId('new-material-name').fill(name);
     await card.getByTestId('new-material-save').click();
     await expect(card).toHaveCount(0);
-    const row = rows.last();
+    const row = panel.getByTestId('material-row').last();
     await expect(row.getByTestId('material-name-text')).toHaveText(name);
     return row;
   };
@@ -101,8 +106,14 @@ test('materials and the preview look: model, fabrics per part, buttons (ADR-097)
   await expect(striped.getByTestId('material-picture')).toHaveCount(1, { timeout: 45_000 });
   await striped.getByTestId('material-toggle').click();
   await addNamed('fabric', 'Plain white');
-  await addNamed('button', 'Shell buttons');
   await expect(panel.locator('[data-testid="material-row"][data-type="fabric"]')).toHaveCount(2);
+  // Everything else has its own tab (ADR-125); the front shows its buttons once they are chosen.
+  await sideTab(page, 'materials').click();
+  panel = page.getByTestId('materials-panel');
+  await addNamed('button', 'Shell buttons');
+  await expect(
+    canvas.locator('[data-piece-name="Front"] [data-testid="piece-badge"][data-missing="true"]'),
+  ).toHaveCount(0);
 
   // The look: on a model → model, fabrics per part group, buttons.
   await page.getByTestId('look-button').click();
@@ -142,30 +153,32 @@ test('materials and the preview look: model, fabrics per part, buttons (ADR-097)
 
   // Owner request R7: Generate → Tech pack. The standard is not a choice; the missing labels are
   // asked for — the main label added here, size and care labels skipped ("to be specified").
+  // ADR-126: one screen, filled in; what is missing is named (add it in Materials first).
+  await sideTab(page, 'materials').click();
+  const missing = panel.getByTestId('materials-missing');
+  await expect(missing).toContainText('Care label missing');
+  await missing.getByRole('listitem').filter({ hasText: 'Main label' }).getByRole('button').click();
+  await panel.getByTestId('new-material-save').click();
+  await expect(missing).not.toContainText('Main label');
   await page.getByTestId('generate-menu').click();
-  await page.getByTestId('techpack-button').click();
-  const tp = page.getByRole('dialog', { name: 'Generate tech pack' });
-  await expect(tp.getByTestId('techpack-standard')).toContainText('base');
-  await expect(tp.getByRole('combobox')).toHaveCount(0);
-  await expect(tp.getByTestId('techpack-cover')).toContainText(/The look LOK-\d+/);
-  const missing = tp.getByTestId('techpack-missing');
-  for (const k of ['main_label', 'size_label', 'care_label'])
-    await expect(missing.getByTestId(`tp-missing-${k}`)).toBeVisible();
-  await expect(missing).not.toContainText('Buttons');
-  await expect(tp.getByTestId('generate-techpack')).toHaveText('3 missing — add or skip');
-  await tp.getByTestId('tp-add-main_label').click();
-  await expect(tp.getByTestId('tp-missing-main_label')).toHaveCount(0);
-  await expect(tp.getByTestId('techpack-uncommitted')).toBeVisible();
-  await tp.getByTestId('tp-skip-size_label').check();
-  await tp.getByTestId('tp-skip-care_label').check();
-  await expect(tp.getByTestId('generate-techpack')).toContainText('Commit R003');
-  await tp.getByTestId('generate-techpack').click();
+  await expect(page.getByRole('menuitem')).toHaveText([
+    'Generate tech pack with cost',
+    'Generate tech pack without cost',
+    'Generate tech pack with body measurements',
+  ]);
+  await page.getByTestId('menu-quick-body').click();
+  const tp = page.getByTestId('techpack-setup');
+  await expect(tp.getByTestId('techpack-missing')).toContainText('size label, care label');
+  await expect(tp.getByTestId('tp-with-cost')).not.toBeChecked();
+  await expect(tp.getByTestId('tp-with-body')).toBeChecked();
+  await tp.getByTestId('techpack-setup-generate').click();
   await expect(page.getByTestId('techpack-document')).toBeVisible({ timeout: 120_000 });
   const doc = page.frameLocator('[data-testid="techpack-document"]');
   // Cover with the same look image; the garment size chart only; BOM with pictures.
   await expect(doc.locator('.cover2 [data-cover="look"] img')).toBeAttached();
-  await expect(doc.getByText('Body (cm)')).toHaveCount(0);
-  const bomRows = doc.locator('table.bom tbody tr');
+  await expect(doc.getByText('Body (cm)')).toBeVisible();
+  await expect(doc.getByRole('heading', { name: /^Costing/ })).toHaveCount(0);
+  const bomRows = doc.locator('[data-bom="single"] tbody tr');
   await expect(bomRows.filter({ hasText: 'Striped poplin' }).locator('td.pic img')).toBeAttached();
   await expect(bomRows.filter({ hasText: 'Main label' })).toHaveAttribute(
     'data-status',
@@ -181,35 +194,7 @@ test('materials and the preview look: model, fabrics per part, buttons (ADR-097)
   await expect(doc.getByRole('heading', { name: 'Cutting layout — Plain white' })).toBeVisible();
   const pages = await doc.locator('body > section').count();
   expect(pages).toBeGreaterThanOrEqual(6);
-  expect(pages).toBeLessThanOrEqual(8);
-
-  // Body measurements and garment details are their own documents.
-  await page.goBack();
-  await expect(page.getByTestId('pattern-workspace')).toBeVisible({ timeout: 30_000 });
-  await page.getByTestId('generate-menu').click();
-  await page.getByTestId('generate-body').click();
-  await page
-    .getByRole('dialog', { name: 'Body measurements' })
-    .getByTestId('generate-techpack')
-    .click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Body measurements/ })).toBeVisible();
-  await expect(
-    page.frameLocator('[data-testid="techpack-document"]').getByText('Body (cm)'),
-  ).toBeVisible({ timeout: 120_000 });
-  await page.goBack();
-  await expect(page.getByTestId('pattern-workspace')).toBeVisible({ timeout: 30_000 });
-  await page.getByTestId('generate-menu').click();
-  await page.getByTestId('generate-details').click();
-  await page
-    .getByRole('dialog', { name: 'Garment details & sewing instructions' })
-    .getByTestId('generate-techpack')
-    .click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Garment details/ })).toBeVisible();
-  await expect(
-    page
-      .frameLocator('[data-testid="techpack-document"]')
-      .getByRole('heading', { name: 'Construction order' }),
-  ).toBeVisible({ timeout: 120_000 });
+  expect(pages).toBeLessThanOrEqual(10);
 
   // Owner requests S5/S6: the look shows beside the canvas; the Configuration tab keeps the
   // production per size and the specifications; Generate tech pack runs in one click and prints the
@@ -217,7 +202,7 @@ test('materials and the preview look: model, fabrics per part, buttons (ADR-097)
   await page.goBack();
   await expect(page.getByTestId('pattern-workspace')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId('canvas-look-image')).toBeVisible();
-  await page.getByRole('tab', { name: 'Global configuration' }).click();
+  await sideTab(page, 'configuration').click();
   const cfg = page.getByTestId('configuration-panel');
   const qty = cfg.locator('[data-testid^="config-qty-"]');
   await qty.nth(0).fill('200');
@@ -235,8 +220,8 @@ test('materials and the preview look: model, fabrics per part, buttons (ADR-097)
   await expect(doc2.locator('.cover2')).toContainText('Wash at 30 °C.');
   await expect(doc2.getByRole('heading', { name: /^Size chart/ })).toBeVisible();
   await expect(doc2.locator('table.size-chart th.body')).toBeAttached();
-  await expect(doc2.locator('table.bom')).not.toContainText('Supplier');
-  await expect(doc2.getByRole('heading', { name: 'Costing' })).toBeVisible();
+  await expect(doc2.locator('[data-bom="single"]')).not.toContainText('Supplier');
+  await expect(doc2.getByRole('heading', { name: 'Costing — production' })).toBeVisible();
   await expect(doc2.getByText(/Total production cost/)).toBeVisible();
-  await expect(doc2.locator('table.cost')).toContainText('Production quantity');
+  await expect(doc2.locator('[data-costing="production"]')).toContainText('500');
 });

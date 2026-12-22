@@ -244,7 +244,7 @@ export type TrimSource = (typeof TrimSources)[number];
 const currency = z
   .string()
   .regex(/^[A-Z]{3}$/)
-  .default('EUR');
+  .default('INR');
 
 /**
  * A trim as a library entry (ADR-084, artifact `definition.trim`) and as bought on a design: what

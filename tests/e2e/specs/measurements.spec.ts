@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 import { createVerifiedAccount, resetRateLimits } from '../support/accounts.js';
-import { createOrganizationInOnboarding, submitSignIn } from '../support/ui.js';
+import { createOrganizationInOnboarding, submitSignIn, sideTab } from '../support/ui.js';
 
 /**
  * Piece measurements (owner request R4, ADR-096): every edge, curve depth and corner of the front
@@ -56,7 +56,7 @@ test('measurements: all of the front, typed changes, locks, matching back (ADR-0
     .filter({ hasText: /^Front/ })
     .first()
     .click();
-  await page.getByTestId('tab-measure').click();
+  await sideTab(page, 'measure', 'piece').click();
   const panel = page.getByTestId('measurements-panel');
   await expect(panel).toBeVisible();
   for (const e of ['neck', 'shoulder', 'armhole', 'side', 'hem'])

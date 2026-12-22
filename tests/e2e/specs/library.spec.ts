@@ -18,7 +18,7 @@ test('the library shows garment parts and their styles, drawn from the pattern e
   await submitSignIn(page, email);
   await createOrganizationInOnboarding(page);
 
-  await page.getByRole('link', { name: 'Library' }).click();
+  await page.getByRole('link', { name: 'Library', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Library' })).toBeVisible();
   // Saved patterns first (empty in a new organization), then every part and its styles.
   await expect(page.getByTestId('saved-empty')).toBeVisible();
@@ -45,6 +45,6 @@ test('the library shows garment parts and their styles, drawn from the pattern e
     lib
       .getByTestId('catalogue-part-legs')
       .getByTestId('catalogue-option')
-      .filter({ hasText: 'Wide' }),
+      .filter({ hasText: /^Wide/ }),
   ).toBeVisible();
 });

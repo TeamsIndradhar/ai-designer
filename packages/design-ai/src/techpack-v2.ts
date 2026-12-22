@@ -1,13 +1,17 @@
 import {
+  DEFAULT_CURRENCY,
   type GarmentDesignState,
   type Material,
   type PatternPiece,
+  type ProductionOrder,
   patternSpecSchema,
 } from '@ai-designer/garment-model';
 import {
   buildMarker,
   gradeDesign,
   markerSvg,
+  PART_TITLES,
+  type PartId,
   partOfTemplate,
   specForSize,
   templateOf,
@@ -174,7 +178,16 @@ export interface MaterialBomRow {
   price: string;
   status: 'specified' | 'to_be_specified';
   notes: string;
+  /** The notes without the single garment's layout figures, for the production list. */
+  buyNotes?: string;
 }
+
+/** "Front, Sleeve": the parts a material was put on (ADR-125). */
+const partNames = (m: Material) =>
+  (m.parts ?? [])
+    .map((k) => PART_TITLES[k.slice(k.indexOf(':') + 1) as PartId])
+    .filter(Boolean)
+    .join(', ');
 
 const PER: Partial<Record<Material['type'], string>> = { fabric: 'm', trim: 'm' };
 
@@ -222,35 +235,70 @@ export interface CostingRow {
   cost: (number | null)[];
 }
 
+/** The cost of one garment of a size, line by line (ADR-126). */
+export interface CostBreakdown {
+  materials: number;
+  /** Extra material for cutting loss and defects. */
+  wastage: number;
+  /** Cutting, stitching, finishing, packing, other. */
+  making: number;
+  overhead: number;
+  /** Everything above: what one garment costs to make. */
+  cost: number;
+  margin: number;
+  /** Cost + margin. */
+  price: number;
+}
+
 export interface Costing {
   currency: string | null;
   sizes: string[];
   rows: CostingRow[];
-  /** Cost of one garment per size (null when a quantity is unknown). */
+  /** Cost of one garment per size (null when nothing is known about it). */
   unitCost: (number | null)[];
-  /** Garments to produce per size (configuration). */
+  /** Garments to produce per size (production order). */
   production: number[];
   /** Unit cost × production, summed over the sizes (null when nothing is to be produced). */
   total: number | null;
   /** Materials without a rate (left out of the totals). */
   noRate: string[];
+  /** ADR-126 (absent on older tech packs): the drawn size, the making costs and each size's lines. */
+  baseSize?: string;
+  making?: { label: string; amount: number }[];
+  wastagePct?: number;
+  overheadPct?: number;
+  marginPct?: number;
+  breakdown?: (CostBreakdown | null)[];
+  /** Materials priced in another currency (left out of the totals). */
+  otherCurrency?: string[];
 }
 
+const MAKING: readonly [keyof ProductionOrder, string][] = [
+  ['cutting', 'Cutting'],
+  ['stitching', 'Stitching'],
+  ['finishing', 'Finishing'],
+  ['packing', 'Packing'],
+  ['other', 'Other'],
+];
+
 /**
- * The costing table (S6): each used material's quantity per garment and its rate, the unit cost
- * per size and the production cost from the configuration's quantities per size.
+ * The costing (S6, ADR-126): each used material's quantity per garment and its rate, then the
+ * production order's making costs and percentages — for one garment of every size, and for the
+ * quantities to produce. The currency is the order's, else the materials' own, else INR.
  */
 export function costing(
   state: GarmentDesignState,
   layouts: { sizes: string[]; markers: FabricMarker[] },
 ): Costing {
-  const sizes = layouts.sizes.length
-    ? layouts.sizes
-    : [state.patternSpec ? patternSpecSchema.parse(state.patternSpec).size : '—'];
+  const base = state.patternSpec ? patternSpecSchema.parse(state.patternSpec).size : '—';
+  const sizes = layouts.sizes.length ? layouts.sizes : [base];
   const marks = (state.patternPieces ?? []).flatMap((p) => p.markings ?? []);
   const buttons = marks.filter((m) => m.kind === 'button').length;
   const used = usedMaterials(state);
+  const order = state.materialChoice?.order ?? {};
   const currencies = [...new Set(used.map((m) => m.currency).filter(Boolean))] as string[];
+  const currency = order.currency ?? (currencies.length === 1 ? currencies[0]! : DEFAULT_CURRENCY);
+  const foreign = (m: Material) => m.price !== null && !!m.currency && m.currency !== currency;
   const rows: CostingRow[] = used.map((m) => {
     const layout = layouts.markers.find((x) => x.key === m.id);
     const qty: (number | null)[] =
@@ -261,21 +309,45 @@ export function costing(
           : m.type === 'zip' || m.type === 'label'
             ? sizes.map(() => 1)
             : sizes.map(() => null);
+    const rate = foreign(m) ? null : m.price;
     return {
       name: m.name,
       type: m.type,
       unit: PER[m.type] ?? 'pc',
       qty,
-      rate: m.price,
-      cost: qty.map((q) => (q !== null && m.price !== null ? round2(q * m.price) : null)),
+      rate,
+      cost: qty.map((q) => (q !== null && rate !== null ? round2(q * rate) : null)),
     };
   });
-  // Unit cost = the sum of the costs that are known (a material without a rate or a quantity for
-  // a size is left out and listed under the table).
-  const unitCost = sizes.map((_, i) => {
-    const known = rows.filter((r) => r.cost[i] !== null && r.cost[i] !== undefined);
-    return known.length ? round2(known.reduce((a, r) => a + r.cost[i]!, 0)) : null;
+  const making = MAKING.flatMap(([k, label]) => {
+    const amount = order[k];
+    return typeof amount === 'number' && amount > 0 ? [{ label, amount }] : [];
   });
+  const makingSum = round2(making.reduce((a, x) => a + x.amount, 0));
+  const wastagePct = order.wastagePct ?? 0;
+  const overheadPct = order.overheadPct ?? 0;
+  const marginPct = order.marginPct ?? 0;
+  // The sum of the costs that are known (a material without a rate or a quantity for a size is
+  // left out and listed under the table).
+  const breakdown = sizes.map((_, i): CostBreakdown | null => {
+    const known = rows.filter((r) => r.cost[i] !== null && r.cost[i] !== undefined);
+    if (!known.length && !makingSum) return null;
+    const materials = round2(known.reduce((a, r) => a + r.cost[i]!, 0));
+    const wastage = round2((materials * wastagePct) / 100);
+    const overhead = round2(((materials + wastage + makingSum) * overheadPct) / 100);
+    const cost = round2(materials + wastage + makingSum + overhead);
+    const margin = round2((cost * marginPct) / 100);
+    return {
+      materials,
+      wastage,
+      making: makingSum,
+      overhead,
+      cost,
+      margin,
+      price: round2(cost + margin),
+    };
+  });
+  const unitCost = breakdown.map((b) => b?.cost ?? null);
   const prod = state.materialChoice?.production ?? {};
   const production = sizes.map((s) => prod[s] ?? 0);
   const total = production.some((n) => n > 0)
@@ -283,16 +355,126 @@ export function costing(
       ? round2(unitCost.reduce<number>((a, u, i) => a + (u ?? 0) * production[i]!, 0))
       : null
     : null;
+  const others = used.filter(foreign).map((m) => `${m.name} (${m.currency})`);
   return {
-    currency: currencies.length === 1 ? currencies[0]! : null,
+    currency,
     sizes,
     rows,
     unitCost,
     production,
     total,
     noRate: rows
-      .filter((r) => r.rate === null || r.qty.every((q) => q === null))
+      .filter((r, i) => !foreign(used[i]!) && (r.rate === null || r.qty.every((q) => q === null)))
       .map((r) => r.name),
+    baseSize: sizes.includes(base) ? base : sizes[0]!,
+    making,
+    wastagePct,
+    overheadPct,
+    marginPct,
+    breakdown,
+    otherCurrency: others,
+  };
+}
+
+export interface ProductionBomRow {
+  type: Material['type'];
+  name: string;
+  /** Colour, composition, width, size: what the buyer must match. */
+  details: string;
+  supplier: string;
+  unit: string;
+  /** Quantity for all garments of each size (null: not known from the pattern). */
+  perSize: (number | null)[];
+  /** All sizes, before wastage. */
+  needed: number | null;
+  /** With wastage, rounded up to what can be bought. */
+  toBuy: number | null;
+  status: 'specified' | 'to_be_specified';
+}
+
+/** What to buy for the whole production order (ADR-126). */
+export interface ProductionBom {
+  sizes: string[];
+  quantities: number[];
+  garments: number;
+  wastagePct: number;
+  rows: ProductionBomRow[];
+  /** Ordered sizes that are not in this tech pack (nothing is counted for them). */
+  notCounted: string[];
+  /** Order number, buyer, factory, dates, notes. */
+  facts: { label: string; value: string }[];
+}
+
+/** "1.25 m" → 1.25 m; "8 pcs" → 8 pc; "1 × 18 cm" → 1 pc; "—", "cut" → unknown. */
+function parseQty(text: string): { n: number; unit: string } | null {
+  const m = /^([\d.]+)\s*(×|m\b|pcs?\b|pair\b)?/.exec(text.trim());
+  if (!m) return null;
+  const n = Number(m[1]);
+  if (!Number.isFinite(n)) return null;
+  return { n, unit: m[2] === 'm' ? 'm' : m[2] === 'pair' ? 'pair' : 'pc' };
+}
+
+const day = (iso: string) =>
+  new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+
+/** The bill of materials of the production order, from the single-garment one. */
+export function productionBom(
+  state: GarmentDesignState,
+  bom: { sizes: string[]; rows: MaterialBomRow[] },
+): ProductionBom {
+  const prod = state.materialChoice?.production ?? {};
+  const order = state.materialChoice?.order ?? {};
+  const wastagePct = order.wastagePct ?? 0;
+  const quantities = bom.sizes.map((s) => prod[s] ?? 0);
+  const rows = bom.rows.map((r): ProductionBomRow => {
+    const one = r.perSize.map(parseQty);
+    const unit = one.find((q) => q)?.unit ?? '';
+    const perSize = one.map((q, i) =>
+      quantities[i] === 0 ? 0 : q ? round2(q.n * quantities[i]!) : null,
+    );
+    const known = !!unit && perSize.every((q) => q !== null);
+    const needed = known ? round2(perSize.reduce<number>((a, q) => a + q!, 0)) : null;
+    const extra = needed === null ? null : needed * (1 + wastagePct / 100);
+    return {
+      type: r.type,
+      name: r.name,
+      details: r.buyNotes ?? r.notes,
+      supplier: r.supplier,
+      unit,
+      perSize,
+      needed,
+      // Fabric and trims to the next 10 cm, counted items to the next whole one.
+      toBuy:
+        extra === null
+          ? null
+          : unit === 'm'
+            ? Math.ceil(round2(extra) * 10 - 1e-6) / 10
+            : Math.ceil(round2(extra)),
+      status: r.status,
+    };
+  });
+  return {
+    sizes: bom.sizes,
+    quantities,
+    garments: quantities.reduce((a, b) => a + b, 0),
+    wastagePct,
+    rows,
+    notCounted: Object.entries(prod)
+      .filter(([s, n]) => n > 0 && !bom.sizes.includes(s))
+      .map(([s]) => s),
+    facts: [
+      { label: 'Order no.', value: order.orderNo },
+      { label: 'Buyer', value: order.buyer },
+      { label: 'Factory', value: order.factory },
+      { label: 'Order date', value: order.orderDate ? day(order.orderDate) : null },
+      { label: 'Delivery date', value: order.deliveryDate ? day(order.deliveryDate) : null },
+      { label: 'Notes', value: order.notes },
+    ].flatMap((f) => (f.value ? [{ label: f.label, value: f.value }] : [])),
   };
 }
 
@@ -349,7 +531,16 @@ export function materialsBom(
                 : /size/i.test(m.name)
                   ? 'Centre back, under the main label'
                   : 'Centre back neck'
-              : '—';
+              : partNames(m) || '—';
+    const what = [
+      m.composition,
+      m.widthCm ? `${m.widthCm} cm wide` : null,
+      m.size,
+      m.type === 'zip' && state.materialChoice?.zipLengthCm
+        ? `${state.materialChoice.zipLengthCm} cm long`
+        : null,
+      m.colorName,
+    ].filter(Boolean);
     return {
       materialId: m.id,
       type: m.type,
@@ -360,17 +551,11 @@ export function materialsBom(
       supplier: [m.supplier, m.article].filter(Boolean).join(', '),
       price:
         m.price !== null
-          ? `${m.currency ?? ''} ${m.price.toFixed(2)}${PER[m.type] ? `/${PER[m.type]}` : ''}`.trim()
+          ? `${m.currency ?? DEFAULT_CURRENCY} ${m.price.toFixed(2)}${PER[m.type] ? `/${PER[m.type]}` : ''}`
           : '',
       status: 'specified',
       notes: [
-        m.composition,
-        m.widthCm ? `${m.widthCm} cm wide` : null,
-        m.size,
-        m.type === 'zip' && state.materialChoice?.zipLengthCm
-          ? `${state.materialChoice.zipLengthCm} cm long`
-          : null,
-        m.colorName,
+        ...what,
         layout
           ? `${layout.pieceCount} pieces, ${Math.round(layout.efficiency * 100)} % used`
           : null,
@@ -378,6 +563,7 @@ export function materialsBom(
       ]
         .filter(Boolean)
         .join(' · '),
+      buyNotes: [...what, m.note].filter(Boolean).join(' · '),
     };
   });
   // Layouts of pieces with no material chosen (main fabric, lining, interfacing): their metres.
@@ -413,6 +599,7 @@ export function materialsBom(
       price: '',
       status: 'to_be_specified',
       notes: 'To be specified before production.',
+      buyNotes: '',
     });
   }
   return { sizes, rows };
@@ -429,6 +616,8 @@ export interface TechPackV2Options {
   cuttingLayout?: boolean;
   /** Include the costing table (default: yes). */
   withCosting?: boolean;
+  /** Add the body measurements of every size (ADR-126). */
+  bodyMeasurements?: boolean;
   /** The look on the cover (asset id of its front view) and its name. */
   look?: { assetId: string; title: string } | null;
   /** No look: the coloured flat on the cover. */
@@ -451,20 +640,15 @@ export function buildDocumentV2(input: TechPackInput, opts: TechPackV2Options): 
   );
   const sz = base.sizing ?? null;
   const pt = base.pattern ?? null;
-  const fabrics = [
-    ...new Set((state.materials ?? []).filter((m) => m.type === 'fabric').map((m) => m.name)),
-  ];
   const facts = [
     { label: 'Style no.', value: input.header.designDisplayId || '—' },
     { label: 'Garment', value: base.header.garmentLabel },
     { label: 'Season', value: '—' },
-    { label: 'Revision', value: input.header.revisionLabel || '—' },
     {
       label: 'Base size',
       value: sz ? `${sz.standard} ${sz.baseSize}` : (pt?.size ?? '—'),
     },
     { label: 'Sizes', value: sz ? sz.sizes.join(', ') : (pt?.size ?? '—') },
-    { label: 'Fabric', value: fabrics.join(', ') || 'To be specified' },
     { label: 'Designer', value: opts.designerName || '—' },
     {
       label: 'Date',
@@ -514,6 +698,8 @@ export function buildDocumentV2(input: TechPackInput, opts: TechPackV2Options): 
       }),
     },
     materialsBom: bom,
+    productionBom: productionBom(state, bom),
+    bodyMeasurements: opts.bodyMeasurements === true,
     fabricMarkers: layouts,
     ...(opts.withCosting !== false
       ? {

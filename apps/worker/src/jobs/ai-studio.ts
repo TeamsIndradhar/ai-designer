@@ -60,6 +60,7 @@ import {
   fabricDesignPrompt,
   type FabricSuggestions,
   photoToSketchPrompt,
+  promptToSketchPrompt,
   suggestFromFabric,
   patternSection,
   patternFlatViews,
@@ -585,7 +586,11 @@ export function designAnalysisHandler(deps: AiStudioDeps): JobHandler {
       await ctx.heartbeat();
     };
     // prepare (+ photo/fabric → sketch) + read + finish
-    const steps = stepper(ctx, row.mode === 'sketch' ? 2 : row.mode === 'photo' ? 3 : 4, stage);
+    const steps = stepper(
+      ctx,
+      row.mode === 'sketch' ? 2 : row.mode === 'photo' || row.mode === 'prompt' ? 3 : 4,
+      stage,
+    );
     try {
       await steps.next('Preparing your images');
       const inputs = row.inputs as { assetId: string; role: string; fileName: string | null }[];
@@ -673,6 +678,36 @@ export function designAnalysisHandler(deps: AiStudioDeps): JobHandler {
         await finishSketch(sketch, { generated: { sketchAssetId } });
         return { family: sketch.spec.family, from: 'photo' };
       }
+      if (row.mode === 'prompt') {
+        // ADR-124: the words become a line sketch, which is then read like an uploaded one.
+        await steps.next('Drawing a line sketch from your description');
+        const drawn = await provider.generateImage({
+          task: 'image_line_sketch',
+          prompt: promptToSketchPrompt({
+            description: row.notes ?? '',
+            garmentHint: row.garmentHint,
+            audience: row.audience,
+          }),
+          referenceImages: [],
+          aspect: 'portrait',
+        });
+        const png = await toPng(drawn.image.data);
+        const sketchAssetId = await keep(png, 'line-sketch');
+        await steps.next('Reading the sketch');
+        const sketch = await readSketch(
+          {
+            images: [asImage(png, 'line sketch')],
+            labels: ['line sketch'],
+            garmentHint: row.garmentHint,
+            audience: audienceOf(row.audience),
+            size: row.size,
+            notes: row.notes,
+          },
+          { provider, progress: stage },
+        );
+        await finishSketch(sketch, { generated: { sketchAssetId } });
+        return { family: sketch.spec.family, from: 'prompt' };
+      }
       if (row.mode === 'fabric') {
         const prev = row.result as (FabricSuggestions & { chosen?: number | null }) | null;
         const chosen = prev?.chosen ?? null;
@@ -707,7 +742,7 @@ export function designAnalysisHandler(deps: AiStudioDeps): JobHandler {
         await steps.next(`Designing the ${s.title.toLowerCase()} in your fabric`);
         const design = await provider.generateImage({
           task: 'image_fabric_design',
-          prompt: fabricDesignPrompt(s, prev.fabric),
+          prompt: fabricDesignPrompt(s, prev.fabric, row.notes),
           referenceImages: images.map((i, n) => ({
             ...i.image,
             label: n === 0 ? 'fabric swatch' : `fabric photo ${n + 1}`,
@@ -719,7 +754,7 @@ export function designAnalysisHandler(deps: AiStudioDeps): JobHandler {
         await steps.next('Drawing the line sketch');
         const drawn = await provider.generateImage({
           task: 'image_line_sketch',
-          prompt: designToSketchPrompt(s),
+          prompt: designToSketchPrompt(s, row.notes),
           referenceImages: [asImage(designPng, 'design picture')],
           aspect: 'portrait',
         });
@@ -733,7 +768,10 @@ export function designAnalysisHandler(deps: AiStudioDeps): JobHandler {
             garmentHint: `${s.title} (${s.garmentType.replaceAll('_', ' ')})`,
             audience: s.audience,
             size: row.size,
-            notes: s.styleDetails.length ? `Details: ${s.styleDetails.join('; ')}` : row.notes,
+            notes:
+              [s.styleDetails.length ? `Details: ${s.styleDetails.join('; ')}` : null, row.notes]
+                .filter(Boolean)
+                .join('. ') || null,
           },
           { provider, progress: stage },
         );
@@ -942,6 +980,8 @@ interface TechPackOptions {
   kind?: 'techpack' | 'body' | 'details';
   cuttingLayout?: boolean;
   costing?: boolean;
+  /** Also the body measurements of every size (ADR-126). */
+  bodyMeasurements?: boolean;
   toBeSpecified?: string[];
   cover?: { lookId: string; lookDisplayId: string; assetId: string } | null;
   designerName?: string | null;
@@ -1351,7 +1391,14 @@ async function printPdf(
       (img) => (img.assetId ? (dataUris.get(img.assetId) ?? null) : null),
       (id) => dataUris.get(id) ?? null,
     );
-    const footer = `${options.designDisplayId ?? ''} · ${options.revisionLabel ?? ''} · ${options.projectName ?? ''}`;
+    // No revision on the tech pack's pages (owner request, ADR-126): it is named under the cutting list.
+    const footer = [
+      options.designDisplayId,
+      options.kind === 'techpack' ? null : options.revisionLabel,
+      options.projectName,
+    ]
+      .filter(Boolean)
+      .join(' · ');
     const header = `${options.designName ?? 'Design'} — ${
       doc.kind === 'body'
         ? 'body measurements'
@@ -1584,6 +1631,7 @@ async function buildOnly(
       toBeSpecified: options.toBeSpecified ?? [],
       cuttingLayout: options.cuttingLayout !== false,
       withCosting: options.costing !== false,
+      bodyMeasurements: options.bodyMeasurements === true,
       look: look ? { assetId: look.assetId, title: look.lookDisplayId } : null,
       flatSvg: flats[0]?.svg ?? null,
       designerName: options.designerName ?? null,

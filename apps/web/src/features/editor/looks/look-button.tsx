@@ -25,6 +25,7 @@ import { toApiError } from '@/lib/api/errors';
 import { queryKeys } from '@/lib/query/keys';
 import { cn } from '@/lib/utils';
 
+import { TopLabel } from '../components/top-label';
 import { useMaterials } from '../patterns/materials-panel';
 import { usePatternRightTab } from '../patterns/pattern-right-panel';
 import { useSetMaterials } from '../patterns/pattern-ui';
@@ -69,9 +70,11 @@ export function LookButton() {
         variant="outline"
         className="h-7 gap-1 px-2 text-xs"
         onClick={() => setOpen(true)}
+        aria-label="Preview look"
+        title="Preview look: the garment on a model or as a line sketch"
         data-testid="look-button"
       >
-        <ShirtIcon aria-hidden /> Preview look
+        <ShirtIcon aria-hidden /> <TopLabel>Preview look</TopLabel>
       </Button>
       {open ? <LookDialog onClose={() => setOpen(false)} /> : null}
     </>

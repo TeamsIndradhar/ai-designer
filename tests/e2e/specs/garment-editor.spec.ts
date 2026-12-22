@@ -1,7 +1,14 @@
 import { expect, test } from '@playwright/test';
 
 import { createVerifiedAccount, resetRateLimits } from '../support/accounts.js';
-import { createOrganizationInOnboarding, submitSignIn, openCategory } from '../support/ui.js';
+import {
+  createOrganizationInOnboarding,
+  submitSignIn,
+  openCategory,
+  zoomFit,
+  sideTab,
+  expectLastChange,
+} from '../support/ui.js';
 
 /**
  * Garment-aware editor (ADR-073): start a three-piece suit from garment blocks (no sketch, no AI),
@@ -32,6 +39,7 @@ test('garment blocks → tabs per garment, part library, right-click menu, print
 
   // 1. From garment blocks: a three-piece suit for men, no sketch.
   await page.getByTestId('start-blocks').click();
+  await page.getByTestId('garment-library-standard').click();
   const start = page.getByTestId('block-start');
   await start.getByTestId('block-set').filter({ hasText: 'Three-piece suit' }).click();
   await expect(start.getByTestId('block-shirt')).toHaveAttribute('aria-pressed', 'true');
@@ -71,7 +79,7 @@ test('garment blocks → tabs per garment, part library, right-click menu, print
   await expect.poll(() => pieces.count()).toBe(shirtCount);
 
   // 3. Part library: click the shirt collar → collar styles → Mandarin.
-  await page.getByTestId('zoom-fit').click();
+  await zoomFit(page);
   const collar = (
     await pieces.evaluateAll((els) => els.map((e) => e.getAttribute('data-piece-name') ?? ''))
   ).find((n) => /collar/i.test(n))!;
@@ -85,11 +93,11 @@ test('garment blocks → tabs per garment, part library, right-click menu, print
   await page.mouse.up();
   // S3: selecting a piece offers its measurements or the library, in the sidebar (no pop-up).
   await expect(page.getByTestId('part-library')).toHaveCount(0);
-  await page.getByTestId('piece-change-library').click();
+  await sideTab(page, 'library', 'piece').click();
   const lib = page.getByTestId('pattern-library').getByTestId('library-part-collar');
   await expect(lib.getByTestId('library-part-toggle')).toHaveAttribute('aria-expanded', 'true');
   await lib.getByTestId('library-option').filter({ hasText: 'Mandarin' }).click();
-  await expect(page.getByText('Collar collar: Mandarin').first()).toBeVisible();
+  await expectLastChange(page, 'Collar collar: Mandarin');
 
   // 4. Right-click a piece: a menu for that piece.
   const front = (
@@ -106,7 +114,7 @@ test('garment blocks → tabs per garment, part library, right-click menu, print
   await expect(menu).toContainText('Rotate 90° right');
   await menu.getByTestId('context-item').filter({ hasText: 'Rotate 90° right' }).click();
   await expect(menu).toHaveCount(0);
-  await expect(page.getByText(`Rotate ${front} +90°`).first()).toBeVisible();
+  await expectLastChange(page, `Rotate ${front} +90°`);
   // Right-click empty canvas: canvas actions.
   const box = (await canvas.boundingBox())!;
   await page.mouse.click(box.x + box.width - 10, box.y + box.height - 10, { button: 'right' });

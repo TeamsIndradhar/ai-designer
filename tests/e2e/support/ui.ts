@@ -53,26 +53,24 @@ export async function enableFlags(page: Page, ...names: string[]): Promise<void>
   }, names);
 }
 
-/**
- * Generate menu → Tech pack (owner request R7): open the dialog, skip every missing material and
- * use the coloured flat on the cover when there is no look. Returns the dialog.
- */
+/** Generate → tech pack with cost (ADR-126): the one set-up screen, filled in. Returns the dialog. */
 export async function openTechPackDialog(page: Page) {
   await page.getByTestId('generate-menu').click();
-  await page.getByTestId('techpack-button').click();
-  const dialog = page.getByRole('dialog', { name: 'Generate tech pack' });
+  await page.getByTestId('menu-quick-techpack').click();
+  const dialog = page.getByTestId('techpack-setup');
   await expect(dialog).toBeVisible();
   return dialog;
 }
 
-export async function skipMissingAndUseFlat(page: Page) {
-  const dialog = page.getByRole('dialog', { name: 'Generate tech pack' });
-  const skips = dialog.locator('[data-testid^="tp-skip-"]');
-  const n = await skips.count();
-  for (let i = 0; i < n; i++) await skips.nth(i).check();
-  const flat = dialog.getByTestId('tp-cover-flat');
-  if (await flat.count()) await flat.check();
+/** Everything on the canvas in view (the 0 key; the strip has no zoom buttons, ADR-127). */
+export async function zoomFit(page: Page): Promise<void> {
+  await page.getByTestId('pattern-cad').focus();
+  await page.keyboard.press('0');
 }
+
+/** A tab of the pattern editor's sidebar (ADR-127): the highlighted piece's group, or the garment's. */
+export const sideTab = (page: Page, id: string, scope: 'piece' | 'garment' = 'garment') =>
+  page.getByTestId(`tab-${scope}-${id}`);
 
 /** Opens a tool group of the pattern editor: in the bar, or under “More tools” (S1). */
 export async function openCategory(page: Page, id: string): Promise<void> {
@@ -90,7 +88,14 @@ export async function openCategory(page: Page, id: string): Promise<void> {
  * nothing may be selected for the garment-wide tabs to show.
  */
 export async function openConfigSection(page: Page, section: 'size' | 'style'): Promise<void> {
-  await page.getByRole('tab', { name: 'Global configuration', exact: true }).click();
+  await sideTab(page, 'configuration').click();
   const box = page.getByTestId(`config-${section}`);
   if ((await box.getAttribute('open')) === null) await box.locator('summary').click();
 }
+
+/** The last change is named on the Undo button (the log at the bottom is gone, 2026-12-22). */
+export const expectLastChange = async (page: Page, label: string) => {
+  await page.getByRole('button', { name: 'Undo', exact: true }).hover();
+  await expect(page.getByRole('tooltip')).toContainText(label);
+  await page.mouse.move(5, 5);
+};

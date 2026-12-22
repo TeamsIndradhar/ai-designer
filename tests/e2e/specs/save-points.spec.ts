@@ -1,7 +1,12 @@
 import { expect, test } from '@playwright/test';
 
 import { createVerifiedAccount, resetRateLimits } from '../support/accounts.js';
-import { createOrganizationInOnboarding, submitSignIn } from '../support/ui.js';
+import {
+  createOrganizationInOnboarding,
+  submitSignIn,
+  zoomFit,
+  openCategory,
+} from '../support/ui.js';
 
 /**
  * Save points (owner request R2, ADR-094): Ctrl+S makes a save point; after a reload undo still
@@ -55,8 +60,8 @@ test('save points: Ctrl+S, undo after a reload, restore and undo the restore (AD
   const saved = () =>
     expect(page.locator('[data-save-status]').first()).toHaveAttribute('data-save-status', 'saved');
   const addNote = async (text: string, fy: number) => {
-    await page.getByTestId('zoom-fit').click();
-    await page.getByTestId('category-details').click();
+    await zoomFit(page);
+    await openCategory(page, 'details');
     await page.getByTestId('tool-note').click();
     const b = (await canvas
       .locator('[data-piece-name="Back"] [data-testid="cut-line"]')
@@ -75,7 +80,7 @@ test('save points: Ctrl+S, undo after a reload, restore and undo the restore (AD
   await saved();
   await page.getByTestId('pattern-cad').focus();
   await page.keyboard.press('Control+s');
-  await page.getByRole('tab', { name: 'History' }).click();
+  await page.getByTestId('history-button').click();
   // Automatic save points off here (a reload could make an "on leaving" one); the one made
   // before a restore is the server's and stays.
   await page.getByTestId('save-points-auto').uncheck();
@@ -83,6 +88,7 @@ test('save points: Ctrl+S, undo after a reload, restore and undo the restore (AD
   await expect(points).toHaveCount(1);
   await expect(points.first()).toHaveAttribute('data-auto', 'false');
   await expect(points.first().getByTestId('save-point-name-text')).toContainText(' — ');
+  await page.keyboard.press('Escape');
 
   // More work, then a reload: undo still steps back (history rebuilt from the server).
   await addNote('Topstitch hem', 0.7);
@@ -100,7 +106,7 @@ test('save points: Ctrl+S, undo after a reload, restore and undo the restore (AD
   await saved();
 
   // Compare, then restore the save point: back to one note, as one undoable step.
-  await page.getByRole('tab', { name: 'History' }).click();
+  await page.getByTestId('history-button').click();
   const first = page.locator('[data-testid="save-point"][data-auto="false"]');
   await first.getByTestId('save-point-compare').click();
   await expect(first.getByTestId('save-point-diff')).toContainText(/Marks: (\d+) then, \d+ now/);

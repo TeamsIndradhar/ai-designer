@@ -168,13 +168,15 @@ export class AnalysisService implements OnModuleInit {
         );
       inputs.push({ assetId: asset.id, role: input.role, fileName: asset.fileName });
     }
-    const max = { sketch: 4, photo: 4, fabric: 3, images: 10 }[body.mode];
+    const max = { sketch: 4, photo: 4, fabric: 3, images: 10, prompt: 0 }[body.mode];
     if (body.inputs.length > max)
       throw new AppError(
         'VALIDATION_FAILED',
-        body.mode === 'fabric'
-          ? 'Upload one fabric (and up to 2 more photos of it)'
-          : `Upload one ${body.mode === 'photo' ? 'photo' : 'sketch'} (and up to 3 more views of it)`,
+        body.mode === 'prompt'
+          ? 'A design from a prompt takes no images'
+          : body.mode === 'fabric'
+            ? 'Upload one fabric (and up to 2 more photos of it)'
+            : `Upload one ${body.mode === 'photo' ? 'photo' : 'sketch'} (and up to 3 more views of it)`,
         { issues: [{ path: 'inputs', message: 'Too many images', code: 'too_many' }] },
       );
     // AI calls: sketch = two reading passes (classify, checklist — ADR-061); photo = the line
@@ -183,6 +185,7 @@ export class AnalysisService implements OnModuleInit {
       sketch: [2, ['image_analysis']] as const,
       photo: [3, ['image_generation', 'image_analysis']] as const,
       fabric: [1, ['image_analysis']] as const,
+      prompt: [3, ['image_generation', 'image_analysis']] as const,
       images: [2, ['garment_reconstruction']] as const,
     }[body.mode];
     const provider = await this.ai.preflight(ctx, body.provider, calls, operations);
@@ -296,7 +299,12 @@ export class AnalysisService implements OnModuleInit {
       throw new AppError('INVALID_STATE_TRANSITION', 'The analysis has not finished', {
         status: row.status,
       });
-    if (row.mode === 'sketch' || row.mode === 'photo' || row.mode === 'fabric') {
+    if (
+      row.mode === 'sketch' ||
+      row.mode === 'photo' ||
+      row.mode === 'fabric' ||
+      row.mode === 'prompt'
+    ) {
       const kind = (row.result as { mode?: string }).mode;
       if (kind !== 'sketch')
         throw new AppError(
@@ -812,7 +820,7 @@ export class AnalysisService implements OnModuleInit {
       notes: row.notes,
       garmentHint: row.garmentHint,
       audience: row.audience,
-      mode: (['sketch', 'photo', 'fabric'].includes(row.mode)
+      mode: (['sketch', 'photo', 'fabric', 'prompt'].includes(row.mode)
         ? row.mode
         : 'images') as Analysis['mode'],
       size: row.size,

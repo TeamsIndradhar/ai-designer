@@ -16,6 +16,8 @@ export type PatternSideTab =
   | 'library'
   | 'sketch'
   | 'configuration'
+  /** Fabric has its own tab, apart from the other materials (ADR-125). */
+  | 'fabric'
   | 'materials'
   | 'looks'
   | 'generated'
@@ -25,6 +27,12 @@ export type PatternSideTab =
   /** U2: the selected piece's changes in this session. */
   | 'changes';
 export const usePatternSideTab = createTabStore<PatternSideTab>('pieces');
+
+/** Which half of the sidebar is open: the selected piece's tabs, or the whole garment's (ADR-127). */
+export type SideScope = 'piece' | 'garment';
+export const useSideScope = create<{ scope: SideScope; setScope: (s: SideScope) => void }>(
+  (set) => ({ scope: 'garment', setScope: (scope) => set({ scope }) }),
+);
 /** The same store under its earlier name (the left panel's tabs). */
 export const usePatternLeftTab = usePatternSideTab;
 

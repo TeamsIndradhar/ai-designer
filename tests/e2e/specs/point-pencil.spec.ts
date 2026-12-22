@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 import { createVerifiedAccount, resetRateLimits } from '../support/accounts.js';
-import { createOrganizationInOnboarding, submitSignIn } from '../support/ui.js';
+import { createOrganizationInOnboarding, submitSignIn, zoomFit } from '../support/ui.js';
 
 /**
  * Point pencil (owner request R6, ADR-095; mouse and suggestions ADR-099): a click drops
@@ -59,7 +59,7 @@ test('point pencil: fitted U and V, editable points, reading switch (ADR-095)', 
       .first()
       .boundingBox())!;
   const zoomOn = async (name: string) => {
-    await page.getByTestId('zoom-fit').click();
+    await zoomFit(page);
     const b = await box(name);
     await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
     for (let i = 0; i < 3; i++) {

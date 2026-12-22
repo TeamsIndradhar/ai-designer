@@ -7,7 +7,13 @@ import {
   UNSUPPORTED_SUGGESTION_LABEL,
 } from '@ai-designer/design-ai';
 import { type PatternSpec, patternSpecSchema } from '@ai-designer/garment-model';
-import { draftPattern, draftToState, seamChecks } from '@ai-designer/pattern-model';
+import {
+  draftPattern,
+  draftToState,
+  GARMENT_TYPE_LABEL,
+  garmentTypeOf,
+  seamChecks,
+} from '@ai-designer/pattern-model';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ScissorsIcon } from 'lucide-react';
 import { useRouter } from 'next/navigation';
@@ -24,7 +30,7 @@ import { newIdempotencyKey } from '@/features/designs/api';
 import { useOrganization } from '@/features/organizations/organization-provider';
 import { PatternPreview } from '@/features/patterns/cad/pattern-preview';
 import { GarmentStyleForms } from '@/features/patterns/garment-forms';
-import { FAMILY_LABEL, type Unit } from '@/features/patterns/options';
+import { type Unit } from '@/features/patterns/options';
 import { ChecksList, GarmentBasics, UnitToggle } from '@/features/patterns/pattern-forms';
 import { useFlag } from '@/lib/flags';
 import { queryKeys } from '@/lib/query/keys';
@@ -210,13 +216,19 @@ export function SketchReview({
               <Badge variant="outline">
                 {spec.garments.length
                   ? `Set of ${spec.garments.length + 1}`
-                  : FAMILY_LABEL[result.spec.family]}
+                  : GARMENT_TYPE_LABEL[garmentTypeOf(spec)]}
               </Badge>
               {reading.audience ? <Badge variant="outline">{reading.audience}</Badge> : null}
               <span className="text-[12px] text-muted-foreground">
                 confidence {Math.round(reading.confidence * 100)}%
               </span>
             </div>
+            {analysis.notes ? (
+              <div className="rounded-md bg-muted p-2 text-[12px]" data-testid="custom-prompt">
+                <div className="font-medium">Your prompt</div>
+                {analysis.notes}
+              </div>
+            ) : null}
             {reading.description ? <p>{reading.description}</p> : null}
             {reading.unsupported?.length ? (
               <div
@@ -278,10 +290,10 @@ export function SketchReview({
         </aside>
         <div className="flex min-w-0 flex-col gap-4">
           <section
-            className="flex flex-col gap-3 rounded-lg border p-3"
-            aria-label="Pattern options"
+            className="flex flex-col gap-4 rounded-lg border p-4"
+            aria-label="Garment details"
           >
-            <h2 className="text-sm font-semibold">Pattern options</h2>
+            <h2 className="text-sm font-semibold">Step 4 — Garment details</h2>
             <p className="text-[12px] text-muted-foreground">
               Options marked <span className="rounded bg-primary/10 px-1 text-primary">sketch</span>{' '}
               were read from your drawing;{' '}
@@ -330,7 +342,8 @@ export function SketchReview({
               seams match. You see and change them in the editor.
             </p>
           )}
-          <section className="flex flex-wrap items-end gap-3">
+          <section className="flex flex-wrap items-end gap-3 rounded-lg border p-4">
+            <h2 className="w-full text-sm font-semibold">Step 5 — Name it and open the editor</h2>
             <div className="flex flex-1 flex-col gap-1.5">
               <Label htmlFor="design-name">Design name</Label>
               <Input

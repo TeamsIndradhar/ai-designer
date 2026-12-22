@@ -6,6 +6,7 @@ import {
   enableFlags,
   submitSignIn,
   openCategory,
+  zoomFit,
 } from '../support/ui.js';
 
 /**
@@ -37,6 +38,7 @@ async function newShirt(page: Page) {
   await page.getByRole('tab', { name: 'Designs' }).click();
   await page.getByRole('link', { name: 'New design with AI' }).first().click();
   await page.getByTestId('start-blocks').click();
+  await page.getByTestId('garment-library-standard').click();
   // The shirt is picked to begin with.
   await page.getByTestId('block-start').getByTestId('block-create').click();
   await expect(page.getByTestId('pattern-workspace')).toBeVisible({ timeout: 30_000 });
@@ -48,7 +50,7 @@ test('pairs, one side only, joined pieces follow, same trim on the matching seam
   test.setTimeout(180_000);
   await newShirt(page);
   const canvas = page.getByTestId('pattern-canvas');
-  await page.getByTestId('zoom-fit').click();
+  await zoomFit(page);
   await page.getByTestId('flat-close').click();
   const piece = async (name: string) =>
     (await canvas
@@ -114,7 +116,7 @@ test('pairs, one side only, joined pieces follow, same trim on the matching seam
   await page.getByTestId('flat-close').click();
 
   // A trim on the front hem: the back hem is offered (and ticked) for the same trim.
-  await page.getByTestId('zoom-fit').click();
+  await zoomFit(page);
   await page.getByTestId('category-sketch').click();
   await page.getByTestId('tool-sketch-trim').click();
   await page.getByTestId('trim-kind').selectOption('piping');

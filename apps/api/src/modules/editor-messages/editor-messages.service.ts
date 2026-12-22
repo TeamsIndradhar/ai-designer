@@ -61,7 +61,9 @@ export class EditorMessagesService {
         });
         const ids = open
           .filter((m) =>
-            ((m.pieceIds as string[] | null) ?? []).some((p) => body.replaces!.pieceIds.includes(p)),
+            ((m.pieceIds as string[] | null) ?? []).some((p) =>
+              body.replaces!.pieceIds.includes(p),
+            ),
           )
           .map((m) => m.id);
         if (ids.length)

@@ -2,12 +2,11 @@
 
 import { type Layer, LayerFabrics, type PatternSpec } from '@ai-designer/garment-model';
 import { bodyPieces, draftPattern } from '@ai-designer/pattern-model';
-import { PlusIcon, Trash2Icon } from 'lucide-react';
 import { useMemo } from 'react';
 
-import { Button } from '@/components/ui/button';
-import { Label } from '@/components/ui/label';
 import { SimpleSelect } from '@/components/ui/select';
+
+import { OptionCard, OptionCell } from './pattern-forms';
 
 const KIND_LABEL: Record<Layer['kind'], string> = {
   underskirt: 'Underskirt',
@@ -60,9 +59,33 @@ const NEW: Record<Layer['kind'], Layer> = {
   },
 };
 
+export const YES_NO = [
+  { value: 'yes', label: 'Yes' },
+  { value: 'no', label: 'No' },
+];
+
 type Opt = { value: string; label: string };
 const opts = (o: Record<string, string>): Opt[] =>
   Object.entries(o).map(([value, label]) => ({ value, label }));
+
+/** The layers a garment has, and the ones it could still get. */
+export function splitLayers(spec: PatternSpec): { used: Layer['kind'][]; unused: Layer['kind'][] } {
+  const layers = spec.style.layers ?? [];
+  const skirted =
+    spec.family === 'skirt' ||
+    (spec.family === 'dress' && spec.style.waistSeam) ||
+    (spec.family === 'top' && spec.style.topType === 'kurta' && spec.style.skirt === 'kali');
+  const upper = spec.family !== 'skirt' && spec.family !== 'trousers';
+  const kinds = (Object.keys(KIND_LABEL) as Layer['kind'][]).filter((k) =>
+    k === 'cape' ? upper : k === 'drape' ? true : skirted,
+  );
+  const has = (k: Layer['kind']) => layers.some((l) => l.kind === k);
+  return {
+    used: layers.map((l) => l.kind),
+    // The engine takes at most three layers.
+    unused: layers.length >= 3 ? [] : kinds.filter((k) => !has(k)),
+  };
+}
 
 /**
  * Layers of a garment (G6, ADR-112): an underskirt, an overskirt and a cape, each with its own
@@ -70,24 +93,17 @@ const opts = (o: Record<string, string>): Opt[] =>
  */
 export function LayersForm({
   spec,
+  part,
   onChange,
   disabled,
 }: {
   spec: PatternSpec;
+  part: 'used' | 'unused';
   onChange: (next: PatternSpec, label: string) => void;
-  disabled?: boolean;
+  disabled?: boolean | undefined;
 }) {
   const layers = spec.style.layers ?? [];
   const bodies = useMemo(() => bodyPieces(draftPattern(spec)), [spec]);
-  const skirted =
-    spec.family === 'skirt' ||
-    (spec.family === 'dress' && spec.style.waistSeam) ||
-    (spec.family === 'top' && spec.style.topType === 'kurta' && spec.style.skirt === 'kali');
-  const upper = spec.family !== 'skirt' && spec.family !== 'trousers';
-  const kinds = (Object.keys(KIND_LABEL) as Layer['kind'][]).filter((k) =>
-    k === 'cape' ? upper : k === 'drape' ? bodies.length > 0 : skirted,
-  );
-  if (!kinds.length && !layers.length) return null;
   const set = (next: Layer[], label: string) => {
     const style = { ...spec.style };
     if (next.length) style.layers = next;
@@ -107,8 +123,7 @@ export function LayersForm({
     options: Opt[],
     value: string,
   ) => (
-    <div className="flex flex-col gap-1">
-      <Label className="text-[12px]">{label}</Label>
+    <OptionCell label={label}>
       <SimpleSelect
         aria-label={`${KIND_LABEL[l.kind]} ${label.toLowerCase()}`}
         value={value}
@@ -122,30 +137,43 @@ export function LayersForm({
         }
         options={options}
       />
-    </div>
+    </OptionCell>
   );
+  const toggle = (k: Layer['kind'], on: boolean) => (
+    <OptionCell key={k} label={part === 'used' ? 'In this garment' : KIND_LABEL[k]}>
+      <SimpleSelect
+        aria-label={KIND_LABEL[k]}
+        data-testid={`layer-${k}`}
+        value={on ? 'yes' : 'no'}
+        disabled={!!disabled || (k === 'drape' && !bodies.length)}
+        onValueChange={(v) => {
+          if ((v === 'yes') === on) return;
+          if (v === 'no')
+            set(
+              layers.filter((l) => l.kind !== k),
+              `Remove the ${KIND_LABEL[k].toLowerCase()}`,
+            );
+          else
+            set(
+              [
+                ...layers,
+                k === 'drape' && bodies[0]
+                  ? ({ ...NEW.drape, piece: bodies[0].template } as Layer)
+                  : NEW[k],
+              ],
+              `Add ${KIND_LABEL[k].toLowerCase()}`,
+            );
+        }}
+        options={YES_NO}
+      />
+    </OptionCell>
+  );
+  if (part === 'unused') return <>{splitLayers(spec).unused.map((k) => toggle(k, false))}</>;
   return (
-    <section className="flex flex-col gap-1.5" data-testid="layers-form">
-      <h4 className="text-[12px] font-semibold">Layers</h4>
+    <>
       {layers.map((l, i) => (
-        <div key={l.kind} className="grid grid-cols-2 gap-2 rounded-md border p-2">
-          <div className="col-span-2 flex items-center justify-between">
-            <span className="text-[12px] font-medium">{KIND_LABEL[l.kind]}</span>
-            <Button
-              size="icon-sm"
-              variant="ghost"
-              aria-label={`Remove the ${KIND_LABEL[l.kind].toLowerCase()}`}
-              disabled={disabled}
-              onClick={() =>
-                set(
-                  layers.filter((_, j) => j !== i),
-                  `Remove the ${KIND_LABEL[l.kind].toLowerCase()}`,
-                )
-              }
-            >
-              <Trash2Icon />
-            </Button>
-          </div>
+        <OptionCard key={l.kind} title={KIND_LABEL[l.kind]}>
+          {toggle(l.kind, true)}
           {field(
             i,
             l,
@@ -240,35 +268,8 @@ export function LayersForm({
               )}
             </>
           ) : null}
-        </div>
+        </OptionCard>
       ))}
-      <div className="flex flex-wrap gap-1.5">
-        {kinds
-          .filter((k) => !layers.some((l) => l.kind === k))
-          .map((k) => (
-            <Button
-              key={k}
-              size="sm"
-              variant="outline"
-              className="h-6 gap-1 px-2 text-xs"
-              disabled={disabled || layers.length >= 3}
-              data-testid={`add-layer-${k}`}
-              onClick={() =>
-                set(
-                  [
-                    ...layers,
-                    k === 'drape' && bodies[0]
-                      ? ({ ...NEW.drape, piece: bodies[0].template } as Layer)
-                      : NEW[k],
-                  ],
-                  `Add ${KIND_LABEL[k].toLowerCase()}`,
-                )
-              }
-            >
-              <PlusIcon /> {KIND_LABEL[k]}
-            </Button>
-          ))}
-      </div>
-    </section>
+    </>
   );
 }

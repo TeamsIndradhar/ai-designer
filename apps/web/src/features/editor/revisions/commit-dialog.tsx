@@ -19,6 +19,7 @@ import { useOrganization } from '@/features/organizations/organization-provider'
 import { toApiError } from '@/lib/api/errors';
 import { queryKeys } from '@/lib/query/keys';
 
+import { TopLabel } from '../components/top-label';
 import { selectHasUnsavedWork } from '../store';
 import { useEditor, useEditorStore } from '../store-context';
 import { useValidation } from '../validation/validation-context';
@@ -27,7 +28,14 @@ import { shortLabel } from './history-panel';
 import { useRevisionsApi } from './use-revisions';
 
 /** Opens the commit dialog; shown in the header and the history panel. */
-export function CommitButton({ size = 'sm' }: { size?: 'sm' | 'default' }) {
+export function CommitButton({
+  size = 'sm',
+  inBar = true,
+}: {
+  size?: 'sm' | 'default';
+  /** In the top bar the words give way on narrow screens. */
+  inBar?: boolean;
+}) {
   const canCommit = useEditor((s) => s.meta.capabilities.canCommit);
   const uncommitted = useEditor((s) => s.server.hasUncommittedChanges);
   const pending = useEditor(selectHasUnsavedWork);
@@ -40,9 +48,12 @@ export function CommitButton({ size = 'sm' }: { size?: 'sm' | 'default' }) {
         variant={uncommitted || pending ? 'default' : 'outline'}
         className="h-7 gap-1 px-2 text-xs"
         onClick={() => setOpen(true)}
+        aria-label="Final commit"
+        title="Final commit: record the design as a new revision"
         data-testid="commit-button"
       >
-        <GitCommitHorizontalIcon aria-hidden /> Commit…
+        <GitCommitHorizontalIcon aria-hidden />{' '}
+        {inBar ? <TopLabel main>Final commit</TopLabel> : 'Final commit'}
       </Button>
       {open ? <CommitDialog onClose={() => setOpen(false)} /> : null}
     </>

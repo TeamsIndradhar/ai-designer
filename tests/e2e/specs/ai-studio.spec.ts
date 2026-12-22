@@ -7,8 +7,9 @@ import {
   openCategory,
   openConfigSection,
   openTechPackDialog,
-  skipMissingAndUseFlat,
   submitSignIn,
+  zoomFit,
+  sideTab,
 } from '../support/ui.js';
 
 /**
@@ -57,9 +58,9 @@ test('AI studio: sketch → patterns → pattern editor → tech pack (ADR-058)'
     .locator('input[type=file]')
     .setInputFiles([{ name: 'party-dress.png', mimeType: 'image/png', buffer: PNG }]);
   await expect(page.getByTestId('analysis-input')).toHaveCount(1, { timeout: 45_000 });
-  await page.getByLabel('For').click();
+  await page.locator('#audience').click();
   await page.getByRole('option', { name: 'Girls' }).click();
-  await page.getByLabel('Size').click();
+  await page.locator('#size').click();
   await page.getByRole('option', { name: '8y' }).click();
   await page.getByTestId('analyze-button').click();
 
@@ -96,15 +97,15 @@ test('AI studio: sketch → patterns → pattern editor → tech pack (ADR-058)'
   await expect(workspace).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole('heading', { level: 1, name: 'Party dress' })).toBeVisible();
   await expect(page.getByTestId('reference-panel').locator('img')).toBeVisible();
-  await expect(page.getByTestId('workflow-steps')).toContainText('Patterns');
   expect(await page.getByTestId('piece-list-item').count()).toBeGreaterThan(6);
   // CAD view: real-scale rulers, true-size zoom.
   const canvas = page.getByTestId('pattern-canvas');
   await expect(page.getByTestId('ruler-top')).toBeVisible();
   await expect(page.getByTestId('ruler-left')).toBeVisible();
-  await page.getByTestId('zoom-actual').click();
+  await page.getByTestId('pattern-cad').focus();
+  await page.keyboard.press('1');
   await expect(page.getByTestId('pattern-cad')).toHaveAttribute('data-zoom', '100');
-  await page.getByTestId('zoom-fit').click();
+  await zoomFit(page);
   const item = (name: string) => page.getByTestId('piece-list-item').filter({ hasText: name });
   const dim = (name: string, which: 'width' | 'height') =>
     canvas.locator(`[data-piece-name="${name}"] [data-testid="piece-${which}"]`);
@@ -123,21 +124,21 @@ test('AI studio: sketch → patterns → pattern editor → tech pack (ADR-058)'
   await openConfigSection(page, 'style');
   await page.getByLabel('Collar', { exact: true }).click();
   await page.getByRole('option', { name: 'None' }).click();
-  await page.getByRole('tab', { name: 'Pieces' }).click();
+  await sideTab(page, 'pieces').click();
   await expect(item('Peter Pan collar')).toHaveCount(0);
   await expect(item('Front neck facing')).toHaveCount(1);
 
   // Lengthen the skirt front by 5 cm across a line (slash and spread).
   await item('Skirt front').click();
-  await page.getByTestId('tab-measure').click();
+  await sideTab(page, 'measure', 'piece').click();
   const h0 = parseFloat((await dim('Skirt front', 'height').textContent()) ?? '0');
   await page.getByTestId('spread-input').fill('5');
   await page.getByTestId('spread-numeric-apply').click();
   await expect(dim('Skirt front', 'height')).toHaveText(`${(h0 + 5).toFixed(1)} cm`);
   await expect(page.getByTestId('edited-banner')).toBeVisible();
-  await page.getByRole('tab', { name: 'Pieces' }).click();
+  await sideTab(page, 'pieces').click();
   await expect(item('Skirt front')).toContainText('edited');
-  await page.getByTestId('tab-measure').click();
+  await sideTab(page, 'measure', 'piece').click();
 
   // Set a seam to an exact length.
   const side = page.getByTestId('edge-side');
@@ -170,9 +171,9 @@ test('AI studio: sketch → patterns → pattern editor → tech pack (ADR-058)'
   await page.getByTestId('category-select').click();
   await expect(page.getByTestId('tool-select')).toHaveAttribute('aria-pressed', 'true');
   await expect(canvas.getByTestId('node-layer')).toHaveCount(0);
-  await page.getByRole('tab', { name: 'Pieces' }).click();
+  await sideTab(page, 'pieces').click();
   await item('Sleeve band').click();
-  await page.getByTestId('piece-edit-measurements').click();
+  await sideTab(page, 'measure', 'piece').click();
   const width = page.getByTestId('piece-input-width');
   await width.fill('30');
   await width.press('Enter');
@@ -189,21 +190,15 @@ test('AI studio: sketch → patterns → pattern editor → tech pack (ADR-058)'
     page.getByTestId('export-dxf').click(),
   ]);
   expect(dxf.suggestedFilename()).toMatch(/\.dxf$/);
-  await page.getByRole('tab', { name: 'Fit defects' }).click();
+  await sideTab(page, 'fit').click();
   await expect(page.getByTestId('seam-checks')).toBeVisible();
 
   // 4. Tech pack (owner request R7): Generate menu; the edits are committed as R002 in the same
-  // step; the design's own standard and base size; missing materials skipped; no look yet → flat.
+  // step; the design's own standard and base size; missing materials named; no look yet → flat.
   const tpDialog = await openTechPackDialog(page);
-  await expect(tpDialog.getByTestId('techpack-uncommitted')).toBeVisible();
-  await expect(tpDialog.getByTestId('techpack-commit-first')).toBeChecked();
-  await expect(tpDialog.getByTestId('techpack-standard')).toContainText('base');
-  await expect(tpDialog.getByRole('combobox')).toHaveCount(0);
-  await expect(tpDialog.getByTestId('techpack-missing')).toContainText('Care label');
-  await expect(tpDialog.getByTestId('generate-techpack')).toBeDisabled();
-  await skipMissingAndUseFlat(page);
-  await expect(tpDialog.getByTestId('generate-techpack')).toHaveText('Commit R002 and generate');
-  await tpDialog.getByTestId('generate-techpack').click();
+  await expect(tpDialog.getByTestId('techpack-missing')).toContainText('care label');
+  await expect(tpDialog.getByTestId('tp-with-cost')).toBeChecked();
+  await tpDialog.getByTestId('techpack-setup-generate').click();
   await expect(page.getByRole('heading', { level: 1, name: /^Tech pack/ })).toBeVisible();
   await expect(page.getByTestId('techpack-document')).toBeVisible({ timeout: 120_000 });
   const frame = page.frameLocator('[data-testid="techpack-document"]');
@@ -212,9 +207,13 @@ test('AI studio: sketch → patterns → pattern editor → tech pack (ADR-058)'
   await expect(frame.getByRole('heading', { name: 'Look', exact: true })).toHaveCount(0);
   await expect(frame.getByRole('heading', { name: /^Size chart — / })).toBeVisible();
   await expect(frame.getByText('Body (cm)')).toHaveCount(0);
-  await expect(frame.getByRole('heading', { name: 'Bill of materials' })).toBeVisible();
   await expect(
-    frame.locator('tr[data-status="to_be_specified"]').filter({ hasText: 'Care label' }),
+    frame.getByRole('heading', { name: 'Bill of materials — single piece' }),
+  ).toBeVisible();
+  await expect(
+    frame
+      .locator('[data-bom="single"] tr[data-status="to_be_specified"]')
+      .filter({ hasText: 'Care label' }),
   ).toHaveCount(1);
   await expect(frame.getByRole('heading', { name: /^Patterns/ }).first()).toBeVisible();
   await expect(frame.getByRole('heading', { name: 'Cutting list' })).toBeVisible();
@@ -250,6 +249,8 @@ test('AI studio: a shirt + shorts sketch becomes a co-ord set with every bottom 
     .locator('input[type=file]')
     .setInputFiles([{ name: 'boys-set.png', mimeType: 'image/png', buffer: PNG }]);
   await expect(page.getByTestId('analysis-input')).toHaveCount(1, { timeout: 45_000 });
+  await page.locator('#audience').click();
+  await page.getByRole('option', { name: /decide|auto/i }).click();
   await page.getByLabel('Garment', { exact: true }).click();
   await page.getByRole('option', { name: 'Set: top + bottom (co-ord)' }).click();
   await page.getByTestId('analyze-button').click();
@@ -262,8 +263,10 @@ test('AI studio: a shirt + shorts sketch becomes a co-ord set with every bottom 
   await expect(page.getByTestId('sketch-garments')).toContainText('shorts');
   const shorts = page.getByTestId('garment-shorts');
   await expect(shorts.getByLabel('Belt loops')).toContainText('6');
-  await expect(shorts.getByLabel('Closure')).toContainText('Fly zip');
-  await expect(shorts.getByLabel('Pockets', { exact: true })).toContainText('Slant');
+  await expect(shorts.getByLabel('Closure').getByRole('combobox')).toContainText('Fly zip');
+  await expect(shorts.getByRole('combobox', { name: 'Pockets', exact: true })).toContainText(
+    'Slant',
+  );
   await expect(shorts.getByTestId('unsure-backPockets')).toBeVisible();
   const preview = page.getByTestId('pattern-preview');
   await expect(preview.locator('[data-piece-name="Belt loop strip"]')).toBeVisible();
@@ -340,7 +343,7 @@ test('pattern editor tools: categories, scale, spread at lines, size by measurem
     canvas.locator(`[data-piece-name="${name}"] [data-testid="piece-${which}"]`);
   const num = async (name: string, which: 'width' | 'height') =>
     parseFloat((await dim(name, which).textContent()) ?? '0');
-  await page.getByTestId('zoom-fit').click();
+  await zoomFit(page);
 
   // Categories show their tools in the rail; keyboard shortcuts switch category too.
   await openCategory(page, 'points');
@@ -353,6 +356,7 @@ test('pattern editor tools: categories, scale, spread at lines, size by measurem
   await expect(page.getByTestId('tool-options')).toContainText('Scale the whole piece');
 
   // Scale: a piece 30 → 40 cm wide by typing (proportional).
+  await sideTab(page, 'pieces').click();
   await item('Back').first().click();
   await expect(canvas.getByTestId('scale-box')).toBeVisible();
   const w0 = await num('Back', 'width');
@@ -405,6 +409,7 @@ test('pattern editor tools: categories, scale, spread at lines, size by measurem
     return false;
   };
   await page.getByTestId('category-select').click();
+  await sideTab(page, 'pieces').click();
   await item('Back').first().click();
 
   // Seam tool: click a seam, set its allowance.
@@ -442,19 +447,13 @@ test('pattern editor tools: categories, scale, spread at lines, size by measurem
   await expect(page.getByTestId('pack-length')).toContainText('cm');
   await page.getByTestId('arrange-pack').click();
 
-  // Right panel: history and sketch; the changes and validation are in the bottom bar only.
-  await expect(page.locator('#pattern-right-tab-changes')).toHaveCount(0);
-  await expect(page.locator('#pattern-right-tab-checks')).toHaveCount(0);
-  await page.getByRole('tab', { name: 'Operations' }).click();
-  await expect(page.getByRole('region', { name: 'Operations and status' })).toContainText(
-    /Pack pieces|changes/,
-  );
-  await page.locator('#pattern-right-tab-history').click();
-  await expect(page.getByText('R001').first()).toBeVisible();
-  await page.locator('#pattern-right-tab-references').click();
+  // History is in the top bar; one sidebar, no bottom panel (ADR-127).
+  await expect(page.getByRole('tab', { name: 'Operations' })).toHaveCount(0);
+  await page.getByTestId('history-button').click();
+  await expect(page.getByTestId('history-panel').getByText('R001').first()).toBeVisible();
+  await page.keyboard.press('Escape');
+  await sideTab(page, 'references').click();
   await expect(page.getByTestId('references-panel').locator('img')).toBeVisible();
-  await page.locator('#pattern-right-tab-sizes').click();
-  await expect(page.getByTestId('side-sizes')).toBeVisible();
 });
 
 test('look preview: the garment drawn from the patterns, kept with its revision (ADR-064)', async ({
@@ -485,10 +484,10 @@ test('look preview: the garment drawn from the patterns, kept with its revision 
   await page.getByLabel('Design name').fill('Look test');
   await page.getByTestId('create-patterns-button').click();
   await expect(page.getByTestId('pattern-workspace')).toBeVisible({ timeout: 30_000 });
-  await page.getByTestId('zoom-fit').click();
+  await zoomFit(page);
   const cards = page.getByTestId('look-card');
   const turnBack = async () => {
-    await page.getByRole('tab', { name: 'Pieces' }).click();
+    await sideTab(page, 'pieces').click();
     await page.getByTestId('piece-list-item').filter({ hasText: 'Back' }).first().click();
     await openCategory(page, 'transform');
     await page.getByTestId('rail-rotate-right').click();
@@ -504,7 +503,7 @@ test('look preview: the garment drawn from the patterns, kept with its revision 
   };
 
   // Before any look: the tab explains the button.
-  await page.locator('#pattern-right-tab-looks').click();
+  await sideTab(page, 'looks').click();
   await expect(page.getByTestId('looks-empty')).toBeVisible();
 
   // Edit the patterns, preview a line sketch (front + back only; each image costs): the changes
@@ -525,7 +524,7 @@ test('look preview: the garment drawn from the patterns, kept with its revision 
     await expect(dialog.getByTestId('look-cost')).toHaveText('2 AI images');
     await expect(dialog.getByTestId('look-generate')).toHaveText('Draw 2 images');
   });
-  await expect(page.locator('#pattern-right-tab-looks')).toHaveAttribute('aria-selected', 'true');
+  await expect(sideTab(page, 'looks')).toHaveAttribute('aria-selected', 'true');
   await expect(cards).toHaveCount(1);
   const first = cards.first();
   for (const view of ['front', 'back'])

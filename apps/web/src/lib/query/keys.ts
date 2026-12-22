@@ -58,6 +58,9 @@ export const queryKeys = {
       /** AI jobs overview (ADR-089). */
       jobs: () => [...all, 'jobs'] as const,
       jobActivity: (jobId: string) => [...all, 'jobs', jobId, 'activity'] as const,
+      /** Photo, fabric and material libraries (ADR-125). */
+      libraryItems: (filters?: Record<string, unknown>) =>
+        [...all, 'library-items', ...(filters ? [filters] : [])] as const,
       sizeCharts: () => [...all, 'size-charts'] as const,
       analysis: (analysisId: string) => [...all, 'analysis', analysisId] as const,
       techPacks: (designId: string) => [...all, 'design', designId, 'techpacks'] as const,

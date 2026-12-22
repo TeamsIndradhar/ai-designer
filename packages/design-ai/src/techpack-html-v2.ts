@@ -1,6 +1,6 @@
 import { TECHPACK_CSS, techPackHtml } from './techpack-html.js';
 import type { SizeChartSection } from './techpack-sizes.js';
-import { tolerance } from './techpack-v2.js';
+import { type Costing, tolerance } from './techpack-v2.js';
 import type { TechPackDocument, TechPackImage } from './techpack.js';
 
 /**
@@ -38,7 +38,9 @@ const CSS_V2 = `
   .cover2 h1 { margin: 0; }
   .cover2 .look { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; background: var(--soft); border-radius: 2mm; padding: 4mm; }
   .cover2 .look img, .cover2 .look .svg svg { max-height: 100%; max-width: 100%; object-fit: contain; }
-  .cover2 .look .svg { height: 100%; display: flex; align-items: center; }
+  .cover2 .look .svg { width: 100%; height: 100%; }
+  .cover2 .look .svg svg { display: block; width: 100%; height: 100%; }
+  table.data + table.data { margin-top: 6mm; }
   .cover2 dl { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0 4mm; margin: 5mm 0 0; border-top: 1.5px solid var(--ink); }
   .cover2 dl div { padding: 2mm 0; border-bottom: 0.5px solid var(--rule); }
   .cover2 dt { font-size: 6.8pt; text-transform: uppercase; letter-spacing: .12em; color: var(--muted); }
@@ -48,6 +50,10 @@ const CSS_V2 = `
   .tbs { background: #fee2e2; color: #991b1b; font-size: 6.5pt; text-transform: uppercase; letter-spacing: .08em; padding: 0.3mm 1.4mm; border-radius: 1mm; font-weight: 600; }
   .fabric-head { display: flex; gap: 3mm; align-items: center; margin: 2mm 0; }
   .fabric-head img { width: 14mm; height: 14mm; object-fit: cover; border-radius: 1mm; border: 0.5px solid var(--rule); }
+  dl.order { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 4mm; margin: 0 0 4mm; }
+  dl.order div { padding: 1.5mm 0; border-bottom: 0.5px solid var(--rule); }
+  dl.order dt { font-size: 6.8pt; text-transform: uppercase; letter-spacing: .12em; color: var(--muted); }
+  dl.order dd { margin: 0.5mm 0 0; font-weight: 600; }
   td.tol { color: var(--muted); }
   .fabric-block { page-break-inside: avoid; margin-bottom: 6mm; }
   .fabric-block figure.marker .svg svg { max-height: 85mm; }
@@ -122,7 +128,7 @@ export function techPackV2Html(
   const specsNote = doc.specifications ?? null;
   sections.push(`<section class="cover2">
     ${co ? `<div class="company" data-company>${logo}<strong>${esc(co.name)}</strong></div>` : ''}
-    <div class="top"><div><p class="eyebrow">Technical package · ${esc(h.revisionLabel)}</p><h1>${esc(h.designName)}</h1></div><span class="muted">${esc(h.projectName)}</span></div>
+    <div class="top"><div><p class="eyebrow">Technical package</p><h1>${esc(h.designName)}</h1></div><span class="muted">${esc(h.projectName)}</span></div>
     <div class="look" data-cover="${look ? 'look' : c?.flatSvg ? 'flat' : 'none'}">${look || (c?.flatSvg ? `<div class="svg">${c.flatSvg}</div>` : '<span class="muted">No look yet</span>')}</div>
     <dl>${(c?.facts ?? []).map((f) => `<div><dt>${esc(f.label)}</dt><dd>${esc(f.value)}</dd></div>`).join('')}</dl>
     ${specsNote ? `<p class="specs"><strong>Specifications</strong>${esc(specsNote)}</p>` : ''}
@@ -147,9 +153,53 @@ export function techPackV2Html(
     );
   }
 
-  // ── bill of materials with pictures ──
+  if (sz && doc.bodyMeasurements)
+    sections.push(section(`Body measurements — ${sz.standard}`, bodyTable(sz)));
+
+  // ── bill of materials: one garment, then the production order (ADR-126) ──
   const bom = doc.materialsBom;
-  if (bom)
+  const buy = doc.productionBom;
+  if (bom && buy) {
+    const i = Math.max(0, bom.sizes.indexOf(sz?.baseSize ?? bom.sizes[0]!));
+    const size = bom.sizes[i]!;
+    sections.push(
+      section(
+        'Bill of materials — single piece',
+        bom.rows.length
+          ? `<p class="muted">For one garment in the base size ${esc(size)}.</p>
+            <table class="data grade bom" data-bom="single"><thead><tr><th></th><th>Material</th><th>Placement</th><th class="r">Quantity</th></tr></thead><tbody>${bom.rows
+              .map(
+                (r) =>
+                  `<tr data-status="${r.status}"><td class="pic">${img(r.pictureAssetId) || '<div class="nopic"></div>'}</td><td><strong>${esc(r.name)}</strong>${tbs(r.status)}<span class="type">${esc(r.type)}</span>${r.notes ? `<span class="muted"> ${esc(r.notes)}</span>` : ''}</td><td>${esc(r.placement)}</td><td class="r"><strong>${esc(r.perSize[i] ?? '—')}</strong></td></tr>`,
+              )
+              .join('')}</tbody></table>
+            <p class="fine">Materials used in this garment only. Fabric quantity from the cutting layout + 5 % (planning estimate).</p>`
+          : '<p class="muted">No materials yet — add them in the editor’s Fabric and Materials tabs.</p>',
+      ),
+    );
+    const n = (q: number | null, unit: string) =>
+      q === null ? '—' : unit === 'm' ? q.toFixed(2) : String(Math.round(q * 100) / 100);
+    const facts = buy.facts.length
+      ? `<dl class="order">${buy.facts.map((f) => `<div><dt>${esc(f.label)}</dt><dd>${esc(f.value)}</dd></div>`).join('')}</dl>`
+      : '';
+    sections.push(
+      section(
+        'Bill of materials — production',
+        buy.garments
+          ? `${facts}<table class="data grade" data-bom="order"><thead><tr><th>Garments to produce</th>${buy.sizes.map((s) => `<th class="r">${esc(s)}</th>`).join('')}<th class="r">Total</th></tr></thead><tbody><tr><td>Quantity</td>${buy.quantities.map((q) => `<td class="r">${q}</td>`).join('')}<td class="r"><strong>${buy.garments}</strong></td></tr></tbody></table>
+            <table class="data grade bom" data-bom="production"><thead><tr><th>What to buy</th>${buy.sizes.map((s) => `<th class="r">${esc(s)}</th>`).join('')}<th class="r">Needed</th><th class="r body">To buy</th></tr></thead><tbody>${buy.rows
+              .map(
+                (r) =>
+                  `<tr data-status="${r.status}"><td><strong>${esc(r.name)}</strong>${tbs(r.status)}<span class="type">${esc(r.type)}</span>${r.details ? `<span class="muted"> ${esc(r.details)}</span>` : ''}${r.supplier ? `<span class="muted"> · from ${esc(r.supplier)}</span>` : ''}</td>${r.perSize.map((q) => `<td class="r">${n(q, r.unit)}</td>`).join('')}<td class="r">${r.needed === null ? '—' : `${n(r.needed, r.unit)} ${esc(r.unit)}`}</td><td class="r body">${r.toBuy === null ? 'To be confirmed' : `${n(r.toBuy, r.unit)} ${esc(r.unit)}`}</td></tr>`,
+              )
+              .join('')}</tbody></table>
+            <p class="fine">Needed = quantity per garment × garments of that size (fabric already includes 5 % for the layout). To buy${buy.wastagePct ? ` adds ${buy.wastagePct} % wastage and` : ''} is rounded up. “To be confirmed”: the pattern does not say how much is used.${buy.notCounted.length ? ` <strong>Not counted: ${buy.notCounted.map(esc).join(', ')}</strong> — ordered sizes that are not in this tech pack.` : ''}</p>`
+          : `${facts}<p class="muted">No production quantities yet — fill in the Production order in the editor.</p>`,
+      ),
+    );
+  }
+  // Tech packs made before ADR-126 keep their one table.
+  if (bom && !buy)
     sections.push(
       section(
         'Bill of materials',
@@ -167,7 +217,10 @@ export function techPackV2Html(
 
   // ── costing (S6): materials × rates, unit cost per size, production cost ──
   const ct = doc.costing;
-  if (ct && ct.rows.length) {
+  if (ct?.breakdown) {
+    sections.push(section('Costing — single piece', costingSingle(ct)));
+    sections.push(section('Costing — production', costingProduction(ct)));
+  } else if (ct && ct.rows.length) {
     const money = (n: number | null) =>
       n === null ? '—' : `${ct.currency ? `${esc(ct.currency)} ` : ''}${n.toFixed(2)}`;
     const qty = (q: number | null, unit: string) =>
@@ -211,7 +264,8 @@ export function techPackV2Html(
           (p) =>
             `<tr><td><strong>${esc(p.name)}</strong></td><td>${esc(p.fabric ?? human(p.fabricRole ?? 'main'))}</td><td>${p.cutQuantity}${p.onFold ? ' on fold' : ''}</td><td>${p.mirrored ? 'Yes (pair)' : 'No'}</td><td>Along the length</td><td class="r">${cm(p.widthMm)} × ${cm(p.heightMm)}</td></tr>`,
         )
-        .join('')}</tbody></table>`,
+        .join('')}</tbody></table>
+        <p class="fine">Made from revision ${esc(h.revisionLabel)} of the design.</p>`,
     ),
   );
 
@@ -235,20 +289,98 @@ export function techPackV2Html(
   return page(`${h.designName} — tech pack`, sections);
 }
 
+const tbs = (status: string) =>
+  status === 'to_be_specified' ? ' <span class="tbs">To be specified</span>' : '';
+
+const moneyOf = (ct: Costing) => (n: number | null | undefined) =>
+  n === null || n === undefined
+    ? '—'
+    : `${ct.currency ? `${esc(ct.currency)} ` : ''}${n.toLocaleString(ct.currency === 'INR' ? 'en-IN' : 'en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+const costingNotes = (ct: Costing) =>
+  [
+    ct.noRate.length ? `No rate or quantity yet (left out): ${ct.noRate.map(esc).join(', ')}.` : '',
+    ct.otherCurrency?.length
+      ? `Priced in another currency (left out): ${ct.otherCurrency.map(esc).join(', ')}.`
+      : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+/** One garment in the base size: every material, the making costs, overhead, margin (ADR-126). */
+function costingSingle(ct: Costing): string {
+  const money = moneyOf(ct);
+  const i = Math.max(0, ct.sizes.indexOf(ct.baseSize ?? ct.sizes[0]!));
+  const b = ct.breakdown?.[i] ?? null;
+  const line = (label: string, amount: number, total = false) =>
+    `<tr${total ? ' class="total"' : ''}><td>${esc(label)}</td><td></td><td></td><td class="r">${money(amount)}</td></tr>`;
+  return `<p class="muted">For one garment in the base size ${esc(ct.sizes[i])}.</p>
+    <table class="data grade cost" data-costing="single"><thead><tr><th>Item</th><th class="r">Rate</th><th class="r">Quantity</th><th class="r">Cost</th></tr></thead><tbody>${ct.rows
+      .map((r) => {
+        const q = r.qty[i] ?? null;
+        return `<tr><td><strong>${esc(r.name)}</strong><span class="type">${esc(r.type)}</span></td><td class="r">${r.rate === null ? '—' : `${money(r.rate)}/${esc(r.unit)}`}</td><td class="r">${q === null ? '—' : r.unit === 'm' ? `${q.toFixed(2)} m` : q}</td><td class="r">${money(r.cost[i])}</td></tr>`;
+      })
+      .join('')}${
+      b
+        ? [
+            line('Materials', b.materials, true),
+            b.wastage ? line(`Wastage (${ct.wastagePct} %)`, b.wastage) : '',
+            ...(ct.making ?? []).map((m) => line(m.label, m.amount)),
+            b.overhead ? line(`Overhead (${ct.overheadPct} %)`, b.overhead) : '',
+            line('Cost of one garment', b.cost, true),
+            b.margin ? line(`Margin (${ct.marginPct} %)`, b.margin) : '',
+            b.margin ? line('Selling price of one garment', b.price, true) : '',
+          ].join('')
+        : ''
+    }</tbody></table>
+    ${b ? '' : '<p class="muted">No rates yet — add prices in Fabric and Materials, and the making costs in the Production order.</p>'}
+    <p class="fine">${costingNotes(ct)}</p>`;
+}
+
+/** The whole order: each size's garments × its cost, and the totals (ADR-126). */
+function costingProduction(ct: Costing): string {
+  const money = moneyOf(ct);
+  const garments = ct.production.reduce((a, n) => a + n, 0);
+  if (!garments)
+    return '<p class="muted">No production quantities yet — fill in the Production order in the editor.</p>';
+  type Key = 'materials' | 'wastage' | 'making' | 'overhead' | 'cost' | 'margin' | 'price';
+  const of = (i: number, k: Key) => {
+    const b = ct.breakdown?.[i];
+    return !ct.production[i] ? 0 : b ? Math.round(b[k] * ct.production[i]! * 100) / 100 : null;
+  };
+  const row = (label: string, k: Key, total = false) => {
+    const values = ct.sizes.map((_, i) => of(i, k));
+    const sum = values.every((v) => v !== null)
+      ? Math.round(values.reduce<number>((a, v) => a + v!, 0) * 100) / 100
+      : null;
+    if (!total && !sum && k !== 'materials') return '';
+    return `<tr${total ? ' class="total"' : ''}><td>${esc(label)}</td>${values.map((v) => `<td class="r">${money(v)}</td>`).join('')}<td class="r body">${money(sum)}</td></tr>`;
+  };
+  return `<table class="data grade cost" data-costing="production"><thead><tr><th>Whole order</th>${ct.sizes.map((s) => `<th class="r">${esc(s)}</th>`).join('')}<th class="r body">Total</th></tr></thead><tbody>
+      <tr><td>Garments</td>${ct.production.map((q) => `<td class="r">${q}</td>`).join('')}<td class="r body">${garments}</td></tr>
+      <tr><td>Cost of one garment</td>${ct.unitCost.map((c) => `<td class="r">${money(c)}</td>`).join('')}<td class="r body"></td></tr>
+      ${row('Materials', 'materials')}${row(`Wastage (${ct.wastagePct} %)`, 'wastage')}${row('Making (cutting, stitching, finishing, packing, other)', 'making')}${row(`Overhead (${ct.overheadPct} %)`, 'overhead')}${row('Production cost', 'cost', true)}${ct.marginPct ? row(`Margin (${ct.marginPct} %)`, 'margin') + row('Order value', 'price', true) : ''}
+    </tbody></table>
+    <p class="total-line"><strong>Total production cost: ${money(ct.total)}</strong> · ${garments} garments</p>
+    <p class="fine">${costingNotes(ct)}</p>`;
+}
+
+/** Body measurements of every size of the tech pack. */
+const bodyTable = (sz: SizeChartSection) =>
+  `<table class="data grade" data-body><thead><tr><th>Body (cm)</th>${sz.sizes.map((s) => `<th class="r${s === sz.baseSize ? ' base' : ''}">${esc(s)}</th>`).join('')}</tr></thead><tbody>${sz.body
+    .map(
+      (b) =>
+        `<tr><td>${esc(b.label)}</td>${b.values.map((v, i) => `<td class="r${sz.sizes[i] === sz.baseSize ? ' base' : ''}">${cm(v)}</td>`).join('')}</tr>`,
+    )
+    .join(
+      '',
+    )}</tbody></table><p class="fine chart-notes">${sz.notes.map((x) => esc(x)).join(' ')}</p>`;
+
 /** Body measurements of the chosen sizes (their own download, not in the tech pack). */
 export function bodyMeasurementsHtml(doc: TechPackDocument): string {
   const h = doc.header;
   const sz = doc.sizing ?? null;
-  const body = sz
-    ? `<table class="data grade"><thead><tr><th>Body (cm)</th>${sz.sizes.map((s) => `<th class="r${s === sz.baseSize ? ' base' : ''}">${esc(s)}</th>`).join('')}</tr></thead><tbody>${sz.body
-        .map(
-          (b) =>
-            `<tr><td>${esc(b.label)}</td>${b.values.map((v, i) => `<td class="r${sz.sizes[i] === sz.baseSize ? ' base' : ''}">${cm(v)}</td>`).join('')}</tr>`,
-        )
-        .join(
-          '',
-        )}</tbody></table><p class="fine chart-notes">${sz.notes.map((x) => esc(x)).join(' ')}</p>`
-    : '<p class="muted">This design has no size chart.</p>';
+  const body = sz ? bodyTable(sz) : '<p class="muted">This design has no size chart.</p>';
   return page(`${h.designName} — body measurements`, [
     `<section><header class="sec"><span class="num">01</span><h2>Body measurements — ${esc(sz?.standard ?? '')}</h2></header><p class="muted">${esc(h.designName)} · ${esc(h.revisionLabel)} · the bodies the sizes are made for.</p>${body}</section>`,
   ]);

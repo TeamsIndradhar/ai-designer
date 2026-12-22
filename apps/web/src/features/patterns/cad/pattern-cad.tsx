@@ -90,6 +90,7 @@ import { type PieceChange, useDrawTools } from './draw-tools';
 import { useMarkTools } from './mark-tools';
 import { useMatchTools } from './match-tools';
 import { usePartLibrary } from './part-library';
+import { type PieceBadge, PieceBadges } from './piece-badges';
 import { PieceVector } from './piece-vector';
 import { useSketchTools } from './sketch-tools';
 import { type CadTool, POINT_TOOLS, TOOL_BY_KEY, TOOLS } from './tools';
@@ -200,6 +201,7 @@ export function PatternCad({
   highlight,
   alsoSelected,
   onToggleAlso,
+  badges,
 }: {
   pieces: readonly PatternPiece[];
   unit: Unit;
@@ -243,6 +245,8 @@ export function PatternCad({
   /** Sketch markups on the pattern (ADR-082) and how to change them (one undo step each). */
   markups?: readonly Markup[];
   onMarkups?: (next: Markup[], label: string, group?: string) => void;
+  /** Small icons on each piece: its materials, and the ones still missing (ADR-125). */
+  badges?: ReadonlyMap<string, readonly PieceBadge[]>;
   /** Trims on the pieces (ADR-083). */
   trims?: readonly Trim[];
   onTrims?: (next: Trim[], label: string, group?: string) => void;
@@ -1178,7 +1182,7 @@ export function PatternCad({
       sections.push({
         items: [
           {
-            label: 'Back to Select',
+            label: 'Back to Arrow',
             icon: MousePointer2Icon,
             hint: 'Esc',
             onSelect: () => onTool('select'),
@@ -1683,6 +1687,14 @@ export function PatternCad({
                 compact={editable && !isSel && pieceScreenPx(show, v.z) < NAME_ONLY_PX}
                 fs={fs}
               />
+              {badges?.get(p.pieceId)?.length ? (
+                <PieceBadges
+                  badges={badges.get(p.pieceId)!}
+                  bounds={pieceBounds(show)}
+                  k={1 / v.z}
+                  strong={isSel}
+                />
+              ) : null}
             </g>
           );
         })}

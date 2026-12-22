@@ -41,13 +41,17 @@ import {
 import {
   DEFAULT_SIZE,
   defaultStyle,
-  indianDefaults,
-  jacketDefaults,
+  GARMENT_TYPES,
+  garmentFamily,
+  garmentPreset,
+  type GarmentType,
   kidsSizeForAge,
   measurementsFor,
   sizesFor,
 } from '@ai-designer/pattern-model';
 import { z } from 'zod';
+
+import { customPrompt } from './custom-prompt.js';
 
 /**
  * Component 1 (ADR-058, two passes since ADR-061): read a garment sketch the way a pattern maker
@@ -95,57 +99,9 @@ const count = (max: number) =>
 const ratio = z.coerce.number().min(0.05).max(10).nullable().catch(null).default(null);
 
 /** Garment types the classifier may name (mapped to a family + starting style below). */
-export const SKETCH_GARMENT_TYPES = [
-  'shirt',
-  't_shirt',
-  'polo',
-  'blouse',
-  'top',
-  'tank_top',
-  'hoodie',
-  'sweatshirt',
-  'jacket',
-  'shirt_jacket',
-  'blazer',
-  'bomber',
-  'coat',
-  'waistcoat',
-  'overcoat',
-  'dress',
-  'frock',
-  'gown',
-  'jumpsuit',
-  'romper',
-  'dungarees',
-  'shortalls',
-  'skirt',
-  'trousers',
-  'jeans',
-  'chinos',
-  'joggers',
-  'leggings',
-  'shorts',
-  'harem_pants',
-  // G4 (ADR-107): Indian garments.
-  'kurta',
-  'anarkali',
-  'choli',
-  'lehenga',
-  // G4 part 2 (ADR-108): Indian bottoms and men's jackets; dupatta and saree are textiles (taken
-  // out of the garments into `textiles`).
-  'churidar',
-  'salwar',
-  'palazzo',
-  'sharara',
-  'gharara',
-  'dhoti',
-  'sherwani',
-  'bandhgala',
-  'nehru_jacket',
-  'dupatta',
-  'saree',
-] as const;
-export type SketchGarmentType = (typeof SKETCH_GARMENT_TYPES)[number];
+export const SKETCH_GARMENT_TYPES = GARMENT_TYPES;
+export type SketchGarmentType = GarmentType;
+export const familyOf = garmentFamily;
 
 const ALIASES: Record<string, SketchGarmentType> = {
   pants: 'trousers',
@@ -445,7 +401,7 @@ export function classifyPrompt(input: {
       : '',
     input.garmentHint ? `The user says it is: ${input.garmentHint}.` : '',
     input.audience ? `It is for: ${input.audience}.` : '',
-    input.notes ? `User notes: ${input.notes}` : '',
+    customPrompt(input.notes) ?? '',
     '',
     'Return:',
     `- figure: how the wearer is drawn, one of ${SKETCH_FIGURES.join(', ')} (croquis = fashion figure with elongated legs; dress_form = mannequin or headless body; flat = garment drawn flat without a body; stylised = chibi, anime or cartoon proportions);`,
@@ -946,7 +902,12 @@ function checklist(type: SketchGarmentType): string[] {
   }
 }
 
-export function detailsPrompt(c: SketchClassification, design?: string | null): string {
+export function detailsPrompt(
+  c: SketchClassification,
+  design?: string | null,
+  /** The user's own words (the custom prompt). */
+  notes?: string | null,
+): string {
   const who = `${c.gender === 'unisex' ? '' : `${c.gender} `}${c.ageGroup}${c.ageYears ? ` (about ${c.ageYears} years)` : ''}`;
   const parts = c.garments.map((g, i) =>
     [
@@ -964,6 +925,7 @@ export function detailsPrompt(c: SketchClassification, design?: string | null): 
     c.textNotes.length
       ? `Text written on the image: ${c.textNotes.map((t) => `"${t}"`).join('; ')}.`
       : null,
+    customPrompt(notes),
     'Answer the checklist of every garment below from what the sketch shows.',
     '',
     ...parts,
@@ -1141,7 +1103,7 @@ export async function readSketch(
   const d = await deps.provider.generateStructured({
     task: 'sketch_details',
     system: SKETCH_DETAILS_SYSTEM,
-    prompt: detailsPrompt(classification, input.design ?? null),
+    prompt: detailsPrompt(classification, input.design ?? null, input.notes ?? null),
     images,
     schema: sketchDetailsSchema,
     shapeHint: SKETCH_DETAILS_SHAPE,
@@ -1172,153 +1134,6 @@ function orderGarments(c: SketchClassification): SketchClassification {
 }
 
 /** Family and starting style of a garment type. */
-export function familyOf(type: SketchGarmentType): PatternFamily {
-  switch (type) {
-    case 'shirt':
-    case 't_shirt':
-    case 'polo':
-    case 'blouse':
-    case 'top':
-    case 'tank_top':
-    case 'kurta':
-    case 'anarkali':
-    case 'choli':
-      return 'top';
-    case 'lehenga':
-      return 'skirt';
-    case 'sherwani':
-    case 'bandhgala':
-    case 'nehru_jacket':
-      return 'jacket';
-    case 'hoodie':
-    case 'sweatshirt':
-    case 'jacket':
-    case 'shirt_jacket':
-    case 'blazer':
-    case 'bomber':
-    case 'coat':
-    case 'waistcoat':
-    case 'overcoat':
-      return 'jacket';
-    case 'dress':
-    case 'frock':
-    case 'gown':
-      return 'dress';
-    case 'jumpsuit':
-    case 'romper':
-      return 'jumpsuit';
-    case 'dungarees':
-    case 'shortalls':
-      return 'dungarees';
-    case 'skirt':
-      return 'skirt';
-    default:
-      return 'trousers';
-  }
-}
-
-function presetFor(type: SketchGarmentType, kids: boolean): PatternStyleInput {
-  switch (type) {
-    case 'shirt':
-      return { topType: 'shirt', collar: 'shirt', closure: 'front_buttons', darts: false };
-    case 't_shirt':
-      return { topType: 'tshirt', neckline: 'crew', closure: 'none', darts: false };
-    case 'polo':
-      return {
-        topType: 'tshirt',
-        collar: 'shirt',
-        closure: 'front_buttons',
-        buttons: 3,
-        darts: false,
-      };
-    case 'tank_top':
-      return { topType: 'blouse', sleeve: 'none' };
-    case 'kurta':
-    case 'anarkali':
-    case 'choli':
-    case 'lehenga':
-    case 'churidar':
-    case 'salwar':
-    case 'palazzo':
-    case 'sharara':
-    case 'gharara':
-    case 'dhoti':
-    case 'sherwani':
-    case 'bandhgala':
-      return indianDefaults(type);
-    case 'nehru_jacket':
-      return indianDefaults('nehru');
-    case 'hoodie':
-    case 'sweatshirt':
-    case 'blazer':
-    case 'bomber':
-    case 'shirt_jacket':
-      return jacketDefaults(type);
-    case 'jacket':
-      return jacketDefaults('shirt_jacket');
-    case 'coat':
-    case 'overcoat':
-      // G7: a coat is drafted as an overcoat (below the knee, two-piece sleeves).
-      return { ...jacketDefaults('overcoat'), lengthMm: null };
-    case 'waistcoat':
-      return jacketDefaults('waistcoat');
-    case 'harem_pants':
-      return {
-        leg: 'harem',
-        waistbandType: 'elastic',
-        closure: 'none',
-        beltLoops: 0,
-        pockets: 'side_seam',
-      };
-    case 'frock':
-      return { yoke: true, skirt: 'gathered', darts: false };
-    case 'gown':
-      return { length: 'floor' };
-    case 'romper':
-      return { length: 'shorts' };
-    case 'shortalls':
-      return { length: 'shorts' };
-    case 'jeans':
-      return {
-        pockets: 'scoop',
-        backPockets: 'patch',
-        beltLoops: 5,
-        closure: 'fly_zip',
-        waistbandType: 'fitted',
-        fit: 'fitted',
-      };
-    case 'chinos':
-      return {
-        pockets: 'slant',
-        backPockets: 'welt',
-        beltLoops: 5,
-        closure: 'fly_zip',
-        waistbandType: 'fitted',
-      };
-    case 'joggers':
-      return {
-        waistbandType: 'drawstring',
-        closure: 'none',
-        leg: 'tapered',
-        pockets: 'side_seam',
-        beltLoops: 0,
-      };
-    case 'leggings':
-      return {
-        waistbandType: 'elastic',
-        closure: 'none',
-        leg: 'slim',
-        fit: 'fitted',
-        pockets: 'none',
-        beltLoops: 0,
-      };
-    case 'shorts':
-      return { length: kids ? 'above_knee' : 'shorts' };
-    default:
-      return {};
-  }
-}
-
 const KEY_FOR: Record<PatternFamily, string> = {
   top: 'top',
   jacket: 'jacket',
@@ -1375,7 +1190,12 @@ export function specFromSketch(
   const fromSketch: Record<string, string[]> = {};
   const unsure: Record<string, string[]> = {};
   const garments: SketchGarmentReading[] = [];
-  const specs: { key: string; family: PatternFamily; style: PatternStyleInput }[] = [];
+  const specs: {
+    key: string;
+    garmentType: GarmentType;
+    family: PatternFamily;
+    style: PatternStyleInput;
+  }[] = [];
   // G4 part 2 (ADR-108): a dupatta or saree is a textile, not a pattern — listed in the spec's
   // `textiles` (bill of materials). A saree is worn over a choli and a petticoat: both are drafted.
   const isTextile = (t: SketchGarmentType) => t === 'dupatta' || t === 'saree';
@@ -1428,7 +1248,7 @@ export function specFromSketch(
     used.add(key);
     const style: Record<string, unknown> = {
       ...defaultStyle(family, audience),
-      ...presetFor(g.type, kids),
+      ...garmentPreset(g.type, kids),
       ...extra,
     };
     const read: string[] = [];
@@ -1509,7 +1329,7 @@ export function specFromSketch(
         `${g.label}: ${steps.length} AI-proposed recipe step${steps.length > 1 ? 's' : ''} — check ${steps.length > 1 ? 'them' : 'it'} in Style → Recipe`,
       );
     }
-    specs.push({ key, family, style: style as PatternStyleInput });
+    specs.push({ key, family, garmentType: g.type, style: style as PatternStyleInput });
     if (leftovers.length)
       notes.push(
         `${g.label} — not drafted (add by hand): ${leftovers.map((u) => u.feature).join('; ')}`,
@@ -1518,11 +1338,17 @@ export function specFromSketch(
   const [main, ...rest] = specs;
   const spec = patternSpecSchema.parse({
     family: main!.family,
+    garmentType: main!.garmentType,
     audience,
     size,
     body: {},
     style: main!.style,
-    garments: rest.map((r) => ({ key: r.key, family: r.family, style: r.style })),
+    garments: rest.map((r) => ({
+      key: r.key,
+      family: r.family,
+      garmentType: r.garmentType,
+      style: r.style,
+    })),
     ...(textiles.length ? { textiles: [...new Set(textiles)].map((kind) => ({ kind })) } : {}),
   });
   if (c.confidence < 0.5)

@@ -89,9 +89,7 @@ export function patternEditHandler(deps: AiStudioDeps): JobHandler {
           pieces,
           markups,
           note: row.note,
-          ...(prompted
-            ? { prompt: { pieceIds: scope, spec: state.patternSpec ?? null } }
-            : {}),
+          ...(prompted ? { prompt: { pieceIds: scope, spec: state.patternSpec ?? null } } : {}),
         },
         images,
         { provider },

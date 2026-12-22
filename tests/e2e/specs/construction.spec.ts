@@ -1,7 +1,13 @@
 import { expect, test } from '@playwright/test';
 
 import { createVerifiedAccount, resetRateLimits } from '../support/accounts.js';
-import { createOrganizationInOnboarding, submitSignIn, openCategory } from '../support/ui.js';
+import {
+  createOrganizationInOnboarding,
+  submitSignIn,
+  openCategory,
+  sideTab,
+  zoomFit,
+} from '../support/ui.js';
 
 /**
  * Construction tools (ADR-070): move a dart (fit unchanged), flare a hem, pleat, facing, button
@@ -51,7 +57,7 @@ test('pattern editor construction: darts, fullness, pleats, facing, extension, e
 
   const canvas = page.getByTestId('pattern-canvas');
   const pieces = canvas.getByTestId('pattern-piece');
-  await page.getByTestId('zoom-fit').click();
+  await zoomFit(page);
   const n0 = await pieces.count();
   const names = async () =>
     canvas
@@ -79,13 +85,13 @@ test('pattern editor construction: darts, fullness, pleats, facing, extension, e
       [name, edge] as const,
     );
   const zoomOn = async (name: string) => {
-    await page.getByTestId('zoom-fit').click();
+    await zoomFit(page);
     const b = (await canvas
       .locator(`[data-piece-name="${name}"] [data-testid="cut-line"]`)
       .first()
       .boundingBox())!;
     await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 1; i++) {
       await page.mouse.wheel(0, -100);
       await page.waitForTimeout(30);
     }
@@ -180,6 +186,7 @@ test('pattern editor construction: darts, fullness, pleats, facing, extension, e
   await expect.poll(() => seamText(sleeve, 'cap')).not.toBe(cap0);
 
   // Unfold the skirt and cut it on the fold again.
+  await sideTab(page, 'pieces').click();
   await page.getByTestId('piece-list-item').filter({ hasText: skirt }).first().click();
   await expect(page.getByTestId('rail-unfold')).toBeEnabled();
   await page.getByTestId('rail-unfold').click();

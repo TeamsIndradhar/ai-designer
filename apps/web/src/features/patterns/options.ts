@@ -1,4 +1,5 @@
 import type { PatternFamily, PatternStyle } from '@ai-designer/garment-model';
+import { GARMENT_TYPE_GROUPS } from '@ai-designer/pattern-model';
 
 /** Labels and applicability of the pattern style options (ADR-058). */
 
@@ -17,14 +18,19 @@ export function parseLength(text: string, unit: Unit): number | null {
 }
 
 export const FAMILY_LABEL: Record<PatternFamily, string> = {
-  dress: 'Dress / frock',
-  top: 'Top / shirt',
+  dress: 'Dress',
+  top: 'Top',
   skirt: 'Skirt',
-  trousers: 'Trousers / shorts',
-  jumpsuit: 'Jumpsuit / romper',
-  jacket: 'Jacket / hoodie',
+  trousers: 'Trousers',
+  jumpsuit: 'Jumpsuit',
+  jacket: 'Jacket',
   dungarees: 'Dungarees',
 };
+
+/** Every garment type for a drop-down, under its group (ADR-124). */
+export const GARMENT_TYPE_OPTIONS = GARMENT_TYPE_GROUPS.flatMap((g) =>
+  g.types.map((t) => ({ value: t.type as string, label: t.label, group: g.label })),
+);
 
 export const AUDIENCE_LABEL: Record<string, string> = {
   women: 'Women',
@@ -65,35 +71,6 @@ const LEGS: readonly PatternFamily[] = ['trousers', 'jumpsuit', 'dungarees'];
 const BOTTOMS: readonly PatternFamily[] = ['trousers', 'skirt', 'jumpsuit', 'dungarees'];
 
 export const STYLE_FIELDS: readonly Field[] = [
-  {
-    key: 'topType',
-    label: 'Type',
-    families: ['top'],
-    options: {
-      blouse: 'Blouse',
-      shirt: 'Shirt',
-      tshirt: 'T-shirt (knit)',
-      kurta: 'Kurta / anarkali',
-      choli: 'Choli',
-    },
-  },
-  {
-    key: 'jacketType',
-    label: 'Type',
-    families: ['jacket'],
-    options: {
-      shirt_jacket: 'Shirt jacket',
-      blazer: 'Blazer',
-      hoodie: 'Hoodie',
-      bomber: 'Bomber',
-      sweatshirt: 'Sweatshirt',
-      waistcoat: 'Waistcoat',
-      overcoat: 'Overcoat',
-      sherwani: 'Sherwani / achkan',
-      bandhgala: 'Bandhgala',
-      nehru: 'Nehru jacket',
-    },
-  },
   {
     key: 'fit',
     label: 'Fit',
@@ -560,6 +537,58 @@ const POCKETS: Record<PatternFamily, readonly string[]> = {
   jacket: ['none', 'patch', 'kangaroo', 'side_seam'],
   dungarees: ['none', 'patch', 'side_seam'],
 };
+
+/** Which component of the garment an option belongs to (the cards of the options form). */
+export const COMPONENTS: readonly { title: string; keys: readonly (keyof PatternStyle)[] }[] = [
+  {
+    title: 'Shape',
+    keys: [
+      'fit',
+      'length',
+      'bodiceSeams',
+      'darts',
+      'peplum',
+      'wrap',
+      'yoke',
+      'backPleat',
+      'backStyle',
+      'cups',
+      'backBelt',
+    ],
+  },
+  {
+    title: 'Neckline and collar',
+    keys: ['neckline', 'shoulderSide', 'straps', 'collar', 'lapel', 'hood'],
+  },
+  { title: 'Sleeves', keys: ['sleeve', 'sleeveStyle', 'sleeveCut', 'cuff'] },
+  { title: 'Closure', keys: ['closure', 'placket', 'buttons', 'breasted'] },
+  {
+    title: 'Waist',
+    keys: [
+      'waistSeam',
+      'waistPosition',
+      'waistband',
+      'waistbandType',
+      'beltLoops',
+      'sideAdjusters',
+    ],
+  },
+  { title: 'Skirt', keys: ['skirt', 'kalis', 'canCan', 'tiers', 'slit', 'train'] },
+  { title: 'Legs', keys: ['leg', 'pleats', 'turnUps'] },
+  {
+    title: 'Pockets',
+    keys: ['pockets', 'pocketCount', 'backPockets', 'backPocketCount', 'cargoPockets'],
+  },
+  { title: 'Hem and finish', keys: ['hemShape', 'hemLine', 'ruffles', 'ribbing', 'lining'] },
+];
+
+/** Whether the option adds something to the garment (else it is listed as not used, at the bottom). */
+export function isUsed(f: Pick<Field, 'kind'>, value: unknown): boolean {
+  if (f.kind === 'boolean') return value === true;
+  if (f.kind === 'multi') return Array.isArray(value) && value.length > 0;
+  if (f.kind === 'count') return value !== 0;
+  return value !== 'none';
+}
 
 /** Fields shown for a family, with the options valid for it. */
 export function fieldsFor(family: PatternFamily, style: PatternStyle) {

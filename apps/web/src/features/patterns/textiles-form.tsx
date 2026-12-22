@@ -7,12 +7,11 @@ import {
   TextileKinds,
 } from '@ai-designer/garment-model';
 import { textileSize } from '@ai-designer/pattern-model';
-import { PlusIcon, Trash2Icon } from 'lucide-react';
 
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { SimpleSelect } from '@/components/ui/select';
+
+import { YES_NO } from './layers-form';
+import { OptionCard, OptionCell } from './pattern-forms';
 
 const KIND_LABEL: Record<TextileItem['kind'], string> = { dupatta: 'Dupatta', saree: 'Saree' };
 const FINISH_LABEL: Record<TextileItem['finish'], string> = {
@@ -22,6 +21,12 @@ const FINISH_LABEL: Record<TextileItem['finish'], string> = {
   lace: 'Lace edging',
   fringe: 'Fringe',
 };
+/** Usual sizes (cm); the current one is always offered too. */
+const LENGTHS: Record<TextileItem['kind'], number[]> = {
+  dupatta: [150, 180, 200, 225, 250, 275, 300],
+  saree: [450, 500, 550, 600, 650, 700],
+};
+const WIDTHS = [35, 50, 75, 90, 100, 110, 115, 120];
 const BORDERS = [0, 25, 50, 75, 100, 150];
 
 /**
@@ -30,12 +35,14 @@ const BORDERS = [0, 25, 50, 75, 100, 150];
  */
 export function TextilesForm({
   spec,
+  part,
   onChange,
   disabled,
 }: {
   spec: PatternSpec;
+  part: 'used' | 'unused';
   onChange: (next: PatternSpec, label: string) => void;
-  disabled?: boolean;
+  disabled?: boolean | undefined;
 }) {
   const items = spec.textiles ?? [];
   const set = (list: TextileItem[], label: string) => {
@@ -49,73 +56,85 @@ export function TextilesForm({
       items.map((t, j) => (j === i ? { ...t, ...p } : t)),
       label,
     );
-  const cm = (mm: number) => String(Math.round(mm / 10));
+  const toggle = (k: TextileItem['kind'], on: boolean) => (
+    <OptionCell key={k} label={part === 'used' ? 'With this outfit' : KIND_LABEL[k]}>
+      <SimpleSelect
+        aria-label={KIND_LABEL[k]}
+        data-testid={`textile-${k}`}
+        value={on ? 'yes' : 'no'}
+        disabled={!!disabled}
+        onValueChange={(v) => {
+          if ((v === 'yes') === on) return;
+          if (v === 'no')
+            set(
+              items.filter((t) => t.kind !== k),
+              `Remove ${KIND_LABEL[k]}`,
+            );
+          else
+            set(
+              [...items, { kind: k, lengthMm: null, widthMm: null, borderMm: 0, finish: 'rolled' }],
+              `Add ${KIND_LABEL[k]}`,
+            );
+        }}
+        options={YES_NO}
+      />
+    </OptionCell>
+  );
+  if (part === 'unused')
+    return (
+      <>
+        {TextileKinds.filter((k) => !items.some((t) => t.kind === k)).map((k) => toggle(k, false))}
+      </>
+    );
   return (
-    <section className="flex flex-col gap-2" data-testid="textiles-form">
-      <h3 className="text-[12px] font-semibold">Dupatta / saree</h3>
+    <>
       {items.map((t, i) => {
         const size = textileSize(t, spec.audience);
         const name = KIND_LABEL[t.kind];
-        const length = (field: 'lengthMm' | 'widthMm', label: string) => (
-          <div className="flex flex-col gap-1">
-            <Label className="text-[12px]">{label} (cm)</Label>
-            <Input
-              aria-label={`${name} ${label.toLowerCase()}`}
-              className="h-7 text-[12px]"
-              defaultValue={cm(size[field])}
-              disabled={disabled}
-              onBlur={(e) => {
-                const v = Number(e.target.value.replace(',', '.'));
-                if (Number.isFinite(v) && v > 0 && Math.round(v * 10) !== size[field])
+        const length = (field: 'lengthMm' | 'widthMm', label: string, usual: number[]) => {
+          const now = Math.round(size[field]) / 10;
+          return (
+            <OptionCell label={label}>
+              <SimpleSelect
+                aria-label={`${name} ${label.toLowerCase()}`}
+                value={String(now)}
+                disabled={!!disabled}
+                onValueChange={(v) =>
                   patch(
                     i,
-                    { [field]: Math.round(v * 10) },
+                    { [field]: Math.round(Number(v) * 10) },
                     `${name} ${label.toLowerCase()} ${v} cm`,
-                  );
-              }}
-            />
-          </div>
-        );
-        return (
-          <div key={i} className="grid grid-cols-2 gap-2 rounded-md border p-2">
-            <div className="col-span-2 flex items-center justify-between">
-              <span className="text-[12px] font-medium">{name}</span>
-              <Button
-                size="icon-sm"
-                variant="ghost"
-                aria-label={`Remove the ${name.toLowerCase()}`}
-                disabled={disabled}
-                onClick={() =>
-                  set(
-                    items.filter((_, j) => j !== i),
-                    `Remove ${name}`,
                   )
                 }
-              >
-                <Trash2Icon />
-              </Button>
-            </div>
-            {length('lengthMm', 'Length')}
-            {length('widthMm', 'Width')}
-            <div className="flex flex-col gap-1">
-              <Label className="text-[12px]">Border</Label>
+                options={[...new Set([...usual, now])]
+                  .sort((a, b) => a - b)
+                  .map((v) => ({ value: String(v), label: `${v} cm` }))}
+              />
+            </OptionCell>
+          );
+        };
+        return (
+          <OptionCard key={i} title={name}>
+            {toggle(t.kind, true)}
+            {length('lengthMm', 'Length', LENGTHS[t.kind])}
+            {length('widthMm', 'Width', WIDTHS)}
+            <OptionCell label="Border">
               <SimpleSelect
                 aria-label={`${name} border`}
                 value={String(t.borderMm)}
-                disabled={disabled}
+                disabled={!!disabled}
                 onValueChange={(v) => patch(i, { borderMm: Number(v) }, `${name} border ${v} mm`)}
                 options={BORDERS.map((b) => ({
                   value: String(b),
                   label: b ? `${b / 10} cm` : 'None',
                 }))}
               />
-            </div>
-            <div className="flex flex-col gap-1">
-              <Label className="text-[12px]">Finish</Label>
+            </OptionCell>
+            <OptionCell label="Finish">
               <SimpleSelect
                 aria-label={`${name} finish`}
                 value={t.finish}
-                disabled={disabled}
+                disabled={!!disabled}
                 onValueChange={(v) =>
                   patch(
                     i,
@@ -125,35 +144,10 @@ export function TextilesForm({
                 }
                 options={TextileFinishes.map((f) => ({ value: f, label: FINISH_LABEL[f] }))}
               />
-            </div>
-          </div>
+            </OptionCell>
+          </OptionCard>
         );
       })}
-      {items.length < 3 ? (
-        <div className="flex flex-wrap gap-1.5">
-          {TextileKinds.map((k) => (
-            <Button
-              key={k}
-              size="sm"
-              variant="outline"
-              className="h-6 gap-1 px-2 text-xs"
-              disabled={disabled}
-              data-testid={`add-textile-${k}`}
-              onClick={() =>
-                set(
-                  [
-                    ...items,
-                    { kind: k, lengthMm: null, widthMm: null, borderMm: 0, finish: 'rolled' },
-                  ],
-                  `Add ${KIND_LABEL[k]}`,
-                )
-              }
-            >
-              <PlusIcon /> {KIND_LABEL[k]}
-            </Button>
-          ))}
-        </div>
-      ) : null}
-    </section>
+    </>
   );
 }

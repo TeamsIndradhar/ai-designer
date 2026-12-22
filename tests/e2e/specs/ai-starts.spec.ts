@@ -1,7 +1,12 @@
 import { expect, type Page, test } from '@playwright/test';
 
 import { createVerifiedAccount, resetRateLimits } from '../support/accounts.js';
-import { createOrganizationInOnboarding, enableFlags, submitSignIn } from '../support/ui.js';
+import {
+  createOrganizationInOnboarding,
+  enableFlags,
+  submitSignIn,
+  sideTab,
+} from '../support/ui.js';
 
 /**
  * The other two ways to start (ADR-066), with the offline fake provider: a garment photo is redrawn
@@ -55,12 +60,12 @@ test('from a garment photo: AI makes the line sketch, then the sketch flow (ADR-
   await page.getByTestId('start-photo').click();
   await expect(page.getByTestId('start-photo')).toHaveAttribute('aria-pressed', 'true');
   await expect(
-    page.getByRole('heading', { name: '1. Your garment photo or design' }),
+    page.getByRole('heading', { name: 'Step 3 — Your garment photo or design' }),
   ).toBeVisible();
   await upload(page, 'model-in-dress.png');
   await page.getByLabel('Garment', { exact: true }).click();
   await page.getByRole('option', { name: 'Dress' }).click();
-  await expect(page.getByTestId('analyze-button')).toHaveText(/Make the line sketch and read it/);
+  await expect(page.getByTestId('analyze-button')).toHaveText(/Next: Make the line sketch/);
   await page.getByTestId('analyze-button').click();
 
   await expect(page.getByRole('heading', { level: 1, name: /^Review/ })).toBeVisible({
@@ -80,9 +85,11 @@ test('from a fabric: suggestions, pick one, design + line sketch, then the sketc
   test.setTimeout(240_000);
   await newDesignWithAi(page, 'Fia Fabric', 'Fabrics');
   await page.getByTestId('start-fabric').click();
-  await expect(page.getByRole('heading', { name: '2. Who is it for?' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Who is it for?' })).toBeVisible();
   // The sketch-only context is hidden; the wearer is chosen with buttons.
   await expect(page.getByLabel('Garment', { exact: true })).toBeHidden();
+  // It starts on the wearer chosen with the size; hand the choice to the AI.
+  await page.getByTestId('fabric-for-auto').click();
   await expect(page.getByTestId('fabric-for-auto')).toHaveAttribute('aria-checked', 'true');
   await upload(page, 'daisy-lawn.png');
   await expect(page.getByTestId('analyze-button')).toHaveText(/Suggest garments/);
@@ -119,7 +126,7 @@ test('from a fabric: suggestions, pick one, design + line sketch, then the sketc
   await expect(
     page.getByTestId('flat-panel').getByTestId('flat-front').first().locator('pattern'),
   ).not.toHaveCount(0);
-  await page.getByRole('tab', { name: 'Library', exact: true }).click();
+  await sideTab(page, 'library').click();
   await page.getByTestId('library-garment-colour-toggle').click();
   await expect(page.getByTestId('surface-summary')).toContainText('navy');
   await expect(page.getByTestId('surface-fabric')).toBeVisible();

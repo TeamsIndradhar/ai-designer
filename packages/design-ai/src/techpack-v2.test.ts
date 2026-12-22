@@ -1,4 +1,8 @@
-import { materialSchema, patternSpecSchema } from '@ai-designer/garment-model';
+import {
+  materialChoiceSchema,
+  materialSchema,
+  patternSpecSchema,
+} from '@ai-designer/garment-model';
 import { draftPattern, patternDesignState, withSurface } from '@ai-designer/pattern-model';
 import { describe, expect, it } from 'vitest';
 
@@ -110,9 +114,10 @@ describe('build-only tech pack (R7)', () => {
       },
     );
     expect(doc.layout).toBe(2);
-    expect(doc.cover?.facts.find((f) => f.label === 'Fabric')?.value).toBe(
-      'Striped poplin, Plain white',
-    );
+    // ADR-126: no fabric and no revision on the first page.
+    const facts = doc.cover!.facts.map((f) => f.label);
+    expect(facts).not.toContain('Fabric');
+    expect(facts).not.toContain('Revision');
     const care = doc.materialsBom!.rows.find((r) => r.name === 'Care label')!;
     expect(care.status).toBe('to_be_specified');
     const striped = doc.materialsBom!.rows.find((r) => r.name === 'Striped poplin')!;
@@ -132,10 +137,10 @@ describe('build-only tech pack (R7)', () => {
     expect(html).toContain('To be specified');
     expect(html).toContain('Cutting layout — Striped poplin');
     expect(html).toContain('Cutting layout — Plain white');
-    // 6–8 pages: cover, size chart, BOM, costing, patterns (≤ 2), cutting list, layouts per fabric.
+    // Cover, size chart, BOM and costing (single piece + production), patterns (≤ 2), cutting list, layouts.
     const pages = (html.match(/<section/g) ?? []).length;
     expect(pages).toBeGreaterThanOrEqual(6);
-    expect(pages).toBeLessThanOrEqual(8);
+    expect(pages).toBeLessThanOrEqual(10);
   });
 
   it('body measurements and garment details are their own documents', () => {
@@ -269,5 +274,77 @@ describe('tech pack refinements (owner request S6)', () => {
       { label: 'Bust / chest', garment: [1040, 1080], body: 920 },
       { label: 'Centre back length', garment: [700, 710], body: null },
     ]);
+  });
+
+  it('splits materials and costing into one garment and the production order (ADR-126)', () => {
+    const s = shirt();
+    const st = {
+      ...s,
+      materials: s.materials.map((m) =>
+        m.type === 'fabric'
+          ? { ...m, price: 100, currency: null }
+          : m.type === 'button'
+            ? { ...m, price: 2, currency: 'INR' }
+            : m,
+      ),
+      materialChoice: materialChoiceSchema.parse({
+        production: { M: 10, L: 20, XXL: 5 },
+        order: {
+          orderNo: 'PO-7',
+          deliveryDate: '2027-01-15',
+          cutting: 20,
+          stitching: 80,
+          wastagePct: 10,
+          overheadPct: 5,
+          marginPct: 20,
+        },
+      }),
+    };
+    const doc = buildDocumentV2(
+      {
+        ...input(st),
+        sizing: { system: 'intl', baseSize: 'M', sizes: ['M', 'L'] } as never,
+      },
+      { kind: 'techpack', bodyMeasurements: true },
+    );
+    const buy = doc.productionBom!;
+    expect(buy.garments).toBe(30);
+    expect(buy.notCounted).toEqual(['XXL']);
+    const one = doc.materialsBom!.rows.find((r) => r.name === 'Striped poplin')!;
+    const all = buy.rows.find((r) => r.name === 'Striped poplin')!;
+    const [m, l] = one.perSize.map((q) => Number.parseFloat(q));
+    expect(all.needed).toBeCloseTo(m! * 10 + l! * 20, 1);
+    expect(all.toBuy).toBeGreaterThanOrEqual(all.needed! * 1.1 - 0.01);
+    expect(all.toBuy! - all.needed! * 1.1).toBeLessThan(0.11);
+    const buttons = Number(
+      doc.materialsBom!.rows.find((r) => r.name === 'Shell 11 mm')!.perSize[0],
+    );
+    expect(buy.rows.find((r) => r.name === 'Shell 11 mm')!.needed).toBe(buttons * 30);
+
+    const ct = doc.costing!;
+    expect(ct.currency).toBe('INR');
+    const b = ct.breakdown![0]!;
+    const near = (x: number) => Math.round(x * 100) / 100;
+    expect(b.making).toBe(100);
+    expect(b.wastage).toBe(near(b.materials * 0.1));
+    expect(b.cost).toBeCloseTo((b.materials + b.wastage + 100) * 1.05, 1);
+    expect(b.price).toBeCloseTo(b.cost * 1.2, 1);
+    expect(ct.total).toBeCloseTo(ct.unitCost[0]! * 10 + ct.unitCost[1]! * 20, 1);
+
+    const html = documentHtml(
+      doc,
+      () => null,
+      () => null,
+    );
+    for (const text of [
+      'Bill of materials — single piece',
+      'Bill of materials — production',
+      'Costing — single piece',
+      'Costing — production',
+      'Body measurements —',
+      'PO-7',
+      '15 January 2027',
+    ])
+      expect(html).toContain(text);
   });
 });

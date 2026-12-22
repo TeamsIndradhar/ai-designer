@@ -6,6 +6,7 @@ import {
   openCategory,
   openConfigSection,
   submitSignIn,
+  zoomFit,
 } from '../support/ui.js';
 
 /**
@@ -44,6 +45,8 @@ test('pattern editor sizes: hand-edited pieces are graded, all sizes on top (ADR
     .locator('input[type=file]')
     .setInputFiles([{ name: 'dress.png', mimeType: 'image/png', buffer: PNG }]);
   await expect(page.getByTestId('analysis-input')).toHaveCount(1, { timeout: 45_000 });
+  await page.locator('#audience').click();
+  await page.getByRole('option', { name: /decide|auto/i }).click();
   await page.getByLabel('Garment', { exact: true }).click();
   await page.getByRole('option', { name: 'Dress' }).click();
   await page.getByTestId('analyze-button').click();
@@ -62,7 +65,7 @@ test('pattern editor sizes: hand-edited pieces are graded, all sizes on top (ADR
         .first()
         .textContent()) ?? '0',
     );
-  await page.getByTestId('zoom-fit').click();
+  await zoomFit(page);
 
   // Lengthen the skirt front by 4 cm (a hand edit).
   const h0 = await dim('Skirt front', 'height');
@@ -81,7 +84,7 @@ test('pattern editor sizes: hand-edited pieces are graded, all sizes on top (ADR
 
   // A bigger size: the edited skirt front grows with it and keeps its extra 4 cm.
   await openConfigSection(page, 'size');
-  await expect(page.getByTestId('edited-banner')).toContainText('graded');
+  await expect(page.getByTestId('edited-banner').first()).toContainText('graded');
   const basics = page.getByTestId('garment-basics');
   await basics.getByLabel('Size', { exact: true }).click();
   await page.getByRole('option', { name: '12y', exact: true }).click();

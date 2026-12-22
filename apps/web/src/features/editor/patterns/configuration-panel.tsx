@@ -3,6 +3,7 @@
 import { LOOK_STYLE_VIEWS, type LookView } from '@ai-designer/contracts';
 import { neededMaterials } from '@ai-designer/design-ai';
 import {
+  DEFAULT_CURRENCY,
   type LookModel,
   type Material,
   LookModels,
@@ -40,6 +41,7 @@ import {
   partGroups,
 } from '../looks/look-setup';
 import { useEditor, useEditorStore } from '../store-context';
+import { ProductionOrderFields } from '../studio/production-order';
 import { useQuickLook, useQuickTechPack } from '../studio/quick-generate';
 
 import { usePatternSideTab } from './library-store';
@@ -89,7 +91,6 @@ export function ConfigurationPanel() {
     queryFn: ({ signal }) => studioApi.aiStatus(active.id, signal),
   });
   const techPack = useQuickTechPack();
-  const techPackNoCost = useQuickTechPack('techpack', false);
   const setTab = usePatternSideTab((s) => s.setTab);
   if (!spec) return null;
 
@@ -124,8 +125,8 @@ export function ConfigurationPanel() {
     );
   };
   const nameOf = (id: string | null) => materials.find((m) => m.id === id)?.name ?? 'a fabric';
-  const error = look.error ?? techPack.error ?? techPackNoCost.error;
-  const generating = look.isPending || techPack.isPending || techPackNoCost.isPending;
+  const error = look.error ?? techPack.error;
+  const generating = look.isPending || techPack.isPending;
 
   return (
     <div
@@ -235,7 +236,7 @@ export function ConfigurationPanel() {
             )}
           </>
         ) : (
-          <p className="text-muted-foreground">No fabric yet — add one in Materials.</p>
+          <p className="text-muted-foreground">No fabric yet — add one in Fabric.</p>
         )}
       </Section>
 
@@ -398,9 +399,9 @@ export function ConfigurationPanel() {
             size="sm"
             variant="outline"
             className="h-7 self-start text-xs"
-            onClick={() => setTab('materials')}
+            onClick={() => setTab(missing[0]?.type === 'fabric' ? 'fabric' : 'materials')}
           >
-            Add in Materials
+            Add them
           </Button>
         </Section>
       ) : null}
@@ -420,22 +421,21 @@ export function ConfigurationPanel() {
           variant="outline"
           className="h-8"
           disabled={generating}
-          onClick={() => techPack.mutate()}
+          onClick={() => techPack.mutate({ withCost: true })}
           data-testid="quick-techpack"
         >
-          <FileTextIcon />{' '}
-          {techPack.isPending ? 'Building the tech pack…' : 'Generate tech pack with cost'}
+          <FileTextIcon /> Generate tech pack with cost
         </Button>
         <Button
           size="sm"
           variant="outline"
           className="h-8"
           disabled={generating}
-          onClick={() => techPackNoCost.mutate()}
+          onClick={() => techPack.mutate({ withCost: false })}
           data-testid="quick-techpack-nocost"
         >
           <FileTextIcon />{' '}
-          {techPackNoCost.isPending ? 'Building the tech pack…' : 'Generate tech pack without cost'}
+          {techPack.isPending ? 'Building the tech pack…' : 'Generate tech pack without cost'}
         </Button>
         {error ? (
           <p role="alert" className="text-destructive">
@@ -481,7 +481,6 @@ export function TechPackSettings({ withCost }: { withCost: boolean }) {
   );
   const saveChoice = (patch: Partial<MaterialChoice>, label: string) =>
     setMaterials(store.getState().display.materials ?? [], label, { ...choice, ...patch });
-  const total = Object.values(choice.production).reduce((a, b) => a + b, 0);
   const tpSizes =
     choice.techpackSizes ??
     Object.entries(choice.production)
@@ -561,34 +560,15 @@ export function TechPackSettings({ withCost }: { withCost: boolean }) {
         />
       </Section>
 
-      <Section title={`Production quantity${total ? ` · ${total} garments` : ''}`}>
-        <ul className="grid grid-cols-2 gap-1" data-testid="config-production">
-          {sizes.map((s) => (
-            <li key={s} className="flex items-center gap-1.5">
-              <span className="w-10 shrink-0 font-medium">
-                {s}
-                {s === spec.size ? <span className="text-muted-foreground">*</span> : null}
-              </span>
-              <NumberInput
-                value={choice.production[s] ?? null}
-                min={0}
-                max={10_000_000}
-                step={1}
-                disabled={!canEdit}
-                onCommit={(n) => {
-                  const next = { ...choice.production };
-                  if (n) next[s] = Math.round(n);
-                  else delete next[s];
-                  saveChoice({ production: next }, `Configuration: ${s} quantity`);
-                }}
-                testId={`config-qty-${s}`}
-              />
-            </li>
-          ))}
-        </ul>
-        <p className="text-[11px] text-muted-foreground">
-          * base size. The tech pack includes every size with a quantity and its costing.
-        </p>
+      <Section title="Production order">
+        <ProductionOrderFields
+          value={{ production: choice.production, order: choice.order ?? {} }}
+          onChange={(next, label) => saveChoice(next, label)}
+          sizes={sizes}
+          baseSize={spec.size}
+          withCost={withCost}
+          disabled={!canEdit}
+        />
       </Section>
 
       {withCost ? <MaterialsCosts /> : null}
@@ -638,17 +618,23 @@ export function MaterialsCosts() {
                     max={1_000_000}
                     step={0.01}
                     disabled={!canEdit}
-                    onCommit={(n) => save(m.id, { price: n }, `Cost of ${m.name}`)}
+                    onCommit={(n) =>
+                      save(
+                        m.id,
+                        { price: n, currency: m.currency ?? DEFAULT_CURRENCY },
+                        `Cost of ${m.name}`,
+                      )
+                    }
                     testId={`config-price-${m.id}`}
                   />
                 </td>
                 <td className="w-20 py-1">
                   <Input
                     aria-label={`Currency of ${m.name}`}
-                    defaultValue={m.currency ?? ''}
+                    defaultValue={m.currency ?? DEFAULT_CURRENCY}
                     key={m.currency ?? ''}
                     maxLength={3}
-                    placeholder="INR"
+                    placeholder={DEFAULT_CURRENCY}
                     disabled={!canEdit}
                     className="h-7 text-[12px] uppercase"
                     onBlur={(e) => {
@@ -664,7 +650,9 @@ export function MaterialsCosts() {
           </tbody>
         </table>
       ) : (
-        <p className="text-muted-foreground">No materials yet — add them in Materials.</p>
+        <p className="text-muted-foreground">
+          No materials yet — add them in Fabric and Materials.
+        </p>
       )}
       {missing ? (
         <p className="text-[11px] text-status-needs-review">

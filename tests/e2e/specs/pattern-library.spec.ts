@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 import { createVerifiedAccount, resetRateLimits } from '../support/accounts.js';
-import { createOrganizationInOnboarding, submitSignIn } from '../support/ui.js';
+import { createOrganizationInOnboarding, submitSignIn, sideTab } from '../support/ui.js';
 
 /**
  * Pattern library (ADR-078): save a part privately and a garment for everyone, find them on the
@@ -29,12 +29,13 @@ test('save, search and reuse garments and parts (ADR-078)', async ({ page }) => 
 
   // A shirt from garment blocks.
   await page.getByTestId('start-blocks').click();
+  await page.getByTestId('garment-library-standard').click();
   await page.getByTestId('block-start').getByLabel('Design name').fill('Oxford');
   await page.getByTestId('block-start').getByTestId('block-create').click();
   await expect(page.getByTestId('pattern-workspace')).toBeVisible({ timeout: 30_000 });
 
   // Library tab → Collar → save it privately.
-  await page.getByRole('tab', { name: 'Library', exact: true }).click();
+  await sideTab(page, 'library').click();
   const library = page.getByTestId('pattern-library');
   const collar = library.getByTestId('library-part-collar');
   await collar.getByTestId('library-part-toggle').click();
@@ -50,6 +51,7 @@ test('save, search and reuse garments and parts (ADR-078)', async ({ page }) => 
   ).toContainText('Only you');
 
   // Save the whole garment for everyone in the organization.
+  await sideTab(page, 'library').click();
   await library.getByTestId('library-save-garment').click();
   dialog = page.getByTestId('save-to-library');
   await dialog.getByLabel('Name').fill('Oxford shirt');
@@ -84,7 +86,7 @@ test('save, search and reuse garments and parts (ADR-078)', async ({ page }) => 
   await expect(page.getByText('Oxford II').first()).toBeVisible();
 
   // Use the saved collar in it.
-  await page.getByRole('tab', { name: 'Library', exact: true }).click();
+  await sideTab(page, 'library').click();
   const collar2 = page.getByTestId('pattern-library').getByTestId('library-part-collar');
   await collar2.getByTestId('library-part-toggle').click();
   await collar2

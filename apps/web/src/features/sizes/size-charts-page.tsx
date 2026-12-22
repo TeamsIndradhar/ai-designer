@@ -9,13 +9,28 @@ import {
   sizesFor,
 } from '@ai-designer/pattern-model';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { PlusIcon, RulerIcon, Trash2Icon, XIcon } from 'lucide-react';
+import {
+  CopyIcon,
+  EllipsisVerticalIcon,
+  PencilIcon,
+  PlusIcon,
+  RulerIcon,
+  Trash2Icon,
+  XIcon,
+} from 'lucide-react';
 import { Fragment, useState } from 'react';
 import { toast } from 'sonner';
 
 import { PageHeader } from '@/components/shell/page-header';
 import { ErrorState, LoadingState } from '@/components/states/states';
 import { Button } from '@/components/ui/button';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { SimpleSelect } from '@/components/ui/select';
@@ -26,6 +41,7 @@ import { cn } from '@/lib/utils';
 
 import { sizeChartsApi } from './api';
 import { CustomSizesButton } from './size-table-dialogs';
+import { StandardSizes } from './standard-sizes';
 
 const AUDIENCES: { value: PatternAudience; label: string }[] = [
   { value: 'women', label: 'Women' },
@@ -101,7 +117,8 @@ const blankForm = (audience: PatternAudience = 'women'): Draft => {
 };
 
 /**
- * Settings → Size charts (ADR-067): the organization's own size charts — named sizes with the body
+ * Body measurements (ADR-067, in the main navigation since ADR-125): the built-in standards to look
+ * at and copy, and the organization's own size charts — named sizes with the body
  * measurements that define them. Designs and tech packs pick them like UK, US or EU sizes; a design
  * keeps a copy, so changing a chart later never changes existing designs.
  */
@@ -113,7 +130,15 @@ export function SizeChartsPage() {
     queryKey: key,
     queryFn: ({ signal }) => sizeChartsApi.list(active.id, signal),
   });
-  const [draft, setDraft] = useState<Draft | null>(null);
+  const [draft, setDraftRaw] = useState<Draft | null>(null);
+  const [standard, setStandard] = useState<Exclude<SizeSystem, 'custom'> | null>('intl');
+  const [audience, setAudience] = useState<PatternAudience>('women');
+  const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
+  const [deleting, setDeleting] = useState<SizeChart | null>(null);
+  const setDraft = (d: Draft | null) => {
+    setDraftRaw(d);
+    setStandard(null);
+  };
   const canEdit = can('artifact.create');
 
   const open = (c: SizeChart) =>
@@ -157,8 +182,39 @@ export function SizeChartsPage() {
     mutationFn: (id: string) => sizeChartsApi.remove(active.id, id),
     onSuccess: async () => {
       toast.success('Deleted');
+      setDeleting(null);
       setDraft(null);
       await queryClient.invalidateQueries({ queryKey: key });
+    },
+  });
+
+  const inputOf = (c: SizeChart, name: string): SizeChartInput => ({
+    name,
+    audience: c.audience,
+    kind: c.kind,
+    notes: c.notes,
+    sizes: c.sizes,
+  });
+  const rename = useMutation({
+    mutationFn: ({ chart, name }: { chart: SizeChart; name: string }) =>
+      sizeChartsApi.update(active.id, chart.id, inputOf(chart, name)),
+    onSuccess: async (c) => {
+      setRenaming(null);
+      if (draft?.id === c.id) open(c);
+      await queryClient.invalidateQueries({ queryKey: key });
+    },
+  });
+  const duplicate = useMutation({
+    mutationFn: (c: SizeChart) => {
+      const taken = new Set((charts.data?.items ?? []).map((x) => x.name));
+      let name = `${c.name.slice(0, 110)} copy`;
+      for (let i = 2; taken.has(name); i++) name = `${c.name.slice(0, 110)} copy ${i}`;
+      return sizeChartsApi.create(active.id, inputOf(c, name));
+    },
+    onSuccess: async (c) => {
+      toast.success(`Created ${c.name}`);
+      await queryClient.invalidateQueries({ queryKey: key });
+      open(c);
     },
   });
 
@@ -170,8 +226,8 @@ export function SizeChartsPage() {
   return (
     <div className="flex flex-col">
       <PageHeader
-        title="Size charts & dress forms"
-        description="Your own size charts and dress forms (the dummies you fit on), next to the International, UK, US and EU standards. Designs and tech packs use them like any standard; a design keeps a copy, so editing one later never changes existing designs. You can also save the measurements of a design from the editor (Sizes → Save as…)."
+        title="Body measurements"
+        description="All the sizes you can design for: the built-in standards, your own size charts and your dress forms. A design keeps a copy of its sizes, so changes here never alter existing designs."
         actions={
           canEdit ? (
             <div className="flex flex-wrap gap-2">
@@ -199,33 +255,106 @@ export function SizeChartsPage() {
               <Fragment key={c.id}>
                 {i === 0 || items[i - 1]!.kind !== c.kind ? (
                   <h2 className="mt-2 px-1 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase first:mt-0">
-                    {c.kind === 'dress_form' ? 'Dress forms' : 'Size charts'}
+                    {c.kind === 'dress_form' ? 'Dress forms' : 'Your sizes'}
                   </h2>
                 ) : null}
-                <button
-                  type="button"
-                  onClick={() => open(c)}
-                  className={cn(
-                    'flex flex-col rounded-md border px-3 py-2 text-left text-[13px]',
-                    draft?.id === c.id ? 'border-primary bg-primary/5' : 'hover:bg-accent',
-                  )}
-                >
-                  <span className="font-medium">{c.name}</span>
-                  <span className="text-[12px] text-muted-foreground">
-                    {AUDIENCES.find((a) => a.value === c.audience)?.label} ·{' '}
-                    {c.kind === 'dress_form'
-                      ? `size ${c.sizes[0]?.label ?? ''}${c.notes ? ` · ${c.notes}` : ''}`
-                      : c.sizes.map((s) => s.label).join(', ')}
-                  </span>
-                </button>
+                {renaming?.id === c.id ? (
+                  <form
+                    className="flex gap-1"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const name = renaming.name.trim();
+                      if (name && name !== c.name) rename.mutate({ chart: c, name });
+                      else setRenaming(null);
+                    }}
+                  >
+                    <Input
+                      autoFocus
+                      aria-label="New name"
+                      value={renaming.name}
+                      maxLength={120}
+                      onChange={(e) => setRenaming({ id: c.id, name: e.target.value })}
+                      onKeyDown={(e) => (e.key === 'Escape' ? setRenaming(null) : undefined)}
+                    />
+                    <Button size="sm" type="submit" disabled={rename.isPending}>
+                      Save
+                    </Button>
+                  </form>
+                ) : (
+                  <div className="group relative">
+                    <button
+                      type="button"
+                      onClick={() => open(c)}
+                      className={cn(
+                        'flex w-full flex-col rounded-md border py-2 pr-9 pl-3 text-left text-[13px]',
+                        draft?.id === c.id ? 'border-primary bg-primary/5' : 'hover:bg-accent',
+                      )}
+                    >
+                      <span className="font-medium">{c.name}</span>
+                      <span className="text-[12px] text-muted-foreground">
+                        {AUDIENCES.find((a) => a.value === c.audience)?.label} ·{' '}
+                        {c.kind === 'dress_form'
+                          ? `size ${c.sizes[0]?.label ?? ''}${c.notes ? ` · ${c.notes}` : ''}`
+                          : c.sizes.map((s) => s.label).join(', ')}
+                      </span>
+                    </button>
+                    {canEdit ? (
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            size="icon-sm"
+                            variant="ghost"
+                            className="absolute top-1.5 right-1.5"
+                            aria-label={`Actions for ${c.name}`}
+                          >
+                            <EllipsisVerticalIcon />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem
+                            onSelect={() => setRenaming({ id: c.id, name: c.name })}
+                          >
+                            <PencilIcon aria-hidden /> Rename
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => duplicate.mutate(c)}>
+                            <CopyIcon aria-hidden /> Duplicate
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => setDeleting(c)}>
+                            <Trash2Icon aria-hidden /> Delete
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    ) : null}
+                  </div>
+                )}
               </Fragment>
             ))
           ) : (
             <p className="text-[13px] text-muted-foreground">
-              No size charts or dress forms yet. Designs use the standard charts until you add your
-              own.
+              No sizes of your own yet. Copy a standard below, or create a new chart.
             </p>
           )}
+          <h2 className="mt-4 px-1 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
+            Standards
+          </h2>
+          {STANDARDS.map((s) => (
+            <button
+              key={s}
+              type="button"
+              aria-pressed={standard === s}
+              onClick={() => {
+                setDraftRaw(null);
+                setStandard(s);
+              }}
+              className={cn(
+                'rounded-md border px-3 py-2 text-left text-[13px] font-medium',
+                standard === s ? 'border-primary bg-primary/5' : 'hover:bg-accent',
+              )}
+              data-testid={`standard-${s}`}
+            >
+              {SIZE_SYSTEM_LABELS[s]}
+            </button>
+          ))}
         </nav>
         {draft ? (
           <ChartEditor
@@ -235,7 +364,28 @@ export function SizeChartsPage() {
             saving={save.isPending}
             error={save.error ? toApiError(save.error).message : null}
             onSave={() => save.mutate(draft)}
-            onDelete={draft.id ? () => remove.mutate(draft.id!) : null}
+            onDelete={
+              draft.id ? () => setDeleting(items.find((c) => c.id === draft.id) ?? null) : null
+            }
+          />
+        ) : standard ? (
+          <StandardSizes
+            system={standard}
+            audience={audience}
+            audiences={AUDIENCES}
+            onAudience={setAudience}
+            onCopy={
+              canEdit
+                ? () =>
+                    setDraft({
+                      ...blank(),
+                      name: `${SIZE_SYSTEM_LABELS[standard]} ${audience} copy`,
+                      audience,
+                      columns: ALL_MEASUREMENTS,
+                      sizes: fromStandard(audience, standard, ALL_MEASUREMENTS),
+                    })
+                : undefined
+            }
           />
         ) : (
           <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed p-10 text-center text-[13px] text-muted-foreground">
@@ -245,6 +395,17 @@ export function SizeChartsPage() {
           </div>
         )}
       </div>
+      {deleting ? (
+        <ConfirmDialog
+          title={`Delete ${deleting.name}?`}
+          confirmLabel="Delete"
+          busy={remove.isPending}
+          onConfirm={() => remove.mutate(deleting.id)}
+          onClose={() => setDeleting(null)}
+        >
+          It disappears from the size lists. Designs that already use it keep their copy.
+        </ConfirmDialog>
+      ) : null}
     </div>
   );
 }
@@ -284,7 +445,7 @@ function ChartEditor({
   const only = draft.sizes[0];
   return (
     <section
-      className="flex flex-col gap-4"
+      className="flex min-w-0 flex-col gap-4"
       aria-label={form ? 'Dress form' : 'Size chart'}
       data-testid="size-chart-editor"
     >

@@ -11,6 +11,7 @@ export * from './blocks/sizes.js';
 export { textileSize } from './blocks/ethnic.js';
 export { bodyPieces } from './blocks/ornaments.js';
 export * from './blocks/resolve.js';
+export * from './blocks/garment-types.js';
 export * from './blocks/geom.js';
 export * from './blocks/draft-pattern.js';
 export * from './blocks/checks.js';

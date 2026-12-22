@@ -242,7 +242,8 @@ export class LooksService implements OnModuleInit {
     });
     for (const r of rows) {
       const views = (r.views as LookViewImage[] | null) ?? [];
-      const front = views.find((v) => v.view === 'front' && v.assetId) ?? views.find((v) => v.assetId);
+      const front =
+        views.find((v) => v.view === 'front' && v.assetId) ?? views.find((v) => v.assetId);
       if (front?.assetId) return { id: r.id, displayId: r.displayId, assetId: front.assetId };
     }
     return null;

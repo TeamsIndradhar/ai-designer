@@ -6,6 +6,9 @@ import {
   enableFlags,
   submitSignIn,
   openCategory,
+  zoomFit,
+  sideTab,
+  expectLastChange,
 } from '../support/ui.js';
 
 /**
@@ -41,6 +44,7 @@ test('the garment flat is drawn from the pieces and follows a style change (ADR-
 
   // A women's dress from garment blocks.
   await page.getByTestId('start-blocks').click();
+  await page.getByTestId('garment-library-standard').click();
   const start = page.getByTestId('block-start');
   await start.getByTestId('block-shirt').click();
   await start.getByTestId('block-dress').click();
@@ -62,14 +66,14 @@ test('the garment flat is drawn from the pieces and follows a style change (ADR-
 
   // Change the skirt to a half circle in the part library: the flat follows.
   const canvas = page.getByTestId('pattern-canvas');
-  await page.getByTestId('zoom-fit').click();
+  await zoomFit(page);
   const skirt = canvas.locator('[data-piece-name="Skirt front"] [data-testid="cut-line"]').first();
   const box = (await skirt.boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
   await page.mouse.up();
   // S3: the styles open in the sidebar's Library, not in a pop-up.
-  await page.getByTestId('piece-change-library').click();
+  await sideTab(page, 'library', 'piece').click();
   await page
     .getByTestId('pattern-library')
     .getByTestId('library-option')
@@ -84,7 +88,7 @@ test('the garment flat is drawn from the pieces and follows a style change (ADR-
   await front.locator('[data-testid="flat-shape"][data-role="sleeve"]').first().click();
   await expect(front.getByTestId('flat-hot').locator('polygon')).toHaveCount(2);
   // Library tab (opened by the click): the sleeve part is open; cuffs say what else they change.
-  await expect(page.getByRole('tab', { name: 'Library' })).toHaveAttribute('aria-selected', 'true');
+  await expect(sideTab(page, 'library', 'piece')).toHaveAttribute('aria-selected', 'true');
   const library = page.getByTestId('pattern-library');
   const sleevePart = library.getByTestId('library-part-sleeve');
   await expect(sleevePart.getByTestId('library-part-toggle')).toHaveAttribute(
@@ -93,8 +97,9 @@ test('the garment flat is drawn from the pieces and follows a style change (ADR-
   );
   await sleevePart.getByTestId('library-group-sleeve').click();
   await sleevePart.getByTestId('library-option').filter({ hasText: 'Long' }).click();
-  await expect(page.getByText('Sleeve length: Long').first()).toBeVisible();
-  // Add a collar the dress does not have yet.
+  await expectLastChange(page, 'Sleeve length: Long');
+  // Add a collar the dress does not have yet: every part is in the whole garment's library.
+  await sideTab(page, 'library').click();
   await library.getByTestId('library-part-collar').getByTestId('library-part-toggle').click();
   await expect(library.getByTestId('library-part-collar')).toContainText('not in the garment');
   await library
@@ -103,7 +108,7 @@ test('the garment flat is drawn from the pieces and follows a style change (ADR-
     .filter({ hasText: 'Peter Pan' })
     .click();
   await expect(front.locator('[data-role="collar"]').first()).toBeVisible();
-  await page.getByRole('tab', { name: 'Pieces' }).click();
+  await sideTab(page, 'pieces').click();
 
   // Only the front; hide and show again from View & output.
   await panel.getByTestId('flat-mode-front').click();

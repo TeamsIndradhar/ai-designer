@@ -420,7 +420,7 @@ function TrimExtras({
               supplier: t.supplier ?? '',
               article: t.article ?? '',
               pricePerMetre: t.pricePerMetre ?? null,
-              currency: t.currency ?? 'EUR',
+              currency: t.currency ?? 'INR',
             },
           },
         },
@@ -470,7 +470,7 @@ function TrimExtras({
             data-testid="trim-row-details"
           >
             {t.pricePerMetre != null
-              ? `${t.currency ?? 'EUR'} ${t.pricePerMetre.toFixed(2)}/m`
+              ? `${t.currency ?? 'INR'} ${t.pricePerMetre.toFixed(2)}/m`
               : 'Supplier & price'}
           </button>
         ) : null}
@@ -565,7 +565,7 @@ function Price({
         data-testid="trim-row-price"
       />
       <select
-        value={t.currency ?? 'EUR'}
+        value={t.currency ?? 'INR'}
         disabled={disabled}
         onChange={(e) => onChange({ currency: e.target.value }, 'currency')}
         onKeyDown={(e) => e.stopPropagation()}
@@ -573,7 +573,7 @@ function Price({
         className="h-6 rounded border bg-background px-1 text-[12px]"
         data-testid="trim-row-currency"
       >
-        {['EUR', 'USD', 'GBP', 'INR', 'CNY', 'JPY'].map((c) => (
+        {['INR', 'USD', 'EUR', 'GBP', 'CNY', 'JPY'].map((c) => (
           <option key={c} value={c}>
             {c}
           </option>

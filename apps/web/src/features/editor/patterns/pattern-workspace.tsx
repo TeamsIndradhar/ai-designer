@@ -75,7 +75,9 @@ import {
   useArrange,
   ViewOptions,
 } from './cad-chrome';
-import { usePartFocus, usePatternSideTab } from './library-store';
+import { usePartFocus, usePatternSideTab, useSideScope } from './library-store';
+import { MATERIAL_ICONS } from './material-icon';
+import { pieceNeeds } from './material-status';
 import { MeasurementsPanel } from './measurements-panel';
 import {
   PatternUiProvider,
@@ -164,6 +166,22 @@ export function PatternPieceList() {
             >
               <ScissorsIcon className="size-3.5 shrink-0 text-muted-foreground" />
               <span className="flex-1 truncate">{p.name}</span>
+              {pieceNeeds(state, p).map((n) => {
+                const Icon = MATERIAL_ICONS[n.type];
+                return (
+                  <span
+                    key={n.key}
+                    title={n.material ? n.material.name : `${n.label} missing`}
+                    className={n.material ? 'text-status-confirmed' : 'text-status-needs-review'}
+                    data-testid={n.material ? 'need-met' : 'need-missing'}
+                  >
+                    <Icon className="size-3.5" aria-hidden />
+                    <span className="sr-only">
+                      {n.material ? n.material.name : `${n.label} missing`}
+                    </span>
+                  </span>
+                );
+              })}
               <span className="text-[11px] text-muted-foreground">×{p.cutQuantity}</span>
               {p.source === 'user' ? (
                 <span
@@ -218,6 +236,23 @@ export function PatternViewport() {
   useStartSize(canEdit);
   usePointShapeSuggestions(state.markups ?? NO_MARKUPS, canEdit);
   const piece = pieces.find((p) => p.pieceId === selected) ?? null;
+  // ADR-125: each piece shows what it is made with, and what is still missing.
+  const badges = useMemo(
+    () =>
+      new Map(
+        pieces.map((p) => [
+          p.pieceId,
+          pieceNeeds(state, p).map((n) => ({
+            key: n.key,
+            icon: MATERIAL_ICONS[n.type],
+            label: n.material ? n.material.name : `${n.label} missing`,
+            missing: !n.material,
+            color: n.material?.color ?? null,
+          })),
+        ]),
+      ),
+    [pieces, state],
+  );
   const arrange = useArrange(pieces, fabricCm);
   // All-sizes view (ADR-072).
   const spec = state.patternSpec;
@@ -254,8 +289,7 @@ export function PatternViewport() {
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
   };
-  const [printOpen, setPrintOpen] = useState(false);
-  const [overviewOpen, setOverviewOpen] = useState(false);
+  const { printing, setPrinting } = ui;
   const lookViews = useLookViews();
   const references = sources.map((s) => (
     <figure key={s.assetId} className="flex flex-col gap-1">
@@ -336,8 +370,6 @@ export function PatternViewport() {
       <ViewOptions
         settings={settings}
         onSettings={setSettings}
-        onPrint={() => setPrintOpen(true)}
-        onOverview={() => setOverviewOpen(true)}
         onDxf={exportDxf}
         refOpen={refOpen}
         onRef={() => setRefOpen((v) => !v)}
@@ -395,7 +427,7 @@ export function PatternViewport() {
           ))}
         </div>
       ) : null}
-      <CategoryBar canEdit={canEdit} cad={cad} />
+      <CategoryBar canEdit={canEdit} />
       <OptionsStrip>{options}</OptionsStrip>
       {/* U5 (ADR-118): ask the AI in words; the selection is the scope. */}
       <AiPromptBar />
@@ -449,6 +481,7 @@ export function PatternViewport() {
             onChangePieces={changePieces}
             markups={state.markups ?? NO_MARKUPS}
             onMarkups={setMarkups}
+            badges={badges}
             trims={state.trims ?? NO_MARKUPS}
             onTrims={setTrims}
             linked={ui.linked}
@@ -456,7 +489,10 @@ export function PatternViewport() {
             nested={nested}
             spec={state.patternSpec ?? null}
             onStyle={(s, label) => redraftStyle(s, label)}
-            onOpenStyles={() => usePatternSideTab.getState().setTab('library')}
+            onOpenStyles={() => {
+              useSideScope.getState().setScope('piece');
+              usePatternSideTab.getState().setTab('library');
+            }}
             apiRef={cad}
             highlight={ui.measureHover}
             fabric={
@@ -465,7 +501,7 @@ export function PatternViewport() {
                 : null
             }
             overlay={
-              overviewOpen ? (
+              printing === 'overview' ? (
                 <OverviewDialog
                   pieces={state.patternPieces ?? []}
                   garmentPieces={
@@ -483,9 +519,9 @@ export function PatternViewport() {
                     .filter(Boolean)
                     .join(' · ')}
                   trims={state.trims ?? []}
-                  onClose={() => setOverviewOpen(false)}
+                  onClose={() => setPrinting(null)}
                 />
-              ) : printOpen ? (
+              ) : printing === 'actual' ? (
                 <PrintDialog
                   pieces={state.patternPieces ?? []}
                   garmentPieces={
@@ -496,7 +532,7 @@ export function PatternViewport() {
                   garmentName={garments.tabs.find((t) => t.key === garments.active)?.name ?? null}
                   selected={piece}
                   title={designName}
-                  onClose={() => setPrintOpen(false)}
+                  onClose={() => setPrinting(null)}
                   onCalibrate={() => setCalOpen(true)}
                 />
               ) : calOpen ? (
@@ -705,7 +741,10 @@ export function PatternSidePanel({ tab }: { tab: 'measure' | 'sizes' | 'style' |
             onChange={(s, label) => redraft(s, label)}
           />
           {/* U4 (ADR-117): compare every size of the standard; start custom sizes from one. */}
-          <div className="grid grid-cols-2 gap-2" data-testid="size-table-actions">
+          <div
+            className="flex flex-wrap gap-2 [&>*]:w-auto [&>*]:flex-1"
+            data-testid="size-table-actions"
+          >
             <SizeTableButton spec={spec} />
             <CustomSizesButton
               spec={spec}

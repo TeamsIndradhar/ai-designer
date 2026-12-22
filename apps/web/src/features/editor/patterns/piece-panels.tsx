@@ -1,19 +1,24 @@
 'use client';
 
-import { type MaterialType, MaterialTypes, type PatternPiece } from '@ai-designer/garment-model';
-import { designGarments, partOfTemplate, PART_TITLES } from '@ai-designer/pattern-model';
-import { PlusIcon } from 'lucide-react';
+import {
+  type Material,
+  type MaterialType,
+  MaterialTypes,
+  type PatternPiece,
+} from '@ai-designer/garment-model';
+import { partOfTemplate, PART_TITLES } from '@ai-designer/pattern-model';
+import { CheckIcon, PlusIcon, TriangleAlertIcon } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
-import { choice } from '@/lib/ui-choice';
 import { cn } from '@/lib/utils';
 
-import { applyFabrics, initialSetup, partGroups } from '../looks/look-setup';
+import { applyFabrics, initialSetup } from '../looks/look-setup';
 import { useEditor, useEditorStore } from '../store-context';
 
-import { MATERIAL_LABELS, NewMaterialCard } from './materials-panel';
-import { usePatternUi } from './pattern-ui';
+import { pieceNeeds } from './material-status';
+import { MATERIAL_LABELS, MaterialThumb, NewMaterialCard, useGroups } from './materials-panel';
+import { usePatternUi, useSetMaterials } from './pattern-ui';
 
 /**
  * Sidebar panels for one selected piece (owner request U2, ADR-115): the sidebar shows only what
@@ -54,24 +59,17 @@ export function mentionsPiece(label: string, p: PatternPiece): boolean {
   return l.includes(p.name.toLowerCase()) || pieceWords(p).some((w) => l.includes(w));
 }
 
-/** Materials → the fabric of the selected piece's part. */
-export function PieceMaterials({ piece }: { piece: PatternPiece }) {
+/** Fabric → the fabric of the selected piece's part. */
+export function PieceFabric({ piece }: { piece: PatternPiece }) {
   const store = useEditorStore();
   const display = useEditor((s) => s.display);
   const canEdit = useEditor((s) => s.meta.capabilities.canEdit);
   const profile = pieceProfile(piece);
-  const garments = useMemo(
-    () => (display.patternSpec ? designGarments(display.patternSpec) : []),
-    [display.patternSpec],
-  );
-  const groups = useMemo(
-    () => partGroups(display, Object.fromEntries(garments.map((g) => [g.key, g.name]))),
-    [display, garments],
-  );
+  const groups = useGroups();
   const fabrics = (display.materials ?? []).filter((m) => m.type === 'fabric');
   const setup = useMemo(() => initialSetup(display, groups), [display, groups]);
-  const current = profile ? (setup.parts[profile.key] ?? null) : null;
-  const [adding, setAdding] = useState<MaterialType | null>(null);
+  const current = pieceNeeds(display, piece).find((n) => n.type === 'fabric')?.material?.id ?? null;
+  const [adding, setAdding] = useState(false);
   const pick = (id: string) => {
     const st = store.getState().display;
     if (!profile || !st.patternSpec) return;
@@ -96,41 +94,165 @@ export function PieceMaterials({ piece }: { piece: PatternPiece }) {
     );
   };
   return (
-    <div className="flex flex-col gap-2 p-3 text-[12px]" data-testid="piece-materials">
+    <div className="flex flex-col gap-2 p-3 text-[12px]" data-testid="piece-fabric">
       <h3 className="text-[13px] font-semibold">Fabric of {profile?.title ?? piece.name}</h3>
       {!profile ? (
-        <p className="text-muted-foreground">
-          This piece is not part of a drafted garment part. Clear the selection to set fabrics for
-          the whole garment.
-        </p>
+        <NotAPart />
       ) : fabrics.length ? (
         <div className="flex flex-col gap-1.5" role="group" aria-label="Fabric">
           {fabrics.map((f) => (
-            <button
+            <PickRow
               key={f.id}
-              type="button"
+              material={f}
+              on={current === f.id}
               disabled={!canEdit}
-              aria-pressed={current === f.id}
               onClick={() => pick(f.id)}
-              className={cn(
-                'flex items-center gap-2 rounded-md px-2 py-1.5 text-left',
-                choice(current === f.id),
-              )}
-              data-testid={`piece-fabric-${f.id}`}
-            >
-              <span
-                className="size-4 shrink-0 rounded border border-white/60"
-                style={{ background: f.color ?? 'transparent' }}
-                aria-hidden
-              />
-              <span className="truncate">{f.name}</span>
-            </button>
+              testId={`piece-fabric-${f.id}`}
+            />
           ))}
         </div>
       ) : (
         <p className="text-muted-foreground">No fabric yet — add one below.</p>
       )}
-      {/* V6 (ADR-120): add a material for this part straight from the piece. */}
+      {canEdit && profile ? (
+        adding ? (
+          <NewMaterialCard
+            type="fabric"
+            forPart={{ key: profile.key, title: profile.title }}
+            onDone={() => setAdding(false)}
+          />
+        ) : (
+          <Button
+            size="sm"
+            className="h-7 self-start px-2 text-[11px]"
+            onClick={() => setAdding(true)}
+            data-testid="piece-material-add-fabric"
+          >
+            <PlusIcon className="size-3" aria-hidden /> Add a fabric
+          </Button>
+        )
+      ) : null}
+      {profile ? (
+        <p className="text-[11px] text-muted-foreground">
+          It goes on every piece of the {profile.title.toLowerCase()}.
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+const NotAPart = () => (
+  <p className="text-muted-foreground">
+    This piece is not part of a drafted garment part. Use the whole garment’s tabs below.
+  </p>
+);
+
+/** A material to put on the piece: highlighted with a tick when it is on. */
+function PickRow({
+  material: m,
+  on,
+  disabled,
+  onClick,
+  testId,
+}: {
+  material: Material;
+  on: boolean;
+  disabled: boolean;
+  onClick: () => void;
+  testId: string;
+}) {
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      aria-pressed={on}
+      onClick={onClick}
+      className={cn(
+        'flex items-center gap-2 rounded-md border px-2 py-1.5 text-left',
+        on ? 'border-status-confirmed bg-status-confirmed/10 font-medium' : 'hover:bg-accent',
+      )}
+      data-testid={testId}
+    >
+      <MaterialThumb material={m} size={28} />
+      <span className="min-w-0 flex-1 truncate">{m.name}</span>
+      {on ? (
+        <span className="flex items-center gap-1 text-[11px] text-status-confirmed">
+          <CheckIcon className="size-3.5" aria-hidden /> On this piece
+        </span>
+      ) : null}
+    </button>
+  );
+}
+
+/** Materials → what the selected piece needs, what it has, and what else to put on it (ADR-125). */
+export function PieceMaterials({ piece }: { piece: PatternPiece }) {
+  const store = useEditorStore();
+  const display = useEditor((s) => s.display);
+  const canEdit = useEditor((s) => s.meta.capabilities.canEdit);
+  const setMaterials = useSetMaterials();
+  const profile = pieceProfile(piece);
+  const [adding, setAdding] = useState<MaterialType | null>(null);
+  const needs = pieceNeeds(display, piece).filter((n) => n.type !== 'fabric');
+  const missing = needs.filter((n) => !n.material);
+  const others = (display.materials ?? []).filter((m) => m.type !== 'fabric');
+  // Marked on the piece itself (buttons, zip): there by the pattern, not by a choice here.
+  const fixed = new Set(
+    needs.flatMap((n) => (n.material && n.key !== n.material.id ? [n.material.id] : [])),
+  );
+  const toggle = (m: Material) => {
+    if (!profile) return;
+    const on = m.parts?.includes(profile.key);
+    const parts = on
+      ? m.parts!.filter((k) => k !== profile.key)
+      : [...(m.parts ?? []), profile.key];
+    const { parts: _old, ...rest } = m;
+    setMaterials(
+      (store.getState().display.materials ?? []).map((x) =>
+        x.id === m.id ? { ...rest, ...(parts.length ? { parts } : {}) } : x,
+      ),
+      `${m.name} ${on ? 'off' : 'on'} the ${profile.title.toLowerCase()}`,
+    );
+  };
+  return (
+    <div className="flex flex-col gap-2 p-3 text-[12px]" data-testid="piece-materials">
+      <h3 className="text-[13px] font-semibold">Materials of {profile?.title ?? piece.name}</h3>
+      {missing.map((n) => (
+        <div
+          key={n.key}
+          className="flex items-center gap-2 rounded-md border border-status-needs-review/60 bg-status-needs-review/5 px-2 py-1.5"
+          data-testid="piece-missing"
+        >
+          <TriangleAlertIcon className="size-3.5 shrink-0 text-status-needs-review" aria-hidden />
+          <span className="flex-1">{n.label} missing</span>
+          {canEdit ? (
+            <button
+              type="button"
+              className="rounded border px-1.5 py-0.5 text-[11px] hover:bg-accent"
+              onClick={() => setAdding(n.type)}
+            >
+              Add
+            </button>
+          ) : null}
+        </div>
+      ))}
+      {!profile ? (
+        <NotAPart />
+      ) : others.length ? (
+        <div className="flex flex-col gap-1.5" role="group" aria-label="Materials">
+          {others.map((m) => (
+            <PickRow
+              key={m.id}
+              material={m}
+              on={fixed.has(m.id) || !!m.parts?.includes(profile.key)}
+              disabled={!canEdit || fixed.has(m.id)}
+              onClick={() => toggle(m)}
+              testId={`piece-material-${m.id}`}
+            />
+          ))}
+        </div>
+      ) : (
+        <p className="text-muted-foreground">No materials yet — add one below.</p>
+      )}
       {canEdit && profile ? (
         adding ? (
           <NewMaterialCard
@@ -142,10 +264,10 @@ export function PieceMaterials({ piece }: { piece: PatternPiece }) {
         ) : (
           <div className="flex flex-col gap-1">
             <span className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
-              Add a material to the {profile.title.toLowerCase()}
+              Add to the {profile.title.toLowerCase()}
             </span>
             <div className="flex flex-wrap gap-1" role="group" aria-label="Add a material">
-              {MaterialTypes.map((t) => (
+              {MaterialTypes.filter((t) => t !== 'fabric').map((t) => (
                 <Button
                   key={t}
                   size="sm"
@@ -160,10 +282,6 @@ export function PieceMaterials({ piece }: { piece: PatternPiece }) {
           </div>
         )
       ) : null}
-      <p className="text-[11px] text-muted-foreground">
-        A fabric added here goes on every piece of the {profile?.title.toLowerCase() ?? 'part'}.
-        Other materials are noted for this part and listed for the whole garment.
-      </p>
     </div>
   );
 }
@@ -185,8 +303,7 @@ export function PieceChanges({ piece }: { piece: PatternPiece }) {
         </ol>
       ) : (
         <p className="text-muted-foreground">
-          No changes to this piece in this session. Earlier versions are in History (clear the
-          selection).
+          No changes to this piece in this session. Earlier versions are in History, in the top bar.
         </p>
       )}
     </div>

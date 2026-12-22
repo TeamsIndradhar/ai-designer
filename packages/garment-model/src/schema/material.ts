@@ -45,6 +45,11 @@ export const materialSchema = z.object({
   /** Buttons: diameter (mm); zips: length (cm) — free text keeps it simple. */
   size: z.string().trim().max(40).nullable().default(null),
   note: z.string().trim().max(300).nullable().default(null),
+  /**
+   * Parts the material goes on (`main:front`, `main:sleeve`…, ADR-125); absent = the whole garment.
+   * Fabrics are put on parts through the part surfaces instead.
+   */
+  parts: z.array(z.string().max(60)).max(40).optional(),
 });
 export type Material = z.infer<typeof materialSchema>;
 export type MaterialInput = z.input<typeof materialSchema>;
@@ -63,6 +68,39 @@ export type LookModel = (typeof LookModels)[number];
  * specifications in words, and how many garments of each size are produced (the tech pack's
  * costing; its extra sizes are the sizes with a quantity).
  */
+const cost = z.number().min(0).max(10_000_000).nullable().optional();
+/**
+ * The production order (ADR-126): what the factory needs besides the quantities per size
+ * (`production`). Costs are per garment, in the design's currency; percentages are added on top.
+ */
+export const productionOrderSchema = z.object({
+  orderNo: z.string().trim().max(60).nullable().optional(),
+  buyer: z.string().trim().max(120).nullable().optional(),
+  factory: z.string().trim().max(120).nullable().optional(),
+  /** `YYYY-MM-DD`. */
+  orderDate: z.iso.date().nullable().optional(),
+  deliveryDate: z.iso.date().nullable().optional(),
+  currency: z
+    .string()
+    .regex(/^[A-Z]{3}$/)
+    .nullable()
+    .optional(),
+  cutting: cost,
+  stitching: cost,
+  finishing: cost,
+  packing: cost,
+  other: cost,
+  /** Extra material bought for cutting loss and defects. */
+  wastagePct: z.number().min(0).max(100).nullable().optional(),
+  overheadPct: z.number().min(0).max(1000).nullable().optional(),
+  marginPct: z.number().min(0).max(1000).nullable().optional(),
+  notes: z.string().trim().max(1000).nullable().optional(),
+});
+export type ProductionOrder = z.infer<typeof productionOrderSchema>;
+
+/** The currency used when none is set (owner request, 2026-12-22). */
+export const DEFAULT_CURRENCY = 'INR';
+
 export const materialChoiceSchema = z.object({
   model: z.enum(LookModels).nullable().default(null),
   buttons: z.string().max(40).nullable().default(null),
@@ -82,6 +120,8 @@ export const materialChoiceSchema = z.object({
   techpackSizes: z.array(z.string().max(20)).max(30).nullable().optional(),
   cover: z.enum(['look', 'flat']).nullable().optional(),
   cuttingLayout: z.boolean().nullable().optional(),
+  /** The production order (ADR-126). */
+  order: productionOrderSchema.nullable().optional(),
 });
 export type MaterialChoice = z.infer<typeof materialChoiceSchema>;
 
