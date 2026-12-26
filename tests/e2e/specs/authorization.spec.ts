@@ -56,7 +56,7 @@ test('an owner demotes an admin to viewer: the UI hides admin actions and the AP
   await admin.getByRole('link', { name: `Sign in as ${adminEmail}` }).click();
   await submitSignIn(admin, adminEmail);
   await admin.getByRole('button', { name: 'Accept invitation' }).click();
-  await expect(admin.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible();
+  await expect(admin.getByRole('heading', { level: 1, name: 'Home dashboard' })).toBeVisible();
 
   // As admin: settings are editable and members can be invited.
   await admin.goto('/settings');

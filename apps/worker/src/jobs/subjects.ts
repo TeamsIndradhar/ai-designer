@@ -25,8 +25,19 @@ export async function endSubject(
     case 'design_look':
       await prisma.designLook.updateMany({ where, data });
       break;
-    case 'tech_pack':
+    case 'tech_pack': {
       await prisma.techPack.updateMany({ where, data });
+      // The look this tech pack was going to draw for its cover (ADR-130) will not be drawn.
+      const row = await prisma.techPack.findUnique({
+        where: { id: job.subjectId },
+        select: { options: true },
+      });
+      const cover = (
+        row?.options as { cover?: { lookId?: string; assetId?: string | null } } | null
+      )?.cover;
+      if (cover?.lookId && !cover.assetId)
+        await prisma.designLook.updateMany({ where: { ...where, id: cover.lookId }, data });
       break;
+    }
   }
 }

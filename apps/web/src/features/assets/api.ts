@@ -16,6 +16,8 @@ const base = (orgId: string) => `/v1/orgs/${encodeURIComponent(orgId)}/assets`;
 export interface AssetListFilters {
   type?: string;
   status?: string;
+  /** Only the files of one project. */
+  projectId?: string;
 }
 
 export const assetsApi = {
@@ -23,6 +25,7 @@ export const assetsApi = {
     const qs = new URLSearchParams({ limit: '48' });
     if (filters.type) qs.set('type', filters.type);
     if (filters.status) qs.set('status', filters.status);
+    if (filters.projectId) qs.set('projectId', filters.projectId);
     if (cursor) qs.set('cursor', cursor);
     return apiRequest(`${base(orgId)}?${qs.toString()}`, {
       schema: assetListResponseSchema,

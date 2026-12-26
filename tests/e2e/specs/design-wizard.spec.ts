@@ -32,13 +32,14 @@ test('wizard → coloured design → colours in the editor (ADR-079)', async ({ 
   await submitSignIn(page, email);
   await createOrganizationInOnboarding(page);
   await page.getByRole('link', { name: 'Projects' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
   await page.getByRole('button', { name: 'New project' }).first().click();
   await page.getByRole('dialog', { name: 'New project' }).getByLabel('Name').fill('Wizard work');
   await page.getByRole('button', { name: 'Create project' }).click();
   await page.getByRole('tab', { name: 'Designs' }).click();
   await page.getByRole('link', { name: 'New design with AI' }).first().click();
 
-  await page.getByTestId('start-wizard').click();
+  await page.getByTestId('start-prompt').click();
   await page.getByTestId('wizard-section').locator('summary').click();
   const wiz = page.getByTestId('design-wizard');
   // Who → a girl.
@@ -118,6 +119,7 @@ test('a blank design gets its patterns from the wizard (ADR-079)', async ({ page
   await submitSignIn(page, email);
   await createOrganizationInOnboarding(page);
   await page.getByRole('link', { name: 'Projects' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
   await page.getByRole('button', { name: 'New project' }).first().click();
   await page.getByRole('dialog', { name: 'New project' }).getByLabel('Name').fill('Blank work');
   await page.getByRole('button', { name: 'Create project' }).click();

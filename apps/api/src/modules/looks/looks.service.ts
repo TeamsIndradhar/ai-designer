@@ -3,11 +3,15 @@ import {
   type createLookRequestSchema,
   DisplayIdPrefixes,
   JobKinds,
+  LOOK_STYLE_VIEWS,
   type Look,
+  type LookStyle,
   lookViewImageSchema,
   type LookViewImage,
 } from '@ai-designer/contracts';
 import { newId, nextDisplayId, type Prisma } from '@ai-designer/db';
+import { fabricUses, lookFingerprint, withCurrentMaterials } from '@ai-designer/design-ai';
+import type { GarmentDesignState } from '@ai-designer/garment-model';
 import { designGarments } from '@ai-designer/pattern-model';
 import { Injectable, type OnModuleInit } from '@nestjs/common';
 import type { z } from 'zod';
@@ -30,6 +34,14 @@ type LookRow = Prisma.DesignLookGetPayload<{
 }>;
 
 const revisionLabel = (n: number) => `R${String(n).padStart(3, '0')}`;
+
+/** The style and provider chosen for the design's looks (Global configuration). */
+const lookStyleOf = (state: GarmentDesignState): LookStyle =>
+  state.materialChoice?.lookStyle === 'sketch' ? 'sketch' : 'model';
+const lookProviderOf = (state: GarmentDesignState) => {
+  const p = state.materialChoice?.provider;
+  return p === 'gemini' || p === 'openai' || p === 'fake' ? p : undefined;
+};
 
 /**
  * Look previews (ADR-064). A look always shows the patterns of one immutable revision — it is the
@@ -122,7 +134,9 @@ export class LooksService implements OnModuleInit {
         note: null,
       })),
     );
-    const provider = await this.ai.preflight(ctx, body.provider, entries.length, [
+    // One picture each, and for a model look a reading of every fabric not read before (ADR-130).
+    const readings = body.style === 'model' ? fabricUses(withCurrentMaterials(state)).length : 0;
+    const provider = await this.ai.preflight(ctx, body.provider, entries.length + readings, [
       'image_generation',
     ]);
     const id = await this.prisma.$transaction(async (tx) => {
@@ -199,6 +213,12 @@ export class LooksService implements OnModuleInit {
     const row = await this.aiRunRow(ctx, lookId);
     if (row.status !== 'queued' && row.status !== 'running')
       throw new AppError('INVALID_STATE_TRANSITION', 'The AI is not working on this');
+    // Drawn by a tech pack's job (ADR-130): there is no job of its own to stop.
+    if (!row.jobId)
+      throw new AppError(
+        'INVALID_STATE_TRANSITION',
+        'This picture is part of a tech pack. Stop the tech pack instead.',
+      );
     const result = await this.activityOf.stop(ctx.organizationId, row.jobId);
     await this.prisma.$transaction(async (tx) => {
       if (result === 'stopped')
@@ -228,25 +248,138 @@ export class LooksService implements OnModuleInit {
   }
 
   /**
-   * The look the tech pack uses (R5/R7): the one chosen for it, else the newest finished one — its
-   * first drawn view (front first). Null when the design has no finished look.
+   * The finished look for the cover of a tech pack of `state` (R5/R7, ADR-130): the one the designer
+   * chose for the tech pack (with a note when it shows other patterns or fabrics); else the newest
+   * in the design's style that shows exactly this design. `anyLook`: else the newest of all.
    */
   async techPackLook(
     ctx: AuthzContext,
     designId: string,
-  ): Promise<{ id: string; displayId: string; assetId: string } | null> {
+    state: GarmentDesignState,
+    opts: { anyLook: boolean },
+  ): Promise<{ id: string; displayId: string; assetId: string; note: string | null } | null> {
     const rows = await this.prisma.designLook.findMany({
       where: { organizationId: ctx.organizationId, designId, status: 'succeeded' },
+      include: { revision: { select: { revisionNumber: true } } },
       orderBy: [{ usedInTechPack: 'desc' }, { createdAt: 'desc' }],
       take: 20,
     });
-    for (const r of rows) {
+    const picture = (r: (typeof rows)[number]) => {
       const views = (r.views as LookViewImage[] | null) ?? [];
-      const front =
-        views.find((v) => v.view === 'front' && v.assetId) ?? views.find((v) => v.assetId);
-      if (front?.assetId) return { id: r.id, displayId: r.displayId, assetId: front.assetId };
+      return (views.find((v) => v.view === 'front' && v.assetId) ?? views.find((v) => v.assetId))
+        ?.assetId;
+    };
+    const wanted = lookFingerprint(state);
+    const same = new Map<string, boolean>();
+    const showsThis = async (revisionId: string) => {
+      if (!same.has(revisionId)) {
+        const { state: drawn } = await this.revisions.loadVerified(
+          this.prisma,
+          ctx.organizationId,
+          revisionId,
+          designId,
+        );
+        same.set(revisionId, lookFingerprint(drawn) === wanted);
+      }
+      return same.get(revisionId)!;
+    };
+    const style = lookStyleOf(state);
+    const use = (r: (typeof rows)[number], assetId: string, current: boolean) => ({
+      id: r.id,
+      displayId: r.displayId,
+      assetId,
+      note: current
+        ? null
+        : `The picture is ${r.displayId}, made from revision ${revisionLabel(r.revision.revisionNumber)}. The patterns, fabrics or materials have changed since.`,
+    });
+    for (const r of rows) {
+      const assetId = picture(r);
+      if (!assetId) continue;
+      if (r.usedInTechPack) return use(r, assetId, await showsThis(r.revisionId));
+      const drawnAs = r.style === 'sketch' ? 'sketch' : 'model';
+      if (drawnAs === style && (await showsThis(r.revisionId))) return use(r, assetId, true);
+    }
+    if (!opts.anyLook) return null;
+    for (const r of rows) {
+      const assetId = picture(r);
+      if (assetId) return use(r, assetId, await showsThis(r.revisionId));
     }
     return null;
+  }
+
+  /** What drawing the cover's look needs: checked before the tech pack is accepted (ADR-130). */
+  async preflightTechPackLook(ctx: AuthzContext, state: GarmentDesignState, otherCalls: number) {
+    const style = lookStyleOf(state);
+    return this.ai.preflight(
+      ctx,
+      lookProviderOf(state),
+      otherCalls + 1 + (style === 'model' ? fabricUses(withCurrentMaterials(state)).length : 0),
+      ['image_generation'],
+    );
+  }
+
+  /**
+   * Adds the look a tech pack's job draws for its cover (ADR-130): one picture, no job of its own.
+   * It is listed with the design's looks and later tech packs use it again.
+   */
+  async addForTechPack(
+    tx: Prisma.TransactionClient,
+    ctx: AuthzContext,
+    input: {
+      designId: string;
+      revisionId: string;
+      state: GarmentDesignState;
+      provider: 'gemini' | 'openai' | 'fake';
+    },
+  ): Promise<{ id: string; displayId: string }> {
+    const { state } = input;
+    const style = lookStyleOf(state);
+    const garment =
+      style === 'sketch' && state.patternSpec ? designGarments(state.patternSpec)[0] : null;
+    const chosen = state.materialChoice?.lookViews ?? [];
+    const allowed = LOOK_STYLE_VIEWS[style];
+    const view = chosen.includes('front')
+      ? 'front'
+      : (allowed.find((v) => chosen.includes(v)) ?? 'front');
+    const row = await tx.designLook.create({
+      data: {
+        id: newId(),
+        organizationId: ctx.organizationId,
+        designId: input.designId,
+        revisionId: input.revisionId,
+        displayId: await nextDisplayId(tx, ctx.organizationId, DisplayIdPrefixes.look),
+        status: 'queued',
+        stage: 'Waiting for the tech pack',
+        provider: input.provider,
+        style,
+        note: 'For the tech pack',
+        views: [
+          {
+            view,
+            garment: garment?.key ?? null,
+            garmentName: garment?.name ?? null,
+            assetId: null,
+            note: null,
+          },
+        ],
+        createdBy: ctx.userId,
+      },
+      select: { id: true, displayId: true },
+    });
+    return row;
+  }
+
+  /** The tech pack was stopped before its look was drawn. */
+  async stopForTechPack(tx: Prisma.TransactionClient, organizationId: string, lookId: string) {
+    await tx.designLook.updateMany({
+      where: { id: lookId, organizationId, status: { in: ['queued', 'running'] } },
+      data: {
+        status: 'cancelled',
+        stage: null,
+        error: { message: 'Stopped by the designer', kind: 'cancelled' },
+        completedAt: new Date(),
+      },
+    });
   }
 
   /** Use a finished look in the tech pack (R5, ADR-097); the design's other looks stop being used. */

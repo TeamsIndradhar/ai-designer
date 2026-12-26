@@ -15,7 +15,8 @@ import {
   garmentTypeOf,
   withGarmentType,
 } from '@ai-designer/pattern-model';
-import { Trash2Icon } from 'lucide-react';
+import { ChevronDownIcon, ChevronUpIcon, Trash2Icon } from 'lucide-react';
+import { type ReactNode, useId, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { SimpleSelect } from '@/components/ui/select';
@@ -179,18 +180,7 @@ export function GarmentStyleForms({
                 {forms('used')}
               </div>
             </div>
-            <div
-              className="flex flex-col gap-2 rounded-lg border border-dashed p-3"
-              data-testid="options-unused"
-            >
-              <h4 className="text-[13px] font-medium">Not in this garment</h4>
-              <p className="text-[12px] text-muted-foreground">
-                Choose an option to add it; it then moves up to the garment.
-              </p>
-              <div className="grid grid-cols-2 gap-x-3 gap-y-2 @2xl:grid-cols-4 @4xl:grid-cols-5">
-                {forms('unused')}
-              </div>
-            </div>
+            <UnusedOptions>{forms('unused')}</UnusedOptions>
             <RecipeList spec={gs} disabled={!!disabled} onChange={change} />
           </section>
         );
@@ -209,6 +199,47 @@ export function GarmentStyleForms({
           />
         </div>
       ) : null}
+    </div>
+  );
+}
+
+/** What the garment does not have, closed until the user wants to add something (ADR-129). */
+function UnusedOptions({ children }: { children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  return (
+    <div
+      className="flex flex-col gap-2 rounded-lg border border-dashed p-3"
+      data-testid="options-unused"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <h4 className="text-[13px] font-medium">Not in this garment</h4>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="h-7 text-xs"
+          aria-expanded={open}
+          aria-controls={id}
+          onClick={() => setOpen(!open)}
+          data-testid="options-unused-toggle"
+        >
+          {open ? <ChevronUpIcon aria-hidden /> : <ChevronDownIcon aria-hidden />}
+          {open ? 'Close' : 'Open'}
+        </Button>
+      </div>
+      <div id={id} hidden={!open}>
+        {open ? (
+          <div className="flex flex-col gap-2">
+            <p className="text-[12px] text-muted-foreground">
+              Choose an option to add it; it then moves up to the garment.
+            </p>
+            <div className="grid grid-cols-2 gap-x-3 gap-y-2 @2xl:grid-cols-4 @4xl:grid-cols-5">
+              {children}
+            </div>
+          </div>
+        ) : null}
+      </div>
     </div>
   );
 }

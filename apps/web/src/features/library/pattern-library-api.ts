@@ -33,6 +33,12 @@ export const patternLibraryApi = {
       schema: patternLibraryItemSchema,
       idempotencyKey,
     }),
+  /** One item with its pieces, for looking at it (`use` also counts the use). */
+  get: (orgId: string, id: string, signal?: AbortSignal) =>
+    apiRequest(one(orgId, id), {
+      schema: patternLibraryItemDetailSchema,
+      ...(signal ? { signal } : {}),
+    }),
   use: (orgId: string, id: string) =>
     apiRequest(`${one(orgId, id)}/use`, {
       method: 'POST',

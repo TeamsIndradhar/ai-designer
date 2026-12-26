@@ -24,6 +24,7 @@ const IMAGE_TITLES: Partial<Record<AiTask, string>> = {
   image_look_view: 'Look preview',
   image_line_sketch: 'Line sketch',
   image_fabric_design: 'Design in your fabric',
+  image_prompt_design: 'Design from your prompt',
 };
 
 /**

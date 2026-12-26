@@ -412,6 +412,28 @@ export const fakeResponders: Partial<Record<AiTask, FakeResponder>> = {
       seamAllowanceMm: 10,
     })),
   }),
+  // The demo knows nothing about the photo: it takes the middle as the flat area.
+  fabric_analysis: () => ({
+    photo: 'folded',
+    ignore: ['fold lines', 'soft shadow'],
+    flatArea: { x: 0.2, y: 0.2, w: 0.6, h: 0.6 },
+    flatAreaWidthCm: 20,
+    colors: ['navy', 'white'],
+    groundHex: '#1e3a8a',
+    layout: 'all_over',
+    print: 'small white motifs on a navy ground',
+    repeatWidthCm: 5,
+    repeatHeightCm: 5,
+    direction: 'motifs stand upright along the length',
+    border: '',
+    weave: 'plain weave',
+    surface: '',
+    sheen: 'matte',
+    weight: 'light',
+    drape: 'soft folds',
+    transparency: 'opaque',
+    likelyMaterial: 'cotton',
+  }),
   techpack_text: () => ({
     description: 'Garment description drafted by the fake provider from the finalized design.',
     constructionSteps: [

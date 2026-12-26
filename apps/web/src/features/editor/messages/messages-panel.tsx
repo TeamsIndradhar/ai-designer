@@ -23,7 +23,7 @@ import {
   useAnswerFollowUp,
 } from './follow-ups';
 import { useMessages } from './messages-context';
-import { REPLACED } from './messages-store';
+import { isNote, openCount, REPLACED } from './messages-store';
 import { POINT_SHAPE, PointSuggestionAnswer } from './point-suggestions';
 
 /**
@@ -61,7 +61,8 @@ const time = (iso: string) =>
   new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
 
 export function MessagesPanel() {
-  const items = useMessages((s) => s.items);
+  const all = useMessages((s) => s.items);
+  const items = useMemo(() => all.filter((m) => !isNote(m)), [all]);
   const loaded = useMessages((s) => s.loaded);
   const dismissNotes = useMessages((s) => s.dismissNotes);
   const pieces = useEditor((s) => s.display.patternPieces) ?? NO_PIECES;
@@ -276,5 +277,5 @@ function FollowUpAnswer({ message }: { message: EditorMessage }) {
 
 /** Open messages, for the tab badge. */
 export function useOpenMessageCount(): number {
-  return useMessages((s) => s.items.reduce((n, m) => n + (m.state === 'open' ? 1 : 0), 0));
+  return useMessages((s) => openCount(s.items));
 }

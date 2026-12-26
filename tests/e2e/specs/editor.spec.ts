@@ -27,6 +27,8 @@ test('editor: autosave, undo/redo through the server and conflict handling (I15)
   await createOrganizationInOnboarding(page);
 
   await page.getByRole('link', { name: 'Projects' }).click();
+
+  await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
   await page.getByRole('button', { name: 'New project' }).first().click();
   await page.getByRole('dialog', { name: 'New project' }).getByLabel('Name').fill('Editor test');
   await page.getByRole('button', { name: 'Create project' }).click();
@@ -110,6 +112,7 @@ test('designs of archived projects open read-only in the editor', async ({ page 
   await submitSignIn(page, email);
   await createOrganizationInOnboarding(page);
   await page.getByRole('link', { name: 'Projects' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
   await page.getByRole('button', { name: 'New project' }).first().click();
   await page.getByRole('dialog', { name: 'New project' }).getByLabel('Name').fill('Old line');
   await page.getByRole('button', { name: 'Create project' }).click();

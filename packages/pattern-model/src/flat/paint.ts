@@ -24,11 +24,23 @@ export type Paint =
       id: string;
       /** Tile size (mm). */
       size: number;
+      /** Tile height (mm) when it is not square (fabric swatches). */
+      height?: number;
       /** Rotation of the tile (degrees). */
       rotate: number;
       background: string;
       marks: PaintMark[];
     };
+
+/** A clean, seamless swatch of a fabric at its real size (ADR-130). */
+export interface FabricTile {
+  href: string;
+  widthMm: number;
+  heightMm: number;
+}
+
+/** A fabric picture: a URL of the photo, or a swatch made from it. */
+export type FabricImage = string | FabricTile | null;
 
 const WHITE = '#ffffff';
 
@@ -59,13 +71,39 @@ export function shapePart(shape: Pick<FlatShape, 'template' | 'role'>): string |
  */
 export function paintFor(
   surface: PartSurface | null,
-  imageUrl?: (assetId: string) => string | null,
+  imageUrl?: (assetId: string) => FabricImage,
 ): Paint {
   if (!surface) return { kind: 'none' };
   // Ids from the content: several flats on one page share identical paints and never clash.
   const id = `paint-${hashOf(JSON.stringify([surface, imageUrl && surface.fabricAssetId ? imageUrl(surface.fabricAssetId) : null]))}`;
   const ground = surface.color ?? WHITE;
-  const href = surface.fabricAssetId && imageUrl ? imageUrl(surface.fabricAssetId) : null;
+  const image = surface.fabricAssetId && imageUrl ? imageUrl(surface.fabricAssetId) : null;
+  if (image && typeof image !== 'string') {
+    const { href, widthMm, heightMm } = image;
+    return {
+      kind: 'pattern',
+      id,
+      size: widthMm,
+      height: heightMm,
+      rotate: 0,
+      background: ground,
+      marks: [
+        {
+          tag: 'image',
+          // A hair larger than the tile, so no line shows between two tiles when it is scaled.
+          attrs: {
+            href,
+            x: 0,
+            y: 0,
+            width: widthMm * 1.004,
+            height: heightMm * 1.004,
+            preserveAspectRatio: 'none',
+          },
+        },
+      ],
+    };
+  }
+  const href = image;
   if (href) {
     const size = Math.max(40, (surface.print?.scaleMm ?? 20) * 4);
     return {
@@ -229,7 +267,7 @@ export function paintFor(
 /** Paint of every shape of a garment flat, from the garment's surface. */
 export function flatPainter(
   surface: GarmentSurface | null | undefined,
-  imageUrl?: (assetId: string) => string | null,
+  imageUrl?: (assetId: string) => FabricImage,
 ): ((shape: Pick<FlatShape, 'template' | 'role'>) => Paint) | null {
   if (!surface || (!surface.base && !Object.keys(surface.parts).length)) return null;
   const cache = new Map<string, Paint>();
@@ -257,7 +295,8 @@ const attr = (a: Record<string, string | number>) =>
 export function paintDefs(p: Paint): string {
   if (p.kind !== 'pattern') return '';
   const marks = p.marks.map((m) => `<${m.tag} ${attr(m.attrs)}/>`).join('');
-  return `<pattern id="${p.id}" stroke="none" patternUnits="userSpaceOnUse" width="${p.size}" height="${p.size}"${p.rotate ? ` patternTransform="rotate(${p.rotate})"` : ''}><rect width="${p.size}" height="${p.size}" fill="${p.background}"/>${marks}</pattern>`;
+  const height = p.height ?? p.size;
+  return `<pattern id="${p.id}" stroke="none" patternUnits="userSpaceOnUse" width="${p.size}" height="${height}"${p.rotate ? ` patternTransform="rotate(${p.rotate})"` : ''}><rect width="${p.size}" height="${height}" fill="${p.background}"/>${marks}</pattern>`;
 }
 
 /** The `fill` value of a paint. */

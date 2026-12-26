@@ -21,13 +21,14 @@ async function newSkirt(page: Page) {
   await submitSignIn(page, email);
   await createOrganizationInOnboarding(page);
   await page.getByRole('link', { name: 'Projects' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
   await page.getByRole('button', { name: 'New project' }).first().click();
   await page.getByRole('dialog', { name: 'New project' }).getByLabel('Name').fill('Sketch');
   await page.getByRole('button', { name: 'Create project' }).click();
   await page.getByRole('tab', { name: 'Designs' }).click();
   await page.getByRole('link', { name: 'New design with AI' }).first().click();
-  await page.getByTestId('start-blocks').click();
-  await page.getByTestId('garment-library-standard').click();
+  await page.getByTestId('start-library').click();
+  await page.getByTestId('library-from-standard').click();
   const start = page.getByTestId('block-start');
   await start.getByTestId('block-shirt').click();
   await start.getByTestId('block-skirt').click();

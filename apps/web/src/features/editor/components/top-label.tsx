@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils';
  */
 export function TopLabel({ main, children }: { main?: boolean; children: ReactNode }) {
   return (
-    <span className={cn('hidden', main ? '@min-[820px]/top:inline' : '@min-[1240px]/top:inline')}>
+    <span className={cn('hidden', main ? '@min-[1160px]/top:inline' : '@min-[1380px]/top:inline')}>
       {children}
     </span>
   );

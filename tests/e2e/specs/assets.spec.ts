@@ -24,7 +24,7 @@ test('upload a PNG on the Files page and see its thumbnail once checked (I09)', 
   await submitSignIn(page, email);
   await createOrganizationInOnboarding(page);
 
-  await page.getByRole('link', { name: 'Files' }).click();
+  await page.getByRole('navigation').getByRole('link', { name: 'Files' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Files' })).toBeVisible();
   await expect(page.getByText('No files yet')).toBeVisible();
 

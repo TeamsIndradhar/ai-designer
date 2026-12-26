@@ -3,6 +3,8 @@ import {
   aiSettingsSchema,
   aiStatusSchema,
   analysisSchema,
+  type ChangePromptDesignRequest,
+  changePromptDesignRequestSchema,
   type ChooseFabricSuggestionRequest,
   chooseFabricSuggestionRequestSchema,
   type ChooseSketchDesignRequest,
@@ -101,6 +103,19 @@ export const studioApi = {
     apiRequest(`${org(orgId)}/analyses/${encodeURIComponent(analysisId)}/fabric-choice`, {
       method: 'POST',
       body: chooseFabricSuggestionRequestSchema.parse(body),
+      schema: analysisSchema,
+      idempotencyKey,
+    }),
+  /** From a prompt (ADR-129): one more prompt changes the picture. */
+  changePromptDesign: (
+    orgId: string,
+    analysisId: string,
+    body: ChangePromptDesignRequest,
+    idempotencyKey: string,
+  ) =>
+    apiRequest(`${org(orgId)}/analyses/${encodeURIComponent(analysisId)}/prompt-change`, {
+      method: 'POST',
+      body: changePromptDesignRequestSchema.parse(body),
       schema: analysisSchema,
       idempotencyKey,
     }),

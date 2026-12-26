@@ -39,6 +39,86 @@ export function promptToSketchPrompt(input: {
     .join('\n');
 }
 
+// ── from a prompt, picture by picture (ADR-129) ─────────────────────────────
+
+export type PromptOutput = 'sketch' | 'image';
+
+/** A picture drawn from the prompts so far. */
+export interface PromptVersion {
+  /** What the user asked for in this step. */
+  prompt: string;
+  output: PromptOutput;
+  assetId: string;
+  /** The version it changes; null for the first one. */
+  from: number | null;
+}
+
+/** The analysis result while the user is still prompting; nothing is read or drafted yet. */
+export interface PromptDesign {
+  mode: 'prompt_design';
+  output: PromptOutput;
+  versions: PromptVersion[];
+  /** What is being drawn now (kept when it fails, so it can be tried again). */
+  pending?: { prompt: string; output: PromptOutput; from: number | null } | null;
+}
+
+const PICTURE_STYLE =
+  'Make it a realistic product photo: the garment worn by one adult model or a child model to suit the wearer, standing, front view, the whole garment visible from neckline to hem, plain light background, even studio light. Seams, closures, pockets and other details clearly visible. NO text, NO logos, one figure only.';
+
+/** The prompts that led to a version, oldest first. */
+export function promptTrail(versions: readonly PromptVersion[], at: number): string[] {
+  const out: string[] = [];
+  const seen = new Set<number>();
+  for (let i: number | null = at; i !== null && versions[i] && !seen.has(i);) {
+    seen.add(i);
+    out.unshift(versions[i]!.prompt);
+    i = versions[i]!.from;
+  }
+  return out;
+}
+
+/** A trail as the designer's instructions; the newest words win and are never cut. */
+export function trailNotes(trail: readonly string[], max = 1000): string {
+  const [first = '', ...changes] = trail;
+  if (!changes.length) return first.slice(0, max);
+  const kept: string[] = [];
+  let left = max;
+  for (const c of [...changes].reverse()) {
+    const line = `Then: ${c}`;
+    if (line.length + 1 > left) break;
+    kept.unshift(line);
+    left -= line.length + 1;
+  }
+  return [first.slice(0, Math.max(0, left)), ...kept].filter(Boolean).join('\n').slice(0, max);
+}
+
+/** The first picture from the description, or a change to an earlier one (given as reference). */
+export function promptDesignPrompt(input: {
+  output: PromptOutput;
+  /** Earlier prompts, oldest first; empty for the first picture. */
+  trail: readonly string[];
+  prompt: string;
+  garmentHint?: string | null;
+  audience?: string | null;
+}): string {
+  const style = input.output === 'sketch' ? LINE_STYLE : PICTURE_STYLE;
+  if (!input.trail.length && input.output === 'sketch')
+    return promptToSketchPrompt({ ...input, description: input.prompt });
+  return [
+    input.trail.length
+      ? 'Change the garment in the reference picture as asked. Keep everything that is not mentioned exactly as it is in the reference picture.'
+      : 'Design a garment from this description and show it as a picture.',
+    input.trail.length ? `Change: ${input.prompt.trim()}` : `Description: ${input.prompt.trim()}`,
+    input.trail.length ? `It was made from: ${trailNotes(input.trail, 1500)}` : null,
+    input.garmentHint ? `It is: ${input.garmentHint}.` : null,
+    input.audience ? `It is for: ${input.audience}.` : null,
+    'Show everything asked for and nothing ruled out; choose simple, wearable construction for what is left open.',
+    style,
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
+
 /** Photo (worn or not) → line sketch of the garment(s) in it. */
 export function photoToSketchPrompt(input: {
   garmentHint?: string | null;

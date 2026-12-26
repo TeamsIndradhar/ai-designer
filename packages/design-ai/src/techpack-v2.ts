@@ -355,7 +355,7 @@ export function usedMaterials(state: GarmentDesignState): Material[] {
     !!m.parts?.length || (typeof m.quantity === 'number' && m.quantity > 0);
   const buttons = closure('button', hasButtons, choice?.buttons);
   const zips = closure('zip', hasZip || !!choice?.zip, choice?.zip);
-  return mats.filter((m) =>
+  const list = mats.filter((m) =>
     m.type === 'fabric'
       ? cut.has(m.id)
       : m.type === 'button'
@@ -364,6 +364,74 @@ export function usedMaterials(state: GarmentDesignState): Material[] {
           ? zips.has(m.id) || placed(m)
           : !choice?.extras || choice.extras.includes(m.id),
   );
+  return groupMaterials(list);
+}
+
+/** Order of the bill of materials and the costing: every fabric, then every button, and so on. */
+const GROUPS: readonly Material['type'][] = [
+  'fabric',
+  'interfacing',
+  'button',
+  'zip',
+  'thread',
+  'trim',
+  'label',
+  'other',
+];
+
+/** The same kind of material together (ADR-129), in the order they were added within a kind. */
+export const groupMaterials = <T extends { type: Material['type'] }>(rows: readonly T[]): T[] =>
+  [...rows].sort((a, b) => GROUPS.indexOf(a.type) - GROUPS.indexOf(b.type));
+
+/** The headings of the groups. */
+export const MATERIAL_GROUP_TITLES: Record<Material['type'], string> = {
+  fabric: 'Fabrics',
+  interfacing: 'Interfacing',
+  button: 'Buttons',
+  zip: 'Zips',
+  thread: 'Threads',
+  trim: 'Trims',
+  label: 'Labels',
+  other: 'Other',
+};
+
+/**
+ * The design with only some sizes on order (ADR-129): the tech pack, the production order and the
+ * costing all count the sizes chosen for the tech pack and no others.
+ */
+export function withOnlySizes<T extends Pick<GarmentDesignState, 'materialChoice'>>(
+  state: T,
+  sizes: readonly string[] | null | undefined,
+): T {
+  const choice = state.materialChoice;
+  if (!sizes?.length || !choice) return state;
+  return {
+    ...state,
+    materialChoice: {
+      ...choice,
+      production: Object.fromEntries(
+        Object.entries(choice.production ?? {}).filter(([s]) => sizes.includes(s)),
+      ),
+    },
+  };
+}
+
+/** The sizes of the tech pack: the base, and the chosen ones — else those with a quantity. */
+export function chosenSizes(
+  choice:
+    | Pick<NonNullable<GarmentDesignState['materialChoice']>, 'techpackSizes' | 'production'>
+    | null
+    | undefined,
+  all: readonly string[],
+  baseSize: string,
+): string[] {
+  const wanted = new Set(
+    choice?.techpackSizes ??
+      Object.entries(choice?.production ?? {})
+        .filter(([, n]) => n > 0)
+        .map(([s]) => s),
+  );
+  return all.filter((s) => s === baseSize || wanted.has(s));
 }
 
 export interface CostingRow {
@@ -512,7 +580,7 @@ export function costing(state: GarmentDesignState, layouts: Layouts): Costing {
   return {
     currency,
     sizes,
-    rows,
+    rows: groupMaterials(rows),
     unitCost,
     production,
     total,
@@ -750,7 +818,7 @@ export function materialsBom(
       buyNotes: '',
     });
   }
-  return { sizes, rows };
+  return { sizes, rows: groupMaterials(rows) };
 }
 
 /** Production tolerance of a finished measurement (± mm). */
@@ -770,6 +838,8 @@ export interface TechPackV2Options {
   sewingInstructions?: boolean;
   /** The look on the cover (asset id of its front view) and its name. */
   look?: { assetId: string; title: string } | null;
+  /** Something to know about the cover's picture: why it is missing, or that it is older (ADR-130). */
+  lookNote?: string | null;
   /** No look: the coloured flat on the cover. */
   flatSvg?: string | null;
   designerName?: string | null;
@@ -780,7 +850,7 @@ export interface TechPackV2Options {
 /** A build-only document (R7) from the full tech pack data. */
 export function buildDocumentV2(input: TechPackInput, opts: TechPackV2Options): TechPackDocument {
   const base = buildTechPack(input);
-  const { state } = input;
+  const state = withOnlySizes(input.state, input.sizing?.sizes);
   if (opts.kind !== 'techpack') return { ...base, layout: 2, kind: opts.kind };
   const layouts =
     opts.cuttingLayout === false ? { sizes: [], markers: [] } : fabricMarkers(state, input.sizing);
@@ -831,6 +901,7 @@ export function buildDocumentV2(input: TechPackInput, opts: TechPackV2Options): 
         // Prices belong to the costing only.
         notes: r.notes.replace(/ [A-Z]{3} [\d.]+\/m\./, ''),
       });
+  bom.rows = groupMaterials(bom.rows);
   return {
     ...base,
     layout: 2,
@@ -839,6 +910,7 @@ export function buildDocumentV2(input: TechPackInput, opts: TechPackV2Options): 
       lookAssetId: opts.look?.assetId ?? null,
       lookTitle: opts.look?.title ?? null,
       flatSvg: opts.look ? null : (opts.flatSvg ?? null),
+      ...(opts.lookNote ? { note: opts.lookNote } : {}),
       facts,
     },
     patterns: {

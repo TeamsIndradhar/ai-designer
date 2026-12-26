@@ -74,7 +74,7 @@ import {
   useArrange,
   ViewOptions,
 } from './cad-chrome';
-import { usePartFocus, usePatternSideTab, useSideScope } from './library-store';
+import { usePartFocus, usePatternSideTab } from './library-store';
 import { MATERIAL_ICONS } from './material-icon';
 import { pieceNeeds } from './material-status';
 import { MeasurementsPanel } from './measurements-panel';
@@ -364,20 +364,6 @@ export function PatternViewport() {
         onTidy={arrange.tidy}
         canEdit={canEdit}
       />
-    ) : category === 'view' ? (
-      <ViewOptions
-        settings={settings}
-        onSettings={setSettings}
-        onDxf={exportDxf}
-        refOpen={refOpen}
-        onRef={() => setRefOpen((v) => !v)}
-        hasRef={sources.length > 0 || lookViews.views.length > 0}
-        {...(sizeList ? { sizes: sizeList } : {})}
-        nested={ui.nested}
-        onNested={ui.setNested}
-        flatOpen={flatEnabled && flatOpen}
-        {...(flatEnabled ? { onFlat: () => setFlatOpen((v) => !v) } : {})}
-      />
     ) : category === 'sketch' ? (
       <SketchOptions />
     ) : tool === 'fit' ? (
@@ -425,7 +411,21 @@ export function PatternViewport() {
           ))}
         </div>
       ) : null}
-      <CategoryBar canEdit={canEdit} />
+      <CategoryBar canEdit={canEdit}>
+        <ViewOptions
+          settings={settings}
+          onSettings={setSettings}
+          onDxf={exportDxf}
+          refOpen={refOpen}
+          onRef={() => setRefOpen((v) => !v)}
+          hasRef={sources.length > 0 || lookViews.views.length > 0}
+          {...(sizeList ? { sizes: sizeList } : {})}
+          nested={ui.nested}
+          onNested={ui.setNested}
+          flatOpen={flatEnabled && flatOpen}
+          {...(flatEnabled ? { onFlat: () => setFlatOpen((v) => !v) } : {})}
+        />
+      </CategoryBar>
       <OptionsStrip>{options}</OptionsStrip>
       {/* U5 (ADR-118): ask the AI in words; the selection is the scope. */}
       <AiPromptBar />
@@ -489,7 +489,6 @@ export function PatternViewport() {
             spec={state.patternSpec ?? null}
             onStyle={(s, label) => redraftStyle(s, label)}
             onOpenStyles={() => {
-              useSideScope.getState().setScope('piece');
               usePatternSideTab.getState().setTab('library');
             }}
             apiRef={cad}
@@ -733,7 +732,8 @@ export function PatternSidePanel({ tab }: { tab: 'measure' | 'sizes' | 'style' |
           </div>
         ) : (
           <p className="text-[12px] text-muted-foreground">
-            Select a piece on the pattern or in Pieces to see its measurements.
+            Click a piece on the canvas, or pick one in “Highlight patterns for editing”, to see its
+            measurements.
           </p>
         )
       ) : tab === 'sizes' ? (

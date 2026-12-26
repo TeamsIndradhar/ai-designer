@@ -1,5 +1,6 @@
 import { type GarmentDesignState, surfaceAssetIds } from '@ai-designer/garment-model';
 import {
+  type FabricImage,
   describeSurface,
   designGarments,
   flatPainter,
@@ -41,11 +42,11 @@ export const surfaceFabricIds = (state: Pick<GarmentDesignState, 'patternSpec'>)
 
 /**
  * Front and back flats of every garment of a pattern-first design, painted with its colours.
- * `fabricUrl` gives a fabric picture as a URL or data URI (left out: colour and print only).
+ * `fabricUrl` gives a fabric's swatch, or its picture as a URL or data URI (left out: colour and print only).
  */
 export function patternFlatViews(
   state: Pick<GarmentDesignState, 'patternSpec' | 'patternPieces' | 'trims'>,
-  fabricUrl?: (assetId: string) => string | null,
+  fabricUrl?: (assetId: string) => FabricImage,
 ): TechPackImage[] {
   const spec = state.patternSpec;
   const pieces = state.patternPieces ?? [];

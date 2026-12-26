@@ -6,10 +6,10 @@
 
 | Field                 | Value                                                                                                |
 | --------------------- | ---------------------------------------------------------------------------------------------------- |
-| **Current iteration** | **Owner requests round 6 Y1–Y6** ([`18-owner-requests-r6.md`](18-owner-requests-r6.md))              |
-| Status                | Y1–Y6 built (ADR-128); next: owner's review; I22 paused                                              |
+| **Current iteration** | **Owner requests round 8 T1–T3** ([`20-owner-requests-r8.md`](20-owner-requests-r8.md))              |
+| Status                | T1–T3 built (ADR-130); next: owner's review; I22 paused                                              |
 | Branch                | `main`                                                                                               |
-| Last updated          | 2026-12-22 (owner requests round 5)                                                                  |
+| Last updated          | 2026-12-25 (owner requests round 8)                                                                  |
 | Blockers              | None. Owner input welcome on ADR-008, ADR-009, ADR-010, ADR-011; please confirm ADR-021 (SeaweedFS). |
 
 ## Status legend
@@ -134,6 +134,20 @@ _(date — iteration — what changed — why — ADR link)_
 ## Session log
 
 _Newest first. One entry per session. Keep entries short but sufficient for another machine to resume._
+
+### 2026-12-25 — Owner requests round 8 T1–T3 (ADR-130) — DONE
+
+- What, why and the rules: doc 20. No migration.
+- Checks: lint, typecheck and unit tests green except `sketch-eval` (sample images not in the cloud copy); AI studio integration tests; browser specs `ai-studio`, `materials-look`, `trims`, `design-wizard`, `library` with the offline demo AI. `trims.spec.ts` was failing since ADR-129 (it never pressed Edit) and is repaired. **Not tried with a real AI provider.**
+- **Owner actions:** stop `pnpm dev`, `pnpm build`, `pnpm dev`; make a tech pack with "Draw a new picture in any case"; commit (`feat(T1-T3): …`).
+
+### 2026-12-24 — Owner requests round 7 Z1–Z12 (ADR-129) — DONE
+
+- What, where and the rules: doc 19. Found on the way: unticking a tech pack size had no effect, because every size with a quantity was added back (`quick-generate.ts`).
+- New: `POST analyses/:id/prompt-change`, `promptOutput`, `projectId` on uploads, `features/home`, `features/library/outfit.tsx`, `reference-notes.tsx`, `sizes-picker.tsx`. No migration.
+- Checks: lint, typecheck and unit tests green except `sketch-eval` (sample images not in the cloud copy); all browser specs pass with the offline demo AI (new `owner-round-7.spec.ts`; the other specs switch `moreTools` on); API integration green except `route-declarations` (message and save-point routes without a tenant test, open since round 5). Not tried with a real AI provider.
+- **Owner actions:** stop `pnpm dev`, `pnpm build`, `pnpm dev`; look it over; commit (`feat(Z1-Z12): …`). Try the prompt loop with the real provider (each change is one AI image).
+- **Open:** Next.js 16.4.2 has a known security vulnerability (the first `next build` stops with it): plan the upgrade.
 
 ### 2026-12-18 (night) — Fabric add: "Request body too large" (ADR-122) — DONE
 

@@ -35,7 +35,21 @@ export class EditorMessagesService {
       orderBy: { createdAt: 'desc' },
       take: KEEP,
     });
-    return { items: rows.map(view) };
+    // The designer's own notes are never dropped by a long list of messages (ADR-129).
+    const notes =
+      rows.length < KEEP
+        ? []
+        : await this.prisma.editorMessage.findMany({
+            where: {
+              organizationId: ctx.organizationId,
+              designId,
+              topic: 'reference_note',
+              state: 'open',
+              id: { notIn: rows.map((r) => r.id) },
+            },
+            orderBy: { createdAt: 'desc' },
+          });
+    return { items: [...rows, ...notes].map(view) };
   }
 
   async create(

@@ -96,6 +96,7 @@ export function TechPackPage({ techPackId }: { techPackId: string }) {
   if (techPack.isError)
     return <ErrorState error={techPack.error} onRetry={() => void techPack.refetch()} />;
   const tp = techPack.data;
+  const coverNote = (tp.document as TechPackDocument | null)?.cover?.note ?? null;
   const editor = design.data
     ? `/projects/${design.data.projectId}/designs/${design.data.id}`
     : undefined;
@@ -199,6 +200,17 @@ export function TechPackPage({ techPackId }: { techPackId: string }) {
                 Print the PDF again
               </Button>
             </div>
+          ) : null}
+          {coverNote ? (
+            <p
+              className="mb-2 rounded-md border border-status-needs-review/50 p-2 text-[13px]"
+              data-testid="cover-note"
+            >
+              {coverNote}
+              {(tp.document as TechPackDocument | null)?.cover?.lookAssetId
+                ? ''
+                : '. The pattern flat is on the cover instead.'}
+            </p>
           ) : null}
           {download.isError ? (
             <p role="alert" className="mb-2 text-[13px] text-destructive">

@@ -45,7 +45,7 @@ test('enrol two-step verification, sign out, sign in with a code, revoke the oth
   await submitSignIn(other, email);
   await other.getByLabel('Authentication code').fill(await freshTotpCode(secret, code));
   await other.getByRole('button', { name: 'Verify' }).click();
-  await expect(other.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible();
+  await expect(other.getByRole('heading', { level: 1, name: 'Home dashboard' })).toBeVisible();
 
   // The first device sees both sessions and signs the other one out.
   await page.goto('/settings/security');

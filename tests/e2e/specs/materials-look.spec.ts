@@ -7,6 +7,7 @@ import {
   zoomFit,
   openCategory,
   sideTab,
+  wholeGarment,
 } from '../support/ui.js';
 
 /**
@@ -43,6 +44,7 @@ test('materials and the preview look: model, fabrics per part, buttons (ADR-097)
   await submitSignIn(page, email);
   await createOrganizationInOnboarding(page);
   await page.getByRole('link', { name: 'Projects' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
   await page.getByRole('button', { name: 'New project' }).first().click();
   await page.getByRole('dialog', { name: 'New project' }).getByLabel('Name').fill('Materials');
   await page.getByRole('button', { name: 'Create project' }).click();
@@ -80,6 +82,7 @@ test('materials and the preview look: model, fabrics per part, buttons (ADR-097)
   await page.getByTestId('category-select').click();
 
   // Materials: a striped fabric with a picture, a plain fabric, and buttons.
+  await wholeGarment(page);
   await sideTab(page, 'fabric').click();
   let panel = page.getByTestId('fabric-panel');
   await expect(panel.getByTestId('materials-empty')).toBeVisible();
@@ -137,8 +140,12 @@ test('materials and the preview look: model, fabrics per part, buttons (ADR-097)
   await expect(card.getByTestId('look-view-front')).toBeVisible({ timeout: 90_000 });
   await expect(card.getByTestId('look-techpack')).toBeVisible();
   await card.getByTestId('ai-calls').locator('summary').first().click();
-  await card.getByTestId('ai-call').first().locator('summary').click();
-  const prompt = card.getByTestId('ai-call-prompt');
+  // ADR-130: the fabric picture is read first, then the look is drawn with what was read.
+  const prompts = card.getByTestId('ai-call-prompt');
+  await expect(prompts.filter({ hasText: 'Read the fabric' })).toHaveCount(1);
+  const prompt = prompts.filter({ hasText: 'Show the garment' });
+  await expect(prompt).toContainText('is a FABRIC SWATCH of Striped poplin');
+  await expect(prompt).toContainText('never repeat it as squares, tiles or patches');
   await expect(prompt).toContainText('an adult woman fashion model');
   await expect(prompt).toContainText('Closures (from the materials): Buttons: Shell buttons.');
   await expect(prompt).toContainText('Striped poplin');
@@ -165,6 +172,7 @@ test('materials and the preview look: model, fabrics per part, buttons (ADR-097)
     'Generate tech pack with cost',
     'Generate tech pack without cost',
     'Generate tech pack with body measurements',
+    'Garment details & sewing instructions',
   ]);
   await page.keyboard.press('Escape');
 
@@ -187,37 +195,45 @@ test('materials and the preview look: model, fabrics per part, buttons (ADR-097)
   await expect(page.getByTestId('reference-large')).toBeVisible();
   await page.keyboard.press('Escape');
 
-  // Production order: quantity and price of the buttons, a named cost, and the cost at once.
+  // Production order: sizes, quantities and materials, no costs (ADR-129).
   await page.getByTestId('production-order-button').click();
   const po = page.getByTestId('production-order-dialog');
   const line = po.getByRole('row').filter({ hasText: 'Shell buttons' });
   await line.locator('[data-testid^="line-qty-"]').fill('9');
   await line.locator('[data-testid^="line-qty-"]').press('Enter');
-  await line.locator('[data-testid^="config-price-"]').fill('2.5');
-  await line.locator('[data-testid^="config-price-"]').press('Enter');
+  await expect(po.locator('[data-testid^="config-price-"]')).toHaveCount(0);
+  await expect(po.getByTestId('po-stitching')).toHaveCount(0);
   await po.locator('[data-testid^="config-qty-"]').first().fill('10');
   await po.locator('[data-testid^="config-qty-"]').first().press('Enter');
   await expect(line.locator('[data-testid^="line-buy-"]')).toHaveText('90 pc');
-  await po.getByTestId('po-stitching').fill('50');
-  await po.getByTestId('po-stitching').press('Enter');
-  await po.getByTestId('po-extra-add').click();
-  await po.getByTestId('po-extra-name-0').fill('Embroidery');
-  await po.getByTestId('po-extra-name-0').press('Enter');
-  await po.getByTestId('po-extra-amount-0').fill('30');
-  await po.getByTestId('po-extra-amount-0').press('Enter');
-  await po.getByTestId('preview-cost').click();
-  const cost = po.getByTestId('cost-preview');
+  await po.getByTestId('production-order-save').click();
+  // Product costing: the price of the buttons, making costs, a named cost, and the cost at once.
+  await page.getByTestId('order-then-costing').click();
+  const pc = page.getByTestId('product-costing-dialog');
+  const priced = pc.getByRole('row').filter({ hasText: 'Shell buttons' }).first();
+  await priced.locator('[data-testid^="config-price-"]').fill('2.5');
+  await priced.locator('[data-testid^="config-price-"]').press('Enter');
+  await pc.getByTestId('po-stitching').fill('50');
+  await pc.getByTestId('po-stitching').press('Enter');
+  await pc.getByTestId('po-extra-add').click();
+  await pc.getByTestId('po-extra-name-0').fill('Embroidery');
+  await pc.getByTestId('po-extra-name-0').press('Enter');
+  await pc.getByTestId('po-extra-amount-0').fill('30');
+  await pc.getByTestId('po-extra-amount-0').press('Enter');
+  const cost = pc.getByTestId('cost-preview');
   await expect(cost).toContainText('Embroidery');
   await expect(cost).toContainText('INR 102.50');
   await expect(cost.getByTestId('cost-total')).toHaveText('INR 1,025.00');
-  await po.getByTestId('production-order-save').click();
-  await page.getByTestId('order-then-body').click();
+  await pc.getByTestId('product-costing-save').click();
+  await page.getByTestId('generate-menu').click();
+  await page.getByTestId('menu-quick-body').click();
   const tp = page.getByTestId('techpack-setup');
   await expect(tp.getByTestId('techpack-missing')).toContainText('size label, care label');
-  await expect(tp.getByTestId('tp-with-cost')).not.toBeChecked();
-  await expect(tp.getByTestId('tp-with-body')).toBeChecked();
-  // The model for the sewing instructions: the default is chosen.
-  await expect(tp.getByTestId('tp-model')).toContainText('Default model');
+  // View only: nothing can be typed until Edit (ADR-129).
+  await expect(tp.getByTestId('config-notes')).toBeDisabled();
+  // ADR-130: the picture on the cover, on a model; no question about sewing instructions.
+  await expect(tp.getByTestId('config-cover-model')).toHaveAttribute('aria-pressed', 'true');
+  await expect(tp.getByTestId('tp-model')).toHaveCount(0);
   await tp.getByTestId('techpack-setup-generate').click();
   await expect(page.getByTestId('techpack-document')).toBeVisible({ timeout: 120_000 });
   const doc = page.frameLocator('[data-testid="techpack-document"]');
@@ -225,7 +241,7 @@ test('materials and the preview look: model, fabrics per part, buttons (ADR-097)
   await expect(doc.locator('.cover2 [data-cover="look"] img')).toBeAttached();
   await expect(doc.getByText('Body (cm)')).toBeVisible();
   await expect(doc.getByRole('heading', { name: /^Costing/ })).toHaveCount(0);
-  await expect(doc.locator('[data-sewing]')).toContainText('Construction order');
+  await expect(doc.locator('[data-sewing]')).toHaveCount(0);
   await expect(doc.locator('[data-bom="production"]')).toContainText('90');
   const bomRows = doc.locator('[data-bom="single"] tbody tr');
   await expect(bomRows.filter({ hasText: 'Striped poplin' }).locator('td.pic img')).toBeAttached();
@@ -273,4 +289,26 @@ test('materials and the preview look: model, fabrics per part, buttons (ADR-097)
   await expect(doc2.getByRole('heading', { name: 'Costing — production' })).toBeVisible();
   await expect(doc2.getByText(/Total production cost/)).toBeVisible();
   await expect(doc2.locator('[data-costing="production"]')).toContainText('500');
+
+  // ADR-130: another style is chosen → the tech pack draws that picture itself.
+  await page.goBack();
+  await expect(page.getByTestId('pattern-workspace')).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId('generate-menu').click();
+  await page.getByTestId('menu-quick-techpack-nocost').click();
+  await tp.getByTestId('config-cover-sketch').click();
+  await tp.getByTestId('techpack-setup-generate').click();
+  await expect(page.getByTestId('techpack-document')).toBeVisible({ timeout: 120_000 });
+  await expect(doc2.locator('.cover2 [data-cover="look"] img')).toBeAttached();
+  await expect(page.getByTestId('cover-note')).toHaveCount(0);
+
+  // Garment details and sewing instructions: a document of their own.
+  await page.goBack();
+  await expect(page.getByTestId('pattern-workspace')).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId('generate-menu').click();
+  await page.getByTestId('menu-details').click();
+  await expect(page.getByTestId('details-model')).toContainText('Default model');
+  await page.getByTestId('details-generate').click();
+  await expect(page.getByTestId('techpack-document')).toBeVisible({ timeout: 120_000 });
+  await expect(doc2.getByText('Construction order')).toBeVisible();
+  await expect(doc2.locator('.cover2')).toHaveCount(0);
 });

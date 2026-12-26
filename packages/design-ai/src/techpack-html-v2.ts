@@ -1,6 +1,8 @@
+import type { Material } from '@ai-designer/garment-model';
+
 import { TECHPACK_CSS, techPackHtml } from './techpack-html.js';
 import type { SizeChartSection } from './techpack-sizes.js';
-import { type Costing, tolerance } from './techpack-v2.js';
+import { type Costing, groupMaterials, MATERIAL_GROUP_TITLES, tolerance } from './techpack-v2.js';
 import type { TechPackDocument, TechPackImage } from './techpack.js';
 
 /**
@@ -21,6 +23,25 @@ const esc = (s: unknown) =>
   );
 const cm = (mm: number | null | undefined) =>
   mm === null || mm === undefined ? '—' : (mm / 10).toFixed(1);
+
+/** Table rows by kind of material, each kind under its own heading (ADR-129). */
+const groupedRows = <T extends { type: Material['type'] }>(
+  rows: readonly T[],
+  columns: number,
+  row: (r: T) => string,
+): string => {
+  let last: string | null = null;
+  return groupMaterials(rows)
+    .map((r) => {
+      const head =
+        r.type === last
+          ? ''
+          : `<tr class="group" data-group="${r.type}"><th colspan="${columns}">${esc(MATERIAL_GROUP_TITLES[r.type])}</th></tr>`;
+      last = r.type;
+      return head + row(r);
+    })
+    .join('');
+};
 const human = (s: string) => s.replaceAll('_', ' ');
 
 const CSS_V2 = `
@@ -33,6 +54,8 @@ const CSS_V2 = `
   td.body { background: var(--accent-soft); font-weight: 600; } th.body { background: var(--accent-soft); }
   table.cost tr.total td { font-weight: 700; border-top: 1px solid var(--ink); }
   table.cost .type { display: block; color: var(--muted); font-size: 6.5pt; text-transform: uppercase; letter-spacing: .08em; }
+  tr.group th { background: var(--soft); text-align: left; font-size: 7.5pt; padding-top: 2mm; }
+  tr.group { break-after: avoid; }
   .total-line { font-size: 11pt; margin: 4mm 0 1mm; }
   .cover2 .top { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 1.5px solid var(--ink); padding-bottom: 3mm; margin-bottom: 5mm; }
   .cover2 h1 { margin: 0; }
@@ -167,14 +190,14 @@ export function techPackV2Html(
         'Bill of materials — single piece',
         bom.rows.length
           ? `<p class="muted">For one garment in the base size ${esc(size)}.</p>
-            <table class="data grade bom" data-bom="single"><thead><tr><th></th><th>Material</th><th>Placement</th><th class="r">Quantity</th></tr></thead><tbody>${bom.rows
-              .map(
-                (r) =>
-                  `<tr data-status="${r.status}"><td class="pic">${img(r.pictureAssetId) || '<div class="nopic"></div>'}</td><td><strong>${esc(r.name)}</strong>${tbs(r.status)}<span class="type">${esc(r.type)}</span>${r.notes ? `<span class="muted"> ${esc(r.notes)}</span>` : ''}</td><td>${esc(r.placement)}</td><td class="r"><strong>${esc(r.perSize[i] ?? '—')}</strong></td></tr>`,
-              )
-              .join('')}</tbody></table>
+            <table class="data grade bom" data-bom="single"><thead><tr><th></th><th>Material</th><th>Placement</th><th class="r">Quantity</th></tr></thead><tbody>${groupedRows(
+              bom.rows,
+              4,
+              (r) =>
+                `<tr data-status="${r.status}"><td class="pic">${img(r.pictureAssetId) || '<div class="nopic"></div>'}</td><td><strong>${esc(r.name)}</strong>${tbs(r.status)}<span class="type">${esc(r.type)}</span>${r.notes ? `<span class="muted"> ${esc(r.notes)}</span>` : ''}</td><td>${esc(r.placement)}</td><td class="r"><strong>${esc(r.perSize[i] ?? '—')}</strong></td></tr>`,
+            )}</tbody></table>
             <p class="fine">Materials used in this garment only. Fabric quantity from the cutting layout + 5 % (planning estimate).</p>`
-          : '<p class="muted">No materials yet — add them in the editor’s Fabric and Materials tabs.</p>',
+          : '<p class="muted">No materials yet — add them in the editor’s Fabric library and Material library tabs.</p>',
       ),
     );
     const n = (q: number | null, unit: string) =>
@@ -187,12 +210,12 @@ export function techPackV2Html(
         'Bill of materials — production',
         buy.garments
           ? `${facts}<table class="data grade" data-bom="order"><thead><tr><th>Garments to produce</th>${buy.sizes.map((s) => `<th class="r">${esc(s)}</th>`).join('')}<th class="r">Total</th></tr></thead><tbody><tr><td>Quantity</td>${buy.quantities.map((q) => `<td class="r">${q}</td>`).join('')}<td class="r"><strong>${buy.garments}</strong></td></tr></tbody></table>
-            <table class="data grade bom" data-bom="production"><thead><tr><th>What to buy</th>${buy.sizes.map((s) => `<th class="r">${esc(s)}</th>`).join('')}<th class="r">Needed</th><th class="r body">To buy</th></tr></thead><tbody>${buy.rows
-              .map(
-                (r) =>
-                  `<tr data-status="${r.status}"><td><strong>${esc(r.name)}</strong>${tbs(r.status)}<span class="type">${esc(r.type)}</span>${r.details ? `<span class="muted"> ${esc(r.details)}</span>` : ''}${r.supplier ? `<span class="muted"> · from ${esc(r.supplier)}</span>` : ''}</td>${r.perSize.map((q) => `<td class="r">${n(q, r.unit)}</td>`).join('')}<td class="r">${r.needed === null ? '—' : `${n(r.needed, r.unit)} ${esc(r.unit)}`}</td><td class="r body">${r.toBuy === null ? 'To be confirmed' : `${n(r.toBuy, r.unit)} ${esc(r.unit)}`}</td></tr>`,
-              )
-              .join('')}</tbody></table>
+            <table class="data grade bom" data-bom="production"><thead><tr><th>What to buy</th>${buy.sizes.map((s) => `<th class="r">${esc(s)}</th>`).join('')}<th class="r">Needed</th><th class="r body">To buy</th></tr></thead><tbody>${groupedRows(
+              buy.rows,
+              buy.sizes.length + 3,
+              (r) =>
+                `<tr data-status="${r.status}"><td><strong>${esc(r.name)}</strong>${tbs(r.status)}<span class="type">${esc(r.type)}</span>${r.details ? `<span class="muted"> ${esc(r.details)}</span>` : ''}${r.supplier ? `<span class="muted"> · from ${esc(r.supplier)}</span>` : ''}</td>${r.perSize.map((q) => `<td class="r">${n(q, r.unit)}</td>`).join('')}<td class="r">${r.needed === null ? '—' : `${n(r.needed, r.unit)} ${esc(r.unit)}`}</td><td class="r body">${r.toBuy === null ? 'To be confirmed' : `${n(r.toBuy, r.unit)} ${esc(r.unit)}`}</td></tr>`,
+            )}</tbody></table>
             <p class="fine">Needed = quantity per garment × garments of that size (fabric already includes 5 % for the layout). To buy${buy.wastagePct ? ` adds ${buy.wastagePct} % wastage and` : ''} is rounded up. “To be confirmed”: the pattern does not say how much is used.${buy.notCounted.length ? ` <strong>Not counted: ${buy.notCounted.map(esc).join(', ')}</strong> — ordered sizes that are not in this tech pack.` : ''}</p>`
           : `${facts}<p class="muted">No production quantities yet — fill in the Production order in the editor.</p>`,
       ),
@@ -211,7 +234,7 @@ export function techPackV2Html(
               )
               .join('')}</tbody></table>
             <p class="fine">Materials used in this garment only. Fabric quantities from each size's cutting layout + 5 % (planning estimate).</p>`
-          : '<p class="muted">No materials yet — add them in the editor’s Materials tab.</p>',
+          : '<p class="muted">No materials yet — add them in the editor’s Material library tab.</p>',
       ),
     );
 
@@ -318,12 +341,14 @@ function costingSingle(ct: Costing): string {
   const line = (label: string, amount: number, total = false) =>
     `<tr${total ? ' class="total"' : ''}><td>${esc(label)}</td><td></td><td></td><td class="r">${money(amount)}</td></tr>`;
   return `<p class="muted">For one garment in the base size ${esc(ct.sizes[i])}.</p>
-    <table class="data grade cost" data-costing="single"><thead><tr><th>Item</th><th class="r">Rate</th><th class="r">Quantity</th><th class="r">Cost</th></tr></thead><tbody>${ct.rows
-      .map((r) => {
+    <table class="data grade cost" data-costing="single"><thead><tr><th>Item</th><th class="r">Rate</th><th class="r">Quantity</th><th class="r">Cost</th></tr></thead><tbody>${groupedRows(
+      ct.rows,
+      4,
+      (r) => {
         const q = r.qty[i] ?? null;
         return `<tr><td><strong>${esc(r.name)}</strong><span class="type">${esc(r.type)}</span></td><td class="r">${r.rate === null ? '—' : `${money(r.rate)}/${esc(r.unit)}`}</td><td class="r">${q === null ? '—' : r.unit === 'm' ? `${q.toFixed(2)} m` : q}</td><td class="r">${money(r.cost[i])}</td></tr>`;
-      })
-      .join('')}${
+      },
+    )}${
       b
         ? [
             line('Materials', b.materials, true),
@@ -336,7 +361,7 @@ function costingSingle(ct: Costing): string {
           ].join('')
         : ''
     }</tbody></table>
-    ${b ? '' : '<p class="muted">No rates yet — add prices in Fabric and Materials, and the making costs in the Production order.</p>'}
+    ${b ? '' : '<p class="muted">No rates yet — add prices and making costs in Product costing.</p>'}
     <p class="fine">${costingNotes(ct)}</p>`;
 }
 

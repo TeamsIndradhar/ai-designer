@@ -43,6 +43,7 @@ import { useEditor, useEditorStore } from '../store-context';
 import { CostPreview, MaterialLines, useCostLayouts } from '../studio/cost-lines';
 import { ProductionOrderFields } from '../studio/production-order';
 import { useQuickLook, useQuickTechPack } from '../studio/quick-generate';
+import { SizesPicker, sizesInUse } from '../studio/sizes-picker';
 
 import { usePatternSideTab } from './library-store';
 import { MATERIAL_LABELS, MaterialThumb, useMaterials } from './materials-panel';
@@ -236,7 +237,7 @@ export function ConfigurationPanel() {
             )}
           </>
         ) : (
-          <p className="text-muted-foreground">No fabric yet — add one in Fabric.</p>
+          <p className="text-muted-foreground">No fabric yet — add one in Fabric library.</p>
         )}
       </Section>
 
@@ -248,7 +249,7 @@ export function ConfigurationPanel() {
                 value={choice.buttons}
                 onChange={(v) => saveChoice({ buttons: v }, 'Configuration: buttons')}
                 materials={byType('button')}
-                placeholder={byType('button').length ? 'Choose' : 'Add one in Materials'}
+                placeholder={byType('button').length ? 'Choose' : 'Add one in Material library'}
                 disabled={!canEdit || !byType('button').length}
                 label="Buttons"
                 testId="config-buttons"
@@ -262,7 +263,7 @@ export function ConfigurationPanel() {
                   value={choice.zip}
                   onChange={(v) => saveChoice({ zip: v }, 'Configuration: zip')}
                   materials={byType('zip')}
-                  placeholder={byType('zip').length ? 'Choose' : 'Add one in Materials'}
+                  placeholder={byType('zip').length ? 'Choose' : 'Add one in Material library'}
                   disabled={!canEdit || !byType('zip').length}
                   label="Zip"
                   testId="config-zip"
@@ -461,10 +462,21 @@ function sizeLabel(spec: PatternSpec): string {
  * and costs, specifications, production quantities. Used in Global configuration and in the
  * "set up now" screen of the tech pack; both save into the design, so they always agree.
  */
-export function TechPackSettings({ withCost }: { withCost: boolean }) {
+export function TechPackSettings({
+  withCost,
+  withCover = true,
+  readOnly = false,
+}: {
+  withCost: boolean;
+  /** The tech pack window shows the cover's picture on its own, always changeable. */
+  withCover?: boolean;
+  /** Show the settings without letting them change (the tech pack window, until Edit). */
+  readOnly?: boolean;
+}) {
   const store = useEditorStore();
   const display = useEditor((s) => s.display);
-  const canEdit = useEditor((s) => s.meta.capabilities.canEdit);
+  const mayEdit = useEditor((s) => s.meta.capabilities.canEdit);
+  const canEdit = mayEdit && !readOnly;
   const setMaterials = useSetMaterials();
   const spec = useMemo(
     () => (display.patternSpec ? patternSpecSchema.parse(display.patternSpec) : null),
@@ -472,8 +484,6 @@ export function TechPackSettings({ withCost }: { withCost: boolean }) {
   );
   if (!spec) return null;
   const choice: MaterialChoice = { ...EMPTY, ...display.materialChoice };
-  const chip = (on: boolean) =>
-    cn('flex-1 rounded px-2 py-1', on ? 'font-medium' : '', choiceClass(on));
   const sizes = sizesFor(
     spec.audience,
     spec.sizeSystem,
@@ -481,56 +491,18 @@ export function TechPackSettings({ withCost }: { withCost: boolean }) {
   );
   const saveChoice = (patch: Partial<MaterialChoice>, label: string) =>
     setMaterials(store.getState().display.materials ?? [], label, { ...choice, ...patch });
-  const tpSizes =
-    choice.techpackSizes ??
-    Object.entries(choice.production)
-      .filter(([sz, n]) => n > 0 && sz !== spec.size)
-      .map(([sz]) => sz);
+  const used = sizesInUse(choice, sizes, spec.size);
   return (
     <>
       <Section title="Tech pack">
-        <span className="text-[11px] text-muted-foreground">
-          Sizes (base {spec.size} always included)
-          {choice.techpackSizes ? '' : ' — following the production quantities'}
-        </span>
-        <div className="flex flex-wrap gap-1" data-testid="config-tp-sizes">
-          {sizes.map((sz) => (
-            <label key={sz} className="flex items-center gap-1 rounded border px-1.5 py-0.5">
-              <input
-                type="checkbox"
-                checked={sz === spec.size || tpSizes.includes(sz)}
-                disabled={!canEdit || sz === spec.size}
-                onChange={() =>
-                  saveChoice(
-                    {
-                      techpackSizes: tpSizes.includes(sz)
-                        ? tpSizes.filter((x) => x !== sz)
-                        : [...tpSizes, sz],
-                    },
-                    'Configuration: tech pack sizes',
-                  )
-                }
-                data-testid={`config-tp-size-${sz}`}
-              />
-              {sz}
-            </label>
-          ))}
-        </div>
-        <div className="flex gap-1" role="group" aria-label="Cover">
-          {(['look', 'flat'] as const).map((c) => (
-            <button
-              key={c}
-              type="button"
-              aria-pressed={(choice.cover ?? 'look') === c}
-              disabled={!canEdit}
-              className={chip((choice.cover ?? 'look') === c)}
-              onClick={() => saveChoice({ cover: c }, 'Configuration: tech pack cover')}
-              data-testid={`config-cover-${c}`}
-            >
-              {c === 'look' ? 'Cover: the look' : 'Cover: the flat'}
-            </button>
-          ))}
-        </div>
+        <SizesPicker
+          choice={choice}
+          all={sizes}
+          base={spec.size}
+          disabled={!canEdit}
+          onChange={(next) => saveChoice({ techpackSizes: next }, 'Configuration: tech pack sizes')}
+        />
+        {withCover ? <CoverPicture disabled={!canEdit} /> : null}
         <label className="flex items-center gap-1.5">
           <input
             type="checkbox"
@@ -562,36 +534,110 @@ export function TechPackSettings({ withCost }: { withCost: boolean }) {
 
       <Section title="Production order">
         <ProductionOrderFields
+          show="order"
           value={{ production: choice.production, order: choice.order ?? {} }}
           onChange={(next, label) => saveChoice(next, label)}
-          sizes={sizes}
+          sizes={used}
           baseSize={spec.size}
-          withCost={withCost}
           disabled={!canEdit}
         />
       </Section>
 
-      {withCost ? <MaterialsCosts /> : null}
+      <Materials withCost={withCost} disabled={!canEdit}>
+        {withCost ? (
+          <ProductionOrderFields
+            show="costs"
+            value={{ production: choice.production, order: choice.order ?? {} }}
+            onChange={(next, label) =>
+              saveChoice(next, label.replace('Production order', 'Costing'))
+            }
+            sizes={used}
+            baseSize={spec.size}
+            disabled={!canEdit}
+          />
+        ) : null}
+      </Materials>
     </>
   );
 }
 
 /**
- * Materials and costs (V8, ADR-128): the quantity and price of every material the garment uses,
- * with the cost worked out on demand.
+ * The picture on the tech pack's cover (ADR-130): on a model, as a line sketch, or the flat drawn
+ * from the patterns without AI. The style is the one the preview look uses.
  */
-function MaterialsCosts() {
+export function CoverPicture({ disabled }: { disabled: boolean }) {
+  const store = useEditorStore();
+  const saved = useEditor((s) => s.display.materialChoice);
+  const setMaterials = useSetMaterials();
+  const choice: MaterialChoice = { ...EMPTY, ...saved };
+  const now = choice.cover === 'flat' ? 'flat' : (choice.lookStyle ?? 'model');
+  const pick = (v: 'model' | 'sketch' | 'flat') => {
+    const views = (choice.lookViews ?? ['front', 'back']).filter(
+      (x) => v !== 'flat' && (LOOK_STYLE_VIEWS[v] as readonly string[]).includes(x),
+    );
+    setMaterials(store.getState().display.materials ?? [], 'Configuration: tech pack cover', {
+      ...choice,
+      ...(v === 'flat'
+        ? { cover: 'flat' }
+        : { cover: 'look', lookStyle: v, lookViews: views.length ? views : ['front'] }),
+    });
+  };
+  return (
+    <div className="flex flex-col gap-1">
+      <span className="text-[11px] text-muted-foreground">Picture on the cover</span>
+      <div className="flex gap-1" role="group" aria-label="Picture on the cover">
+        {(
+          [
+            ['model', 'On a model'],
+            ['sketch', 'Line sketch'],
+            ['flat', 'Pattern flat (no AI)'],
+          ] as const
+        ).map(([v, label]) => (
+          <button
+            key={v}
+            type="button"
+            aria-pressed={now === v}
+            disabled={disabled}
+            className={cn(
+              'flex-1 rounded px-2 py-1',
+              now === v ? 'font-medium' : '',
+              choiceClass(now === v),
+            )}
+            onClick={() => pick(v)}
+            data-testid={`config-cover-${v}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The quantity of every material the garment uses, and with costs (V8, ADR-128) its price, the
+ * costs per garment (`children`) and the cost worked out on demand.
+ */
+function Materials({
+  withCost,
+  disabled,
+  children,
+}: {
+  withCost: boolean;
+  disabled: boolean;
+  children: React.ReactNode;
+}) {
   const store = useEditorStore();
   const display = useEditor((s) => s.display);
-  const canEdit = useEditor((s) => s.meta.capabilities.canEdit);
   const setMaterials = useSetMaterials();
   const layouts = useCostLayouts(display);
   return (
-    <Section title="Materials and costs">
+    <Section title={withCost ? 'Product costing' : 'Materials needed'}>
       <MaterialLines
         state={display}
         layouts={layouts}
-        disabled={!canEdit}
+        withCost={withCost}
+        disabled={disabled}
         onChange={(id, patch, label) => {
           const all = store.getState().display.materials ?? [];
           const name = all.find((m) => m.id === id)?.name ?? 'material';
@@ -601,7 +647,8 @@ function MaterialsCosts() {
           );
         }}
       />
-      <CostPreview state={display} layouts={layouts} />
+      {children}
+      {withCost ? <CostPreview state={display} layouts={layouts} /> : null}
     </Section>
   );
 }

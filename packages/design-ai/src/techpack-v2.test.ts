@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { bodyMeasurementsHtml, documentHtml, sizeChartRows } from './techpack-html-v2.js';
 import {
   buildDocumentV2,
+  chosenSizes,
   costing,
   fabricMarkers,
   materialQuantity,
@@ -277,6 +278,53 @@ describe('tech pack refinements (owner request S6)', () => {
     ]);
   });
 
+  it('lists the same kind of material together, each kind under its heading (ADR-129)', () => {
+    const s = shirt();
+    const button = s.materials.find((m) => m.type === 'button')!;
+    const label = s.materials.find((m) => m.type === 'label')!;
+    // Added in a mixed order: label, button, second button (put on the front), the rest.
+    const st = {
+      ...s,
+      materials: [
+        label,
+        button,
+        { ...button, id: 'mtl_secondbutton', name: 'Cuff button', parts: ['main:front'] },
+        ...s.materials.filter((m) => m !== label && m !== button),
+      ],
+    };
+    const doc = buildDocumentV2(input(st), { kind: 'techpack' });
+    const kinds = (rows: readonly { type: string }[]) =>
+      rows.map((r) => r.type).filter((t, i, all) => t !== all[i - 1]);
+    for (const rows of [doc.materialsBom!.rows, doc.productionBom!.rows, doc.costing!.rows]) {
+      expect(kinds(rows)).toEqual([...new Set(kinds(rows))]);
+      expect(kinds(rows)[0]).toBe('fabric');
+    }
+    const names = doc.materialsBom!.rows.map((r) => r.name);
+    expect(names.indexOf('Cuff button')).toBe(names.indexOf(button.name) + 1);
+    const html = documentHtml(
+      doc,
+      () => null,
+      () => null,
+    );
+    const single = html.slice(html.indexOf('data-bom="single"'));
+    expect(single.slice(0, single.indexOf('</table>')).match(/data-group="button"/g)).toHaveLength(
+      1,
+    );
+  });
+
+  it('the tech pack sizes: chosen ones win over the ordered ones, the base always (ADR-129)', () => {
+    const all = ['XS', 'S', 'M', 'L', 'XL'];
+    const production = { S: 0, XL: 4, L: 2 };
+    expect(chosenSizes({ techpackSizes: ['L', 'S'], production }, all, 'M')).toEqual([
+      'S',
+      'M',
+      'L',
+    ]);
+    expect(chosenSizes({ techpackSizes: null, production }, all, 'M')).toEqual(['M', 'L', 'XL']);
+    expect(chosenSizes({ techpackSizes: [], production }, all, 'M')).toEqual(['M']);
+    expect(chosenSizes(null, all, 'M')).toEqual(['M']);
+  });
+
   it('splits materials and costing into one garment and the production order (ADR-126)', () => {
     const s = shirt();
     const st = {
@@ -310,7 +358,11 @@ describe('tech pack refinements (owner request S6)', () => {
     );
     const buy = doc.productionBom!;
     expect(buy.garments).toBe(30);
-    expect(buy.notCounted).toEqual(['XXL']);
+    // Only the sizes of the tech pack (ADR-129): the XXL on order is not mentioned.
+    expect(buy.notCounted).toEqual([]);
+    expect(buy.sizes).toEqual(['M', 'L']);
+    expect(doc.costing!.production).toEqual([10, 20]);
+    expect(JSON.stringify(doc.materialsBom) + JSON.stringify(buy)).not.toContain('XXL');
     const one = doc.materialsBom!.rows.find((r) => r.name === 'Striped poplin')!;
     const all = buy.rows.find((r) => r.name === 'Striped poplin')!;
     const [m, l] = one.perSize.map((q) => Number.parseFloat(q));

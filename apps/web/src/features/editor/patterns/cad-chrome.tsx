@@ -29,13 +29,13 @@ import {
   FoldHorizontalIcon,
   Grid3x3Icon,
   ImageIcon,
+  LayersIcon,
   LayoutGridIcon,
   CopyIcon,
   PackageIcon,
   PrinterIcon,
   RotateCcwIcon,
   RotateCwIcon,
-  RulerDimensionLineIcon,
   ShirtIcon,
   SquareDashedIcon,
   UnfoldHorizontalIcon,
@@ -52,6 +52,7 @@ import {
 import type { CadSettings } from '@/features/patterns/cad/pattern-cad';
 import { CATEGORIES, type CadTool, MAIN_CATEGORIES, TOOLS } from '@/features/patterns/cad/tools';
 import { fmt, parseLength, type Unit } from '@/features/patterns/options';
+import { useFlag } from '@/lib/flags';
 import { ACTIVE_CLASS, choice } from '@/lib/ui-choice';
 import { cn } from '@/lib/utils';
 
@@ -63,13 +64,15 @@ import { useEditPiece, useEditPieces, usePatternUi, useRedraft } from './pattern
  * output). Tools themselves live in the canvas (`PatternCad`).
  */
 
-type SettingKey = 'showGrid' | 'showAllowance' | 'showDimensions' | 'showCopies';
+type SettingKey = 'showGrid' | 'showAllowance' | 'showCopies';
 
-export function CategoryBar({ canEdit }: { canEdit: boolean }) {
+/** The tool groups, then what the canvas shows, in one line (ADR-129). */
+export function CategoryBar({ canEdit, children }: { canEdit: boolean; children?: ReactNode }) {
   const { category, setCategory } = usePatternUi();
+  const moreTools = useFlag('moreTools');
   return (
     <div
-      className="flex flex-wrap items-center gap-1 border-b bg-panel/95 px-2 py-1 text-xs"
+      className="flex flex-wrap items-center gap-1.5 border-b bg-panel/95 px-2 py-1 text-xs"
       data-testid="cad-toolbar"
     >
       <div role="tablist" aria-label="Tool categories" className="flex flex-wrap gap-1.5">
@@ -95,7 +98,8 @@ export function CategoryBar({ canEdit }: { canEdit: boolean }) {
           );
         })}
       </div>
-      <MoreTools canEdit={canEdit} />
+      {moreTools ? <MoreTools canEdit={canEdit} /> : null}
+      {children}
     </div>
   );
 }
@@ -318,20 +322,14 @@ export function OptionsStrip({ children }: { children?: ReactNode }) {
   const hint =
     category === 'arrange'
       ? 'Lay the pieces out tightly within a fabric width (grain kept straight), or tidy them in rows by garment part. One undo step.'
-      : category === 'view'
-        ? 'What the canvas shows. Printing is in the top bar.'
-        : TOOLS[tool].hint;
+      : TOOLS[tool].hint;
   return (
     <div
       className="flex min-h-8 items-center gap-2 border-b bg-muted/40 px-3 py-1 text-[12px]"
       data-testid="tool-options"
     >
       <span className="shrink-0 font-medium">
-        {category === 'arrange'
-          ? 'Arrange'
-          : category === 'view'
-            ? 'Show and hide'
-            : TOOLS[tool].label}
+        {category === 'arrange' ? 'Arrange' : TOOLS[tool].label}
       </span>
       {/* One line (full hint on hover): switching tools must not move the canvas. */}
       <span className="min-w-0 flex-1 truncate text-muted-foreground" title={hint}>
@@ -473,54 +471,55 @@ export function ViewOptions({
   onRef: () => void;
   hasRef: boolean;
 }) {
-  const toggles: [SettingKey, string, typeof Grid3x3Icon][] = [
-    ['showGrid', 'Show grid', Grid3x3Icon],
-    ['showAllowance', 'Show seam allowance', SquareDashedIcon],
-    ['showDimensions', 'Show dimensions on all pieces', RulerDimensionLineIcon],
-    ['showCopies', 'Show every piece to cut', CopyIcon],
+  const toggles: [SettingKey, string, string, typeof Grid3x3Icon][] = [
+    ['showGrid', 'Grid', 'Show the grid', Grid3x3Icon],
+    ['showAllowance', 'Seam allowance', 'Show the seam allowance', SquareDashedIcon],
+    ['showCopies', 'Mirror images', 'Show the mirror image of pieces cut twice', CopyIcon],
   ];
+  const button = (on: boolean) =>
+    cn(
+      'flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-[12px] shadow-xs transition-colors',
+      choice(on),
+    );
   return (
-    <>
-      <div className="flex gap-1 rounded-md border p-0.5" role="group" aria-label="Show and hide">
-        {toggles.map(([k, label, Icon]) => {
-          // `showCopies` is on unless switched off (older saved settings lack it).
-          const on = k === 'showCopies' ? settings[k] !== false : !!settings[k];
-          return (
-            <Button
-              key={k}
-              size="sm"
-              variant="ghost"
-              className={cn('h-6 gap-1 px-2 text-xs', on && ACTIVE_CLASS)}
-              title={label}
-              aria-label={label}
-              aria-pressed={on}
-              onClick={() => onSettings({ ...settings, [k]: !on })}
-              data-testid={`toggle-${k}`}
-            >
-              <Icon /> {label.replace('Show ', '').replace(' on all pieces', '')}
-            </Button>
-          );
-        })}
-      </div>
+    <div
+      className="flex flex-wrap items-center gap-1.5 border-l pl-1.5"
+      role="group"
+      aria-label="What the canvas shows"
+      data-testid="view-options"
+    >
+      {toggles.map(([k, label, title, Icon]) => {
+        // `showCopies` is on unless switched off (older saved settings lack it).
+        const on = k === 'showCopies' ? settings[k] !== false : !!settings[k];
+        return (
+          <button
+            key={k}
+            type="button"
+            className={button(on)}
+            title={title}
+            aria-pressed={on}
+            onClick={() => onSettings({ ...settings, [k]: !on })}
+            data-testid={`toggle-${k}`}
+          >
+            <Icon className="size-3.5" aria-hidden /> {label}
+          </button>
+        );
+      })}
       {sizes && onNested ? (
-        <div
-          className="flex flex-wrap items-center gap-0.5 rounded-md border p-0.5"
-          role="group"
-          aria-label="All sizes"
-        >
-          <Button
-            size="sm"
-            variant="ghost"
-            className={cn('h-6 px-2 text-xs', nested && ACTIVE_CLASS)}
+        <>
+          <button
+            type="button"
+            className={button(!!nested)}
             aria-pressed={!!nested}
             onClick={() => onNested(nested ? null : sizes.all.filter((s) => s !== sizes.base))}
             title="Draw every size on top of the pattern (graded)"
             data-testid="toggle-all-sizes"
           >
-            All sizes
-          </Button>
-          {nested
-            ? sizes.all.map((s) => (
+            <LayersIcon className="size-3.5" aria-hidden /> All sizes
+          </button>
+          {nested ? (
+            <span className="flex flex-wrap gap-0.5" role="group" aria-label="Sizes shown">
+              {sizes.all.map((s) => (
                 <button
                   key={s}
                   type="button"
@@ -537,47 +536,44 @@ export function ViewOptions({
                 >
                   {s}
                 </button>
-              ))
-            : null}
-        </div>
+              ))}
+            </span>
+          ) : null}
+        </>
       ) : null}
-
       {onFlat ? (
-        <Button
-          size="sm"
-          variant="ghost"
-          className={cn('h-6 gap-1 px-2 text-xs', flatOpen && ACTIVE_CLASS)}
+        <button
+          type="button"
+          className={button(!!flatOpen)}
           aria-pressed={!!flatOpen}
           onClick={onFlat}
           title="Front and back flat of the garment, drawn live from the pieces"
           data-testid="flat-toggle"
         >
-          <ShirtIcon /> Garment flat
-        </Button>
+          <ShirtIcon className="size-3.5" aria-hidden /> Garment flat
+        </button>
       ) : null}
-      <Button
-        size="sm"
-        variant="outline"
-        className="h-6 gap-1 px-2 text-xs"
+      <button
+        type="button"
+        className={button(false)}
         onClick={onDxf}
-        title="DXF for pattern CAD software and plotters"
+        title="Download a DXF for pattern CAD software and plotters"
         data-testid="export-dxf"
       >
-        <DownloadIcon /> DXF
-      </Button>
+        <DownloadIcon className="size-3.5" aria-hidden /> DXF
+      </button>
       {hasRef ? (
-        <Button
-          size="sm"
-          variant="ghost"
-          className="h-6 gap-1 px-2 text-xs"
+        <button
+          type="button"
+          className={button(false)}
           onClick={onRef}
-          aria-pressed={refOpen}
+          title="The sketch and preview look beside the canvas"
           data-testid="toggle-reference"
         >
-          <ImageIcon /> {refOpen ? 'Hide' : 'Show'} sketch
-        </Button>
+          <ImageIcon className="size-3.5" aria-hidden /> {refOpen ? 'Hide' : 'Show'} sketch
+        </button>
       ) : null}
-    </>
+    </div>
   );
 }
 

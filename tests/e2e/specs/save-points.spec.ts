@@ -35,6 +35,7 @@ test('save points: Ctrl+S, undo after a reload, restore and undo the restore (AD
   await submitSignIn(page, email);
   await createOrganizationInOnboarding(page);
   await page.getByRole('link', { name: 'Projects' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
   await page.getByRole('button', { name: 'New project' }).first().click();
   await page.getByRole('dialog', { name: 'New project' }).getByLabel('Name').fill('Saves');
   await page.getByRole('button', { name: 'Create project' }).click();

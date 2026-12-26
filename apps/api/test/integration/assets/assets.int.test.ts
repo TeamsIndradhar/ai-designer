@@ -314,4 +314,34 @@ describe('assets: upload, processing, delivery (integration)', () => {
       expect(r.retentionUntil!.getTime()).toBeGreaterThan(Date.now() + 29 * 86_400_000);
     }
   });
+
+  it('an upload can belong to a project of the organization, and is listed with it (ADR-129)', async () => {
+    const project = async (client: TestClient, org: string) => {
+      const res = await client.post(`/v1/orgs/${org}/projects`, { name: 'Sources' });
+      expect(res.status).toBe(201);
+      return (await json<{ id: string }>(res)).id;
+    };
+    const mine = await project(owner, orgId);
+    const theirs = await project(other, otherOrgId);
+    const start = (projectId: string) =>
+      owner.post(`/v1/orgs/${orgId}/assets/uploads`, {
+        assetType: 'source_image',
+        fileName: 'photo.png',
+        mediaType: 'image/png',
+        sizeBytes: 100,
+        projectId,
+      });
+    const res = await start(mine);
+    expect(res.status, await res.clone().text()).toBe(201);
+    const { asset: made } = await json<{ asset: { id: string; projectId: string } }>(res);
+    expect(made.projectId).toBe(mine);
+    // Another organization's project does not exist here.
+    expect((await start(theirs)).status).toBe(404);
+    expect((await owner.get(`/v1/orgs/${orgId}/assets?projectId=${theirs}`)).status).toBe(404);
+    await upload(await png());
+    const listed = await json<{ items: { id: string }[] }>(
+      await owner.get(`/v1/orgs/${orgId}/assets?projectId=${mine}`),
+    );
+    expect(listed.items.map((a) => a.id)).toEqual([made.id]);
+  });
 });

@@ -1,6 +1,7 @@
 import type { GarmentDesignState, PatternPiece } from '@ai-designer/garment-model';
 import { pieceDimensions, sewingOrder } from '@ai-designer/pattern-model';
 
+import { fabricRules, type LookFabric } from './fabric.js';
 import { patternSection } from './techpack-pattern.js';
 import { surfaceLines, trimLines } from './techpack-surface.js';
 
@@ -151,9 +152,10 @@ export interface LookPromptInput {
   garment?: { name: string; pieces: readonly PatternPiece[]; ofSet: boolean } | null;
   /**
    * Model looks with colours (ADR-079): whether the coloured flat is passed (after the sheet) and
-   * how many fabric pictures follow the other references.
+   * how many fabric pictures follow the other references. `cloth` says what each of those pictures
+   * shows and what was read from it (ADR-130); its pictures add up to `fabrics`.
    */
-  colours?: { flat: boolean; fabrics: number } | null;
+  colours?: { flat: boolean; fabrics: number; cloth?: readonly LookFabric[] } | null;
   /** Photo presets (tech pack, ADR-085): pose and background of a model or mannequin look. */
   presentation?: { pose?: string; background?: string } | null;
   /**
@@ -186,6 +188,8 @@ export function lookPrompt(view: LookView, input: LookPromptInput): string {
   const steps = garment?.ofSet ? null : assembly(state);
   const photo = input.style !== 'sketch';
   const colours = photo ? surfaceLines(state) : [];
+  const cloth = photo ? (input.colours?.cloth ?? []) : [];
+  const pictured = cloth.flatMap((f) => f.pictures.map((kind) => ({ f, kind })));
   const pose = POSE[input.presentation?.pose ?? ''] ?? POSE['standing_front']!;
   const backdrop = BACKDROP[input.presentation?.background ?? ''] ?? 'plain light grey background';
   // Trims (ADR-083) are part of the garment in both styles; only this garment's pieces.
@@ -199,12 +203,17 @@ export function lookPrompt(view: LookView, input: LookPromptInput): string {
   const refs = [
     `Reference image ${next()} is the PATTERN SHEET: the flat pattern pieces ${garment?.ofSet ? `of the ${name}` : 'of the garment'}, with their names, cut quantity and size. These pieces are cut from fabric and sewn together — the garment you draw is exactly what they make: silhouette, lengths, widths, flare, sleeve and leg shape, neckline, collar, pockets and every seam come from these pieces and nothing else.`,
     photo && input.colours?.flat
-      ? `Reference image ${next()} is the COLOURED FLAT: the same garment drawn flat from these patterns in its colours and prints${trims.length ? ', with its trims' : ''}. Take the colour, print and its scale and direction, and which parts have a contrast colour, from it; the shape still comes from the pattern sheet.`
+      ? `Reference image ${next()} is the COLOURED FLAT: the same garment drawn flat from these patterns in its colours and prints${trims.length ? ', with its trims' : ''}. ${pictured.length ? 'Take only WHICH PART is made of which fabric or colour from it. It is a simplified drawing: where it shows a fabric picture, take the cloth itself from the fabric pictures and the FABRIC section, and never copy its repeats.' : 'Take the colour, print and its scale and direction, and which parts have a contrast colour, from it;'}${pictured.length ? ' The' : ' the'} shape still comes from the pattern sheet.`
       : null,
     input.reference
       ? `Reference image ${next()} is the ${input.reference.toUpperCase()} view already drawn from these same patterns: keep the same garment, proportions${photo ? ', fabric and model' : ' and line style'}.`
       : null,
-    photo && input.colours?.fabrics
+    ...pictured.map(({ f, kind }) =>
+      kind === 'swatch'
+        ? `Reference image ${next()} is a FABRIC SWATCH of ${f.name ?? 'the fabric'} (${f.where}): a small smooth sample of the cloth, for its colour, print, weave and texture.`
+        : `Reference image ${next()} is a PHOTO of ${f.name ?? 'the fabric'} (${f.where})${f.reading && f.reading.photo !== 'flat' ? `, ${f.reading.photo}` : ''}: use it to understand the cloth, not as a print.`,
+    ),
+    photo && input.colours?.fabrics && !pictured.length
       ? `Reference image${input.colours.fabrics > 1 ? 's' : ''} ${Array.from({ length: input.colours.fabrics }, next).join(', ')} ${input.colours.fabrics > 1 ? 'are the fabric pictures' : 'is the fabric picture'}: make the garment from this fabric (its colour, print, weave and texture) where the colours below say so.`
       : null,
     ...(photo
@@ -260,6 +269,7 @@ export function lookPrompt(view: LookView, input: LookPromptInput): string {
     steps ? `How the pieces are sewn together:\n${steps}` : null,
     refs.join('\n'),
     ...look,
+    fabricRules(cloth),
     closureText.length ? `Closures (from the materials): ${closureText.join('; ')}.` : null,
     trims.length
       ? `Trims — draw each one exactly where it is listed, at its width${photo ? ' and in its colour' : ' (lines only)'}; they are sewn on, part of the garment:\n${trims.map((l) => `- ${l}`).join('\n')}`

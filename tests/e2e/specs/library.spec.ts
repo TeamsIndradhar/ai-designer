@@ -18,11 +18,12 @@ test('the library shows garment parts and their styles, drawn from the pattern e
   await submitSignIn(page, email);
   await createOrganizationInOnboarding(page);
 
-  await page.getByRole('link', { name: 'Library', exact: true }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Library' })).toBeVisible();
-  // Saved patterns first (empty in a new organization), then every part and its styles.
+  await page.getByRole('navigation').getByRole('link', { name: 'Component library' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Component library' })).toBeVisible();
+  // Every part and its styles first; the team's saved parts are empty in a new organization.
+  await page.getByRole('tab', { name: 'Saved parts' }).click();
   await expect(page.getByTestId('saved-empty')).toBeVisible();
-  await page.getByRole('tab', { name: 'Parts & styles' }).click();
+  await page.getByRole('tab', { name: 'Parts and styles' }).click();
   const lib = page.getByTestId('parts-library');
   // A shirt: collar styles drawn as pieces, the current one marked, what each style also changes.
   const collar = lib.getByTestId('catalogue-part-collar');

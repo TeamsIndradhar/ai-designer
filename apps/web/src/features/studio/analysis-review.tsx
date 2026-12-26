@@ -33,6 +33,7 @@ import { cn } from '@/lib/utils';
 import { studioApi } from './api';
 import { FabricSuggestionsReview } from './fabric-suggestions';
 import { ROLE_OPTIONS } from './new-analysis';
+import { PromptDesignReview } from './prompt-design';
 import { SketchReview } from './sketch-review';
 import { SketchSheetReview } from './sketch-sheet';
 
@@ -124,6 +125,18 @@ export function AnalysisReviewPage({
     return <ErrorState error={analysis.error} onRetry={() => void analysis.refetch()} />;
   const a = analysis.data;
 
+  // From a prompt (ADR-129): once there is a picture, the page stays while the next one is drawn.
+  const prompting = a.result as { mode?: string; versions?: unknown[] } | null;
+  if (prompting?.mode === 'prompt_design' && prompting.versions?.length)
+    return (
+      <PromptDesignReview
+        projectId={projectId}
+        analysis={a}
+        back={back}
+        onRefresh={() => void analysis.refetch()}
+      />
+    );
+
   if (a.status === 'queued' || a.status === 'running')
     return (
       <div className="flex flex-col">
@@ -142,7 +155,9 @@ export function AnalysisReviewPage({
               : a.mode === 'fabric'
                 ? 'AI reads the fabric and suggests garments that suit it; for the one you pick it draws the design and its line sketch.'
                 : a.mode === 'prompt'
-                  ? 'AI draws a line sketch from your description, then reads it to draft the patterns.'
+                  ? prompting?.mode === 'prompt_design'
+                    ? 'AI draws the garment from your description. Next you can change it with more prompts.'
+                    : 'AI draws a line sketch from your description, then reads it to draft the patterns.'
                   : a.mode === 'sketch'
                     ? 'AI reads the sketch: who it is for, each garment, then a checklist of its details.'
                     : 'The analyzer looks at all images together, compares each component with your library and only asks AI for details of components it does not know yet.'}
@@ -231,6 +246,9 @@ function RetryAnalysis({ projectId, analysis }: { projectId: string; analysis: A
             ? { audience: analysis.audience as 'men' | 'women' | 'kids' | 'unisex' }
             : {}),
           mode: analysis.mode,
+          ...((analysis.result as { mode?: string } | null)?.mode === 'prompt_design'
+            ? { promptOutput: (analysis.result as { output: 'sketch' | 'image' }).output }
+            : {}),
           ...(analysis.size ? { size: analysis.size } : {}),
           provider: provider as 'gemini' | 'openai' | 'fake',
         },
@@ -264,7 +282,11 @@ function RetryAnalysis({ projectId, analysis }: { projectId: string; analysis: A
           disabled={retry.isPending}
           data-testid="retry-analysis"
         >
-          {retry.isPending ? 'Starting…' : 'Try again with the same images'}
+          {retry.isPending
+            ? 'Starting…'
+            : analysis.mode === 'prompt'
+              ? 'Try again with the same prompt'
+              : 'Try again with the same images'}
         </Button>
       </div>
       {retry.isError ? (
@@ -273,7 +295,7 @@ function RetryAnalysis({ projectId, analysis }: { projectId: string; analysis: A
         </p>
       ) : null}
       <Link href={`/projects/${projectId}/ai/new`} className="text-[13px] underline">
-        Start over with other images
+        Start over
       </Link>
     </div>
   );

@@ -6,21 +6,25 @@ test.describe('M1 walking skeleton', () => {
     const nav = page.getByRole('navigation');
     await expect(page.getByRole('complementary', { name: 'Main navigation' })).toBeVisible();
     for (const label of [
-      'Home',
+      'Home dashboard',
       'Projects',
-      'Library',
       'Body measurements',
       'Photo library',
       'Fabric library',
       'Material library',
+      'Component library',
+      'Saved pattern library',
+      'Files',
       'Billing',
       'Settings',
       'Admin',
-      'System status',
     ]) {
       await expect(nav.getByRole('link', { name: label, exact: true })).toBeVisible();
     }
-    await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible();
+    // ADR-129: the system status is on the dashboard, not in the sidebar.
+    await expect(nav.getByRole('link', { name: 'System status' })).toHaveCount(0);
+    await expect(page.getByTestId('home-system')).toContainText('All systems are working');
+    await expect(page.getByRole('heading', { level: 1, name: 'Home dashboard' })).toBeVisible();
     await expect(page.getByRole('button', { name: /search/i })).toBeVisible();
   });
 
@@ -52,7 +56,7 @@ test.describe('M1 walking skeleton', () => {
 
   test('command palette opens with the keyboard and navigates', async ({ page }) => {
     await page.goto('/');
-    await page.getByRole('heading', { name: 'Home' }).waitFor();
+    await page.getByRole('heading', { name: 'Home dashboard' }).waitFor();
     await page.keyboard.press('ControlOrMeta+k');
     const input = page.getByPlaceholder('Search pages…');
     await expect(input).toBeVisible();

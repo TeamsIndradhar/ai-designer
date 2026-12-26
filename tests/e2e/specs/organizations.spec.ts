@@ -53,7 +53,7 @@ test('owner invites a designer who accepts, sees the org, and switches organizat
   await expect(
     designer.getByRole('button', { name: `Organization: ${orgName}. Switch organization` }),
   ).toBeVisible();
-  await expect(designer.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible();
+  await expect(designer.getByRole('heading', { level: 1, name: 'Home dashboard' })).toBeVisible();
 
   // The designer sees the member list but cannot manage it.
   await designer.goto('/settings/members');

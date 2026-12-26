@@ -13,9 +13,10 @@ import { Label } from '@/components/ui/label';
 import { SimpleSelect } from '@/components/ui/select';
 
 /**
- * The production order (ADR-126): quantities per size, who and when, and the costs per garment
- * besides the materials. The same fields are used in the Production order window, the tech pack's
- * set-up and Global configuration; all three edit the design's one order.
+ * The production order (ADR-126): quantities per size, who and when; and apart from it (ADR-129) the
+ * costs per garment besides the materials. The same fields are used in the Production order and
+ * Product costing windows, the tech pack's set-up and Global configuration; all edit the design's
+ * one order.
  */
 export type OrderValue = Pick<MaterialChoice, 'production'> & { order: ProductionOrder };
 
@@ -29,15 +30,16 @@ const COSTS: readonly ['cutting' | 'stitching' | 'finishing' | 'packing' | 'othe
   ['other', 'Other'],
 ];
 
-export const orderTotal = (production: Record<string, number>) =>
-  Object.values(production).reduce((a, b) => a + b, 0);
+/** Garments to produce, counting only some sizes. */
+export const orderTotal = (production: Record<string, number>, sizes: readonly string[]) =>
+  sizes.reduce((a, s) => a + (production[s] ?? 0), 0);
 
 export function ProductionOrderFields({
   value,
   onChange,
   sizes,
   baseSize,
-  withCost = true,
+  show,
   materials,
   disabled,
 }: {
@@ -45,8 +47,8 @@ export function ProductionOrderFields({
   onChange: (next: OrderValue, label: string) => void;
   sizes: readonly string[];
   baseSize: string;
-  /** Show the costs per garment. */
-  withCost?: boolean;
+  /** The order itself, or the costs per garment. */
+  show: 'order' | 'costs';
   /** The list of materials with their quantities (ADR-128). */
   materials?: React.ReactNode;
   disabled?: boolean;
@@ -101,7 +103,7 @@ export function ProductionOrderFields({
       />
     </Cell>
   );
-  const total = orderTotal(production);
+  const total = orderTotal(production, sizes);
   const extra = order.extra ?? [];
   const setExtra = (i: number, next: { name: string; amount: number } | null) =>
     set(
@@ -111,53 +113,68 @@ export function ProductionOrderFields({
   const making =
     COSTS.reduce((a, [k]) => a + (order[k] ?? 0), 0) + extra.reduce((a, x) => a + x.amount, 0);
   return (
-    <div className="@container flex flex-col gap-4 text-[12px]" data-testid="production-order">
-      <Group title={`Quantity per size${total ? ` · ${total} garments` : ''}`}>
-        <ul
-          className="grid grid-cols-2 gap-2 @md:grid-cols-4 @xl:grid-cols-6"
-          data-testid="config-production"
-        >
-          {sizes.map((s) => (
-            <li key={s} className="flex flex-col gap-1">
-              <Label htmlFor={`po-qty-${s}`} className="text-[12px]">
-                {s}
-                {s === baseSize ? ' (base)' : ''}
-              </Label>
-              <Commit
-                id={`po-qty-${s}`}
-                value={production[s] ? String(production[s]) : ''}
-                inputMode="numeric"
-                placeholder="0"
-                disabled={disabled}
-                onCommit={(v) => {
-                  const n = v.trim() ? Number(v) : 0;
-                  if (!Number.isInteger(n) || n < 0 || n > 10_000_000) return false;
-                  const next = { ...production };
-                  if (n) next[s] = n;
-                  else delete next[s];
-                  onChange({ ...value, production: next }, `Production order: ${s} quantity`);
-                  return true;
-                }}
-                testId={`config-qty-${s}`}
-              />
-            </li>
-          ))}
-        </ul>
-      </Group>
-      <Group title="Order">
-        <div className="grid grid-cols-2 gap-2 @xl:grid-cols-3">
-          {text('orderNo', 'Order no.', 60)}
-          {text('buyer', 'Buyer', 120)}
-          {text('factory', 'Factory', 120)}
-          {date('orderDate', 'Order date')}
-          {date('deliveryDate', 'Delivery date')}
-          {number('wastagePct', 'Wastage (%)', 100)}
-        </div>
-      </Group>
-      {materials ? <Group title="Materials needed">{materials}</Group> : null}
-      {withCost ? (
+    <div
+      className="@container flex flex-col gap-4 text-[12px]"
+      data-testid={show === 'order' ? 'production-order' : 'making-costs'}
+    >
+      {show === 'order' ? (
+        <>
+          <Group title={`Quantity per size${total ? ` · ${total} garments` : ''}`}>
+            <ul
+              className="grid grid-cols-2 gap-2 @md:grid-cols-4 @xl:grid-cols-6"
+              data-testid="config-production"
+            >
+              {sizes.map((s) => (
+                <li key={s} className="flex flex-col gap-1">
+                  <Label htmlFor={`po-qty-${s}`} className="text-[12px]">
+                    {s}
+                    {s === baseSize ? ' (base)' : ''}
+                  </Label>
+                  <Commit
+                    id={`po-qty-${s}`}
+                    value={production[s] ? String(production[s]) : ''}
+                    inputMode="numeric"
+                    placeholder="0"
+                    disabled={disabled}
+                    onCommit={(v) => {
+                      const n = v.trim() ? Number(v) : 0;
+                      if (!Number.isInteger(n) || n < 0 || n > 10_000_000) return false;
+                      const next = { ...production };
+                      if (n) next[s] = n;
+                      else delete next[s];
+                      onChange({ ...value, production: next }, `Production order: ${s} quantity`);
+                      return true;
+                    }}
+                    testId={`config-qty-${s}`}
+                  />
+                </li>
+              ))}
+            </ul>
+          </Group>
+          <Group title="Order">
+            <div className="grid grid-cols-2 gap-2 @xl:grid-cols-3">
+              {text('orderNo', 'Order no.', 60)}
+              {text('buyer', 'Buyer', 120)}
+              {text('factory', 'Factory', 120)}
+              {date('orderDate', 'Order date')}
+              {date('deliveryDate', 'Delivery date')}
+              {number('wastagePct', 'Wastage (%)', 100)}
+            </div>
+          </Group>
+          {materials ? <Group title="Materials needed">{materials}</Group> : null}
+          <Cell label="Notes for the factory" id="po-notes">
+            <Commit
+              id="po-notes"
+              value={order.notes ?? ''}
+              maxLength={1000}
+              disabled={disabled}
+              onCommit={(v) => set({ notes: v.trim() || null }, 'notes')}
+            />
+          </Cell>
+        </>
+      ) : (
         <Group
-          title={`Cost per garment, besides materials${making ? ` · ${currency} ${making.toFixed(2)}` : ''}`}
+          title={`Costs per garment, besides materials${making ? ` · ${currency} ${making.toFixed(2)}` : ''}`}
         >
           <div className="grid grid-cols-2 gap-2 @md:grid-cols-3">
             <Cell label="Currency" id="po-currency">
@@ -236,16 +253,7 @@ export function ProductionOrderFields({
             </button>
           ) : null}
         </Group>
-      ) : null}
-      <Cell label="Notes for the factory" id="po-notes">
-        <Commit
-          id="po-notes"
-          value={order.notes ?? ''}
-          maxLength={1000}
-          disabled={disabled}
-          onCommit={(v) => set({ notes: v.trim() || null }, 'notes')}
-        />
-      </Cell>
+      )}
     </div>
   );
 }

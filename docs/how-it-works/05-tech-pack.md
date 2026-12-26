@@ -63,6 +63,27 @@ Each material has a quantity per garment (typed, or read from the pattern). **Pr
 Production order, the tech pack window and Global configuration runs the same `costing()` as the tech
 pack, in the browser. Sewing instructions are the only AI-written part; the window chooses the model.
 
+### Sizes, costing and grouping (ADR-129)
+
+The sizes ticked for the tech pack are the only ones in the tech pack, the production order and the
+costing; the base size is always in. While none are ticked, the sizes with a quantity are used.
+**Production order** holds sizes, quantities, dates and materials; **Product costing** holds prices, making
+costs and margin. The tech pack window only shows these until **Edit** is pressed. The bill of materials
+and the costing list the same kind of material together: every fabric, then every button, and so on.
+
+### The picture, the fabrics and the garment details (ADR-130)
+
+The window asks for the **picture on the cover**: on a model, a line sketch, or the pattern flat. A
+finished look is used when it still shows the design; if there is none, the tech pack draws it. If that
+fails, the flat is on the cover and the page says why.
+
+A **fabric photo** is not the print. It is read once (colours, print and its repeat, weave, sheen, drape,
+and which folds, shadows and tags belong to the photo only). A clean swatch is cut from where the cloth
+lies flat, and the garment is drawn from that cloth.
+
+**Garment details & sewing instructions** are their own item in the Generate menu and never part of the
+tech pack.
+
 ## The rule
 
 A tech pack **documents one committed revision** — never the draft — and never changes the design.

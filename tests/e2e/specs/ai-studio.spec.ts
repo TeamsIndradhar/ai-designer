@@ -43,6 +43,7 @@ test('AI studio: sketch → patterns → pattern editor → tech pack (ADR-058)'
   await submitSignIn(page, email);
   await createOrganizationInOnboarding(page);
   await page.getByRole('link', { name: 'Projects' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
   await page.getByRole('button', { name: 'New project' }).first().click();
   await page.getByRole('dialog', { name: 'New project' }).getByLabel('Name').fill('AI demo');
   await page.getByRole('button', { name: 'Create project' }).click();
@@ -52,7 +53,7 @@ test('AI studio: sketch → patterns → pattern editor → tech pack (ADR-058)'
   await page.getByRole('tab', { name: 'Designs' }).click();
   await page.getByRole('link', { name: 'New design with AI' }).first().click();
   await expect(page.getByTestId('start-sketch')).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByTestId('start-pattern')).toBeDisabled();
+  await expect(page.getByTestId('start-modes').getByRole('button')).toHaveCount(6);
   await page
     .getByTestId('upload-dropzone')
     .locator('input[type=file]')
@@ -130,7 +131,7 @@ test('AI studio: sketch → patterns → pattern editor → tech pack (ADR-058)'
 
   // Lengthen the skirt front by 5 cm across a line (slash and spread).
   await item('Skirt front').click();
-  await sideTab(page, 'measure', 'piece').click();
+  await sideTab(page, 'measure').click();
   const h0 = parseFloat((await dim('Skirt front', 'height').textContent()) ?? '0');
   await page.getByTestId('spread-input').fill('5');
   await page.getByTestId('spread-numeric-apply').click();
@@ -138,7 +139,7 @@ test('AI studio: sketch → patterns → pattern editor → tech pack (ADR-058)'
   await expect(page.getByTestId('edited-banner')).toBeVisible();
   await sideTab(page, 'pieces').click();
   await expect(item('Skirt front')).toContainText('edited');
-  await sideTab(page, 'measure', 'piece').click();
+  await sideTab(page, 'measure').click();
 
   // Set a seam to an exact length.
   const side = page.getByTestId('edge-side');
@@ -173,7 +174,7 @@ test('AI studio: sketch → patterns → pattern editor → tech pack (ADR-058)'
   await expect(canvas.getByTestId('node-layer')).toHaveCount(0);
   await sideTab(page, 'pieces').click();
   await item('Sleeve band').click();
-  await sideTab(page, 'measure', 'piece').click();
+  await sideTab(page, 'measure').click();
   const width = page.getByTestId('piece-input-width');
   await width.fill('30');
   await width.press('Enter');
@@ -184,7 +185,6 @@ test('AI studio: sketch → patterns → pattern editor → tech pack (ADR-058)'
   await expect(canvas.getByTestId('node-layer')).toHaveCount(0);
 
   // True-size outputs.
-  await openCategory(page, 'view');
   const [dxf] = await Promise.all([
     page.waitForEvent('download'),
     page.getByTestId('export-dxf').click(),
@@ -197,10 +197,12 @@ test('AI studio: sketch → patterns → pattern editor → tech pack (ADR-058)'
   // step; the design's own standard and base size; missing materials named; no look yet → flat.
   const tpDialog = await openTechPackDialog(page);
   await expect(tpDialog.getByTestId('techpack-missing')).toContainText('care label');
-  await expect(tpDialog.getByTestId('tp-with-cost')).toBeChecked();
-  // ADR-128: without AI there are no sewing instructions.
-  await page.getByTestId('tp-model').click();
-  await page.getByRole('option', { name: /^No AI/ }).click();
+  // View only until Edit; no switches for cost or body measurements (ADR-129).
+  await expect(tpDialog.getByTestId('tp-mode')).toHaveText('View only');
+  await expect(tpDialog.getByRole('dialog').getByText('Include the costing')).toHaveCount(0);
+  // ADR-130: the flat on the cover needs no AI.
+  await page.getByTestId('config-cover-flat').click();
+  await expect(page.getByTestId('tp-new-picture')).toHaveCount(0);
   await tpDialog.getByTestId('techpack-setup-generate').click();
   await expect(page.getByRole('heading', { level: 1, name: /^Tech pack/ })).toBeVisible();
   await expect(page.getByTestId('techpack-document')).toBeVisible({ timeout: 120_000 });
@@ -242,6 +244,7 @@ test('AI studio: a shirt + shorts sketch becomes a co-ord set with every bottom 
   await submitSignIn(page, email);
   await createOrganizationInOnboarding(page);
   await page.getByRole('link', { name: 'Projects' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
   await page.getByRole('button', { name: 'New project' }).first().click();
   await page.getByRole('dialog', { name: 'New project' }).getByLabel('Name').fill('Sets');
   await page.getByRole('button', { name: 'Create project' }).click();
@@ -319,6 +322,7 @@ test('pattern editor tools: categories, scale, spread at lines, size by measurem
   await submitSignIn(page, email);
   await createOrganizationInOnboarding(page);
   await page.getByRole('link', { name: 'Projects' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
   await page.getByRole('button', { name: 'New project' }).first().click();
   await page.getByRole('dialog', { name: 'New project' }).getByLabel('Name').fill('Tools');
   await page.getByRole('button', { name: 'Create project' }).click();
@@ -468,6 +472,7 @@ test('look preview: the garment drawn from the patterns, kept with its revision 
   await submitSignIn(page, email);
   await createOrganizationInOnboarding(page);
   await page.getByRole('link', { name: 'Projects' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
   await page.getByRole('button', { name: 'New project' }).first().click();
   await page.getByRole('dialog', { name: 'New project' }).getByLabel('Name').fill('Looks');
   await page.getByRole('button', { name: 'Create project' }).click();

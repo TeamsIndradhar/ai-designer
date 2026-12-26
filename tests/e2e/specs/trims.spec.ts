@@ -32,13 +32,14 @@ async function newSkirt(page: Page) {
   await submitSignIn(page, email);
   await createOrganizationInOnboarding(page);
   await page.getByRole('link', { name: 'Projects' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
   await page.getByRole('button', { name: 'New project' }).first().click();
   await page.getByRole('dialog', { name: 'New project' }).getByLabel('Name').fill('Trims');
   await page.getByRole('button', { name: 'Create project' }).click();
   await page.getByRole('tab', { name: 'Designs' }).click();
   await page.getByRole('link', { name: 'New design with AI' }).first().click();
-  await page.getByTestId('start-blocks').click();
-  await page.getByTestId('garment-library-standard').click();
+  await page.getByTestId('start-library').click();
+  await page.getByTestId('library-from-standard').click();
   const start = page.getByTestId('block-start');
   // The shirt is picked to begin with: just a skirt.
   await start.getByTestId('block-shirt').click();
@@ -247,6 +248,9 @@ test('pencil edits and trims reach the flat, the look and the tech pack (ADR-085
 
   // Tech pack (owner request R7), three sizes: committed in the same step.
   const tpDialog = await openTechPackDialog(page);
+  // The coloured flat on the cover (ADR-130); view only until Edit (ADR-129).
+  await tpDialog.getByTestId('config-cover-flat').click();
+  await tpDialog.getByTestId('tp-edit').click();
   // Two more sizes next to the base size, whichever they are.
   const boxes = tpDialog.locator('[data-testid^="config-tp-size-"]:not([disabled]):not(:checked)');
   for (let i = 0; i < 2; i++) await boxes.first().check();
@@ -256,7 +260,7 @@ test('pencil edits and trims reach the flat, the look and the tech pack (ADR-085
   await tpDialog.getByTestId('techpack-setup-generate').click();
   await expect(page.getByTestId('techpack-document')).toBeVisible({ timeout: 120_000 });
   const frame = page.frameLocator('[data-testid="techpack-document"]');
-  // The cover is the coloured flat (no look yet), with the lace.
+  // The cover is the coloured flat chosen above, with the lace.
   await expect(frame.locator('.cover2 [data-trim="lace_edging"]').first()).toBeAttached();
   // Bill of materials per size, with the lace and its cost.
   const bom = frame.locator('[data-bom="single"]');

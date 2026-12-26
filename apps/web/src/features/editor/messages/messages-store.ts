@@ -11,6 +11,10 @@ import type { MessagesApi } from './api';
 
 export const REPLACED = 'Replaced by a newer message';
 
+/** The designer's own notes (ADR-129): kept with the messages, shown under Reference notes only. */
+export const REFERENCE_NOTE = 'reference_note';
+export const isNote = (m: Pick<EditorMessage, 'topic'>) => m.topic === REFERENCE_NOTE;
+
 export interface PostMessage {
   kind: EditorMessage['kind'];
   topic: string;
@@ -21,6 +25,8 @@ export interface PostMessage {
   payload?: unknown;
   /** Open messages of this topic about any of these pieces are replaced. */
   replaces?: { topic: string; pieceIds: string[] };
+  /** The server did not take it: it is removed again, and the writer is told. */
+  onFail?: () => void;
 }
 
 export interface MessagesState {
@@ -51,9 +57,10 @@ export function createMessagesStore(
   const now = deps.now ?? (() => new Date().toISOString());
   // Writes go out one after another so the server sees them in the order they were made.
   let chain: Promise<unknown> = Promise.resolve();
-  const send = (fn: () => Promise<unknown>) => {
+  const send = (fn: () => Promise<unknown>, onFail?: () => void) => {
     chain = chain.then(fn).catch((e: unknown) => {
       console.warn('Editor message not saved', e);
+      onFail?.();
     });
     return chain;
   };
@@ -118,17 +125,24 @@ export function createMessagesStore(
           updatedAt: at,
         };
         set({ items: [item, ...items] });
-        void send(() =>
-          api.create({
-            id,
-            kind: message.kind,
-            topic: message.topic,
-            text: message.text.slice(0, 2000),
-            pieceIds,
-            cause: message.cause ?? null,
-            ...(message.payload !== undefined ? { payload: message.payload } : {}),
-            ...(replaced ? { replaces: replaced } : {}),
-          }),
+        void send(
+          () =>
+            api.create({
+              id,
+              kind: message.kind,
+              topic: message.topic,
+              text: message.text.slice(0, 2000),
+              pieceIds,
+              cause: message.cause ?? null,
+              ...(message.payload !== undefined ? { payload: message.payload } : {}),
+              ...(replaced ? { replaces: replaced } : {}),
+            }),
+          message.onFail
+            ? () => {
+                set({ items: get().items.filter((m) => m.id !== id) });
+                message.onFail?.();
+              }
+            : undefined,
         );
         return id;
       },
@@ -151,7 +165,9 @@ export function createMessagesStore(
 
       dismissNotes() {
         const ids = get()
-          .items.filter((m) => m.state === 'open' && (m.kind === 'info' || m.kind === 'error'))
+          .items.filter(
+            (m) => m.state === 'open' && !isNote(m) && (m.kind === 'info' || m.kind === 'error'),
+          )
           .map((m) => m.id);
         for (const id of ids) get().dismiss(id);
       },
@@ -190,4 +206,4 @@ export function createMessagesStore(
 }
 
 export const openCount = (items: readonly EditorMessage[]): number =>
-  items.filter((m) => m.state === 'open').length;
+  items.filter((m) => m.state === 'open' && !isNote(m)).length;

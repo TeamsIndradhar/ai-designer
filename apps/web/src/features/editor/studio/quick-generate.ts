@@ -1,7 +1,7 @@
 'use client';
 
 import { LOOK_STYLE_VIEWS, type LookView } from '@ai-designer/contracts';
-import { neededMaterials } from '@ai-designer/design-ai';
+import { chosenSizes, neededMaterials } from '@ai-designer/design-ai';
 import { patternSpecSchema } from '@ai-designer/garment-model';
 import { sizesFor } from '@ai-designer/pattern-model';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -128,23 +128,24 @@ export function useQuickLook() {
 }
 
 /**
- * The tech pack with the saved configuration: the sizes with a production quantity besides the
- * base size, cutting layouts, the tech pack's look as the cover (else the flat), and whatever is
- * still missing marked “to be specified”.
+ * The tech pack with the saved configuration: the chosen sizes besides the base size, cutting
+ * layouts, the picture on the cover (on a model or a line sketch; drawn now when no finished one
+ * shows the design as it is, ADR-130, or the flat), and whatever is still missing marked “to be
+ * specified”. Garment details and sewing instructions are a document of their own.
  */
 export function useQuickTechPack() {
   const store = useEditorStore();
   const { active } = useOrganization();
   const router = useRouter();
+  const queryClient = useQueryClient();
   const commitFirst = useCommitFirst();
   const key = useRef(newIdempotencyKey());
   return useMutation({
     mutationFn: async (opts: {
       withCost: boolean;
       bodyMeasurements?: boolean;
-      /** AI-written sewing instructions (default yes) and the model, `provider:model` (default: the organization's). */
-      sewing?: boolean;
-      model?: string;
+      /** Draw a new picture for the cover even when a finished one could be used. */
+      newPicture?: boolean;
     }) => {
       if (!(await commitFirst('Patterns for the tech pack')))
         throw new Error('Commit the patterns first.');
@@ -152,8 +153,7 @@ export function useQuickTechPack() {
       const designId = s.meta.design.id;
       const spec = s.display.patternSpec ? patternSpecSchema.parse(s.display.patternSpec) : null;
       const cfg = s.display.materialChoice;
-      const production = cfg?.production ?? {};
-      // The sizes chosen for the tech pack and every size on order: the production tables need them.
+      // Exactly the sizes chosen for the tech pack; while none are chosen, those on order (ADR-129).
       const known = spec
         ? sizesFor(
             spec.audience,
@@ -161,16 +161,9 @@ export function useQuickTechPack() {
             spec.sizeSystem === 'custom' ? (spec.customChart ?? null) : null,
           )
         : [];
-      const ordered = Object.entries(production)
-        .filter(([, n]) => n > 0)
-        .map(([size]) => size);
-      const wanted = new Set([...(cfg?.techpackSizes ?? []), ...ordered]);
-      const extraSizes = known.filter((size) => wanted.has(size) && size !== spec?.size);
-      const looks = await studioApi.looks(active.id, designId);
-      const cover =
-        looks.items.find((l) => l.usedInTechPack && l.status === 'succeeded') ??
-        looks.items.find((l) => l.status === 'succeeded') ??
-        null;
+      const extraSizes = spec
+        ? chosenSizes(cfg, known, spec.size).filter((size) => size !== spec.size)
+        : [];
       const missing = neededMaterials(s.display)
         .filter((n) => !n.found)
         .map((n) => n.key);
@@ -183,16 +176,46 @@ export function useQuickTechPack() {
           cuttingLayout: cfg?.cuttingLayout !== false,
           costing: opts.withCost,
           bodyMeasurements: opts.bodyMeasurements === true,
-          sewingInstructions: opts.sewing !== false,
-          ...(opts.sewing !== false && opts.model ? { model: modelRef(opts.model) } : {}),
           toBeSpecified: missing,
-          cover: cover && cfg?.cover !== 'flat' ? 'look' : 'flat',
+          cover: cfg?.cover === 'flat' ? 'flat' : 'look',
+          drawLook: opts.newPicture ? 'always' : 'if_needed',
         },
         key.current,
       );
       key.current = newIdempotencyKey();
       return tp;
     },
-    onSuccess: (tp) => router.push(`/techpacks/${tp.id}`),
+    onSuccess: async (tp) => {
+      // A picture drawn for the cover is listed with the design's looks.
+      await queryClient.invalidateQueries({
+        queryKey: queryKeys.org(active.id).looks(store.getState().meta.design.id),
+      });
+      router.push(`/techpacks/${tp.id}`);
+    },
+  });
+}
+
+/** Garment details and sewing instructions as their own document (ADR-098, ADR-130). */
+export function useGarmentDetails() {
+  const store = useEditorStore();
+  const { active } = useOrganization();
+  const router = useRouter();
+  const commitFirst = useCommitFirst();
+  const key = useRef(newIdempotencyKey());
+  return useMutation({
+    /** The text model, `provider:model`; absent = the organization's default. */
+    mutationFn: async (model: string | null) => {
+      if (!(await commitFirst('Patterns for the garment details')))
+        throw new Error('Commit the patterns first.');
+      const doc = await studioApi.createTechPack(
+        active.id,
+        store.getState().meta.design.id,
+        { kind: 'details', ...(model ? { model: modelRef(model) } : {}) },
+        key.current,
+      );
+      key.current = newIdempotencyKey();
+      return doc;
+    },
+    onSuccess: (doc) => router.push(`/techpacks/${doc.id}`),
   });
 }

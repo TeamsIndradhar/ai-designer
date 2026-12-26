@@ -9,8 +9,21 @@ export function uniqueOrgName(prefix = 'E2E Org'): string {
   return `${prefix} ${randomUUID().slice(0, 8)}`;
 }
 
-/** Fills the sign-in form (the page must already show it). */
-export async function submitSignIn(page: Page, email: string, password = E2E_PASSWORD) {
+/**
+ * Fills the sign-in form (the page must already show it). Specs drive every pattern tool, so “More
+ * tools” is switched on (`moreTools` flag, off by default since ADR-129); `defaults` leaves it off.
+ */
+export async function submitSignIn(
+  page: Page,
+  email: string,
+  password = E2E_PASSWORD,
+  { defaults = false } = {},
+) {
+  if (!defaults) {
+    await enableFlags(page, 'moreTools');
+    // The page is open already, and what follows may never load another one.
+    await page.evaluate(() => localStorage.setItem('aid:flag:moreTools', '1'));
+  }
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Sign in' }).click();
@@ -68,9 +81,14 @@ export async function zoomFit(page: Page): Promise<void> {
   await page.keyboard.press('0');
 }
 
-/** A tab of the pattern editor's sidebar (ADR-127): the highlighted piece's group, or the garment's. */
-export const sideTab = (page: Page, id: string, scope: 'piece' | 'garment' = 'garment') =>
-  page.getByTestId(`tab-${scope}-${id}`);
+/** A tab of the pattern editor's sidebar (ADR-129): it is about the picked piece, else the garment. */
+export const sideTab = (page: Page, id: string) => page.getByTestId(`tab-${id}`);
+
+/** Lets go of the picked piece, so the sidebar is about the whole garment. */
+export async function wholeGarment(page: Page): Promise<void> {
+  const clear = page.getByTestId('side-whole-garment');
+  if (await clear.count()) await clear.click();
+}
 
 /** Opens a tool group of the pattern editor: in the bar, or under “More tools” (S1). */
 export async function openCategory(page: Page, id: string): Promise<void> {
@@ -85,7 +103,7 @@ export async function openCategory(page: Page, id: string): Promise<void> {
 
 /**
  * V7 (ADR-120): sizes and garment options live in Global configuration (collapsed sections);
- * nothing may be selected for the garment-wide tabs to show.
+ * they are about the garment whatever is picked.
  */
 export async function openConfigSection(page: Page, section: 'size' | 'style'): Promise<void> {
   await sideTab(page, 'configuration').click();

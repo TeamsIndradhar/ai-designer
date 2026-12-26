@@ -58,6 +58,7 @@ export const TASK_OPERATION: Record<AiTask, AiOperation> = {
   image_look_view: 'image_generation',
   image_line_sketch: 'image_generation',
   image_fabric_design: 'image_generation',
+  image_prompt_design: 'image_generation',
   fabric_suggest: 'image_analysis',
   pattern_edit: 'pattern_interpretation',
 };

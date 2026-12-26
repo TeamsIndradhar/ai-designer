@@ -30,6 +30,7 @@ test('measurements: all of the front, typed changes, locks, matching back (ADR-0
   await submitSignIn(page, email);
   await createOrganizationInOnboarding(page);
   await page.getByRole('link', { name: 'Projects' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
   await page.getByRole('button', { name: 'New project' }).first().click();
   await page.getByRole('dialog', { name: 'New project' }).getByLabel('Name').fill('Measures');
   await page.getByRole('button', { name: 'Create project' }).click();
@@ -56,7 +57,7 @@ test('measurements: all of the front, typed changes, locks, matching back (ADR-0
     .filter({ hasText: /^Front/ })
     .first()
     .click();
-  await sideTab(page, 'measure', 'piece').click();
+  await sideTab(page, 'measure').click();
   const panel = page.getByTestId('measurements-panel');
   await expect(panel).toBeVisible();
   for (const e of ['neck', 'shoulder', 'armhole', 'side', 'hem'])

@@ -4,7 +4,6 @@ import { createVerifiedAccount, resetRateLimits } from '../support/accounts.js';
 import {
   createOrganizationInOnboarding,
   submitSignIn,
-  openCategory,
   zoomFit,
   sideTab,
   expectLastChange,
@@ -31,6 +30,7 @@ test('garment blocks → tabs per garment, part library, right-click menu, print
   await submitSignIn(page, email);
   await createOrganizationInOnboarding(page);
   await page.getByRole('link', { name: 'Projects' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
   await page.getByRole('button', { name: 'New project' }).first().click();
   await page.getByRole('dialog', { name: 'New project' }).getByLabel('Name').fill('Suits');
   await page.getByRole('button', { name: 'Create project' }).click();
@@ -38,8 +38,8 @@ test('garment blocks → tabs per garment, part library, right-click menu, print
   await page.getByRole('link', { name: 'New design with AI' }).first().click();
 
   // 1. From garment blocks: a three-piece suit for men, no sketch.
-  await page.getByTestId('start-blocks').click();
-  await page.getByTestId('garment-library-standard').click();
+  await page.getByTestId('start-library').click();
+  await page.getByTestId('library-from-standard').click();
   const start = page.getByTestId('block-start');
   await start.getByTestId('block-set').filter({ hasText: 'Three-piece suit' }).click();
   await expect(start.getByTestId('block-shirt')).toHaveAttribute('aria-pressed', 'true');
@@ -93,7 +93,7 @@ test('garment blocks → tabs per garment, part library, right-click menu, print
   await page.mouse.up();
   // S3: selecting a piece offers its measurements or the library, in the sidebar (no pop-up).
   await expect(page.getByTestId('part-library')).toHaveCount(0);
-  await sideTab(page, 'library', 'piece').click();
+  await sideTab(page, 'library').click();
   const lib = page.getByTestId('pattern-library').getByTestId('library-part-collar');
   await expect(lib.getByTestId('library-part-toggle')).toHaveAttribute('aria-expanded', 'true');
   await lib.getByTestId('library-option').filter({ hasText: 'Mandarin' }).click();
@@ -123,7 +123,6 @@ test('garment blocks → tabs per garment, part library, right-click menu, print
   await expect(menu).toHaveCount(0);
 
   // 5. Actual Size Print: pieces of this garment, sheet count, assembly map.
-  await openCategory(page, 'view');
   await page.getByTestId('print-a4').click();
   const dialog = page.getByTestId('print-dialog');
   await expect(dialog.getByTestId('print-summary')).toContainText('sheets of A4');

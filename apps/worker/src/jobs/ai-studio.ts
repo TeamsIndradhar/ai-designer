@@ -61,11 +61,14 @@ import {
   fabricDesignPrompt,
   type FabricSuggestions,
   photoToSketchPrompt,
+  type PromptDesign,
+  promptDesignPrompt,
   promptToSketchPrompt,
+  promptTrail,
   suggestFromFabric,
   patternSection,
   patternFlatViews,
-  surfaceFabricIds,
+  withCurrentMaterials,
 } from '@ai-designer/design-ai';
 import {
   canonicalJson,
@@ -90,6 +93,9 @@ import {
   withSignal,
 } from './ai-trace.js';
 import type { JobHandler, JobHandlerContext } from './durable-job-processor.js';
+import { loadFabrics, NO_FABRICS } from './fabric.js';
+import { drawLook } from './look.js';
+import { endSubject } from './subjects.js';
 
 /**
  * AI studio jobs (ADR-056): `design.analysis` (Component 1) and `techpack.generate` (Component 3).
@@ -487,31 +493,6 @@ export function designCropRect(
   return { left, top, width: w, height: h };
 }
 
-/**
- * Fabric / print pictures of the colours (ADR-079): as AI reference images, and as small data URIs
- * the coloured flats draw with. Missing or unreadable pictures are skipped (colour and print stay).
- */
-export async function loadFabrics(
-  deps: AiStudioDeps,
-  organizationId: string,
-  state: GarmentDesignState,
-): Promise<{ refs: AiImageInput[]; url: (assetId: string) => string | null }> {
-  const refs: AiImageInput[] = [];
-  const uris = new Map<string, string>();
-  for (const id of surfaceFabricIds(state).slice(0, 4)) {
-    const img = await loadImage(deps, organizationId, id).catch(() => null);
-    if (!img) continue;
-    refs.push({ ...img.image, label: 'fabric picture' });
-    const small = await sharp(img.buffer)
-      .resize({ width: 384, height: 384, fit: 'inside', withoutEnlargement: true })
-      .jpeg({ quality: 82 })
-      .toBuffer()
-      .catch(() => null);
-    if (small) uris.set(id, `data:image/jpeg;base64,${small.toString('base64')}`);
-  }
-  return { refs, url: (id) => uris.get(id) ?? null };
-}
-
 export async function storeImage(
   deps: AiStudioDeps,
   input: {
@@ -591,10 +572,19 @@ export function designAnalysisHandler(deps: AiStudioDeps): JobHandler {
       });
       await ctx.heartbeat();
     };
+    // ADR-129: a prompt start whose pictures the user is still changing.
+    const promptDesign =
+      row.mode === 'prompt' && (row.result as { mode?: string } | null)?.mode === 'prompt_design'
+        ? (row.result as unknown as PromptDesign)
+        : null;
     // prepare (+ photo/fabric → sketch) + read + finish
     const steps = stepper(
       ctx,
-      row.mode === 'sketch' ? 2 : row.mode === 'photo' || row.mode === 'prompt' ? 3 : 4,
+      row.mode === 'sketch' || promptDesign
+        ? 2
+        : row.mode === 'photo' || row.mode === 'prompt'
+          ? 3
+          : 4,
       stage,
     );
     try {
@@ -683,6 +673,44 @@ export function designAnalysisHandler(deps: AiStudioDeps): JobHandler {
         );
         await finishSketch(sketch, { generated: { sketchAssetId } });
         return { family: sketch.spec.family, from: 'photo' };
+      }
+      if (promptDesign) {
+        const ask = promptDesign.pending;
+        if (!ask) throw new Error('Nothing was asked for');
+        const before = ask.from === null ? null : (promptDesign.versions[ask.from] ?? null);
+        await steps.next(before ? 'Changing the picture as you asked' : 'Drawing your design');
+        const reference = before ? await loadImage(deps, row.organizationId, before.assetId) : null;
+        if (before && !reference) throw new Error('The picture to change is not available');
+        const drawn = await provider.generateImage({
+          task: ask.output === 'sketch' ? 'image_line_sketch' : 'image_prompt_design',
+          prompt: promptDesignPrompt({
+            output: ask.output,
+            trail: ask.from === null ? [] : promptTrail(promptDesign.versions, ask.from),
+            prompt: ask.prompt,
+            garmentHint: row.garmentHint,
+            audience: row.audience,
+          }),
+          referenceImages: reference
+            ? [{ ...reference.image, label: 'the picture to change' }]
+            : [],
+          aspect: 'portrait',
+        });
+        const assetId = await keep(
+          await toPng(drawn.image.data),
+          `${ask.output === 'sketch' ? 'sketch' : 'picture'}-${promptDesign.versions.length + 1}`,
+        );
+        await finishSketch(
+          {
+            mode: 'prompt_design',
+            output: ask.output,
+            versions: [
+              ...promptDesign.versions,
+              { prompt: ask.prompt, output: ask.output, assetId, from: ask.from },
+            ],
+          },
+          {},
+        );
+        return { versions: promptDesign.versions.length + 1, from: 'prompt' };
       }
       if (row.mode === 'prompt') {
         // ADR-124: the words become a line sketch, which is then read like an uploaded one.
@@ -992,7 +1020,15 @@ interface TechPackOptions {
   sewingInstructions?: boolean;
   model?: ModelRef;
   toBeSpecified?: string[];
-  cover?: { lookId: string; lookDisplayId: string; assetId: string } | null;
+  /** The look on the cover; without a picture yet (`assetId` null) this job draws it (ADR-130). */
+  cover?: {
+    lookId: string;
+    lookDisplayId: string;
+    assetId: string | null;
+    note?: string | null;
+  } | null;
+  /** Why no picture is drawn for the cover (no image model, allowance used up). */
+  coverNote?: string | null;
   designerName?: string | null;
 }
 
@@ -1095,7 +1131,7 @@ export function techPackHandler(deps: AiStudioDeps): JobHandler {
         where: { id: row.designId },
         select: { projectId: true },
       });
-      const state = readAnyVersion(revision.snapshot).state;
+      const state = withCurrentMaterials(readAnyVersion(revision.snapshot).state);
       const artifacts = await artifactNames(prisma, row.organizationId, state);
       const provider = await studioProvider(deps, row.organizationId, row.provider, {
         ...aiRun(deps, ctx, row.organizationId, { type: 'tech_pack', id: row.id }),
@@ -1134,8 +1170,12 @@ export function techPackHandler(deps: AiStudioDeps): JobHandler {
       const patternFirst = !!state.patternSpec;
       // Pattern-first: the flats drawn from the patterns, in the design's colours (ADR-079).
       const fabrics = patternFirst
-        ? await loadFabrics(deps, row.organizationId, state)
-        : { refs: [], url: () => null };
+        ? await loadFabrics(deps, row.organizationId, state, {
+            provider: options.images === 'none' ? null : provider,
+            logger: ctx.logger,
+            signal: ctx.signal,
+          })
+        : NO_FABRICS;
       const flats = patternFirst ? patternFlatViews(state, fabrics.url) : technicalFlats(state);
       // Original uploads: references for the document and the image model.
       const references: TechPackImage[] = [];
@@ -1252,7 +1292,11 @@ export function techPackHandler(deps: AiStudioDeps): JobHandler {
                   state,
                   style: kind,
                   reference: null,
-                  colours: { flat: !!reference, fabrics: fabrics.refs.length },
+                  colours: {
+                    flat: !!reference,
+                    fabrics: fabrics.refs.length,
+                    cloth: fabrics.cloth,
+                  },
                   presentation,
                 })
               : imagePrompt(kind, description, presentation, fabrics.refs.length),
@@ -1345,6 +1389,13 @@ export function techPackHandler(deps: AiStudioDeps): JobHandler {
       return { pdf: pdf.assetId !== null, images: aiViews.filter((v) => v.assetId).length };
     } catch (err) {
       ctx.logger.warn({ err, techPackId }, 'tech pack generation failed');
+      if (options.cover && !options.cover.assetId)
+        await endSubject(
+          prisma,
+          { subjectType: 'design_look', subjectId: options.cover.lookId },
+          ctx.signal.aborted ? 'cancelled' : 'failed',
+          ctx.signal.aborted ? STOPPED : { message: 'The tech pack failed', kind: 'error' },
+        );
       await prisma.techPack.update({
         where: { id: row.id },
         data: {
@@ -1532,6 +1583,40 @@ export async function renderPdf(
 }
 
 /**
+ * The look for the cover (ADR-130). When no finished look shows this design, the API adds one to
+ * draw and this job draws it, like any preview look. A picture that fails does not stop the tech
+ * pack: the flat takes its place and the reason is shown with the document.
+ */
+async function coverLook(
+  deps: AiStudioDeps,
+  ctx: JobHandlerContext,
+  row: { organizationId: string },
+  cover: NonNullable<TechPackOptions['cover']>,
+  steps: ReturnType<typeof stepper>,
+): Promise<{ assetId: string | null; lookDisplayId: string; note: string | null }> {
+  if (cover.assetId)
+    return { assetId: cover.assetId, lookDisplayId: cover.lookDisplayId, note: cover.note ?? null };
+  steps.total += 2;
+  await drawLook(deps, ctx, cover.lookId, (label) => steps.next(label));
+  if (ctx.signal.aborted) throw new Error('stopped');
+  const look = await deps.assets.prisma.designLook.findFirst({
+    where: { id: cover.lookId, organizationId: row.organizationId },
+    select: { views: true, error: true },
+  });
+  const views = (look?.views as { assetId?: string | null; note?: string | null }[] | null) ?? [];
+  const drawn = views.find((v) => v.assetId);
+  const why =
+    (look?.error as { message?: string } | null)?.message ??
+    views.find((v) => v.note)?.note?.replace(/^Not drawn: /, '') ??
+    'the image model gave no picture';
+  return {
+    assetId: drawn?.assetId ?? null,
+    lookDisplayId: cover.lookDisplayId,
+    note: drawn ? null : `The picture could not be drawn: ${why}`,
+  };
+}
+
+/**
  * The build-only documents (owner request R7, ADR-098). The tech pack and the body measurements
  * use no AI: cover with the tech pack's look (or the coloured flat), garment size chart, bill of
  * materials with pictures, patterns, one cutting layout per fabric. The garment details draft their
@@ -1602,11 +1687,18 @@ async function buildOnly(
       ctx.logger.warn({ err, techPackId: row.id }, 'garment details text failed; generic steps');
     }
   } else await steps.next('Collecting the materials');
+  // The cover's picture first (ADR-130): it reads the fabrics, which the flats then use too.
+  const cover = options.cover ? await coverLook(deps, ctx, row, options.cover, steps) : null;
   const fabrics = patternFirst
-    ? await loadFabrics(deps, row.organizationId, state)
-    : { refs: [], url: () => null };
+    ? await loadFabrics(deps, row.organizationId, state, { logger: ctx.logger })
+    : NO_FABRICS;
   const flats = patternFirst ? patternFlatViews(state, fabrics.url) : technicalFlats(state);
-  const look = options.cover && (await keep(options.cover.assetId)) ? options.cover : null;
+  const look = cover?.assetId && (await keep(cover.assetId)) ? cover : null;
+  const lookNote = look
+    ? (cover?.note ?? null)
+    : cover
+      ? (cover.note ?? 'The picture could not be opened')
+      : (options.coverNote ?? null);
   // S6: the company name and logo on page 1 (read when the document is built, so they are current).
   const org =
     kind === 'techpack'
@@ -1644,7 +1736,8 @@ async function buildOnly(
       withCosting: options.costing !== false,
       bodyMeasurements: options.bodyMeasurements === true,
       sewingInstructions: options.sewingInstructions === true,
-      look: look ? { assetId: look.assetId, title: look.lookDisplayId } : null,
+      look: look ? { assetId: look.assetId!, title: look.lookDisplayId } : null,
+      lookNote,
       flatSvg: flats[0]?.svg ?? null,
       designerName: options.designerName ?? null,
       company: org ? { name: org.name, logoAssetId } : null,

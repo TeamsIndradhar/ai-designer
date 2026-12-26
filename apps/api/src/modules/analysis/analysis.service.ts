@@ -1,6 +1,7 @@
 import {
   type AiActivity,
   type Analysis,
+  type changePromptDesignRequestSchema,
   type chooseFabricSuggestionRequestSchema,
   type chooseSketchDesignRequestSchema,
   type createAnalysisRequestSchema,
@@ -19,6 +20,7 @@ import {
   type InputRole,
   libraryCategoryOf,
   normalizedAttributes,
+  type PromptDesign,
   type SketchAnalysis,
   type SketchSheet,
   type SourceImage,
@@ -185,7 +187,9 @@ export class AnalysisService implements OnModuleInit {
       sketch: [2, ['image_analysis']] as const,
       photo: [3, ['image_generation', 'image_analysis']] as const,
       fabric: [1, ['image_analysis']] as const,
-      prompt: [3, ['image_generation', 'image_analysis']] as const,
+      prompt: body.promptOutput
+        ? ([1, ['image_generation']] as const)
+        : ([3, ['image_generation', 'image_analysis']] as const),
       images: [2, ['garment_reconstruction']] as const,
     }[body.mode];
     const provider = await this.ai.preflight(ctx, body.provider, calls, operations);
@@ -206,6 +210,17 @@ export class AnalysisService implements OnModuleInit {
           mode: body.mode,
           size: body.size ?? null,
           provider,
+          // ADR-129: the user changes the picture prompt by prompt before anything is read.
+          ...(body.mode === 'prompt' && body.promptOutput
+            ? {
+                result: {
+                  mode: 'prompt_design',
+                  output: body.promptOutput,
+                  versions: [],
+                  pending: { prompt: body.notes!, output: body.promptOutput, from: null },
+                } satisfies PromptDesign as unknown as Prisma.InputJsonValue,
+              }
+            : {}),
           createdBy: ctx.userId,
         },
       });
@@ -311,7 +326,9 @@ export class AnalysisService implements OnModuleInit {
           'INVALID_STATE_TRANSITION',
           kind === 'sketch_sheet'
             ? 'Choose one design of the sheet first'
-            : 'Choose a garment for the fabric first',
+            : kind === 'prompt_design'
+              ? 'Confirm the picture first'
+              : 'Choose a garment for the fabric first',
         );
       return this.createPatternDesign(ctx, row, body);
     }
@@ -720,6 +737,75 @@ export class AnalysisService implements OnModuleInit {
             provider: result.provider,
             chosen: body.suggestion,
           } as unknown as Prisma.InputJsonValue,
+        },
+      });
+    });
+    return this.view(updated);
+  }
+
+  /**
+   * From a prompt (ADR-129): another prompt changes one of the pictures drawn so far. Every version
+   * stays, so the user can go back; confirming one starts a sketch or garment photo analysis on it.
+   */
+  async changePromptDesign(
+    ctx: AuthzContext,
+    analysisId: string,
+    body: z.output<typeof changePromptDesignRequestSchema>,
+  ): Promise<Analysis> {
+    const row = await this.find(ctx, analysisId);
+    const result = row.result as unknown as PromptDesign | null;
+    if (
+      row.mode !== 'prompt' ||
+      result?.mode !== 'prompt_design' ||
+      row.status === 'queued' ||
+      row.status === 'running'
+    )
+      throw new AppError('INVALID_STATE_TRANSITION', 'There is no picture to change right now');
+    const from = body.from ?? (result.versions.length ? result.versions.length - 1 : null);
+    if (from !== null && !result.versions[from])
+      throw new AppError('VALIDATION_FAILED', 'Choose one of the pictures', {
+        issues: [{ path: 'from', message: 'No such picture', code: 'out_of_range' }],
+      });
+    if (result.versions.length >= 100)
+      throw new AppError('INVALID_STATE_TRANSITION', 'Start a new design to keep going');
+    await this.projects.requireWorkable(ctx.organizationId, row.projectId);
+    const provider = await this.ai.preflight(ctx, row.provider as never, 1, ['image_generation']);
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const job = await this.jobs.create(
+        {
+          kind: JobKinds.designAnalysis,
+          payload: { analysisId: row.id },
+          maxAttempts: 2,
+          subject: { type: 'design_analysis', id: row.id },
+        },
+        tx,
+      );
+      await this.audit.record(
+        {
+          eventType: 'analysis.prompt_change',
+          action: 'design.generate',
+          outcome: 'success',
+          resourceType: 'analysis',
+          resourceId: row.id,
+          metadata: { version: result.versions.length + 1, provider },
+        },
+        tx,
+      );
+      return tx.designAnalysis.update({
+        where: { id: row.id },
+        data: {
+          status: 'queued',
+          stage: 'Waiting for the designer',
+          provider,
+          error: Prisma.DbNull,
+          completedAt: null,
+          jobId: job.id,
+          result: {
+            mode: 'prompt_design',
+            output: result.output,
+            versions: result.versions,
+            pending: { prompt: body.prompt, output: body.output ?? result.output, from },
+          } satisfies PromptDesign as unknown as Prisma.InputJsonValue,
         },
       });
     });

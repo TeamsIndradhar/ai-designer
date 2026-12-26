@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useEditor } from '../store-context';
 
-import { usePatternSideTab, useSideScope } from './library-store';
+import { usePatternSideTab } from './library-store';
 import { pieceNeeds } from './material-status';
 import { MATERIAL_LABELS, MaterialThumb } from './materials-panel';
 import { pieceProfile } from './piece-panels';
@@ -75,7 +75,6 @@ export function PieceCard({ card }: { card: ReturnType<typeof usePieceCard> }) {
   const part = pieceProfile(piece)?.key;
   const needs = pieceNeeds(state, piece);
   const show = (tab: 'fabric' | 'materials') => {
-    useSideScope.getState().setScope('piece');
     usePatternSideTab.getState().setTab(tab);
     close();
   };

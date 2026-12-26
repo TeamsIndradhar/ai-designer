@@ -45,6 +45,7 @@ const BODIES: Record<string, unknown> = {
     patternSpec: { family: 'top', audience: 'men', size: 'L' },
   },
   'POST /v1/orgs/:orgId/analyses/:analysisId/fabric-choice': { suggestion: 0 },
+  'POST /v1/orgs/:orgId/analyses/:analysisId/prompt-change': { prompt: 'Probe' },
   'POST /v1/orgs/:orgId/designs/:designId/techpacks': {},
   'POST /v1/orgs/:orgId/designs/:designId/looks': {},
   'POST /v1/orgs/:orgId/designs/:designId/pattern-edits': { markupIds: ['mk_probe000001'] },

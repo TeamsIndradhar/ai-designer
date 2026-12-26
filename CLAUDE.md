@@ -24,6 +24,8 @@ Stack: TypeScript · pnpm + Turborepo · Next.js (web) · NestJS modular monolit
   - `16-owner-requests-r4.md` — **owner requests V1–V9 (2026-12-18 evening): button gaps, dialogs, print copies, renames (Edit, Measurement, Fit defects, Edit output, Global configuration, Generated output), size first, tech pack set-up, simple top strip (ADR-119, ADR-120).**
   - `17-owner-requests-r5.md` — **owner requests X1–X6 (2026-12-22): start steps and prompt start, garment types, central libraries, editor layout (one top bar, two-group sidebar), production order, tech pack for one piece and production (ADR-123–127).**
   - `18-owner-requests-r6.md` — **owner requests Y1–Y6 (2026-12-22): material quantities, cost preview, named costs, tech pack model choice, piece card, reference viewer (ADR-128).**
+  - `19-owner-requests-r7.md` — **owner requests Z1–Z12 (2026-12-24): navigation, start steps, prompt loop, one sidebar, Product costing, tech pack sizes (ADR-129).**
+  - `20-owner-requests-r8.md` — **owner requests T1–T3 (2026-12-25): the tech pack draws its picture, fabric photos are read instead of repeated, garment details apart (ADR-130).**
   - `01-architecture.md`, `02-conventions.md`, `03-domain-model.md`, `05-decisions.md` — rules you must follow.
 - `docs/plan/claude-commands/` — source of the `/next-iteration`, `/finish-iteration`, `/handoff` slash commands (copy into `.claude/commands/`; I01 does this).
 - Code layout (as it gets created): `apps/web`, `apps/api`, `apps/worker`, `packages/*` (`contracts`, `db`, `logger`, `config`, …), `infra/*`, `tests/*`.

@@ -12,20 +12,24 @@ import { newIdempotencyKey } from '@/features/designs/api';
 import { useOrganization } from '@/features/organizations/organization-provider';
 import { GARMENT_TYPE_OPTIONS } from '@/features/patterns/options';
 import { queryKeys } from '@/lib/query/keys';
+import { choice } from '@/lib/ui-choice';
+import { cn } from '@/lib/utils';
 
 import { studioApi } from './api';
 import { WizardStart } from './design-wizard';
 import { useSizeChoice } from './size-choice';
 
 /**
- * From a prompt (ADR-124): the garment described in words is drawn as a line sketch, which is then
- * read like an uploaded one. The step-by-step wizard (no AI) is still here, below.
+ * From a prompt (ADR-124, ADR-129): the garment described in words is drawn as a picture or a line
+ * sketch; the next page lets the user change it prompt by prompt, and confirming it starts the
+ * garment photo or sketch flow. The step-by-step wizard (no AI) is still here, below.
  */
 export function PromptStart({ projectId }: { projectId: string }) {
   const { active, can } = useOrganization();
   const router = useRouter();
   const size = useSizeChoice((s) => s.choice);
   const [prompt, setPrompt] = useState('');
+  const [output, setOutput] = useState<'image' | 'sketch'>('image');
   const [garment, setGarment] = useState('auto');
   const [provider, setProvider] = useState('');
   const key = useRef(newIdempotencyKey());
@@ -42,6 +46,7 @@ export function PromptStart({ projectId }: { projectId: string }) {
         projectId,
         {
           mode: 'prompt',
+          promptOutput: output,
           inputs: [],
           notes: prompt.trim(),
           audience: size.audience,
@@ -76,10 +81,11 @@ export function PromptStart({ projectId }: { projectId: string }) {
             className="rounded-md border bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
           <p className="text-[12px] text-muted-foreground">
-            Say what matters: the shape, length, neckline, sleeves, closure and pockets. AI fills in
-            the rest, and you can change everything afterwards.
+            Say what matters: the shape, length, neckline, sleeves, closure and pockets. You can
+            change the result with more prompts on the next page.
           </p>
         </div>
+        <PromptOutputPicker value={output} onChange={setOutput} />
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="prompt-garment">Garment</Label>
@@ -118,7 +124,12 @@ export function PromptStart({ projectId }: { projectId: string }) {
           onClick={() => start.mutate()}
           data-testid="prompt-go"
         >
-          <SparklesIcon /> {start.isPending ? 'Starting…' : 'Next: Make the line sketch'}
+          <SparklesIcon />{' '}
+          {start.isPending
+            ? 'Starting…'
+            : output === 'image'
+              ? 'Create the garment'
+              : 'Create the sketch'}
         </Button>
       </section>
       <details className="rounded-lg border" data-testid="wizard-section">
@@ -129,6 +140,41 @@ export function PromptStart({ projectId }: { projectId: string }) {
           <WizardStart projectId={projectId} />
         </div>
       </details>
+    </div>
+  );
+}
+
+/** A photo-like picture of the garment, or a line sketch of it. */
+export function PromptOutputPicker({
+  value,
+  onChange,
+  disabled,
+}: {
+  value: 'image' | 'sketch';
+  onChange: (v: 'image' | 'sketch') => void;
+  disabled?: boolean;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Create it as">
+      <span className="text-[12px] text-muted-foreground">Create it as</span>
+      {(
+        [
+          ['image', 'A garment image'],
+          ['sketch', 'A line sketch'],
+        ] as const
+      ).map(([v, label]) => (
+        <button
+          key={v}
+          type="button"
+          aria-pressed={value === v}
+          disabled={disabled}
+          onClick={() => onChange(v)}
+          className={cn('h-8 rounded-md px-3 text-[12px] disabled:opacity-50', choice(value === v))}
+          data-testid={`prompt-output-${v}`}
+        >
+          {label}
+        </button>
+      ))}
     </div>
   );
 }

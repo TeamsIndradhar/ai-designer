@@ -9,7 +9,9 @@ export type Flag =
   /** Garment flat panel beside the pattern (ADR-065) — off until it is reworked (R8). */
   | 'garmentFlat'
   /** Component view on the results page after a start (sketch, photo, fabric) — off (R10). */
-  | 'studioComponents';
+  | 'studioComponents'
+  /** “More tools” in the pattern editor's tool bar — off since ADR-129; the tools keep their keys. */
+  | 'moreTools';
 
 const fromEnv = new Set(
   (process.env.NEXT_PUBLIC_FLAGS ?? '')

@@ -149,7 +149,8 @@ export function PieceFabric({ piece }: { piece: PatternPiece }) {
 
 const NotAPart = () => (
   <p className="text-muted-foreground">
-    This piece is not part of a drafted garment part. Use the whole garment’s tabs below.
+    This piece is not part of a drafted garment part. Choose “Whole garment” above to work on all of
+    it.
   </p>
 );
 
@@ -318,13 +319,13 @@ export function PieceMaterials({ piece }: { piece: PatternPiece }) {
   );
 }
 
-/** Changes → this session's changes that name the piece (newest first). */
-export function PieceChanges({ piece }: { piece: PatternPiece }) {
+/** View changes → this session's changes, newest first; with a piece, only those that name it. */
+export function PieceChanges({ piece }: { piece: PatternPiece | null }) {
   const undo = useEditor((s) => s.history.undo);
-  const mine = [...undo].reverse().filter((e) => mentionsPiece(e.label, piece));
+  const mine = [...undo].reverse().filter((e) => !piece || mentionsPiece(e.label, piece));
   return (
     <div className="flex flex-col gap-1 p-3 text-[12px]" data-testid="piece-changes">
-      <h3 className="text-[13px] font-semibold">Changes to {piece.name}</h3>
+      <h3 className="text-[13px] font-semibold">Changes to {piece ? piece.name : 'the garment'}</h3>
       {mine.length ? (
         <ol className="flex flex-col gap-1">
           {mine.map((e) => (
@@ -335,7 +336,8 @@ export function PieceChanges({ piece }: { piece: PatternPiece }) {
         </ol>
       ) : (
         <p className="text-muted-foreground">
-          No changes to this piece in this session. Earlier versions are in History, in the top bar.
+          No changes {piece ? 'to this piece ' : ''}in this session. Earlier versions are in
+          History, in the top bar.
         </p>
       )}
     </div>

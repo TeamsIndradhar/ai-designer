@@ -5,7 +5,6 @@ import {
   createOrganizationInOnboarding,
   enableFlags,
   submitSignIn,
-  openCategory,
   zoomFit,
 } from '../support/ui.js';
 
@@ -32,13 +31,14 @@ async function newShirt(page: Page) {
   await submitSignIn(page, email);
   await createOrganizationInOnboarding(page);
   await page.getByRole('link', { name: 'Projects' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
   await page.getByRole('button', { name: 'New project' }).first().click();
   await page.getByRole('dialog', { name: 'New project' }).getByLabel('Name').fill('Pairs');
   await page.getByRole('button', { name: 'Create project' }).click();
   await page.getByRole('tab', { name: 'Designs' }).click();
   await page.getByRole('link', { name: 'New design with AI' }).first().click();
-  await page.getByTestId('start-blocks').click();
-  await page.getByTestId('garment-library-standard').click();
+  await page.getByTestId('start-library').click();
+  await page.getByTestId('library-from-standard').click();
   // The shirt is picked to begin with.
   await page.getByTestId('block-start').getByTestId('block-create').click();
   await expect(page.getByTestId('pattern-workspace')).toBeVisible({ timeout: 30_000 });
@@ -105,7 +105,6 @@ test('pairs, one side only, joined pieces follow, same trim on the matching seam
   await expect(nudge).toHaveCount(0);
 
   // The flat draws a different left and right sleeve.
-  await openCategory(page, 'view');
   await page.getByTestId('flat-toggle').click();
   const flat = page.getByTestId('flat-front');
   await expect(flat).toBeVisible();

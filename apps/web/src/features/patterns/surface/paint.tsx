@@ -20,10 +20,10 @@ export function PaintDef({ paint, id }: { paint: Paint; id?: string }) {
       stroke="none"
       patternUnits="userSpaceOnUse"
       width={paint.size}
-      height={paint.size}
+      height={paint.height ?? paint.size}
       {...(paint.rotate ? { patternTransform: `rotate(${paint.rotate})` } : {})}
     >
-      <rect width={paint.size} height={paint.size} fill={paint.background} />
+      <rect width={paint.size} height={paint.height ?? paint.size} fill={paint.background} />
       {paint.marks.map((m, i) =>
         createElement(m.tag, {
           key: i,

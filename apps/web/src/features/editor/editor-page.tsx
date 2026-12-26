@@ -69,6 +69,7 @@ import {
   selectUndoLabel,
 } from './store';
 import { EditorStoreProvider, useEditor, useEditorStore } from './store-context';
+import { useTechPackDialogs } from './studio/generate-menu';
 import { StudioViewport } from './studio/studio-viewport';
 import { TechPackButton } from './studio/techpack-button';
 import { ValidationProvider } from './validation/validation-context';
@@ -314,12 +315,14 @@ function EditorHeader() {
 }
 
 /**
- * The pattern editor's one top bar (owner request 2026-12-22, ADR-127): back, the name, undo / redo;
- * then printing; the preview look beside Generate, the production order, the final commit; history last.
+ * The pattern editor's one top bar (owner's order of 2026-12-24, ADR-129): back, the name, undo / redo;
+ * then preview look, final commit, generate tech pack, the prints, production order, product
+ * costing, history.
  */
 function PatternHeader() {
   const meta = useEditor((s) => s.meta);
   const { setPrinting } = usePatternUi();
+  const work = useTechPackDialogs();
   const print = (what: 'actual' | 'overview', label: string, title: string, testId: string) => (
     <Button
       size="sm"
@@ -343,6 +346,10 @@ function PatternHeader() {
       <ReadOnlyBadge />
       <SaveStatusConnected />
       <div className="ml-auto flex items-center gap-1.5">
+        <LookButton />
+        <CommitButton />
+        {work.generate}
+        <Separator orientation="vertical" className="mx-0.5 h-5" />
         {print(
           'actual',
           'Print actual size',
@@ -351,15 +358,15 @@ function PatternHeader() {
         )}
         {print(
           'overview',
-          'Print overview (A4)',
+          'Print view (A4)',
           'All pieces scaled down on 1–3 A4 sheets, with their sizes and seam lengths',
           'print-overview',
         )}
         <Separator orientation="vertical" className="mx-0.5 h-5" />
-        <LookButton />
-        <TechPackButton />
-        <CommitButton />
+        {work.order}
+        {work.costing}
         <HistoryButton />
+        {work.dialogs}
       </div>
     </>
   );

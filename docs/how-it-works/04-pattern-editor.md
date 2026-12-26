@@ -328,7 +328,16 @@ then follows every size and style change. A step that would not replay is refuse
 
 ## The sidebar (one, on the right — owner request S2, ADR-100)
 
-> **Since 2026-12-22 (ADR-127):** always open, in two groups. **Highlighted piece:** Measurement, Fit
+> **Since 2026-12-24 (ADR-129):** one set of tabs. **Highlight patterns for editing** lists the pieces;
+> picking one there or on the canvas makes the tabs about that piece, and “Whole garment” lets go of it:
+> Measurement, Fit defects, Edit tool, Component library, Fabric library, Material library, Messages,
+> View changes, Reference notes. Apart from them: Global configuration and Generated output. The tool bar
+> has Arrow for piece selection, Edit tool and Points & curves, then Grid, Seam allowance, Mirror
+> images, All sizes, DXF and Hide sketch. The other tool groups are off (flag `moreTools`); their keys
+> still work. The top bar: Preview look, Final commit, Generate tech pack, Print actual size, Print view
+> (A4), Production order, Product costing, History.
+>
+> From 2026-12-22 (ADR-127) until then: always open, in two groups. **Highlighted piece:** Measurement, Fit
 > defects, Edit pattern, Library, Fabric, Materials, View changes. **Whole garment:** Pieces, Global
 > configuration, Fit defects, Edit pattern, Library, Fabric, Materials, Generated output, Messages,
 > Reference. There is no bottom bar: history is in the top bar, the last change is named on Undo, and

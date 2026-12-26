@@ -115,11 +115,11 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
  */
 export function useUpload(
   orgId: string,
-  options: { assetType: AssetType; onSettled?: (asset: Asset) => void },
+  options: { assetType: AssetType; projectId?: string; onSettled?: (asset: Asset) => void },
 ) {
   const [items, setItems] = useState<UploadItem[]>([]);
   const counter = useRef(0);
-  const { assetType, onSettled } = options;
+  const { assetType, projectId, onSettled } = options;
 
   const patch = (key: string, change: Partial<UploadItem>) =>
     setItems((list) => list.map((i) => (i.key === key ? { ...i, ...change } : i)));
@@ -135,6 +135,7 @@ export function useUpload(
         const checksumSha256 = await sha256Hex(file);
         const start = await assetsApi.createUpload(orgId, {
           assetType,
+          ...(projectId ? { projectId } : {}),
           fileName: file.name.slice(0, 255) || 'upload',
           mediaType: file.type || 'application/octet-stream',
           sizeBytes: file.size,
@@ -169,7 +170,7 @@ export function useUpload(
         patch(key, { phase: 'failed', error: error.message });
       }
     },
-    [orgId, assetType, onSettled],
+    [orgId, assetType, projectId, onSettled],
   );
 
   const upload = useCallback(

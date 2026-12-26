@@ -32,7 +32,8 @@ test('create a project, edit it, archive it, find it under Archived, restore it 
   await expect(page.getByText(/PRJ-\d+/).first()).toBeVisible();
   await expect(page.getByText('Active', { exact: true }).first()).toBeVisible();
 
-  // Edit the details.
+  // Edit the details (the project opens on its designs, ADR-129).
+  await page.getByRole('tab', { name: 'Details' }).click();
   await page.getByLabel('Brand').fill('Indradhar');
   await page.getByRole('button', { name: 'Save changes' }).click();
   await expect(page.getByText('Project saved')).toBeVisible();

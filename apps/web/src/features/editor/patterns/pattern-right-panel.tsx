@@ -1,5 +1,6 @@
 'use client';
 
+import { ScissorsIcon, XIcon } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 
 import { choice } from '@/lib/ui-choice';
@@ -8,27 +9,21 @@ import { cn } from '@/lib/utils';
 import { GeneratedPanel } from '../looks/generated-panel';
 import { LooksPanel } from '../looks/looks-panel';
 import { MessagesPanel, useOpenMessageCount } from '../messages/messages-panel';
-import { useEditor } from '../store-context';
 
 import { ConfigurationPanel } from './configuration-panel';
-import {
-  type PatternSideTab,
-  type SideScope,
-  usePatternSideTab,
-  useSideScope,
-} from './library-store';
+import { type PatternSideTab, usePatternSideTab } from './library-store';
 import { MaterialsPanel } from './materials-panel';
 import { PatternLibraryPanel } from './pattern-library-panel';
-import { WholeGarment } from './pattern-ui';
+import { usePatternUi, WholeGarment } from './pattern-ui';
 import { PatternPieceList, PatternSidePanel, useFitIssueCount } from './pattern-workspace';
 import { PieceChanges, PieceFabric, PieceMaterials, useSelectedPiece } from './piece-panels';
-import { ReferenceImages } from './reference-images';
+import { ReferenceNotes } from './reference-notes';
 import { SketchPanel } from './sketch-panel';
 
 /**
- * The pattern editor's sidebar (ADR-062, one sidebar since S2; two groups since ADR-127): on top the
- * tabs of the highlighted piece, below a line the tabs of the whole garment. Both groups always
- * show, so nothing appears or disappears with the selection; the piece's tabs wait for a piece.
+ * The pattern editor's sidebar (ADR-129): one set of tabs. “Highlight patterns for editing” lists the
+ * pieces; picking one (there or on the canvas) turns the tabs below to that piece, and with nothing
+ * picked they are about the whole garment. The garment's own settings are apart, at the bottom.
  */
 export const usePatternRightTab = usePatternSideTab;
 
@@ -36,60 +31,35 @@ interface Tab {
   id: PatternSideTab;
   label: string;
 }
-/** Owner's names and order (2026-12-22). */
-const PIECE_TABS: readonly Tab[] = [
+/** Owner's names and order (2026-12-24). */
+const PIECES: Tab = { id: 'pieces', label: 'Highlight patterns for editing' };
+const WORK_TABS: readonly Tab[] = [
   { id: 'measure', label: 'Measurement' },
   { id: 'fit', label: 'Fit defects' },
-  { id: 'sketch', label: 'Edit pattern' },
-  { id: 'library', label: 'Library' },
-  { id: 'fabric', label: 'Fabric' },
-  { id: 'materials', label: 'Materials' },
+  { id: 'sketch', label: 'Edit tool' },
+  { id: 'library', label: 'Component library' },
+  { id: 'fabric', label: 'Fabric library' },
+  { id: 'materials', label: 'Material library' },
+  { id: 'messages', label: 'Messages' },
   { id: 'changes', label: 'View changes' },
+  { id: 'references', label: 'Reference notes' },
 ];
 const GARMENT_TABS: readonly Tab[] = [
-  { id: 'pieces', label: 'Pieces' },
   { id: 'configuration', label: 'Global configuration' },
-  { id: 'fit', label: 'Fit defects' },
-  { id: 'sketch', label: 'Edit pattern' },
-  { id: 'library', label: 'Library' },
-  { id: 'fabric', label: 'Fabric' },
-  { id: 'materials', label: 'Materials' },
   { id: 'looks', label: 'Generated output' },
-  { id: 'messages', label: 'Messages' },
-  { id: 'references', label: 'Reference' },
 ];
 const has = (tabs: readonly Tab[], id: PatternSideTab) => tabs.some((t) => t.id === id);
 
-/** The open tab and its group; a tab that only one group has opens that group. */
-function useSide() {
-  const piece = useSelectedPiece();
-  const { tab, setTab } = usePatternSideTab();
-  const { scope, setScope } = useSideScope();
-  const inScope = has(scope === 'piece' ? PIECE_TABS : GARMENT_TABS, tab);
-  const side: SideScope = !piece
-    ? 'garment'
-    : inScope
-      ? scope
-      : has(PIECE_TABS, tab)
-        ? 'piece'
-        : 'garment';
-  // Without a piece, a piece-only tab has nothing to show.
-  const open = side === 'garment' && !has(GARMENT_TABS, tab) ? 'pieces' : tab;
-  return { piece, side, open, setTab, setScope };
-}
-
-/** Selecting a piece opens its tabs (the same one when it has it); clearing it goes back. */
+/** Picking a piece opens its measurements, unless a tab that can show the piece is already open. */
 function useFollowSelection() {
   const pieceId = useSelectedPiece()?.pieceId ?? null;
   const before = useRef(pieceId);
   useEffect(() => {
     if (before.current === pieceId) return;
-    const was = before.current;
     before.current = pieceId;
     const { tab, setTab } = usePatternSideTab.getState();
-    useSideScope.getState().setScope(pieceId ? 'piece' : 'garment');
-    if (pieceId && !was && !has(PIECE_TABS, tab)) setTab('measure');
-    if (!pieceId && !has(GARMENT_TABS, tab)) setTab('pieces');
+    if (pieceId && !has(WORK_TABS, tab)) setTab('measure');
+    if (!pieceId && tab === 'measure') setTab('pieces');
   }, [pieceId]);
 }
 
@@ -97,93 +67,96 @@ export function PatternRightTabs() {
   useFollowSelection();
   const messages = useOpenMessageCount();
   const fit = useFitIssueCount();
-  const { piece, side, open, setTab, setScope } = useSide();
-  const group = (scope: SideScope, label: string, tabs: readonly Tab[]) => (
+  const piece = useSelectedPiece();
+  const { setSelected } = usePatternUi();
+  const { tab: open, setTab } = usePatternSideTab();
+  const button = (t: Tab, wide = false) => {
+    const on = open === t.id || (t.id === 'looks' && open === 'generated');
+    const badge = { messages, fit }[t.id as 'messages' | 'fit'];
+    return (
+      <button
+        key={t.id}
+        type="button"
+        role="tab"
+        aria-selected={on}
+        aria-controls="pattern-right-panel"
+        tabIndex={on ? 0 : -1}
+        onClick={() => setTab(t.id)}
+        onKeyDown={(e) => {
+          if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+          const all = [
+            ...e.currentTarget
+              .closest('[role="tablist"]')!
+              .querySelectorAll<HTMLButtonElement>('[role="tab"]'),
+          ];
+          const step = e.key === 'ArrowRight' ? 1 : all.length - 1;
+          const next = all[(all.indexOf(e.currentTarget) + step) % all.length]!;
+          next.focus();
+          next.click();
+        }}
+        className={cn(
+          'flex items-center rounded border px-2 font-semibold whitespace-nowrap',
+          wide ? 'h-8 w-full justify-center gap-1.5 text-[12px]' : 'h-6 text-[11px]',
+          choice(on),
+        )}
+        data-testid={`tab-${t.id}`}
+      >
+        {wide ? <ScissorsIcon className="size-3.5" aria-hidden /> : null}
+        {t.label}
+        {badge ? (
+          <span
+            className="ml-1 rounded-full bg-amber-500 px-1.5 text-[10px] text-white"
+            data-testid={`pattern-right-badge-${t.id}`}
+          >
+            {badge}
+          </span>
+        ) : null}
+      </button>
+    );
+  };
+  return (
     <div
       role="tablist"
-      aria-label={label}
-      className="flex flex-wrap gap-1"
-      data-testid={`side-${scope}`}
+      aria-label="Sidebar"
+      className="flex shrink-0 flex-col border-b"
+      data-testid="side-tabs"
     >
-      {tabs.map((t) => {
-        const on = side === scope && open === t.id;
-        const badge =
-          scope === 'garment' ? { messages, fit }[t.id as 'messages' | 'fit'] : undefined;
-        return (
-          <button
-            key={t.id}
-            type="button"
-            role="tab"
-            aria-selected={on}
-            aria-controls="pattern-right-panel"
-            tabIndex={on ? 0 : -1}
-            disabled={scope === 'piece' && !piece}
-            onClick={() => {
-              setScope(scope);
-              setTab(t.id);
-            }}
-            onKeyDown={(e) => {
-              if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
-              const all = [...e.currentTarget.parentElement!.querySelectorAll('button')];
-              const next =
-                all[
-                  (all.indexOf(e.currentTarget) + (e.key === 'ArrowRight' ? 1 : all.length - 1)) %
-                    all.length
-                ]!;
-              next.focus();
-              next.click();
-            }}
-            className={cn(
-              'flex h-6 items-center rounded border px-2 text-[11px] font-semibold whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-40',
-              choice(on),
-            )}
-            data-testid={`tab-${scope}-${t.id}`}
-          >
-            {t.label}
-            {badge ? (
-              <span
-                className="ml-1 rounded-full bg-amber-500 px-1.5 text-[10px] text-white"
-                data-testid={`pattern-right-badge-${t.id}`}
-              >
-                {badge}
-              </span>
-            ) : null}
-          </button>
-        );
-      })}
-    </div>
-  );
-  return (
-    <div className="flex shrink-0 flex-col border-b" data-testid="side-tabs">
-      <section
-        className={cn('flex flex-col gap-1.5 p-2', side === 'piece' && 'bg-primary/5')}
-        aria-label="Highlighted piece"
-      >
-        <h2 className="flex items-baseline gap-1.5 text-[11px] text-muted-foreground">
-          <span className="font-semibold">Highlighted piece</span>
-          <span
-            className={cn('min-w-0 truncate', piece && 'font-semibold text-foreground')}
-            data-testid="side-piece-name"
-          >
-            {piece ? piece.name : 'none — click a piece to work on it'}
+      <div className="flex flex-col gap-2 p-2">
+        {button(PIECES, true)}
+        <div
+          className="flex h-6 items-center gap-1.5 rounded bg-primary/5 px-2 text-[11px]"
+          role="presentation"
+        >
+          <span className="shrink-0 text-muted-foreground">Working on</span>
+          <span className="min-w-0 truncate font-semibold" data-testid="side-piece-name">
+            {piece ? piece.name : 'the whole garment'}
           </span>
-        </h2>
-        {group('piece', 'Highlighted piece', PIECE_TABS)}
-      </section>
-      <section
-        className={cn('flex flex-col gap-1.5 border-t p-2', side === 'garment' && 'bg-primary/5')}
-        aria-label="Whole garment"
-      >
-        <h2 className="text-[11px] font-semibold text-muted-foreground">Whole garment</h2>
-        {group('garment', 'Whole garment', GARMENT_TABS)}
-      </section>
+          {piece ? (
+            <button
+              type="button"
+              className="ml-auto flex shrink-0 items-center gap-0.5 rounded px-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+              onClick={() => setSelected(null)}
+              data-testid="side-whole-garment"
+            >
+              <XIcon className="size-3" aria-hidden /> Whole garment
+            </button>
+          ) : null}
+        </div>
+        <div className="flex flex-wrap gap-1" role="presentation">
+          {WORK_TABS.map((t) => button(t))}
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-1 border-t p-2" role="presentation">
+        <span className="mr-1 text-[11px] text-muted-foreground">Garment settings</span>
+        {GARMENT_TABS.map((t) => button(t))}
+      </div>
     </div>
   );
 }
 
 export function PatternRightContent() {
-  const { piece, side, open } = useSide();
-  const own = side === 'piece' ? piece : null;
+  const own = useSelectedPiece();
+  const open = usePatternSideTab((s) => s.tab);
   const panel =
     open === 'pieces' ? (
       <PatternPieceList />
@@ -207,7 +180,7 @@ export function PatternRightContent() {
       ) : (
         <MaterialsPanel only="materials" />
       )
-    ) : open === 'changes' && own ? (
+    ) : open === 'changes' ? (
       <PieceChanges piece={own} />
     ) : open === 'looks' || open === 'generated' ? (
       // V4: Looks and Generated in one tab, "Generated output".
@@ -218,7 +191,7 @@ export function PatternRightContent() {
         </div>
       </div>
     ) : open === 'references' ? (
-      <References />
+      <ReferenceNotes />
     ) : (
       <div className="flex h-full min-h-0 flex-col">
         <PatternSidePanel tab={open === 'fit' ? 'fit' : 'measure'} />
@@ -231,21 +204,8 @@ export function PatternRightContent() {
       aria-label={own ? own.name : 'Whole garment'}
       className="h-full min-h-0"
     >
-      {/* The piece list keeps showing which piece is highlighted. */}
-      {side === 'garment' && open !== 'pieces' ? <WholeGarment>{panel}</WholeGarment> : panel}
-    </div>
-  );
-}
-
-const NO_SOURCES: never[] = [];
-
-function References() {
-  const sources = useEditor((s) => s.display.sources) ?? NO_SOURCES;
-  if (!sources.length)
-    return <p className="p-3 text-[12px] text-muted-foreground">No reference images.</p>;
-  return (
-    <div className="h-full overflow-auto p-3" data-testid="references-panel">
-      <ReferenceImages images={sources} className="grid-cols-3" />
+      {/* The garment's settings are about all of it, whatever piece is picked. */}
+      {has(GARMENT_TABS, open) ? <WholeGarment>{panel}</WholeGarment> : panel}
     </div>
   );
 }

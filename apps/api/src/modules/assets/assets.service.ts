@@ -89,11 +89,6 @@ export class AssetsService implements OnModuleInit {
     > &
       CreateUploadRequest,
   ): Promise<CreateUploadResponse> {
-    if (body.projectId)
-      throw new AppError(
-        'UNSUPPORTED_CAPABILITY',
-        'Attaching uploads to projects arrives with projects (I10)',
-      );
     const allowed = UPLOAD_RULES[body.assetType];
     if (!allowed)
       throw new AppError('VALIDATION_FAILED', 'This kind of file cannot be uploaded', {
@@ -141,6 +136,8 @@ export class AssetsService implements OnModuleInit {
           declaredSize: BigInt(body.sizeBytes),
           declaredChecksum: body.checksumSha256 ?? null,
           fileName: body.fileName,
+          // The controller checked that the caller may use this project (ADR-129).
+          projectId: body.projectId ?? null,
           provenance,
           createdBy: ctx.userId,
           createdAt,

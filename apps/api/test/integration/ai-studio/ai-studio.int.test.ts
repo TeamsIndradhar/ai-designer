@@ -529,6 +529,97 @@ describe('AI studio: analyzer and tech packs (integration)', () => {
     });
     const del = await t.owner.client.delete(`${org()}/assets/${view}`);
     expect(del.status, await del.clone().text()).toBe(409);
+
+    // ADR-130: the cover's picture. A finished look of these patterns is used; "always" adds a new
+    // one for the tech pack's job to draw; stopping the tech pack ends it.
+    type Cover = { lookId: string; assetId: string | null; note?: string } | null;
+    const pack = async (body: object) => {
+      const res = await designer.post(tpBase, { kind: 'techpack', provider: 'fake', ...body });
+      expect(res.status, await res.clone().text()).toBe(201);
+      const { id } = await json<TechPackSummary>(res);
+      const row = await prisma.techPack.findUnique({ where: { id } });
+      return { id, cover: (row!.options as { cover: Cover }).cover };
+    };
+    await prisma.designLook.update({ where: { id: look.id }, data: { style: 'model' } });
+    const shown = (await prisma.designLook.findUnique({ where: { id: look.id } }))!;
+    const head = (await prisma.designRevision.findFirst({
+      where: { designId: out.design.id },
+      orderBy: { revisionNumber: 'desc' },
+    }))!;
+    await prisma.designLook.update({ where: { id: look.id }, data: { revisionId: head.id } });
+    expect((await pack({ drawLook: 'if_needed' })).cover).toEqual({
+      lookId: look.id,
+      lookDisplayId: shown.displayId,
+      assetId: view,
+    });
+    // A line sketch does not do when the design is set to "on a model".
+    await prisma.designLook.update({ where: { id: look.id }, data: { style: 'sketch' } });
+    expect((await pack({ drawLook: 'if_needed' })).cover).toMatchObject({ assetId: null });
+    expect((await pack({ cover: 'flat', drawLook: 'if_needed' })).cover).toBeNull();
+    const fresh = await pack({ drawLook: 'always' });
+    expect(fresh.cover).toMatchObject({ assetId: null });
+    expect(
+      await prisma.designLook.findUnique({ where: { id: fresh.cover!.lookId } }),
+    ).toMatchObject({ status: 'queued', style: 'model', revisionId: head.id, jobId: null });
+    expect((await designer.post(`${org()}/looks/${fresh.cover!.lookId}/stop`)).status).toBe(409);
+    const stop = await designer.post(`${org()}/techpacks/${fresh.id}/stop`);
+    expect(stop.ok, await stop.clone().text()).toBe(true);
+    expect(
+      (await prisma.designLook.findUnique({ where: { id: fresh.cover!.lookId } }))!.status,
+    ).toBe('cancelled');
+  });
+
+  it('from a prompt (ADR-129): pictures changed one prompt at a time, every version kept', async () => {
+    const res = await designer.post(`${org()}/projects/${project.id}/analyses`, {
+      mode: 'prompt',
+      notes: 'A red wrap dress',
+      promptOutput: 'image',
+      provider: 'fake',
+    });
+    expect(res.status, await res.clone().text()).toBe(201);
+    const a = await json<Analysis>(res);
+    expect(a.result).toMatchObject({
+      mode: 'prompt_design',
+      versions: [],
+      pending: { prompt: 'A red wrap dress', output: 'image', from: null },
+    });
+    const change = (body: object, who = designer) =>
+      who.post(`${org()}/analyses/${a.id}/prompt-change`, body);
+    // Not while the first picture is still being drawn.
+    expect((await change({ prompt: 'Longer' })).status).toBe(409);
+    const picture = await uploadImage('version-1.png', '#aa2233');
+    const versions = [
+      { prompt: 'A red wrap dress', output: 'image', assetId: picture, from: null },
+    ];
+    await prisma.designAnalysis.update({
+      where: { id: a.id },
+      data: {
+        status: 'succeeded',
+        stage: null,
+        result: { mode: 'prompt_design', output: 'image', versions },
+        completedAt: new Date(),
+      },
+    });
+    // Nothing is read yet, so there is no design to make.
+    expect((await designer.post(`${org()}/analyses/${a.id}/design`, { name: 'x' })).status).toBe(
+      409,
+    );
+    expect((await change({ prompt: '  ' })).status).toBe(400);
+    expect((await change({ prompt: 'Longer', from: 3 })).status).toBe(400);
+    expect((await change({ prompt: 'Longer' }, viewer)).status).toBe(403);
+    const next = await change({ prompt: 'Longer sleeves', output: 'sketch' });
+    expect(next.status, await next.clone().text()).toBe(201);
+    expect(await json<Analysis>(next)).toMatchObject({
+      status: 'queued',
+      result: {
+        versions,
+        pending: { prompt: 'Longer sleeves', output: 'sketch', from: 0 },
+      },
+    });
+    expect((await change({ prompt: 'Again' })).status).toBe(409);
+    // A failed change keeps the versions and can be asked again.
+    await prisma.designAnalysis.update({ where: { id: a.id }, data: { status: 'failed' } });
+    expect((await change({ prompt: 'Again' })).status).toBe(201);
   });
 
   it('from a photo and from a fabric (ADR-066): modes, suggestions, choosing one', async () => {

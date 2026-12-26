@@ -56,6 +56,7 @@ test('size standards: a custom chart, the standard in the editor, a graded tech 
 
   // 2. A girls' dress from a sketch.
   await page.getByRole('link', { name: 'Projects' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
   await page.getByRole('button', { name: 'New project' }).first().click();
   await page.getByRole('dialog', { name: 'New project' }).getByLabel('Name').fill('Sizes');
   await page.getByRole('button', { name: 'Create project' }).click();
@@ -98,7 +99,9 @@ test('size standards: a custom chart, the standard in the editor, a graded tech 
 
   // 4. Tech pack (owner request R7): the design's UK standard and base 7-8y, read-only; more sizes.
   const tpDialog = await openTechPackDialog(page);
-  await expect(tpDialog).toContainText('base 7-8y always included');
+  await expect(tpDialog).toContainText('7-8y is always included');
+  await expect(tpDialog.getByTestId('config-tp-size-5-6y')).toBeDisabled();
+  await tpDialog.getByTestId('tp-edit').click();
   for (const size of ['5-6y', '6-7y', '8-9y', '9-10y'])
     await tpDialog.getByTestId(`config-tp-size-${size}`).check();
   await tpDialog.getByTestId('config-qty-6-7y').fill('20');
@@ -166,13 +169,14 @@ test('dress forms: make one, draft on it, save a design body as one (ADR-080)', 
 
   // A dress from blocks, drafted on the form.
   await page.getByRole('link', { name: 'Projects' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
   await page.getByRole('button', { name: 'New project' }).first().click();
   await page.getByRole('dialog', { name: 'New project' }).getByLabel('Name').fill('Forms');
   await page.getByRole('button', { name: 'Create project' }).click();
   await page.getByRole('tab', { name: 'Designs' }).click();
   await page.getByRole('link', { name: 'New design with AI' }).first().click();
-  await page.getByTestId('start-blocks').click();
-  await page.getByTestId('garment-library-standard').click();
+  await page.getByTestId('start-library').click();
+  await page.getByTestId('library-from-standard').click();
   const start = page.getByTestId('block-start');
   await start.getByTestId('block-shirt').click();
   await start.getByTestId('block-dress').click();

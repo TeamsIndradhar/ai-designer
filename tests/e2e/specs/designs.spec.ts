@@ -20,6 +20,7 @@ test('create a design from the shirt template, change it, save a revision, compa
 
   // A project to hold the design.
   await page.getByRole('link', { name: 'Projects' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
   await page.getByRole('button', { name: 'New project' }).first().click();
   await page.getByRole('dialog', { name: 'New project' }).getByLabel('Name').fill('Summer shirts');
   await page.getByRole('button', { name: 'Create project' }).click();

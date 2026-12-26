@@ -14,7 +14,6 @@ import {
   CrosshairIcon,
   CornerDownRightIcon,
   FootprintsIcon,
-  EyeIcon,
   HammerIcon,
   LayersIcon,
   PanelLeftOpenIcon,
@@ -109,8 +108,7 @@ export type ToolCategory =
   | 'size'
   | 'transform'
   | 'mark'
-  | 'arrange'
-  | 'view';
+  | 'arrange';
 
 export interface ToolDef {
   id: CadTool;
@@ -505,14 +503,22 @@ export interface CategoryDef {
   tools: CadTool[];
 }
 
-/** Groups shown in the bar (owner request S1); the others are under “More tools”. */
-export const MAIN_CATEGORIES: readonly ToolCategory[] = ['select', 'sketch', 'points', 'view'];
+/**
+ * Groups shown in the bar (ADR-129). The others are switched off there: their tools keep their keys,
+ * and the `moreTools` flag brings the “More tools” menu back.
+ */
+export const MAIN_CATEGORIES: readonly ToolCategory[] = ['select', 'sketch', 'points'];
 
 export const CATEGORIES: CategoryDef[] = [
-  { id: 'select', label: 'Arrow', icon: SquareMousePointerIcon, tools: ['select', 'pan'] },
+  {
+    id: 'select',
+    label: 'Arrow for piece selection',
+    icon: SquareMousePointerIcon,
+    tools: ['select', 'pan'],
+  },
   {
     id: 'sketch',
-    label: 'Edit',
+    label: 'Edit tool',
     icon: BrushIcon,
     tools: [
       'sketch',
@@ -569,7 +575,6 @@ export const CATEGORIES: CategoryDef[] = [
     tools: ['measure', 'seam', 'notch', 'grain'],
   },
   { id: 'arrange', label: 'Arrange', icon: LayoutGridIcon, tools: ['select'] },
-  { id: 'view', label: 'Show and hide', icon: EyeIcon, tools: ['select', 'pan'] },
 ];
 
 /** Tools that show the points of the selected piece. */

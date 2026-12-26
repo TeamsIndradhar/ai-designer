@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  chosenSizes,
   type Costing,
   costing,
   fabricMarkers,
@@ -33,14 +34,15 @@ import { Commit } from './production-order';
  * production order (ADR-128) — the same calculation the tech pack prints, and never an AI's.
  */
 
-/** Cutting layouts of the base size and the ordered sizes (graded in the background). */
+/** Cutting layouts of the base size and the tech pack's sizes (graded in the background). */
 export function useCostLayouts(state: GarmentDesignState): Layouts | null {
   const { patternPieces, patternSpec, trims } = state;
-  const ordered = Object.entries(state.materialChoice?.production ?? {})
-    .filter(([, n]) => n > 0)
-    .map(([s]) => s)
-    .sort()
-    .join('|');
+  // The sizes of the tech pack: the chosen ones, else those on order (ADR-129).
+  const choice = state.materialChoice;
+  const wanted = JSON.stringify([
+    choice?.techpackSizes ?? null,
+    choice?.techpackSizes ? {} : (choice?.production ?? {}),
+  ]);
   const widths = (state.materials ?? []).map((m) => `${m.id}:${m.widthCm ?? ''}`).join('|');
   const [layouts, setLayouts] = useState<Layouts | null>(null);
   useEffect(() => {
@@ -49,8 +51,15 @@ export function useCostLayouts(state: GarmentDesignState): Layouts | null {
       if (!patternSpec) return;
       const spec = patternSpecSchema.parse(patternSpec);
       const chart = spec.sizeSystem === 'custom' ? (spec.customChart ?? null) : null;
-      const wanted = new Set([spec.size, ...ordered.split('|')]);
-      const sizes = sizesFor(spec.audience, spec.sizeSystem, chart).filter((s) => wanted.has(s));
+      const [techpackSizes, production] = JSON.parse(wanted) as [
+        string[] | null,
+        Record<string, number>,
+      ];
+      const sizes = chosenSizes(
+        { techpackSizes, production },
+        sizesFor(spec.audience, spec.sizeSystem, chart),
+        spec.size,
+      );
       setLayouts(
         fabricMarkers(
           { ...state, patternPieces, patternSpec, trims },
@@ -65,7 +74,7 @@ export function useCostLayouts(state: GarmentDesignState): Layouts | null {
     }, 30);
     return () => clearTimeout(t);
     // Only what the layouts depend on: prices and quantities do not redraw them.
-  }, [patternPieces, patternSpec, trims, ordered, widths]);
+  }, [patternPieces, patternSpec, trims, wanted, widths]);
   return layouts;
 }
 
@@ -278,7 +287,7 @@ export function MaterialLines({
         </div>
       ) : (
         <p className="text-muted-foreground">
-          No materials yet — add them in Fabric and Materials, in the sidebar.
+          No materials yet — add them in Fabric library and Material library, in the sidebar.
         </p>
       )}
       {missing.length ? (
@@ -298,11 +307,14 @@ export function MaterialLines({
 export function CostPreview({
   state,
   layouts,
+  start = false,
 }: {
   state: GarmentDesignState;
   layouts: Layouts | null;
+  /** Open from the start. */
+  start?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(start);
   const ct = useMemo(
     () => (open && layouts ? costing(state, layouts) : null),
     [open, state, layouts],

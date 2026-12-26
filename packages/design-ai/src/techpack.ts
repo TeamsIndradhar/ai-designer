@@ -173,6 +173,8 @@ export interface TechPackDocument {
     lookTitle: string | null;
     /** The coloured flat when there is no look (inline SVG). */
     flatSvg: string | null;
+    /** Shown with the document on screen, never printed (ADR-130). */
+    note?: string;
     facts: { label: string; value: string }[];
   };
   materialsBom?: { sizes: string[]; rows: MaterialBomRow[] };

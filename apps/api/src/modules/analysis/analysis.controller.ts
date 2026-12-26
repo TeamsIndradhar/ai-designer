@@ -2,6 +2,7 @@ import {
   aiActivitySchema,
   analysisParamsSchema,
   analysisSchema,
+  changePromptDesignRequestSchema,
   chooseFabricSuggestionRequestSchema,
   chooseSketchDesignRequestSchema,
   createAnalysisRequestSchema,
@@ -149,6 +150,34 @@ export class AnalysesController {
     @Body() body: z.output<typeof chooseFabricSuggestionRequestSchema>,
   ) {
     return this.analyses.chooseFabricSuggestion(authzContext(req), analysisId, body);
+  }
+
+  @Post('prompt-change')
+  @Idempotent()
+  @RequirePermission('design.generate', { resource: ANALYSIS })
+  @Endpoint({
+    summary:
+      'From a prompt (ADR-129): another prompt changes one of the pictures drawn so far; every version is kept',
+    tags: ['ai-studio'],
+    params: analysisParamsSchema,
+    body: changePromptDesignRequestSchema,
+    response: analysisSchema,
+    successStatus: 201,
+    errors: [
+      'NOT_FOUND',
+      'PERMISSION_DENIED',
+      'VALIDATION_FAILED',
+      'INVALID_STATE_TRANSITION',
+      'UNSUPPORTED_CAPABILITY',
+      'QUOTA_EXCEEDED',
+    ],
+  })
+  changePromptDesign(
+    @Req() req: Request,
+    @Param('analysisId') analysisId: string,
+    @Body() body: z.output<typeof changePromptDesignRequestSchema>,
+  ) {
+    return this.analyses.changePromptDesign(authzContext(req), analysisId, body);
   }
 
   @Post('design-choice')

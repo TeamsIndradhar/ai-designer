@@ -1,7 +1,12 @@
 import { expect, test } from '@playwright/test';
 
 import { createVerifiedAccount, resetRateLimits } from '../support/accounts.js';
-import { createOrganizationInOnboarding, submitSignIn, sideTab } from '../support/ui.js';
+import {
+  createOrganizationInOnboarding,
+  sideTab,
+  submitSignIn,
+  wholeGarment,
+} from '../support/ui.js';
 
 /**
  * Pattern library (ADR-078): save a part privately and a garment for everyone, find them on the
@@ -21,6 +26,7 @@ test('save, search and reuse garments and parts (ADR-078)', async ({ page }) => 
   await submitSignIn(page, email);
   await createOrganizationInOnboarding(page);
   await page.getByRole('link', { name: 'Projects' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
   await page.getByRole('button', { name: 'New project' }).first().click();
   await page.getByRole('dialog', { name: 'New project' }).getByLabel('Name').fill('Library work');
   await page.getByRole('button', { name: 'Create project' }).click();
@@ -28,8 +34,8 @@ test('save, search and reuse garments and parts (ADR-078)', async ({ page }) => 
   await page.getByRole('link', { name: 'New design with AI' }).first().click();
 
   // A shirt from garment blocks.
-  await page.getByTestId('start-blocks').click();
-  await page.getByTestId('garment-library-standard').click();
+  await page.getByTestId('start-library').click();
+  await page.getByTestId('library-from-standard').click();
   await page.getByTestId('block-start').getByLabel('Design name').fill('Oxford');
   await page.getByTestId('block-start').getByTestId('block-create').click();
   await expect(page.getByTestId('pattern-workspace')).toBeVisible({ timeout: 30_000 });
@@ -51,7 +57,7 @@ test('save, search and reuse garments and parts (ADR-078)', async ({ page }) => 
   ).toContainText('Only you');
 
   // Save the whole garment for everyone in the organization.
-  await sideTab(page, 'library').click();
+  await wholeGarment(page);
   await library.getByTestId('library-save-garment').click();
   dialog = page.getByTestId('save-to-library');
   await dialog.getByLabel('Name').fill('Oxford shirt');
@@ -59,18 +65,26 @@ test('save, search and reuse garments and parts (ADR-078)', async ({ page }) => 
   await dialog.getByTestId('save-to-library-go').click();
   await expect(page.getByText('Saved “Oxford shirt” to the library')).toBeVisible();
 
-  // Library page: search, filters.
+  // Component library: the saved part; saved pattern library: the garment, as an outfit (ADR-129).
   await page.goto('/library');
+  await page.getByRole('tab', { name: 'Saved parts' }).click();
   const saved = page.getByTestId('saved-patterns');
-  await expect(saved.getByTestId('saved-item')).toHaveCount(2);
-  await saved.getByLabel('Search the library').fill('house');
   await expect(saved.getByTestId('saved-item')).toHaveCount(1);
   await expect(saved.getByTestId('saved-item')).toContainText('House point collar');
-  await saved.getByLabel('Search the library').fill('');
-  await saved.getByLabel('Kind').click();
-  await page.getByRole('option', { name: 'Garments' }).click();
+  await saved.getByLabel('Search the library').fill('nothing like it');
+  await expect(saved.getByTestId('saved-empty')).toBeVisible();
+  await page.goto('/saved-patterns');
   await expect(saved.getByTestId('saved-item')).toHaveCount(1);
   await expect(saved.getByTestId('saved-item')).toContainText('Organization');
+  await expect(saved.getByTestId('outfit-thumb')).toHaveAttribute('data-kind', 'flat');
+  await saved.getByTestId('saved-view').click();
+  const outfit = page.getByRole('dialog', { name: 'Oxford shirt' });
+  await expect(outfit.getByTestId('flat-front')).toBeVisible();
+  await outfit.getByTestId('outfit-reference').click();
+  await expect(outfit).toContainText('No reference images');
+  await outfit.getByTestId('outfit-pieces').click();
+  await expect(outfit).toContainText('pieces:');
+  await page.keyboard.press('Escape');
 
   // New design from the library: the saved garment's pieces.
   await page.goto('/projects');
@@ -80,6 +94,7 @@ test('save, search and reuse garments and parts (ADR-078)', async ({ page }) => 
   await page.getByTestId('start-library').click();
   const start = page.getByTestId('library-start');
   await start.getByTestId('library-start-item').filter({ hasText: 'Oxford shirt' }).click();
+  await expect(start.getByTestId('outfit-viewer').getByTestId('flat-back')).toBeVisible();
   await start.getByLabel('Design name').fill('Oxford II');
   await start.getByTestId('library-start-create').click();
   await expect(page.getByTestId('pattern-workspace')).toBeVisible({ timeout: 30_000 });

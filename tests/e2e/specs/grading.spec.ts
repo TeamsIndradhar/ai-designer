@@ -35,6 +35,7 @@ test('pattern editor sizes: hand-edited pieces are graded, all sizes on top (ADR
   await submitSignIn(page, email);
   await createOrganizationInOnboarding(page);
   await page.getByRole('link', { name: 'Projects' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
   await page.getByRole('button', { name: 'New project' }).first().click();
   await page.getByRole('dialog', { name: 'New project' }).getByLabel('Name').fill('Grade');
   await page.getByRole('button', { name: 'Create project' }).click();
@@ -96,7 +97,6 @@ test('pattern editor sizes: hand-edited pieces are graded, all sizes on top (ADR
   expect(front1 - back1).toBeLessThan(5);
 
   // All sizes drawn on top, smaller in blue, larger in red.
-  await openCategory(page, 'view');
   await page.getByTestId('toggle-all-sizes').click();
   await expect(page.getByTestId('nested-legend')).toBeVisible();
   const n = await canvas.locator('[data-testid="nested-sizes"] polygon').count();

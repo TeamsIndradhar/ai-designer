@@ -34,6 +34,7 @@ test('pattern editor markings: buttons, drill holes, label, note, topstitch (ADR
   await submitSignIn(page, email);
   await createOrganizationInOnboarding(page);
   await page.getByRole('link', { name: 'Projects' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
   await page.getByRole('button', { name: 'New project' }).first().click();
   await page.getByRole('dialog', { name: 'New project' }).getByLabel('Name').fill('Marks');
   await page.getByRole('button', { name: 'Create project' }).click();

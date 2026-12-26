@@ -54,6 +54,11 @@ const createAnalysisBodySchema = z.object({
   mode: analysisModeSchema.default('images'),
   /** Size chart entry for sketch mode (e.g. `M`, `6y`); default per audience. */
   size: z.string().trim().min(1).max(20).optional(),
+  /**
+   * `prompt` only (ADR-129): draw a picture first and let the user change it prompt by prompt until
+   * it is right. Absent: the sketch is drawn and read in one go.
+   */
+  promptOutput: z.enum(['sketch', 'image']).optional(),
 });
 export const createAnalysisRequestSchema = createAnalysisBodySchema.superRefine((body, ctx) => {
   if (body.mode === 'prompt') {
@@ -112,6 +117,16 @@ export const chooseSketchDesignRequestSchema = z.object({
   provider: aiProviderNameSchema.optional(),
 });
 export type ChooseSketchDesignRequest = z.input<typeof chooseSketchDesignRequestSchema>;
+
+/** From a prompt (ADR-129): another prompt that changes one of the pictures drawn so far. */
+export const changePromptDesignRequestSchema = z.object({
+  prompt: z.string().trim().min(1, { message: 'Say what to change' }).max(1000),
+  /** Index in the analysis' `result.versions` to change; default the newest. */
+  from: z.number().int().min(0).max(99).optional(),
+  /** Draw it as a line sketch or a photo-like picture; default as before. */
+  output: z.enum(['sketch', 'image']).optional(),
+});
+export type ChangePromptDesignRequest = z.input<typeof changePromptDesignRequestSchema>;
 
 export const createDesignFromAnalysisRequestSchema = z.object({
   name: z.string().trim().min(1, { message: 'Enter a name' }).max(120),
@@ -172,7 +187,7 @@ export const createTechPackRequestSchema = z.object({
   bodyMeasurements: z.boolean().default(false),
   /** Tech pack that also has sewing instructions, written by an AI text model (ADR-128). */
   sewingInstructions: z.boolean().default(false),
-  /** The model that writes them; absent = the organization's default. Costs never go to a model. */
+  /** The model that writes them (also for `details`); absent = the organization's default. Costs never go to a model. */
   model: z
     .object({ provider: aiProviderNameSchema, model: z.string().trim().min(1).max(200) })
     .optional(),
@@ -180,6 +195,12 @@ export const createTechPackRequestSchema = z.object({
   toBeSpecified: z.array(z.string().trim().min(1).max(80)).max(20).default([]),
   /** R7: the cover image — the tech pack's look, or the coloured flat when there is none. */
   cover: z.enum(['look', 'flat']).default('look'),
+  /**
+   * A cover with the look (ADR-130), in the design's chosen style (on a model or a line sketch):
+   * `never` uses a finished look only; `if_needed` draws one (one AI image, and one reading per
+   * new fabric) when no finished look shows this design as it is now; `always` draws a new one.
+   */
+  drawLook: z.enum(['never', 'if_needed', 'always']).default('never'),
   provider: aiProviderNameSchema.optional(),
   /** Generate the mannequin and model images (more AI calls). Superseded by `images`. */
   modelImages: z.boolean().default(true),

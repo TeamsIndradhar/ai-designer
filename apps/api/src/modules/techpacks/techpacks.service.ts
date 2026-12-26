@@ -127,7 +127,13 @@ export class TechPacksService implements OnModuleInit {
     const provider = !kind
       ? await this.ai.preflight(ctx, body.provider, expectedCalls(body), ['techpack_documentation'])
       : kind === 'details'
-        ? await this.ai.preflight(ctx, body.provider, 1, ['techpack_documentation'])
+        ? await this.ai.preflight(
+            ctx,
+            body.model?.provider ?? body.provider,
+            1,
+            ['techpack_documentation'],
+            body.model,
+          )
         : kind === 'techpack' && body.sewingInstructions
           ? await this.ai.preflight(
               ctx,
@@ -139,13 +145,50 @@ export class TechPacksService implements OnModuleInit {
           : await this.ai.preflight(ctx, body.provider, 0, []);
     const look =
       kind === 'techpack' && body.cover === 'look'
-        ? await this.looks.techPackLook(ctx, designId)
+        ? body.drawLook === 'always'
+          ? null
+          : await this.looks.techPackLook(ctx, designId, state, {
+              anyLook: body.drawLook === 'never',
+            })
         : null;
+    // No finished look shows this design: the tech pack's job draws one (ADR-130).
+    // Without an image model or allowance the tech pack is still made, with the flat and the reason.
+    let drawWith: Awaited<ReturnType<LooksService['preflightTechPackLook']>> | null = null;
+    let coverNote: string | null = null;
+    if (
+      kind === 'techpack' &&
+      body.cover === 'look' &&
+      body.drawLook !== 'never' &&
+      !look &&
+      state.patternPieces?.length
+    )
+      try {
+        drawWith = await this.looks.preflightTechPackLook(
+          ctx,
+          state,
+          body.sewingInstructions ? 1 : 0,
+        );
+      } catch (e) {
+        if (
+          !(e instanceof AppError) ||
+          !['UNSUPPORTED_CAPABILITY', 'QUOTA_EXCEEDED'].includes(e.code)
+        )
+          throw e;
+        coverNote = `The picture could not be drawn: ${e.message}`;
+      }
     const designer = kind
       ? ((await this.accounts.getProfiles([ctx.userId])).get(ctx.userId)?.displayName ?? null)
       : null;
     const row = await this.prisma.$transaction(async (tx) => {
       const id = newId();
+      const drawn = drawWith
+        ? await this.looks.addForTechPack(tx, ctx, {
+            designId,
+            revisionId: revision.id,
+            state,
+            provider: drawWith,
+          })
+        : null;
       await tx.techPack.create({
         data: {
           id,
@@ -172,11 +215,21 @@ export class TechPacksService implements OnModuleInit {
                   costing: body.costing,
                   bodyMeasurements: body.bodyMeasurements,
                   sewingInstructions: kind === 'techpack' && body.sewingInstructions,
-                  ...(body.sewingInstructions && body.model ? { model: body.model } : {}),
+                  ...((body.sewingInstructions || kind === 'details') && body.model
+                    ? { model: body.model }
+                    : {}),
                   toBeSpecified: body.toBeSpecified,
                   cover: look
-                    ? { lookId: look.id, lookDisplayId: look.displayId, assetId: look.assetId }
-                    : null,
+                    ? {
+                        lookId: look.id,
+                        lookDisplayId: look.displayId,
+                        assetId: look.assetId,
+                        ...(look.note ? { note: look.note } : {}),
+                      }
+                    : drawn
+                      ? { lookId: drawn.id, lookDisplayId: drawn.displayId, assetId: null }
+                      : null,
+                  ...(coverNote ? { coverNote } : {}),
                   designerName: designer,
                 }
               : {}),
@@ -308,6 +361,10 @@ export class TechPacksService implements OnModuleInit {
       throw new AppError('INVALID_STATE_TRANSITION', 'The AI is not working on this');
     const result = await this.activityOf.stop(ctx.organizationId, row.jobId);
     await this.prisma.$transaction(async (tx) => {
+      const cover = (row.options as { cover?: { lookId: string; assetId: string | null } | null })
+        .cover;
+      if (result === 'stopped' && cover && !cover.assetId)
+        await this.looks.stopForTechPack(tx, ctx.organizationId, cover.lookId);
       if (result === 'stopped')
         await tx.techPack.updateMany({
           where: { id: row.id, status: { in: ['queued', 'running'] } },

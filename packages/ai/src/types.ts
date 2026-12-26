@@ -28,6 +28,8 @@ export type AiTask =
   | 'image_line_sketch'
   /** A suggested garment drawn in the uploaded fabric (ADR-066). */
   | 'image_fabric_design'
+  /** The garment of a prompt as a photo-like picture, or a changed version of it (ADR-129). */
+  | 'image_prompt_design'
   /** Fabric reading and garment suggestions (ADR-066). */
   | 'fabric_suggest'
   /** Sketch markups on pattern pieces → changed pieces (ADR-082). */

@@ -30,12 +30,15 @@ const phaseText: Record<UploadItem['phase'], string> = {
 export function UploadDropzone({
   orgId,
   assetType,
+  projectId,
   hint,
   disabled,
   onSettled,
 }: {
   orgId: string;
   assetType: AssetType;
+  /** The project the files belong to (its Sources tab lists them). */
+  projectId?: string;
   hint?: string;
   disabled?: boolean;
   onSettled?: (asset: Asset) => void;
@@ -45,6 +48,7 @@ export function UploadDropzone({
   const [over, setOver] = useState(false);
   const { items, upload, clearFinished } = useUpload(orgId, {
     assetType,
+    ...(projectId ? { projectId } : {}),
     ...(onSettled ? { onSettled } : {}),
   });
 
