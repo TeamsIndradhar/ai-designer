@@ -1,5 +1,11 @@
-import { outlineBounds, type PatternPiece, type PatternPoint } from '@ai-designer/garment-model';
+import {
+  outlineBounds,
+  type PatternPiece,
+  type PatternPoint,
+  type Trim,
+} from '@ai-designer/garment-model';
 
+import { pieceTrimDecor, trimPrimsSvg } from './cad/trim.js';
 import { cutOutline } from './cut.js';
 
 /** Pure SVG helpers for pattern pieces (editor pattern view, tech pack). Units: mm. */
@@ -137,7 +143,13 @@ export const PATTERN_DEFS =
 /** A full pattern sheet as a standalone SVG (mm units, white background). */
 export function patternSheetSvg(
   pieces: readonly PatternPiece[],
-  opts: { maxWidth?: number; highlight?: ReadonlySet<string>; title?: string } = {},
+  opts: {
+    maxWidth?: number;
+    highlight?: ReadonlySet<string>;
+    title?: string;
+    /** Trims drawn on their pieces (ADR-084). */
+    trims?: readonly Trim[];
+  } = {},
 ): string {
   const { placed, width, height } = layoutPieces(
     pieces,
@@ -150,7 +162,12 @@ export function patternSheetSvg(
   const body = placed
     .map(
       (p) =>
-        `<g transform="translate(${f(p.dx + pad)} ${f(p.dy + pad + top)})" data-piece-id="${p.piece.pieceId}">${pieceMarkup(p.piece, { highlight: opts.highlight?.has(p.piece.componentId) ?? false })}</g>`,
+        `<g transform="translate(${f(p.dx + pad)} ${f(p.dy + pad + top)})" data-piece-id="${p.piece.pieceId}">${pieceMarkup(p.piece, { highlight: opts.highlight?.has(p.piece.componentId) ?? false })}${(
+          opts.trims ?? []
+        )
+          .filter((t) => t.pieceId === p.piece.pieceId)
+          .map((t) => `<g data-trim="${t.kind}">${trimPrimsSvg(pieceTrimDecor(p.piece, t))}</g>`)
+          .join('')}</g>`,
     )
     .join('');
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${f(W)} ${f(H)}" width="${f(W)}" height="${f(H)}">${PATTERN_DEFS}<rect width="100%" height="100%" fill="#ffffff"/>${opts.title ? `<text x="${pad}" y="40" font-size="24" font-family="sans-serif" fill="#111827">${esc(opts.title)}</text>` : ''}${body}</svg>`;

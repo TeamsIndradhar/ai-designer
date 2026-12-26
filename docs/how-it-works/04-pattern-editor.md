@@ -43,6 +43,24 @@ sequenceDiagram
 - **Undo/redo** send `revert_operation` to the server (history is server operations, not local
   snapshots). Several quick changes with the same group (a drag, a typing burst) undo as one step.
 - Only one writer at a time: if someone else changed the working copy you get a conflict dialog.
+- **Undo survives a reload** (ADR-094): each change is stored with the name the editor gave it, and
+  when the editor opens it rebuilds your undo steps since the last commit from the server's log
+  ("History restored after reload" in Messages). Redo starts empty after a reload.
+
+### Three ways to keep work safe (ADR-094)
+
+| Safety     | What                                                                                                                                                                            |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Undo       | steps of your own changes — this session and after a reload                                                                                                                     |
+| Save point | **Ctrl+S**: a snapshot of the working copy, named after the time and your last changes (or your own name). Kept until deleted; listed in **History → Save points** for the team |
+| Commit     | an immutable revision (approvals, tech packs)                                                                                                                                   |
+
+The editor also makes **automatic** save points (switch in the Save points list): before an AI
+sketch change is accepted, before a revision or a save point is restored, every 10 minutes of
+editing, and when you leave the editor tab with changes. The newest 30 automatic ones are kept.
+**Restore** keeps the current state as a save point first and is one undo step; **Compare** says
+which pieces, marks, trims or parts differ from now. Where: `apps/web/src/features/editor/save-points/`,
+API `designs/save-points.*` (table `working_copy_checkpoints`) and the restore in the operations module.
 
 ## Two ways to change patterns
 
@@ -52,6 +70,12 @@ sequenceDiagram
 | **Style tab**: every option of every garment; add/remove garments of a set                                      | exact seam length, per-seam allowance, cut quantity                                                     |
 | → the engine drafts **all** pieces again (`useRedraft` → `draftPattern` → `draftToState` → `set_pattern_draft`) | → only that piece changes (`replace_pattern_pieces`); it becomes **edited** (`source: user`)            |
 | Hand-edited pieces are kept (banner: _Redraft them from the measurements_)                                      | A per-seam allowance change does not mark the piece edited                                              |
+
+**Keep as a recipe step** (G5, ADR-111): after a cut along a line, a cut-away / added area, a dart
+move or split, added fullness, an extension or a join on a piece that was drafted and not yet
+edited, a bar above the canvas asks _keep it as a recipe step?_. Keeping it adds the step to the
+garment's recipe (points tied to seams and landmarks) and redrafts those pieces from it — the change
+then follows every size and style change. A step that would not replay is refused with the reason.
 
 ## The CAD canvas (`features/patterns/cad/`)
 
@@ -208,6 +232,31 @@ sequenceDiagram
     Select tool, hovering a piece names its part (_Collar · click for styles_); a click opens the
     styles as small drafted drawings; hovering one previews it on the pattern, clicking redrafts the
     garment with it. Parts are recognised from the drafting template, not by AI.
+  - **Library tab and page** (ADR-077): the left panel has _Pieces_ and _Library_. The library lists
+    every part the garment can have (also ones it has not got yet) with its styles; each style says
+    what else it changes (`partEffects`: “Also adds Front facing; reshapes Front”), because parts
+    depend on each other and the garment is redrafted as a whole. The app's Library page shows the
+    same catalogue for any garment.
+  - **Saved patterns** (ADR-078, `docs/architecture/pattern-library.md`): _Save this garment… /
+    Save this collar…_ keeps the pieces exactly as they are — only for you, or for everyone in the
+    organization (design leads). Every AI-generated pattern is saved automatically. The Library tab
+    lists saved garments and saved versions of each part with _Use_ (style taken over, garment
+    redrafted, saved pieces put in and graded to the size); New design → _From the library_ starts
+    from a saved garment; the Library page searches and filters everything.
+  - **Flat ↔ editor**: the selected piece's part lights up in the garment flat; clicking a part of
+    the flat selects its piece, scrolls to it and opens its styles.
+  - **Colours, prints and fabrics** (ADR-079): the Library tab starts with _Colour & print_ for the
+    whole garment, and every part has a _Colour & print_ tab next to its styles (a white collar on a
+    floral dress, navy sleeves). Pick a palette colour or any colour (with a name like “Pantone
+    19-4024”), a print (stripes, checks, dots, floral, geometric, animal, camouflage — colours, size in
+    mm, direction) and a fabric (name, and an uploaded picture). Stored in the pattern spec
+    (`patternSpec.surface`), so it is part of revisions and saved library items; changing a colour
+    never redrafts the pieces. The garment flat is painted with it (prints at real scale).
+  - **Design wizard** (ADR-079, `features/studio/design-wizard.tsx`): no AI, one question at a
+    time — who (woman, man, girl, boy + size) → garment (top, bottom, dress, jacket, one-piece, set)
+    → each part (collar, front, sleeve, cuff, pockets…) with its styles drawn → colours → review, with
+    the painted flat beside it. From New design → _Design wizard_, and in the editor (header
+    _Wizard_ button, prefilled from the design; applying redrafts as one undoable change).
   - **Right-click menu** (`cad/context-menu.tsx`): offers what fits the point, dart, seam, piece or
     empty canvas under the cursor (styles, rotate, flip, notch, dart, facing, buttons, drill…).
   - **Print on A4**: View & output → _Print on A4…_ — choose pieces, paper and orientation; prints
@@ -220,26 +269,104 @@ sequenceDiagram
   ruffles sit on their seams, patch pockets on their placement marks, buttons, zips, darts and pleat
   lines where the pieces put them. Collars and stands, hoods, lapels (turned back on the roll line),
   button and sleeve plackets and the kangaroo pocket are drawn round the neckline / on their marks
-  from their measurements (ADR-075, `flat/details.ts`); pockets, cuffs and plackets get topstitching. It redraws on every change. Front/Back/Both, one flat per garment
+  from their measurements (ADR-075, `flat/details.ts`); pockets, cuffs and plackets get topstitching.
+  Trousers, shorts, jumpsuits and dungarees (ADR-076, `flat/legs.ts`): seat and legs from both leg
+  pieces (leg opening exact), fly, waistband with belt loops, back/welt/cargo pockets, bib and straps. It redraws on every change. Front/Back/Both, one flat per garment
   on _All garments_, SVG download; pieces it cannot draw yet (trousers, shorts, dungarees, ties…) are listed
-  under it, never guessed. Hide/show: View & output → _Garment flat_.
+  under it, never guessed (today every drafted garment is fully drawn). Hide/show: View & output → _Garment flat_.
+
+- **Sketch & AI** (ADR-082, `cad/sketch-tools.tsx`, `editor/patterns/sketch-panel.tsx`). Seven tools to
+  mark changes on the pattern: _Pencil_ (freehand), _Point pencil_ (R6, ADR-095; mouse and suggestions ADR-099: click the points the
+  line must pass through — only numbered points are shown; a double-click finishes and the
+  shape is worked out for you: straight where the points line up, an arc or a smooth curve
+  elsewhere, sharp at corners, named V / U-scoop / S-curve / arc. A right-click removes the last
+  point, a double right-click deletes the shape. Afterwards drag points to reshape, click the line to
+  add one, re-order them in the card (Earlier / Later / Reverse), Alt-click to remove one, set a point
+  to corner or smooth, switch the reading Fitted · Straight lines · Smooth curve; suggestions to
+  improve the shape (points out of order, too close, ends almost meeting, a wobble, nearly a corner,
+  nearly symmetric) appear in Messages with an Apply button. Point to point and Curve marks keep
+  left-click to add, double-click the line to add a point, and the same point editing), _Point to point_ (straight segments; snaps to seam
+  corners and notches, Shift = 45°, live lengths), _Curve_, _Area_ (lasso; intent change / remove /
+  add / fill colour), _Note_ and _Eraser_. Tip size, ink and fill colour are in the options strip. Marks
+  are kept in the design (`markups`, op `set_markups`, undoable) and never change a piece by
+  themselves. An area across a piece outline offers _Remove it now_ / _Add it now_ (no AI). The
+  **Sketch** tab (left) lists the marks with their intent and words, a note for all marks, and two
+  buttons: _Apply as drawn_ (geometry only, no AI) and _Apply changes with AI_ — an explicit, metered
+  job (`pattern_edits`, worker `pattern-edit.ts`) whose answer is previewed (green dashed outlines)
+  and then accepted or discarded. Accepting changes the pieces and removes the marks it used in one
+  undo step.
+- **Pairs, symmetry and relativity** (ADR-086, `pattern-model/src/cad/linked.ts`). A pencil area
+  on a piece says what the piece stands for: _Both sleeves — one pattern, cut as a mirrored pair_
+  (default), or _Only the left / right sleeve_, which splits the pair into a Left and a Right
+  sleeve (each cut once; the flat then draws two different sleeves). Pieces cut on the fold are
+  always symmetric. _Same change on_ applies the area to the matching piece (front ↔ back, the
+  other sleeve). After any edit the editor lists every joined piece whose seam relation changed —
+  the back after the front's side seam, the cuff or band after the sleeve hem — with the length it
+  would get, and updates the ticked ones in one step. A trim on a seam offers the same trim on the
+  matching seams (back hem after front hem, other hems, necklines, collar and cuff edges). The
+  garment flat draws the sleeve's real hem, so a V or curved hem shows there and in the tech pack.
+  ADR-087: shirt fronts and other paired body pieces split too (each side drawn from its own
+  piece); each mark offers _Same on: Back_ (copies it to the matching piece, so Apply as drawn and
+  Apply with AI change both); a cuff or band round a V or curved hem is offered as a **shaped
+  band** (follows the hem, outer + facing, no fold) and the flat draws it along the hem.
+- **Trims** (ADR-083, tool _Trim_ in Sketch & AI, list in the Sketch tab, `pattern-model/src/cad/trim.ts`).
+  Pick a trim (lace edging, lace insert, scalloped edge, picot, piping, bias binding, tape, braid,
+  ric-rac, satin / grosgrain / velvet ribbon, ruffle, fringe, tassels, pom-poms, sequin band), its
+  width and colour, then click a seam — the trim runs along the whole seam and follows it when the
+  piece changes — or click a mark you drew to turn it into the trim. Trims are drawn at their real
+  width on the pieces and on the garment flat, listed with their length in the Sketch tab (kind,
+  width, colour and a description can be changed there) and go into the look prompts and the tech
+  pack (bill of materials in metres, flats, a sewing step). The eraser removes a trim.
+  ADR-084: a ruffle, bias binding or piping can be **cut from the fabric** (ruffles are by
+  default) — the row says which strips to cut, and they appear in the tech pack cutting list,
+  cutting layout and pattern sheet. A bought trim can carry its **supplier, article and price per
+  metre**; _Save to library_ keeps it (Library → Trims), and the Trim tool's library list attaches
+  it again with all of that. The tech pack prices the trims (metres × price, plus a total).
 
 - **Outputs**: _Print 1:1_ (tiled A4/Letter with a test square) and _DXF_ (for pattern CAD software
   and plotters).
 
-## Side panels
+## The sidebar (one, on the right — owner request S2, ADR-100)
 
-| Tab       | Contents                                                                                                                                                                                                      |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Piece** | name, source, size, seam allowance, cut quantity, transforms, lengthen/widen, point editing, **seam table** (length, intake, SA per seam, fold)                                                               |
-| **Sizes** | garment / for / **size standard** (International, UK, US, EU or an organization size chart) / size; body measurements of every garment of the set (chart value or yours, reset); ease; seam and hem allowance |
-| **Style** | one section per garment with all its options; add/remove set garments                                                                                                                                         |
-| **Fit**   | the seam checks (fits / check / does not fit), per garment in a set                                                                                                                                           |
+> **Since 2026-12-24 (ADR-129):** one set of tabs. **Highlight patterns for editing** lists the pieces;
+> picking one there or on the canvas makes the tabs about that piece, and “Whole garment” lets go of it:
+> Measurement, Fit defects, Edit tool, Component library, Fabric library, Material library, Messages,
+> View changes, Reference notes. Apart from them: Global configuration and Generated output. The tool bar
+> has Arrow for piece selection, Edit tool and Points & curves, then Grid, Seam allowance, Mirror
+> images, All sizes, DXF and Hide sketch. The other tool groups are off (flag `moreTools`); their keys
+> still work. The top bar: Preview look, Final commit, Generate tech pack, Print actual size, Print view
+> (A4), Production order, Product costing, History.
+>
+> From 2026-12-22 (ADR-127) until then: always open, in two groups. **Highlighted piece:** Measurement, Fit
+> defects, Edit pattern, Library, Fabric, Materials, View changes. **Whole garment:** Pieces, Global
+> configuration, Fit defects, Edit pattern, Library, Fabric, Materials, Generated output, Messages,
+> Reference. There is no bottom bar: history is in the top bar, the last change is named on Undo, and
+> findings show in Final commit. Icons on a piece show its fabric and materials (ADR-125).
 
-The right panel's other tabs: **Looks** (look previews, below), **History** (revisions — compare,
-inspect, restore), **Changes** (this session's operations; undo/redo), **Checks** (validation
-findings) and **Sketch** (reference images). Left: **pieces grouped by garment, then by part**, with "×2" cut quantity and an _edited_
-badge. Right of the canvas: the **sketch** as reference (toggle in View).
+The toolbar above the canvas shows **Select**, **AI Pencil** (the Sketch & AI tools), **Markings** and
+**Shape & Size**; every other tool group is under **More tools ▾**. There is no left panel: all tabs
+are in one sidebar on the right, as small bordered tabs that wrap onto two or three rows.
+
+With a piece selected, the top of the sidebar offers **Edit through measurements** (opens Measure)
+and **Change through library** (opens Library on that part) — nothing opens as a pop-up; a click on
+a piece only selects it.
+
+| Tab                                                 | Contents                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Pieces**                                          | pieces grouped by garment, then by part, with "×2" cut quantity and an _edited_ badge                                                                                                                                                                                                                                                                                                                                                      |
+| **Measure**                                         | (R4 ADR-096 + S2) top: every measurement of the selected piece — width, length along the grain, area; edges (length, slant, curve depth, angle to the grain); corner angles; darts, pleats, notches, buttons; seam partners. Type a value and the piece changes as little as it can; padlocks keep values. Below: name, size, seam allowance, cut quantity, transforms, the seam table, and Lengthen / Widen / Scale / Size by measurement |
+| **Sizes**                                           | garment / for / size standard / size; body measurements; **Save as…** (ADR-080); ease; allowances                                                                                                                                                                                                                                                                                                                                          |
+| **Style**                                           | one section per garment with all its options and its **Layers** (G6: underskirt, overskirt, cape, ruching — fabric, shape, opening, length), its **Bows and flowers** (kind, piece, place, size) and its **Recipe** (G5: steps in order — accept AI-proposed ones, move up / down, remove); add/remove set garments; dupatta / saree (G4)                                                                                                  |
+| **Fit**                                             | the seam checks (fits / check / does not fit); the tab shows how many need attention                                                                                                                                                                                                                                                                                                                                                       |
+| **Library**                                         | the part library (ADR-077)                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| **Sketch**                                          | the sketch marks (ADR-082)                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| **Configuration**                                   | (S5) model; one fabric or one per part; buttons, zip and the zip's length; specifications in words; **production quantity per size**; what is still missing; **Generate preview look** and **Generate tech pack** in one click with these settings (also at the top of the Generate menu)                                                                                                                                                  |
+| **Materials**                                       | fabrics, buttons, zips, labels… (ADR-097). Adding one opens a small card: name, picture and — for a fabric — the parts it goes on; for buttons / a zip, whether the garment uses them                                                                                                                                                                                                                                                      |
+| **Looks**, **Messages**, **History**, **Reference** | look previews, questions and notes, revisions, the reference images                                                                                                                                                                                                                                                                                                                                                                        |
+
+Before ADR-127, this session's operations (undo/redo) and the validation findings were in the bottom bar
+(**Operations**, **Validation**). Right of the canvas: the **newest preview look** (arrows step through
+the others) above the **sketch** as reference (toggle in View).
 
 ## Look preview (ADR-064)
 
@@ -249,6 +376,14 @@ appear:
 
 - **On a model** — the whole outfit worn by a real fashion model (woman, man, girl or boy from the
   design's audience; never a dummy). Views: front, back, left side, right side.
+  On a model the dialog then asks, step by step (R5, ADR-097): **1 Model** (suggested from the
+  audience, changeable), **2 Fabrics** — one fabric for everything, or a fabric per part group
+  (front, back, sleeves, collar, cuffs, pockets…; "All like the front", "Cuffs like the sleeves"),
+  picked from the **Materials** tab or added from a picture right there — and **3 Closures**, only
+  when the pattern has buttons or a zip ("Which buttons?"). These choices are saved into the design
+  (part colours + materials) before the look is drawn, and sent to the AI with their pictures.
+  The newest finished look is the one the tech pack uses, unless another is chosen with
+  **Use in the tech pack**.
 - **Line sketch** — a flat technical drawing of the garment on its own: no model, no dummy, no
   hanger. Views: front and back. A set is drawn **garment by garment** — a shirt + shorts set gives a
   shirt front, shirt back, shorts front and shorts back, each with only that garment's pieces.
@@ -265,8 +400,10 @@ line sketch of a set it is views × garments). Add an optional note ("longer sle
   other views match. The **original sketch, reference photos and the AI's reading of them are never
   sent**: the designer edits the patterns, so the look shows what the edited pieces make — it can
   look quite different from the sketch the design started from.
-- Colour is not part of the patterns: on a model the garment is in a plain neutral off-white fabric;
-  a line sketch is **black lines only** (no colour, fill, print or shading).
+- On a model the garment wears the design's **colours, prints and fabrics** (ADR-079): the flat
+  drawn from the patterns in its colours and the fabric pictures are passed too (the shape still
+  comes from the pattern sheet); with no colours set it is a plain neutral off-white. A line sketch
+  is **black lines only** (no colour, fill, print or shading).
 - Views appear in the **Looks** tab one by one as they are drawn (one AI image call per drawing,
   counted in the daily allowance; the preflight checks exactly that number). A view that fails shows why; the others still run.
 - Every look stays in the list, newest first, with its kind (_on a model_ / _line sketch_), its
@@ -287,3 +424,31 @@ line sketch of a set it is views × garments). Add an optional note ("longer sle
 - **Create tech pack** (header button): if there are uncommitted changes it offers to commit them as
   the next revision first, then starts the tech pack job for that revision (page 5).
 - Steps bar in the header: _✓ Sketch › Patterns › Tech pack_.
+
+## Layout and readability (ADR-091)
+
+New designs open with the pieces laid out by garment: big pieces (fronts, backs, sleeves) first,
+then medium and small parts, with room around each piece for its dimensions. The first view keeps
+the pieces large enough to read (scroll for the rest); **Fit** shows everything. When a piece is
+small on screen only its name is shown; zoom in for its dimensions. **Arrange → Tidy layout** lays
+an existing design out again (one undo step). The Garment flat panel is switched off for now, and
+"Print on A4" is now called **Actual Size Print**.
+
+## Pattern overview on A4 (ADR-092)
+
+**View & output → Pattern overview (A4)…** prints every piece of the garment (or of the whole
+design) scaled down on one to three A4 sheets, all at one round scale (1:4, 1:6, 1:8…). Each piece
+shows its name, how many to cut and its size; the seams show their lengths. A 10 cm bar on every
+sheet lets you measure the print with a ruler. **Actual Size Print** is still there for full-size
+sheets to tape together.
+
+## Messages panel (ADR-093)
+
+Questions and notes from the editor are listed in the right panel's **Messages** tab instead of
+popping up over the canvas; the tab shows how many are still open. When a change makes a joined
+piece stop fitting (a longer front side seam, a reshaped sleeve hem), a question lists the pieces
+that should follow — tick them and **Update**, or **Keep as is**. Messages are saved with the
+design, so a reload shows the same list, and **All** shows the resolved, dismissed and undone ones.
+Undo is tied in: undoing the change that raised a message withdraws it, undoing the answer opens
+the question again, and redo puts things back. Where: `apps/web/src/features/editor/messages/`
+and the API module `apps/api/src/modules/editor-messages/` (table `editor_messages`).

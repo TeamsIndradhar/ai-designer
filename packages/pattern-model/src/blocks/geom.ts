@@ -147,6 +147,10 @@ export interface DraftPiece {
   inputs: Record<string, number>;
   /** Seam allowance per edge where it differs (elastic casings, turn-ups…), mm. */
   allowances?: Record<string, number>;
+  /** G5: a part cut from a drafted piece by a recipe step (its seams count with that piece). */
+  partOf?: string;
+  /** G6: pieces that are approximate by nature (drapes, sculptural trims) start as needs_review. */
+  status?: 'needs_review';
 }
 
 export function piece(
@@ -170,6 +174,8 @@ export function piece(
     notes: extra.notes ?? [],
     inputs: extra.inputs ?? {},
     ...(extra.allowances ? { allowances: extra.allowances } : {}),
+    ...(extra.partOf ? { partOf: extra.partOf } : {}),
+    ...(extra.status ? { status: extra.status } : {}),
   };
 }
 
@@ -225,7 +231,7 @@ export function solve(f: (x: number) => number, target: number, lo: number, hi: 
   return (a + b) / 2;
 }
 
-type Shape = { outline: P[]; edges: PatternEdge[] };
+export type Shape = { outline: P[]; edges: PatternEdge[] };
 
 /** Edge name of every outline segment i → i+1 (null when unnamed). */
 export function segmentNames(shape: Shape): (string | null)[] {
@@ -339,4 +345,137 @@ export function rect(
     .line(names[1], P(w, h))
     .line(names[2], P(0, h))
     .close(names[3]);
+}
+
+/**
+ * Cuts a shape along a top line y = `top(x)` (G3, ADR-105) and keeps the part below it (y ≥ top).
+ * The new edge follows the line and is named `cutName`; other edges keep their names and intakes.
+ * Used for strapless, sweetheart, off-shoulder and halter bodices and for top-line facings.
+ */
+export function clipBelow(shape: Shape, top: (x: number) => number, cutName: string): Shape {
+  const names = segmentNames(shape);
+  const intake: Record<string, number> = {};
+  for (const e of shape.edges) intake[e.name] = (intake[e.name] ?? 0) + e.intakeMm;
+  const n = shape.outline.length;
+  const inside = (p: P) => p.y >= top(p.x) - 1e-6;
+  const g = (a: P, b: P, t: number) => {
+    const q = lerp(a, b, t);
+    return q.y - top(q.x);
+  };
+  const cross = (a: P, b: P) => {
+    let lo = 0;
+    let hi = 1;
+    const sa = g(a, b, 0) >= 0;
+    for (let k = 0; k < 40; k++) {
+      const mid = (lo + hi) / 2;
+      if (g(a, b, mid) >= 0 === sa) lo = mid;
+      else hi = mid;
+    }
+    return lerp(a, b, (lo + hi) / 2);
+  };
+  // The line between two crossing points, sampled every ~8 mm.
+  const along = (from: P, to: P) => {
+    const steps = Math.max(1, Math.ceil(Math.abs(to.x - from.x) / 8));
+    const out: P[] = [];
+    for (let i = 1; i < steps; i++) {
+      const x = from.x + ((to.x - from.x) * i) / steps;
+      out.push(P(x, top(x)));
+    }
+    return out;
+  };
+  // Start from a kept point so every exit is followed by an entry.
+  const start = shape.outline.findIndex(inside);
+  if (start < 0) return { outline: [], edges: [] };
+  const pts: P[] = [];
+  const segs: string[] = [];
+  let exitAt: P | null = null;
+  for (let k = 0; k < n; k++) {
+    const i = (start + k) % n;
+    const a = shape.outline[i]!;
+    const b = shape.outline[(i + 1) % n]!;
+    const name = names[i] ?? 'edge';
+    const ia = inside(a);
+    const ib = inside(b);
+    if (ia) {
+      pts.push(a);
+      segs.push(name);
+    }
+    if (ia && !ib) {
+      exitAt = cross(a, b);
+      pts.push(exitAt);
+      segs.push(cutName);
+    } else if (!ia && ib) {
+      const entry = cross(a, b);
+      for (const q of exitAt ? along(exitAt, entry) : []) {
+        pts.push(q);
+        segs.push(cutName);
+      }
+      pts.push(entry);
+      segs.push(name);
+      exitAt = null;
+    }
+  }
+  // Drop near-duplicate points (keeping the name of the segment that starts there).
+  const outPts: P[] = [];
+  const outSegs: string[] = [];
+  for (let i = 0; i < pts.length; i++) {
+    if (outPts.length && dist(outPts[outPts.length - 1]!, pts[i]!) < 0.05) {
+      outSegs[outSegs.length - 1] = segs[i]!;
+      continue;
+    }
+    outPts.push(pts[i]!);
+    outSegs.push(segs[i]!);
+  }
+  return shapeFromSegments(outPts, outSegs, intake);
+}
+
+/** A top line through points (x ascending), linear between them and flat beyond the ends. */
+export function lineThrough(pts: readonly P[]): (x: number) => number {
+  const s = [...pts].sort((a, b) => a.x - b.x);
+  return (x) => {
+    if (x <= s[0]!.x) return s[0]!.y;
+    for (let i = 1; i < s.length; i++)
+      if (x <= s[i]!.x) {
+        const a = s[i - 1]!;
+        const b = s[i]!;
+        return a.y + ((b.y - a.y) * (x - a.x)) / Math.max(1e-9, b.x - a.x);
+      }
+    return s[s.length - 1]!.y;
+  };
+}
+
+/**
+ * A half piece drawn whole (G3 part 2, one-shoulder): mirrored across x = 0 along its fold edge.
+ * The half that keeps the original edge names is chosen by `keep` (`original`: x ≥ 0, else the
+ * mirrored half); the other half's edges get the suffix `_m`. The fold edge disappears.
+ */
+export function unfoldShape(shape: Shape, fold: string, keep: 'original' | 'mirrored'): Shape {
+  const e = shape.edges.find((x) => x.name === fold);
+  if (!e) return shape;
+  const names = segmentNames(shape);
+  const n = shape.outline.length;
+  // Walk from the fold edge's end round to its start: the open half outline (both ends on x = 0).
+  const half: P[] = [];
+  const segs: string[] = [];
+  for (let i = e.to; ; i = (i + 1) % n) {
+    half.push(shape.outline[i]!);
+    if (i === e.from) break;
+    segs.push(names[i] ?? 'edge');
+  }
+  const mirrored = [...half].reverse().map((q) => P(-q.x, q.y));
+  const mSegs = [...segs].reverse();
+  const tag = (s: string, own: boolean) => (own ? s : `${s}_m`);
+  const pts = [...half, ...mirrored.slice(1, -1)];
+  const allSegs = [
+    ...segs.map((s) => tag(s, keep === 'original')),
+    // the segment from the last original point (on x = 0) to the first mirrored one
+    ...mSegs.map((s) => tag(s, keep === 'mirrored')),
+  ];
+  // The closing segment (mirrored end → original start) is part of the last mirrored edge.
+  const intake: Record<string, number> = {};
+  for (const x of shape.edges) {
+    intake[x.name] = x.intakeMm;
+    intake[`${x.name}_m`] = x.intakeMm;
+  }
+  return shapeFromSegments(pts, allSegs.slice(0, pts.length), intake);
 }

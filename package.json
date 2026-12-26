@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "description": "AI-powered garment design and development platform",
-  "packageManager": "pnpm@10.34.7",
+  "packageManager": "pnpm@12.29.0",
   "engines": {
     "node": ">=22.12.0",
     "pnpm": ">=10.34.0"
@@ -34,6 +34,7 @@
     "db:generate": "pnpm --filter @ai-designer/db prisma:generate",
     "db:migrate:fallback": "node --no-warnings infra/scripts/prisma-wasm-fallback.mjs",
     "logs": "node infra/scripts/logs.mjs",
+    "eval:sketches": "turbo run build --filter=@ai-designer/design-ai... --output-logs=errors-only && node --env-file-if-exists=.env packages/design-ai/scripts/eval-sketches.mjs",
     "api:openapi": "pnpm --filter @ai-designer/api openapi:generate",
     "e2e": "pnpm --filter @ai-designer/e2e e2e",
     "e2e:install": "pnpm --filter @ai-designer/e2e exec playwright install chromium"

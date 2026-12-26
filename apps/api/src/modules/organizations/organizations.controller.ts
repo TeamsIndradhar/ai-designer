@@ -64,7 +64,7 @@ export class OrganizationsController {
   @Patch(':orgId')
   @RequirePermission('organization.update')
   @Endpoint({
-    summary: 'Rename the organization',
+    summary: 'Rename the organization or set its logo',
     tags: ['organizations'],
     params: orgIdParamsSchema,
     body: updateOrganizationRequestSchema,
@@ -75,7 +75,7 @@ export class OrganizationsController {
     @Req() req: Request,
     @Body() body: z.output<typeof updateOrganizationRequestSchema>,
   ): Promise<MyOrganization> {
-    return this.orgs.rename(authzContext(req), body.name);
+    return this.orgs.update(authzContext(req), body);
   }
 
   @Post(':orgId/ownership-transfer')

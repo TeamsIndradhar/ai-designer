@@ -1,7 +1,13 @@
 import { expect, test } from '@playwright/test';
 
 import { createVerifiedAccount, resetRateLimits } from '../support/accounts.js';
-import { createOrganizationInOnboarding, submitSignIn } from '../support/ui.js';
+import {
+  createOrganizationInOnboarding,
+  submitSignIn,
+  zoomFit,
+  sideTab,
+  expectLastChange,
+} from '../support/ui.js';
 
 /**
  * Garment-aware editor (ADR-073): start a three-piece suit from garment blocks (no sketch, no AI),
@@ -24,6 +30,7 @@ test('garment blocks → tabs per garment, part library, right-click menu, print
   await submitSignIn(page, email);
   await createOrganizationInOnboarding(page);
   await page.getByRole('link', { name: 'Projects' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
   await page.getByRole('button', { name: 'New project' }).first().click();
   await page.getByRole('dialog', { name: 'New project' }).getByLabel('Name').fill('Suits');
   await page.getByRole('button', { name: 'Create project' }).click();
@@ -31,7 +38,8 @@ test('garment blocks → tabs per garment, part library, right-click menu, print
   await page.getByRole('link', { name: 'New design with AI' }).first().click();
 
   // 1. From garment blocks: a three-piece suit for men, no sketch.
-  await page.getByTestId('start-blocks').click();
+  await page.getByTestId('start-library').click();
+  await page.getByTestId('library-from-standard').click();
   const start = page.getByTestId('block-start');
   await start.getByTestId('block-set').filter({ hasText: 'Three-piece suit' }).click();
   await expect(start.getByTestId('block-shirt')).toHaveAttribute('aria-pressed', 'true');
@@ -57,11 +65,21 @@ test('garment blocks → tabs per garment, part library, right-click menu, print
   expect(names.some((n) => /collar/i.test(n))).toBe(false);
   await tabs.getByTestId('garment-tab-__all').click();
   await expect.poll(() => pieces.count()).toBeGreaterThan(shirtCount);
+  // Owner request R10: every piece has room around it (no piece over another).
+  const boxes = await canvas.getByTestId('cut-line').evaluateAll((els) =>
+    els.map((e) => {
+      const r = e.getBoundingClientRect();
+      return { x0: r.left, y0: r.top, x1: r.right, y1: r.bottom };
+    }),
+  );
+  for (const [i, a] of boxes.entries())
+    for (const b of boxes.slice(i + 1))
+      expect(a.x1 <= b.x0 || b.x1 <= a.x0 || a.y1 <= b.y0 || b.y1 <= a.y0).toBe(true);
   await tabs.getByTestId('garment-tab-main').click();
   await expect.poll(() => pieces.count()).toBe(shirtCount);
 
   // 3. Part library: click the shirt collar → collar styles → Mandarin.
-  await page.getByTestId('zoom-fit').click();
+  await zoomFit(page);
   const collar = (
     await pieces.evaluateAll((els) => els.map((e) => e.getAttribute('data-piece-name') ?? ''))
   ).find((n) => /collar/i.test(n))!;
@@ -73,15 +91,13 @@ test('garment blocks → tabs per garment, part library, right-click menu, print
   await expect(canvas.getByTestId('part-hover')).toContainText('Collar');
   await page.mouse.down();
   await page.mouse.up();
-  const lib = page.getByTestId('part-library');
-  await expect(lib).toContainText('Collar styles');
-  await expect(lib.getByTestId('part-option').filter({ hasText: 'Shirt collar' })).toHaveAttribute(
-    'aria-selected',
-    'true',
-  );
-  await lib.getByTestId('part-option').filter({ hasText: 'Mandarin' }).click();
-  await expect(lib).toHaveCount(0);
-  await expect(page.getByText('Collar collar: Mandarin').first()).toBeVisible();
+  // S3: selecting a piece offers its measurements or the library, in the sidebar (no pop-up).
+  await expect(page.getByTestId('part-library')).toHaveCount(0);
+  await sideTab(page, 'library').click();
+  const lib = page.getByTestId('pattern-library').getByTestId('library-part-collar');
+  await expect(lib.getByTestId('library-part-toggle')).toHaveAttribute('aria-expanded', 'true');
+  await lib.getByTestId('library-option').filter({ hasText: 'Mandarin' }).click();
+  await expectLastChange(page, 'Collar collar: Mandarin');
 
   // 4. Right-click a piece: a menu for that piece.
   const front = (
@@ -98,7 +114,7 @@ test('garment blocks → tabs per garment, part library, right-click menu, print
   await expect(menu).toContainText('Rotate 90° right');
   await menu.getByTestId('context-item').filter({ hasText: 'Rotate 90° right' }).click();
   await expect(menu).toHaveCount(0);
-  await expect(page.getByText(`Rotate ${front} +90°`).first()).toBeVisible();
+  await expectLastChange(page, `Rotate ${front} +90°`);
   // Right-click empty canvas: canvas actions.
   const box = (await canvas.boundingBox())!;
   await page.mouse.click(box.x + box.width - 10, box.y + box.height - 10, { button: 'right' });
@@ -106,11 +122,24 @@ test('garment blocks → tabs per garment, part library, right-click menu, print
   await page.keyboard.press('Escape');
   await expect(menu).toHaveCount(0);
 
-  // 5. Print on A4: pieces of this garment, sheet count, assembly map.
-  await page.getByTestId('category-view').click();
+  // 5. Actual Size Print: pieces of this garment, sheet count, assembly map.
   await page.getByTestId('print-a4').click();
   const dialog = page.getByTestId('print-dialog');
   await expect(dialog.getByTestId('print-summary')).toContainText('sheets of A4');
   await dialog.getByTestId('print-all').check();
   await expect(dialog.getByTestId('print-summary')).toContainText('assembly map');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+
+  // 6. Pattern overview (owner request R1): the shirt on 1–3 A4 sheets at one scale, with sizes.
+  await page.getByTestId('print-overview').click();
+  const ov = page.getByTestId('overview-dialog');
+  await expect(ov.getByTestId('overview-summary')).toContainText(/[1-3] sheets? of A4/);
+  await expect(ov.getByTestId('overview-summary')).toContainText(/scale 1:\d+/);
+  const popup = page.waitForEvent('popup');
+  await ov.getByTestId('overview-go').click();
+  const doc = await popup;
+  await expect(doc.locator('[data-testid="overview-sheet"]').first()).toBeAttached();
+  await expect(doc.locator('body')).toContainText(/Cut \d/);
+  await expect(doc.locator('body')).toContainText(/\d+\.\d × \d+\.\d cm/);
+  await doc.close();
 });

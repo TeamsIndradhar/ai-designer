@@ -58,8 +58,9 @@ export function draftHood(ctx: Ctx, b: BodiceResult): DraftPiece[] {
 
 /** Separate front facing: follows the lapel for notched collars, a strip for zip fronts. */
 export function draftFrontFacing(ctx: Ctx, b: BodiceResult, front: DraftPiece): DraftPiece {
-  const fw = ctx.kids ? 55 : 75;
   const ext = b.extension;
+  // The facing reaches past the buttons (a double-breasted front overlaps far past CF, G7).
+  const fw = Math.max(ctx.kids ? 55 : 75, ext + (ctx.kids ? 35 : 50));
   const hemY = b.frontHemY;
   if (b.lapel) {
     const neck = b.frontNeckPts; // gorge → HPS
@@ -70,7 +71,7 @@ export function draftFrontFacing(ctx: Ctx, b: BodiceResult, front: DraftPiece): 
     o.line('inner', P(-ext + fw, hemY));
     o.line('hem', P(-ext, hemY));
     o.line('front_edge', P(-ext, b.lapel.breakY));
-    o.line('lapel', b.lapel.point);
+    o.poly('lapel', b.lapel.edge.slice(1));
     o.line('gorge', b.lapel.gorge);
     o.poly('neck', neck.slice(1, -1));
     return piece('front_facing', 'Front facing', o.close('neck'), {
@@ -164,7 +165,7 @@ export function draftLinings(ctx: Ctx, pieces: DraftPiece[]): DraftPiece[] {
     markings: [],
     notches: p.notches,
     notes: [
-      p.template.includes('front')
+      p.template === 'front' || p.template === 'bodice_front'
         ? 'Cut in lining; trim the facing width off the front edge (+ seam allowance)'
         : p.template.includes('back')
           ? 'Cut in lining with a 20 mm ease pleat at CB'
@@ -216,4 +217,160 @@ export function draftSleevePlackets(ctx: Ctx): DraftPiece[] {
 /** Slit length on the sleeve for the placket. */
 export function sleeveSlit(ctx: Ctx): number {
   return ctx.kids ? 90 : 140;
+}
+
+/**
+ * Hip welt (jetted) pockets on tailored fronts (G7, ADR-104): a welt and a pocketing bag per
+ * pocket; the placement mark on the front is the welt line.
+ */
+export function draftJacketWelts(ctx: Ctx): DraftPiece[] {
+  const n = ctx.style.pocketCount > 1 ? 2 : 1;
+  const L =
+    (ctx.kids
+      ? 110
+      : ctx.style.jacketType === 'waistcoat' || ctx.style.jacketType === 'nehru'
+        ? 115
+        : 155) + 20;
+  const welt = ctx.kids
+    ? 10
+    : ctx.style.jacketType === 'waistcoat' || ctx.style.jacketType === 'nehru'
+      ? 12
+      : 15;
+  const depth = ctx.kids
+    ? 120
+    : ctx.style.jacketType === 'waistcoat' || ctx.style.jacketType === 'nehru'
+      ? 130
+      : 180;
+  return [
+    piece('jacket_welt', 'Hip welt', rect(L, welt * 4, ['long', 'end', 'long_b', 'end_b']), {
+      cutQuantity: n,
+      foldLine: { from: P(0, welt * 2), to: P(L, welt * 2) },
+      grainline: { from: P(15, welt), to: P(L - 15, welt) },
+      notes: [`Cut ${n} + interfacing; finished welt ${welt} mm`],
+    }),
+    piece(
+      'welt_bag',
+      'Hip pocket bag',
+      rect(L + 20, depth * 2, ['top', 'side', 'bottom', 'side_b']),
+      {
+        cutQuantity: n,
+        fabricRole: 'lining',
+        foldLine: { from: P(0, depth), to: P(L + 20, depth) },
+        grainline: { from: P(30, 30), to: P(30, depth * 2 - 30) },
+        notes: ['Cut in pocketing; fold at the bottom'],
+      },
+    ),
+  ];
+}
+
+/** Placement of the hip welts on the front: below the waist, centred between CF and side. */
+export function jacketWeltMarks(ctx: Ctx, b: BodiceResult) {
+  const L = ctx.kids
+    ? 110
+    : ctx.style.jacketType === 'waistcoat' || ctx.style.jacketType === 'nehru'
+      ? 115
+      : 155;
+  const waistY = 20 + ctx.m.back_length;
+  const y =
+    ctx.style.jacketType === 'waistcoat' || ctx.style.jacketType === 'nehru'
+      ? Math.min(waistY + (ctx.kids ? 10 : 20), b.frontHemY - (ctx.kids ? 45 : 70))
+      : waistY + (ctx.kids ? 50 : 80);
+  const x = ctx.kids ? 30 : 45;
+  // Waistcoat welts slope a little down towards the side.
+  const slope =
+    ctx.style.jacketType === 'waistcoat' || ctx.style.jacketType === 'nehru'
+      ? ctx.kids
+        ? 8
+        : 14
+      : 0;
+  return [
+    mark(
+      'placement',
+      [P(x, y), P(x + L, y + slope)],
+      ctx.style.pocketCount > 1 ? 'hip welt pocket (both fronts)' : 'hip welt pocket (left front)',
+    ),
+  ];
+}
+
+/** Waistcoat back belt (G7): two straps sewn into the side seams, joined at CB with a buckle. */
+export function draftBackBelt(ctx: Ctx, b: BodiceResult): DraftPiece {
+  const half = Math.round((ctx.m.waist + ctx.ease.waist) / 4);
+  const L = Math.round(half * 0.7);
+  const w = ctx.kids ? 20 : 30;
+  void b;
+  return piece('back_belt', 'Back belt', rect(L, w * 2, ['long', 'end', 'long_b', 'end_b']), {
+    cutQuantity: 2,
+    foldLine: { from: P(0, w), to: P(L, w) },
+    grainline: { from: P(15, w), to: P(L - 15, w) },
+    notes: [
+      'Cut 2 (one strap each side); sew into the side seams at the waist, join at CB with a buckle',
+    ],
+  });
+}
+
+/** Side adjusters on tailored trousers (G7): a tab and buckle each side of the waistband. */
+export function draftSideAdjusters(ctx: Ctx): DraftPiece {
+  const L = ctx.kids ? 70 : 100;
+  const w = ctx.kids ? 22 : 30;
+  return piece(
+    'side_adjuster',
+    'Side adjuster tab',
+    rect(L, w * 2, ['long', 'end', 'long_b', 'end_b']),
+    {
+      cutQuantity: 2,
+      foldLine: { from: P(0, w), to: P(L, w) },
+      grainline: { from: P(15, w), to: P(L - 15, w) },
+      notes: ['Cut 2; one each side, sewn into the side seam at the waistband with a slide buckle'],
+    },
+  );
+}
+
+/**
+ * Straps for strapless / sweetheart tops and ties for a halter (G3, ADR-105). Strap length runs
+ * from the front top line over the shoulder to the back top line (+ 40 mm to adjust); spaghetti
+ * straps are bias tubes, wide straps folded strips.
+ */
+export function draftTopLineExtras(ctx: Ctx, b: BodiceResult): DraftPiece[] {
+  const t = b.topLines;
+  if (!t) return [];
+  const st = ctx.style;
+  if (st.neckline === 'halter') {
+    const L = ctx.kids ? 300 : 450;
+    const w = ctx.kids ? 20 : 25;
+    return [
+      piece('halter_tie', 'Halter tie', rect(L, w * 2 + 10, ['long', 'end', 'long_b', 'end_b']), {
+        cutQuantity: 2,
+        foldLine: { from: P(0, w + 5), to: P(L, w + 5) },
+        grainline: { from: P(20, w), to: P(L - 20, w) },
+        notes: ['Cut 2; fold, stitch and turn; sewn into the top corners, tied behind the neck'],
+        inputs: { length: L },
+      }),
+    ];
+  }
+  if (!st.straps || st.straps === 'none') return [];
+  const xf = Math.max(30, (ctx.m.bust_span / 2) * 0.9);
+  const xb = Math.max(30, (ctx.m.across_back / 2) * 0.6);
+  const L = Math.round(t.front(xf) + t.back(xb) + (ctx.kids ? 20 : 40));
+  const spaghetti = st.straps === 'spaghetti';
+  const w = spaghetti ? (ctx.kids ? 25 : 30) : ctx.kids ? 50 : 70;
+  return [
+    piece(
+      'dress_strap',
+      spaghetti ? 'Spaghetti strap' : 'Strap',
+      rect(L, w, ['long', 'end', 'long_b', 'end_b']),
+      {
+        cutQuantity: 2,
+        grainline: spaghetti
+          ? { from: P(20, w * 0.2), to: P(20 + w * 0.6, w * 0.8) }
+          : { from: P(20, w / 2), to: P(L - 20, w / 2) },
+        notes: [
+          spaghetti
+            ? 'Cut 2 on the bias; sew into a tube and turn (finished about 6 mm)'
+            : 'Cut 2; fold in half lengthwise, stitch and turn (finished about 30 mm)',
+          'Length includes 40 mm to adjust at the fitting',
+        ],
+        inputs: { length: L },
+      },
+    ),
+  ];
 }

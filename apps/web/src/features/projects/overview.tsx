@@ -2,11 +2,11 @@
 
 import { isEditable } from '@ai-designer/contracts';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeftIcon, FileImageIcon } from 'lucide-react';
+import { ArrowLeftIcon } from 'lucide-react';
 import Link from 'next/link';
 
 import { PageHeader } from '@/components/shell/page-header';
-import { EmptyState, ErrorState, LoadingState } from '@/components/states/states';
+import { ErrorState, LoadingState } from '@/components/states/states';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { DesignsTab } from '@/features/designs/designs-tab';
 import { useOrganization } from '@/features/organizations/organization-provider';
@@ -16,9 +16,10 @@ import { AccessTab } from './access-tab';
 import { projectsApi } from './api';
 import { LifecycleActions } from './lifecycle-actions';
 import { MetadataForm } from './metadata-form';
+import { SourcesTab } from './sources-tab';
 import { ProjectStatusBadge } from './status-badge';
 
-/** Project overview: lifecycle actions, details, designs, access; sources arrive later. */
+/** Project overview: lifecycle actions, then designs (open first), access, details and sources. */
 export function ProjectOverview({ projectId }: { projectId: string }) {
   const { active, can } = useOrganization();
   const project = useQuery({
@@ -67,12 +68,12 @@ export function ProjectOverview({ projectId }: { projectId: string }) {
         actions={<LifecycleActions project={p} />}
       />
       <div className="p-6">
-        <Tabs defaultValue="details">
+        <Tabs defaultValue="designs">
           <TabsList>
-            <TabsTrigger value="details">Details</TabsTrigger>
             <TabsTrigger value="designs">Designs</TabsTrigger>
-            <TabsTrigger value="sources">Sources</TabsTrigger>
             {can('project.manage_access') ? <TabsTrigger value="access">Access</TabsTrigger> : null}
+            <TabsTrigger value="details">Details</TabsTrigger>
+            <TabsTrigger value="sources">Sources</TabsTrigger>
           </TabsList>
           <TabsContent value="details" className="pt-4">
             <MetadataForm project={p} />
@@ -81,11 +82,7 @@ export function ProjectOverview({ projectId }: { projectId: string }) {
             <DesignsTab projectId={p.id} editable={isEditable(p.status)} />
           </TabsContent>
           <TabsContent value="sources" className="pt-4">
-            <EmptyState
-              icon={<FileImageIcon />}
-              title="No sources yet"
-              description="Sketches, photos and fabric images for this project arrive with source intake (I26). Files can already be uploaded on the Files page."
-            />
+            <SourcesTab projectId={p.id} />
           </TabsContent>
           {can('project.manage_access') ? (
             <TabsContent value="access" className="pt-4">

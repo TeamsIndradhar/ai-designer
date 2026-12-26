@@ -48,6 +48,18 @@ sequenceDiagram
 
 ## Step 1 — Choose how to start
 
+> **Since 2026-12-24 (ADR-129):** the starting points are a sketch, a garment photo, a fabric, the saved
+> pattern library (finished outfits; standard garments in a second tab), a prompt and a blank canvas.
+> **From a prompt** draws a picture or a line sketch, which is changed prompt by prompt (every version is
+> kept); “Use this” starts the garment photo or the sketch flow with it. An upload is saved in a library
+> only when the question is answered with Yes. A project opens on its designs; Sources lists its
+> uploads and everything generated in it.
+>
+> **Since 2026-12-22 (ADR-124/125):** step 1 is **Body measurement**, step 2 the starting point: garment
+> photo library, component library, prompt (analysis mode `prompt`, no upload), sketch, photo, fabric
+> or blank canvas. Uploads can be saved in the photo library. The notes box is the **custom prompt**
+> and goes to every AI step. See `docs/plan/17-owner-requests-r5.md`.
+
 **Screen:** _New design with AI_ (`apps/web/src/features/studio/new-analysis.tsx`).
 Start modes are shown as cards: **From a sketch**, **From a garment photo**, **From a fabric**,
 _From pattern pieces_ (announced, not available yet) and **Blank or template**. Every AI start ends

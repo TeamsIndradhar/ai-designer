@@ -1,15 +1,36 @@
 'use client';
 
-import type { GarmentDesignState, PatternPiece, PatternSpec } from '@ai-designer/garment-model';
-import { draftPattern, draftToState } from '@ai-designer/pattern-model';
-import { createContext, type ReactNode, useContext, useMemo, useState } from 'react';
+import {
+  type GarmentDesignState,
+  type Markup,
+  type Material,
+  type MaterialChoice,
+  materialChoiceSchema,
+  materialSchema,
+  type PatternPiece,
+  type PatternSpec,
+  type Trim,
+} from '@ai-designer/garment-model';
+import { cannotRecord, draftPattern, draftToState } from '@ai-designer/pattern-model';
+import {
+  createContext,
+  type ReactNode,
+  type RefObject,
+  useContext,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 
 import type { PieceChange } from '@/features/patterns/cad/draw-tools';
-import type { CadSettings } from '@/features/patterns/cad/pattern-cad';
+import type { CadApi, CadSettings } from '@/features/patterns/cad/pattern-cad';
 import { type CadTool, CATEGORIES, type ToolCategory, TOOLS } from '@/features/patterns/cad/tools';
 import type { Unit } from '@/features/patterns/options';
 
 import { useEditor, useEditorStore } from '../store-context';
+
+import { usePatternLeftTab } from './library-store';
+import { useRecordOffer } from './record-step';
 
 /**
  * Pattern editor UI state shared by the canvas, the tool rail and the side panels (ADR-059/062):
@@ -40,6 +61,20 @@ export interface PatternUi {
   /** Garment tab (ADR-073): the garment of a set shown in the editor; `ALL_GARMENTS` = all. */
   garmentTab: string | null;
   setGarmentTab: (v: string | null) => void;
+  /** The canvas (zoom, reveal a piece, open a part's styles), shared with the side panels. */
+  cad: RefObject<CadApi | null>;
+  /** Print dialogs, opened from the top bar (owner request 2026-12-22). */
+  printing: 'actual' | 'overview' | null;
+  setPrinting: (v: 'actual' | 'overview' | null) => void;
+  /** A measurement row the pointer is over (R4): its edge or point is highlighted on the canvas. */
+  measureHover: MeasureHover | null;
+  setMeasureHover: (h: MeasureHover | null) => void;
+}
+
+export interface MeasureHover {
+  pieceId: string;
+  edge?: string;
+  point?: { x: number; y: number };
 }
 
 export const ALL_GARMENTS = '__all';
@@ -123,14 +158,23 @@ export function PatternUiProvider({ children }: { children: ReactNode }) {
   const [linked, setLinked] = useState(false);
   const [nested, setNested] = useState<string[] | null>(null);
   const [garmentTab, setGarmentTab] = useState<string | null>(null);
+  const [measureHover, setMeasureHover] = useState<MeasureHover | null>(null);
+  const [printing, setPrinting] = useState<'actual' | 'overview' | null>(null);
+  const cad = useRef<CadApi | null>(null);
+  // Sketching shows its marks in the left panel (ADR-082).
+  const sketchTab = (c: ToolCategory) => {
+    if (c === 'sketch') usePatternLeftTab.getState().setTab('sketch');
+  };
   const setTool = (t: CadTool) => {
     setToolRaw(t);
     setCategoryRaw((c) =>
       CATEGORIES.find((x) => x.id === c)?.tools.includes(t) ? c : TOOLS[t].category,
     );
+    sketchTab(TOOLS[t].category);
   };
   const setCategory = (c: ToolCategory) => {
     setCategoryRaw(c);
+    sketchTab(c);
     const def = CATEGORIES.find((x) => x.id === c)!;
     if (!def.tools.includes(tool)) setToolRaw(def.tools[0]!);
   };
@@ -140,6 +184,7 @@ export function PatternUiProvider({ children }: { children: ReactNode }) {
     showGrid: true,
     showAllowance: true,
     showDimensions: true,
+    showCopies: true,
     pxPerMm: typeof window === 'undefined' ? DEFAULT_PX_PER_MM : readCalibration(),
   }));
   const setSelected = (id: string | null) => {
@@ -175,6 +220,11 @@ export function PatternUiProvider({ children }: { children: ReactNode }) {
         setNested,
         garmentTab,
         setGarmentTab,
+        cad,
+        printing,
+        setPrinting,
+        measureHover,
+        setMeasureHover,
       }}
     >
       {children}
@@ -182,10 +232,81 @@ export function PatternUiProvider({ children }: { children: ReactNode }) {
   );
 }
 
+/**
+ * The sidebar's whole-garment panels while a piece stays selected (ADR-127): inside, nothing counts
+ * as selected, so every panel shows the garment.
+ */
+export function WholeGarment({ children }: { children: ReactNode }) {
+  const ui = usePatternUi();
+  const value = useMemo(() => ({ ...ui, selected: null }), [ui]);
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
 export function usePatternUi(): PatternUi {
   const v = useContext(Ctx);
   if (!v) throw new Error('PatternUiProvider missing');
   return v;
+}
+
+/**
+ * Materials and the look choices (R5, ADR-097): the whole section, replaced as one undo step.
+ * `choice` omitted keeps the current one.
+ */
+/**
+ * `value` as `schema` accepts it, after dropping the fields it refuses (deepest first, up to 20);
+ * null when it cannot be made valid (a required field is wrong) or is empty.
+ */
+export function cleaned<T>(
+  schema: {
+    safeParse: (
+      v: unknown,
+    ) =>
+      { success: true; data: T } | { success: false; error: { issues: { path: PropertyKey[] }[] } };
+  },
+  value: unknown,
+): T | null {
+  if (value === null || value === undefined) return null;
+  const v: unknown = structuredClone(value);
+  for (let i = 0; i < 20; i++) {
+    const r = schema.safeParse(v);
+    if (r.success) return r.data;
+    const path = r.error.issues[0]?.path ?? [];
+    if (!path.length) return null;
+    let parent = v as Record<PropertyKey, unknown>;
+    for (const k of path.slice(0, -1)) parent = parent?.[k] as Record<PropertyKey, unknown>;
+    const last = path[path.length - 1]!;
+    if (!parent || typeof parent !== 'object' || !(last in parent)) return null;
+    if (Array.isArray(parent)) parent.splice(Number(last), 1);
+    else delete parent[last];
+  }
+  return null;
+}
+
+/** A material with a change; a field set to undefined is removed. */
+export function patchMaterial(m: Material, patch: Partial<Material>): Material {
+  const next = { ...m, ...patch };
+  for (const k of Object.keys(next) as (keyof Material)[])
+    if (next[k] === undefined) delete next[k];
+  return next;
+}
+
+export function useSetMaterials() {
+  const store = useEditorStore();
+  const apply = useEditor((s) => s.apply);
+  return (materials: Material[], label: string, choice?: MaterialChoice, groupId?: string) => {
+    const state = store.getState().display;
+    // A stored value the current rules refuse (an older or hand-typed entry) must not block adding
+    // or changing a material: such fields are dropped one by one, the rest is kept.
+    const keep = cleaned(materialChoiceSchema, choice ?? state.materialChoice) ?? undefined;
+    apply(
+      {
+        type: 'set_materials',
+        materials: materials.map((m) => cleaned(materialSchema, m) ?? m),
+        ...(keep ? { materialChoice: keep } : {}),
+      },
+      { label, ...(groupId ? { groupId } : {}) },
+    );
+  };
 }
 
 /** Redraft from a new spec and apply it as one operation. */
@@ -206,6 +327,29 @@ export function useRedraft() {
         patternPieces: next.patternPieces,
         garmentType: draft.garmentType,
         garmentCategory: draft.category,
+      },
+      { label },
+    );
+  };
+}
+
+/**
+ * Changes the colours of the design (ADR-079): the spec only — the pieces are not redrafted, so
+ * hand edits stay. One undo step.
+ */
+export function useSetSpec() {
+  const store = useEditorStore();
+  const apply = useEditor((s) => s.apply);
+  return (spec: PatternSpec, label: string) => {
+    const state = store.getState().display;
+    apply(
+      {
+        type: 'set_pattern_draft',
+        patternSpec: spec,
+        components: state.components,
+        patternPieces: state.patternPieces ?? [],
+        ...(state.garmentType ? { garmentType: state.garmentType } : {}),
+        ...(state.garmentCategory ? { garmentCategory: state.garmentCategory } : {}),
       },
       { label },
     );
@@ -260,11 +404,36 @@ export function useEditPieces() {
  * Adds, changes and removes pieces as ONE undo step (cut, join, new piece — ADR-068): one
  * `replace_pattern_pieces` per part touched, sharing a group id.
  */
+/** Sketch markups (ADR-082): the whole list, one undo step (or part of a group). */
+export function useSetMarkups() {
+  const apply = useEditor((s) => s.apply);
+  return (markups: Markup[], label: string, groupId?: string) =>
+    apply({ type: 'set_markups', markups }, { label, ...(groupId ? { groupId } : {}) });
+}
+
+/** Trims on the pieces (ADR-083): the whole list, one undo step. */
+export function useSetTrims() {
+  const apply = useEditor((s) => s.apply);
+  return (trims: Trim[], label: string, groupId?: string) =>
+    apply({ type: 'set_trims', trims }, { label, ...(groupId ? { groupId } : {}) });
+}
+
 export function useChangePieces() {
   const store = useEditorStore();
   const apply = useEditor((s) => s.apply);
-  return (change: PieceChange) => {
+  return (change: PieceChange, group?: string) => {
     const current = store.getState().display.patternPieces ?? [];
+    // G5 part 3: a construction tool's change can be kept as a recipe step (offer it).
+    const offer =
+      change.edit && !cannotRecord(current, change.edit)
+        ? {
+            edit: change.edit,
+            label: change.label,
+            before: current,
+            changed: change.upsert.map((p) => p.pieceId),
+          }
+        : null;
+    useRecordOffer.getState().set(offer);
     const byId = new Map(current.map((p) => [p.pieceId, p]));
     const removed = new Set(change.remove);
     const parts = new Set<string>();
@@ -274,7 +443,7 @@ export function useChangePieces() {
       if (p) parts.add(p.componentId);
     }
     if (!parts.size) return;
-    const groupId = globalThis.crypto.randomUUID();
+    const groupId = group ?? globalThis.crypto.randomUUID();
     const upserts = new Map(change.upsert.map((p) => [p.pieceId, p]));
     for (const componentId of parts) {
       const latest = store.getState().display.patternPieces ?? [];

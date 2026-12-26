@@ -1,4 +1,11 @@
-import { type AiEnv, type AiOperation, OPERATION_LABELS, readAiEnv } from '@ai-designer/ai';
+import {
+  type AiEnv,
+  type AiOperation,
+  FAKE_MODELS,
+  OPERATION_LABELS,
+  readAiEnv,
+  supports,
+} from '@ai-designer/ai';
 import type { AiStatus } from '@ai-designer/contracts';
 import { Injectable } from '@nestjs/common';
 
@@ -77,6 +84,8 @@ export class AiUsageService {
     requested: 'gemini' | 'openai' | 'fake' | undefined,
     expectedCalls: number,
     operations: readonly AiOperation[] = ['garment_reconstruction'],
+    /** A model the user picked: it must be connected and able to do every operation. */
+    model?: { provider: string; model: string },
   ): Promise<'gemini' | 'openai' | 'fake'> {
     const name = requested ?? (await this.defaultProvider(ctx.organizationId));
     for (const op of operations) {
@@ -88,6 +97,17 @@ export class AiUsageService {
             ? 'The demo provider is not available'
             : `No ${name} model available for ${OPERATION_LABELS[op].toLowerCase()} — add or check the ${name} API key in Settings → AI`,
           { provider: name, operation: op },
+        );
+    }
+    if (model) {
+      const known =
+        model.provider === 'fake' ? FAKE_MODELS : await this.catalog.catalog(ctx.organizationId);
+      const found = known.find((m) => m.provider === model.provider && m.id === model.model);
+      if (!found || !operations.every((op) => supports(found, op)))
+        throw new AppError(
+          'UNSUPPORTED_CAPABILITY',
+          `${model.model} is not available for this — choose another model or the default`,
+          { provider: model.provider, model: model.model },
         );
     }
     const used = await this.usedToday(ctx.organizationId);

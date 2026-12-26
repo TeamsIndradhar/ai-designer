@@ -25,6 +25,7 @@ import {
   sizesFor,
   spreadPiece,
   withPath,
+  partOfTemplate,
 } from '@ai-designer/pattern-model';
 import {
   LayoutGridIcon,
@@ -36,26 +37,33 @@ import {
   ScissorsIcon,
   Trash2Icon,
 } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { assetContentUrl } from '@/features/assets/api';
 import { useOrganization } from '@/features/organizations/organization-provider';
-import { type CadApi, type CadSettings, PatternCad } from '@/features/patterns/cad/pattern-cad';
-import { TOOLS } from '@/features/patterns/cad/tools';
+import { type CadSettings, PatternCad } from '@/features/patterns/cad/pattern-cad';
+import { type CadTool, TOOLS } from '@/features/patterns/cad/tools';
 import { type FlatGroup, FlatPanel } from '@/features/patterns/flat/flat-view';
 import { GarmentStyleForms } from '@/features/patterns/garment-forms';
 import { fmt, type Unit } from '@/features/patterns/options';
 import { ChecksList, GarmentBasics, MeasurementsForm } from '@/features/patterns/pattern-forms';
+import { fabricUrlFor } from '@/features/patterns/surface/surface-editor';
+import { CustomSizesButton, SizeTableButton } from '@/features/sizes/size-table-dialogs';
+import { sizeChoiceLabel, takePendingSize, withSizeChoice } from '@/features/studio/size-choice';
+import { useFlag } from '@/lib/flags';
 import { cn } from '@/lib/utils';
 
+import { LookCard, useLookViews } from '../looks/look-card';
+import { useFollowUpQuestions } from '../messages/follow-ups';
+import { usePointShapeSuggestions } from '../messages/point-suggestions';
 import { useEditor } from '../store-context';
 
+import { AiPromptBar, usePromptScope } from './ai-prompt-bar';
 import {
   ArrangeOptions,
   CategoryBar,
+  OverviewDialog,
   PrintDialog,
   ConstructActions,
   FitOptions,
@@ -66,15 +74,26 @@ import {
   useArrange,
   ViewOptions,
 } from './cad-chrome';
+import { usePartFocus, usePatternSideTab } from './library-store';
+import { MATERIAL_ICONS } from './material-icon';
+import { pieceNeeds } from './material-status';
+import { MeasurementsPanel } from './measurements-panel';
 import {
   PatternUiProvider,
   ALL_GARMENTS,
   useChangePieces,
+  useSetMarkups,
+  useSetTrims,
   useEditPiece,
   useGarmentPieces,
   usePatternUi,
   useRedraft,
 } from './pattern-ui';
+import { PieceCard, usePieceCard } from './piece-card';
+import { mentionsPiece } from './piece-panels';
+import { RecordStepBar } from './record-step';
+import { ReferenceImages } from './reference-images';
+import { SketchOptions } from './sketch-panel';
 
 export { PatternUiProvider };
 
@@ -87,6 +106,11 @@ export { PatternUiProvider };
  */
 
 // ── left: pieces ─────────────────────────────────────────────────────────────
+
+/** Stable empty list (a fresh `[]` in a store selector re-renders forever). */
+const NO_PIECES: never[] = [];
+
+const NO_MARKUPS: never[] = [];
 
 export function PatternPieceList() {
   const state = useEditor((s) => s.display);
@@ -143,6 +167,22 @@ export function PatternPieceList() {
             >
               <ScissorsIcon className="size-3.5 shrink-0 text-muted-foreground" />
               <span className="flex-1 truncate">{p.name}</span>
+              {pieceNeeds(state, p).map((n) => {
+                const Icon = MATERIAL_ICONS[n.type];
+                return (
+                  <span
+                    key={n.key}
+                    title={n.material ? n.material.name : `${n.label} missing`}
+                    className={n.material ? 'text-status-confirmed' : 'text-status-needs-review'}
+                    data-testid={n.material ? 'need-met' : 'need-missing'}
+                  >
+                    <Icon className="size-3.5" aria-hidden />
+                    <span className="sr-only">
+                      {n.material ? n.material.name : `${n.label} missing`}
+                    </span>
+                  </span>
+                );
+              })}
               <span className="text-[11px] text-muted-foreground">×{p.cutQuantity}</span>
               {p.source === 'user' ? (
                 <span
@@ -181,15 +221,39 @@ export function PatternViewport() {
   } = ui;
   const edit = useEditPiece();
   const changePieces = useChangePieces();
+  const setMarkups = useSetMarkups();
+  const setTrims = useSetTrims();
   const redraftStyle = useRedraft();
   const { active } = useOrganization();
+  const fabricUrl = useMemo(() => fabricUrlFor(active.id), [active.id]);
   const [refOpen, setRefOpen] = useState(true);
   const [calOpen, setCalOpen] = useState(false);
   const [fabricCm, setFabricCm] = useState(150);
-  const cad = useRef<CadApi | null>(null);
+  const cad = ui.cad;
   const garments = useGarmentPieces();
   const pieces = garments.pieces;
+  const alsoSelected = usePromptScope((s) => s.also);
+  useFollowUpQuestions(pieces, canEdit);
+  useStartSize(canEdit);
+  usePointShapeSuggestions(state.markups ?? NO_MARKUPS, canEdit);
   const piece = pieces.find((p) => p.pieceId === selected) ?? null;
+  // ADR-125: each piece shows what it is made with, and what is still missing.
+  const badges = useMemo(
+    () =>
+      new Map(
+        pieces.map((p) => [
+          p.pieceId,
+          pieceNeeds(state, p).map((n) => ({
+            key: n.key,
+            icon: MATERIAL_ICONS[n.type],
+            label: n.material ? n.material.name : `${n.label} missing`,
+            missing: !n.material,
+            color: n.material?.color ?? null,
+          })),
+        ]),
+      ),
+    [pieces, state],
+  );
   const arrange = useArrange(pieces, fabricCm);
   // All-sizes view (ADR-072).
   const spec = state.patternSpec;
@@ -226,20 +290,52 @@ export function PatternViewport() {
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
   };
-  const [printOpen, setPrintOpen] = useState(false);
-  const references = sources.map((s) => (
-    <figure key={s.assetId} className="flex flex-col gap-1">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={assetContentUrl(active.id, s.assetId, 'preview_1024')}
-        alt={s.label ?? 'Reference sketch'}
-        className="w-full rounded-md border bg-white object-contain"
-      />
-      <figcaption className="text-[11px] text-muted-foreground">{s.label ?? 'Sketch'}</figcaption>
-    </figure>
-  ));
+  const { printing, setPrinting } = ui;
+  const lookViews = useLookViews();
+  const card = usePieceCard(setSelected);
+  const looksShown = !!lookViews.views.length || lookViews.drawing;
   // Garment flat drawn live from the pieces (ADR-065), one per garment on the All tab.
+  // Switched off for now (owner request R8); `flag('garmentFlat')` brings it back.
+  const flatEnabled = useFlag('garmentFlat');
   const [flatOpen, setFlatOpen] = useState(true);
+  const references = (
+    <ReferenceImages
+      images={sources}
+      className={looksShown || (flatEnabled && flatOpen) ? 'grid-cols-3' : 'grid-cols-1'}
+    />
+  );
+  // Flat ↔ editor (ADR-077): the selected piece's part is highlighted in the flat; a click on the
+  // flat selects that piece, brings it into view and opens its styles.
+  const setFocus = usePartFocus((s) => s.setFocus);
+  const partKeyOf = (id: string) => {
+    const p = (state.patternPieces ?? []).find((x) => x.pieceId === id);
+    const t = p ? (p.draft?.template ?? p.partOf ?? null) : null;
+    const info = t ? partOfTemplate(t) : null;
+    return info ? `${info.garment}:${info.id}` : id;
+  };
+  const selectedPart = selected ? partKeyOf(selected) : null;
+  useEffect(() => {
+    if (!selected) return;
+    const p = (state.patternPieces ?? []).find((x) => x.pieceId === selected);
+    const t = p ? (p.draft?.template ?? p.partOf ?? null) : null;
+    const info = t ? partOfTemplate(t) : null;
+    if (info) setFocus(info);
+  }, [selected, state.patternPieces, setFocus]);
+  const pickFromFlat = (id: string) => {
+    const p = (state.patternPieces ?? []).find((x) => x.pieceId === id);
+    if (!p) return;
+    if (
+      garments.tabs.length &&
+      garments.active !== ALL_GARMENTS &&
+      garments.garmentOf(p) !== garments.active
+    )
+      garments.setActive(garments.garmentOf(p));
+    setSelected(id);
+    requestAnimationFrame(() => {
+      cad.current?.reveal?.(id);
+      cad.current?.openStyles?.(id);
+    });
+  };
   const allPieces = state.patternPieces;
   const flatGroups = useMemo<FlatGroup[]>(() => {
     if (garments.tabs.length && garments.active === ALL_GARMENTS)
@@ -250,7 +346,8 @@ export function PatternViewport() {
       }));
     return [
       {
-        key: garments.active,
+        // The garment key in the spec (its colours): a single garment is `main`.
+        key: garments.tabs.some((t) => t.key === garments.active) ? garments.active : 'main',
         name: garments.tabs.find((t) => t.key === garments.active)?.name ?? null,
         pieces,
       },
@@ -267,21 +364,8 @@ export function PatternViewport() {
         onTidy={arrange.tidy}
         canEdit={canEdit}
       />
-    ) : category === 'view' ? (
-      <ViewOptions
-        settings={settings}
-        onSettings={setSettings}
-        onPrint={() => setPrintOpen(true)}
-        onDxf={exportDxf}
-        refOpen={refOpen}
-        onRef={() => setRefOpen((v) => !v)}
-        hasRef={sources.length > 0}
-        {...(sizeList ? { sizes: sizeList } : {})}
-        nested={ui.nested}
-        onNested={ui.setNested}
-        flatOpen={flatOpen}
-        onFlat={() => setFlatOpen((v) => !v)}
-      />
+    ) : category === 'sketch' ? (
+      <SketchOptions />
     ) : tool === 'fit' ? (
       <FitOptions spec={state.patternSpec!} piece={piece} unit={unit} canEdit={canEdit} />
     ) : null;
@@ -327,8 +411,24 @@ export function PatternViewport() {
           ))}
         </div>
       ) : null}
-      <CategoryBar canEdit={canEdit} cad={cad} />
+      <CategoryBar canEdit={canEdit}>
+        <ViewOptions
+          settings={settings}
+          onSettings={setSettings}
+          onDxf={exportDxf}
+          refOpen={refOpen}
+          onRef={() => setRefOpen((v) => !v)}
+          hasRef={sources.length > 0 || lookViews.views.length > 0}
+          {...(sizeList ? { sizes: sizeList } : {})}
+          nested={ui.nested}
+          onNested={ui.setNested}
+          flatOpen={flatEnabled && flatOpen}
+          {...(flatEnabled ? { onFlat: () => setFlatOpen((v) => !v) } : {})}
+        />
+      </CategoryBar>
       <OptionsStrip>{options}</OptionsStrip>
+      {/* U5 (ADR-118): ask the AI in words; the selection is the scope. */}
+      <AiPromptBar />
       <div className="flex min-h-0 flex-1">
         <ToolRail
           canEdit={canEdit}
@@ -358,6 +458,7 @@ export function PatternViewport() {
           }
         />
         <div className="relative min-w-0 flex-1">
+          <RecordStepBar />
           <PatternCad
             pieces={pieces}
             unit={unit}
@@ -366,24 +467,59 @@ export function PatternViewport() {
             onTool={setTool}
             settings={settings}
             selectedId={selected}
-            onSelect={setSelected}
+            onSelect={(id) => {
+              setSelected(id);
+              usePromptScope.getState().clear();
+            }}
+            alsoSelected={alsoSelected}
+            onToggleAlso={usePromptScope.getState().toggle}
             nodes={nodes}
             onNodes={setNodes}
             onCommit={(p, label, group) => edit(p, label, group)}
             onChangePieces={changePieces}
+            markups={state.markups ?? NO_MARKUPS}
+            onMarkups={setMarkups}
+            badges={badges}
+            onBadges={card.onBadges}
+            trims={state.trims ?? NO_MARKUPS}
+            onTrims={setTrims}
             linked={ui.linked}
             family={state.patternSpec?.family}
             nested={nested}
             spec={state.patternSpec ?? null}
             onStyle={(s, label) => redraftStyle(s, label)}
+            onOpenStyles={() => {
+              usePatternSideTab.getState().setTab('library');
+            }}
             apiRef={cad}
+            highlight={ui.measureHover}
             fabric={
               category === 'arrange'
                 ? { x: 0, y: 0, width: fabricCm * 10, length: arrange.packed.lengthMm }
                 : null
             }
             overlay={
-              printOpen ? (
+              printing === 'overview' ? (
+                <OverviewDialog
+                  pieces={state.patternPieces ?? []}
+                  garmentPieces={
+                    garments.tabs.length && garments.active !== ALL_GARMENTS
+                      ? garments.pieces
+                      : null
+                  }
+                  garmentName={garments.tabs.find((t) => t.key === garments.active)?.name ?? null}
+                  title={designName}
+                  subtitle={[
+                    state.patternSpec?.audience,
+                    state.patternSpec?.size ? `size ${state.patternSpec.size}` : null,
+                    new Date().toISOString().slice(0, 10),
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                  trims={state.trims ?? []}
+                  onClose={() => setPrinting(null)}
+                />
+              ) : printing === 'actual' ? (
                 <PrintDialog
                   pieces={state.patternPieces ?? []}
                   garmentPieces={
@@ -394,7 +530,7 @@ export function PatternViewport() {
                   garmentName={garments.tabs.find((t) => t.key === garments.active)?.name ?? null}
                   selected={piece}
                   title={designName}
-                  onClose={() => setPrintOpen(false)}
+                  onClose={() => setPrinting(null)}
                   onCalibrate={() => setCalOpen(true)}
                 />
               ) : calOpen ? (
@@ -407,12 +543,17 @@ export function PatternViewport() {
             }
           />
         </div>
-        {flatOpen ? (
+        {flatEnabled && flatOpen ? (
           <FlatPanel
             groups={flatGroups}
             audience={state.patternSpec?.audience}
             designName={designName}
             onClose={() => setFlatOpen(false)}
+            hot={(id) => !!selectedPart && partKeyOf(id) === selectedPart}
+            onPick={pickFromFlat}
+            surfaces={state.patternSpec?.surface}
+            fabricUrl={fabricUrl}
+            trims={state.trims}
           >
             {/* One panel beside the canvas: the sketch reference sits under the flat. */}
             {refOpen && sources.length ? (
@@ -425,15 +566,20 @@ export function PatternViewport() {
               </section>
             ) : null}
           </FlatPanel>
-        ) : refOpen && sources.length ? (
+        ) : refOpen && (sources.length || looksShown) ? (
           <aside
-            className="flex w-56 shrink-0 flex-col gap-2 overflow-auto border-l bg-muted/30 p-2"
+            className={cn(
+              'flex shrink-0 flex-col gap-3 overflow-auto border-l bg-muted/30 p-2',
+              looksShown ? 'w-56' : 'w-24',
+            )}
             aria-label="Reference"
             data-testid="reference-panel"
           >
+            <LookCard {...lookViews} />
             {references}
           </aside>
         ) : null}
+        <PieceCard card={card} />
       </div>
     </div>
   );
@@ -501,92 +647,136 @@ function Calibration({
   );
 }
 
-// ── right: piece · measurements · style · checks ────────────────────────────
+// ── sidebar: measure · sizes · style · fit (owner request S2) ───────────────
 
-export function PatternSidePanel() {
+/** Seams whose lengths no longer match (the Fit tab's badge). */
+export function useFitIssueCount(): number {
+  const pieces = useEditor((s) => s.display.patternPieces);
+  const spec = useEditor((s) => s.display.patternSpec);
+  return useMemo(
+    () => (spec ? seamChecks(pieces ?? [], spec).filter((c) => c.status !== 'ok').length : 0),
+    [pieces, spec],
+  );
+}
+
+const SHAPE_TOOLS: readonly { tool: CadTool; label: string }[] = [
+  { tool: 'lengthen', label: 'Lengthen' },
+  { tool: 'widen', label: 'Widen' },
+  { tool: 'scale', label: 'Scale' },
+  { tool: 'fit', label: 'Size by measurement' },
+];
+
+export function PatternSidePanel({ tab }: { tab: 'measure' | 'sizes' | 'style' | 'fit' }) {
   const state = useEditor((s) => s.display);
   const canEdit = useEditor((s) => s.meta.capabilities.canEdit);
-  const { selected, unit } = usePatternUi();
+  const { selected, unit, setTool } = usePatternUi();
   const redraft = useRedraft();
   const spec = state.patternSpec!;
   const pieces = useMemo(() => state.patternPieces ?? [], [state.patternPieces]);
-  const checks = useMemo(() => seamChecks(pieces, spec), [pieces, spec]);
+  const allChecks = useMemo(() => seamChecks(pieces, spec), [pieces, spec]);
   const piece = pieces.find((p) => p.pieceId === selected) ?? null;
+  // U2 (ADR-115): a selected piece shows the seams it is part of.
+  const checks = useMemo(() => {
+    if (!piece) return allChecks;
+    const own = allChecks.filter((c) => mentionsPiece(c.label, piece));
+    return own.length ? own : allChecks;
+  }, [allChecks, piece]);
   const edited = pieces.filter((p) => p.source === 'user');
-  const bad = checks.filter((c) => c.status !== 'ok').length;
   return (
-    <Tabs defaultValue="measurements" className="flex min-h-0 flex-1 flex-col">
-      <TabsList className="mx-2 mt-2 grid grid-cols-4">
-        <TabsTrigger value="piece">Piece</TabsTrigger>
-        <TabsTrigger value="measurements">Sizes</TabsTrigger>
-        <TabsTrigger value="style">Style</TabsTrigger>
-        <TabsTrigger value="checks">
-          Fit
-          {bad ? (
-            <span className="ml-1 rounded-full bg-destructive px-1 text-[10px] text-white">
-              {bad}
-            </span>
-          ) : null}
-        </TabsTrigger>
-      </TabsList>
-      <div className="min-h-0 flex-1 overflow-auto p-3">
-        {edited.length ? (
-          <div
-            className="mb-3 rounded-md border border-status-needs-review/50 p-2 text-[12px]"
-            data-testid="edited-banner"
+    <div className="min-h-0 flex-1 overflow-auto p-3" data-testid={`side-${tab}`}>
+      {edited.length && tab !== 'fit' ? (
+        <div
+          className="mb-3 rounded-md border border-status-needs-review/50 p-2 text-[12px]"
+          data-testid="edited-banner"
+        >
+          {edited.length} piece{edited.length === 1 ? ' was' : 's were'} edited by hand. Size and
+          measurement changes are carried over to {edited.length === 1 ? 'it' : 'them'} (graded,
+          your edits kept); a style change keeps {edited.length === 1 ? 'it' : 'them'} as{' '}
+          {edited.length === 1 ? 'it is' : 'they are'}.
+          <Button
+            size="sm"
+            variant="outline"
+            className="mt-1.5 h-7 w-full text-xs"
+            disabled={!canEdit}
+            onClick={() => redraft(spec, 'Redraft all pieces', true)}
           >
-            {edited.length} piece{edited.length === 1 ? ' was' : 's were'} edited by hand. Size and
-            measurement changes are carried over to {edited.length === 1 ? 'it' : 'them'} (graded,
-            your edits kept); a style change keeps {edited.length === 1 ? 'it' : 'them'} as{' '}
-            {edited.length === 1 ? 'it is' : 'they are'}.
-            <Button
-              size="sm"
-              variant="outline"
-              className="mt-1.5 h-7 w-full text-xs"
-              disabled={!canEdit}
-              onClick={() => redraft(spec, 'Redraft all pieces', true)}
-            >
-              <RotateCcwIcon /> Redraft them from the measurements
-            </Button>
+            <RotateCcwIcon /> Redraft them from the measurements
+          </Button>
+        </div>
+      ) : null}
+      {tab === 'measure' ? (
+        piece ? (
+          <div className="flex flex-col gap-4">
+            <MeasurementsPanel piece={piece} pieces={pieces} unit={unit} disabled={!canEdit} />
+            <section className="flex flex-col gap-3 border-t pt-3" data-testid="measure-tools">
+              <h3 className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
+                Size, cut and transformations
+              </h3>
+              <PieceForm piece={piece} unit={unit} disabled={!canEdit} />
+              <div className="flex flex-wrap gap-1" role="group" aria-label="Shape and size tools">
+                {SHAPE_TOOLS.map((t) => (
+                  <Button
+                    key={t.tool}
+                    size="sm"
+                    variant="outline"
+                    className="h-7 text-xs"
+                    disabled={!canEdit}
+                    onClick={() => setTool(t.tool)}
+                    data-testid={`measure-tool-${t.tool}`}
+                  >
+                    {t.label}
+                  </Button>
+                ))}
+              </div>
+            </section>
           </div>
-        ) : null}
-        <TabsContent value="piece">
-          {piece ? (
-            <PieceForm piece={piece} unit={unit} disabled={!canEdit} />
-          ) : (
-            <p className="text-[12px] text-muted-foreground">
-              Select a piece on the pattern or in the list.
-            </p>
-          )}
-        </TabsContent>
-        <TabsContent value="measurements" className="flex flex-col gap-3">
+        ) : (
+          <p className="text-[12px] text-muted-foreground">
+            Click a piece on the canvas, or pick one in “Highlight patterns for editing”, to see its
+            measurements.
+          </p>
+        )
+      ) : tab === 'sizes' ? (
+        <div className="flex flex-col gap-3">
           <GarmentBasics
             spec={spec}
             disabled={!canEdit}
             onChange={(s, label) => redraft(s, label)}
           />
+          {/* U4 (ADR-117): compare every size of the standard; start custom sizes from one. */}
+          <div
+            className="flex flex-wrap gap-2 [&>*]:w-auto [&>*]:flex-1"
+            data-testid="size-table-actions"
+          >
+            <SizeTableButton spec={spec} />
+            <CustomSizesButton
+              spec={spec}
+              disabled={!canEdit}
+              onUse={(s, label) => redraft(s, label)}
+            />
+          </div>
           <MeasurementsForm
             spec={spec}
             unit={unit}
             disabled={!canEdit}
             onChange={(s, label) => redraft(s, label)}
           />
-        </TabsContent>
-        <TabsContent value="style">
-          <GarmentStyleForms
-            spec={spec}
-            disabled={!canEdit}
-            onChange={(s, label) => redraft(patternSpecSchema.parse(s), label)}
-          />
-        </TabsContent>
-        <TabsContent value="checks">
+        </div>
+      ) : tab === 'style' ? (
+        <GarmentStyleForms
+          spec={spec}
+          disabled={!canEdit}
+          onChange={(s, label) => redraft(patternSpecSchema.parse(s), label)}
+        />
+      ) : (
+        <>
           <p className="mb-2 text-[12px] text-muted-foreground">
             Seams that are sewn together, measured on the pieces as they are now.
           </p>
           <ChecksList checks={checks} unit={unit} />
-        </TabsContent>
-      </div>
-    </Tabs>
+        </>
+      )}
+    </div>
   );
 }
 
@@ -682,7 +872,7 @@ function PieceForm({
             key={`cut-${piece.pieceId}-${piece.cutQuantity}`}
             onBlur={(e) => {
               const v = Math.round(Number(e.target.value));
-              if (v >= 1 && v <= 12 && v !== piece.cutQuantity)
+              if (v >= 1 && v <= 48 && v !== piece.cutQuantity)
                 set({ cutQuantity: v }, `Cut quantity of ${piece.name}`);
             }}
           />
@@ -1096,7 +1286,7 @@ function SpreadSection({
       <h3 className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
         Lengthen / widen
       </h3>
-      <div className="flex rounded-md border p-0.5">
+      <div className="flex gap-1 rounded-md border p-0.5">
         {(['lengthen', 'widen'] as const).map((m) => (
           <Button
             key={m}
@@ -1159,7 +1349,7 @@ function SpreadSection({
 export function PatternStatusBar() {
   const online = useEditor((s) => s.save.online);
   const pending = useEditor((s) => s.queue.queued.length + (s.queue.inFlight?.ops.length ?? 0));
-  const pieces = useEditor((s) => s.display.patternPieces ?? []);
+  const pieces = useEditor((s) => s.display.patternPieces) ?? NO_PIECES;
   const { tool, selected, nodes } = usePatternUi();
   const piece = pieces.find((p) => p.pieceId === selected);
   return (
@@ -1175,4 +1365,31 @@ export function PatternStatusBar() {
       {pending ? <span>{pending} pending</span> : null}
     </>
   );
+}
+
+/**
+ * Size first (V7, ADR-120): the size chosen on the New design page is applied once when the new
+ * design first opens — one undoable change, whichever way the design was started.
+ */
+function useStartSize(canEdit: boolean) {
+  const projectId = useEditor((s) => s.meta.project.id);
+  const createdAt = useEditor((s) => s.meta.design.createdAt);
+  const spec = useEditor((s) => s.display.patternSpec);
+  const redraft = useRedraft();
+  const done = useRef(false);
+  useEffect(() => {
+    if (done.current || !canEdit || !spec) return;
+    done.current = true;
+    const pending = takePendingSize(projectId, createdAt);
+    if (!pending) return;
+    const next = withSizeChoice(spec, pending);
+    if (
+      next === spec ||
+      (next.sizeSystem === spec.sizeSystem &&
+        next.size === spec.size &&
+        (next.customChart?.id ?? null) === (spec.customChart?.id ?? null))
+    )
+      return;
+    redraft(next, `Size chosen at the start: ${sizeChoiceLabel(pending)}`);
+  }, [canEdit, spec, projectId, createdAt, redraft]);
 }

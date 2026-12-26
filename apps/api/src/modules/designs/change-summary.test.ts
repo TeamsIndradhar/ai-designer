@@ -155,6 +155,29 @@ describe('extractRefs', () => {
     });
   });
 
+  it('pins fabric pictures of the colours and prints (ADR-079)', () => {
+    const s = shirt();
+    s.patternSpec = {
+      family: 'top',
+      audience: 'women',
+      size: 'M',
+      style: {},
+      surface: {
+        main: {
+          base: {
+            color: null,
+            colorName: null,
+            print: null,
+            fabricAssetId: 'asset-9',
+            fabricName: null,
+          },
+          parts: {},
+        },
+      },
+    } as unknown as NonNullable<typeof s.patternSpec>;
+    expect(extractRefs(s).sourceAssetRefs).toEqual(['asset-9']);
+  });
+
   it('summarizes validation findings', () => {
     const s = shirt();
     s.relationships.push({

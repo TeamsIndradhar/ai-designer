@@ -163,7 +163,14 @@ export class AiCatalogService {
     const since = new Date(Date.now() - 24 * 3600_000);
     const rows = await this.prisma.aiUsageRecord.findMany({
       where: { organizationId, createdAt: { gte: since } },
-      select: { provider: true, model: true, outcome: true, errorMessage: true },
+      select: {
+        provider: true,
+        model: true,
+        outcome: true,
+        errorMessage: true,
+        errorKind: true,
+        createdAt: true,
+      },
       orderBy: { createdAt: 'desc' },
       take: 500,
     });

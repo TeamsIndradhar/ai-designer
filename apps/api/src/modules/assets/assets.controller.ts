@@ -27,7 +27,10 @@ import type { z } from 'zod';
 
 import { authzContext } from '../../platform/authz/authorizer.js';
 import { RequirePermission } from '../../platform/authz/decorators.js';
+import { PolicyEnforcer } from '../../platform/authz/policy-enforcer.js';
+import { AppError } from '../../platform/errors/app-error.js';
 import { Endpoint } from '../../platform/validation/endpoint.js';
+import { ProjectsService } from '../projects/projects.service.js';
 
 import { AssetsService } from './assets.service.js';
 
@@ -35,7 +38,11 @@ const ASSET = { type: 'asset', param: 'assetId' };
 
 @Controller('orgs/:orgId/assets')
 export class AssetsController {
-  constructor(private readonly assets: AssetsService) {}
+  constructor(
+    private readonly assets: AssetsService,
+    private readonly projects: ProjectsService,
+    private readonly enforcer: PolicyEnforcer,
+  ) {}
 
   @Get()
   @RequirePermission('asset.view')
@@ -47,7 +54,8 @@ export class AssetsController {
     response: assetListResponseSchema,
     errors: ['NOT_FOUND', 'PERMISSION_DENIED'],
   })
-  list(@Req() req: Request, @Query() query: z.output<typeof assetListQuerySchema>) {
+  async list(@Req() req: Request, @Query() query: z.output<typeof assetListQuerySchema>) {
+    if (query.projectId) await this.requireProject(req, query.projectId);
     return this.assets.list(authzContext(req), query);
   }
 
@@ -64,12 +72,31 @@ export class AssetsController {
       'NOT_FOUND',
       'PERMISSION_DENIED',
       'PAYLOAD_TOO_LARGE',
-      'UNSUPPORTED_CAPABILITY',
+      'INVALID_STATE_TRANSITION',
       'RATE_LIMITED',
     ],
   })
-  createUpload(@Req() req: Request, @Body() body: z.output<typeof createUploadRequestSchema>) {
-    return this.assets.createUpload(authzContext(req), body);
+  async createUpload(
+    @Req() req: Request,
+    @Body() body: z.output<typeof createUploadRequestSchema>,
+  ) {
+    const ctx = authzContext(req);
+    if (body.projectId) {
+      await this.requireProject(req, body.projectId);
+      await this.projects.requireWorkable(ctx.organizationId, body.projectId);
+    }
+    return this.assets.createUpload(ctx, body);
+  }
+
+  /** A project of this organization that the caller may see (restricted ones included), else 404. */
+  private async requireProject(req: Request, projectId: string): Promise<void> {
+    const { organizationId } = authzContext(req);
+    const seen = await this.enforcer.can(req, {
+      organizationId,
+      permission: 'project.view',
+      resource: { type: 'project', id: projectId },
+    });
+    if (!seen) throw AppError.notFound('Project');
   }
 
   @Put(':assetId/content')

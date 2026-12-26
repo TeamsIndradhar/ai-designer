@@ -2,9 +2,12 @@ import { z } from 'zod';
 
 import { designComponentSchema } from './component.js';
 import { constraintSchema } from './constraint.js';
+import { markupsSchema } from './markup.js';
+import { materialChoiceSchema, materialsSchema } from './material.js';
 import { patternSpecSchema } from './pattern-spec.js';
 import { designSourceSchema, patternPieceSchema } from './pattern.js';
 import { designRelationshipSchema } from './relationship.js';
+import { trimsSchema } from './trim.js';
 
 export const SCHEMA_VERSION = '1.0.0';
 
@@ -48,6 +51,14 @@ export const garmentDesignStateSchema = z.looseObject({
   patternSpec: patternSpecSchema.optional(),
   /** Images the design was started from (AI analysis, ADR-056). */
   sources: z.array(designSourceSchema).max(30).optional(),
+  /** Sketch markups on the pieces, waiting to be applied (ADR-082). */
+  markups: markupsSchema.optional(),
+  /** Trims on the pieces: lace, piping, braid, ruffles… (ADR-083). */
+  trims: trimsSchema.optional(),
+  /** Materials it is made of: fabrics, buttons, zips, labels… (R5, ADR-097). */
+  materials: materialsSchema.optional(),
+  /** The look's model and the closures chosen from the materials (R5, ADR-097). */
+  materialChoice: materialChoiceSchema.optional(),
 });
 export type GarmentDesignState = z.infer<typeof garmentDesignStateSchema>;
 export type GarmentDesignStateInput = z.input<typeof garmentDesignStateSchema>;

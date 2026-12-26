@@ -18,6 +18,13 @@ export const submitOperationRequestSchema = z.object({
   preservationConstraints: z.array(z.record(z.string(), z.unknown())).max(50).optional(),
   sourceRefs: z.array(z.record(z.string(), z.unknown())).max(50).optional(),
   executionPolicy: z.record(z.string(), z.unknown()).optional(),
+  /** The editor's label and undo group for the change (R2: undo rebuilt after a reload). */
+  meta: z
+    .object({
+      label: z.string().max(200).optional(),
+      groupId: z.string().max(80).nullable().optional(),
+    })
+    .optional(),
 });
 export type SubmitOperationRequest = z.input<typeof submitOperationRequestSchema>;
 
@@ -94,3 +101,20 @@ export const validateOperationResponseSchema = z.object({
 export const operationListQuerySchema = pageQuerySchema;
 export const operationListResponseSchema = pageSchema(designOperationSchema);
 export const operationParamsSchema = z.object({ orgId: z.uuid(), operationId: z.uuid() });
+
+/**
+ * This user's steps since the last commit, for rebuilding undo after a reload (R2, ADR-094):
+ * enough to replay the command stack (`rebuildCommandStack` in editor-core), newest first.
+ */
+export const undoHistoryItemSchema = z.object({
+  id: z.uuid(),
+  revertsOperationId: z.uuid().nullable(),
+  status: z.enum(OperationStatuses),
+  hasInverse: z.boolean(),
+  label: z.string().nullable(),
+  groupId: z.string().nullable(),
+  operationType: z.string(),
+  createdAt: isoDateTimeSchema,
+});
+export type UndoHistoryItem = z.infer<typeof undoHistoryItemSchema>;
+export const undoHistoryResponseSchema = z.object({ items: z.array(undoHistoryItemSchema) });

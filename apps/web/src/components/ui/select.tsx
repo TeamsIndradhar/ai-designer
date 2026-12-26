@@ -2,7 +2,7 @@
 
 import { CheckIcon, ChevronDownIcon, ChevronUpIcon } from 'lucide-react';
 import { Select as SelectPrimitive } from 'radix-ui';
-import type { ComponentProps, ReactNode } from 'react';
+import { type ComponentProps, Fragment, type ReactNode } from 'react';
 
 import { cn } from '@/lib/utils';
 
@@ -96,6 +96,8 @@ export function SelectItem({
 export interface SelectOption {
   value: string;
   label: string;
+  /** A heading over the options that share it (keep them together in the list). */
+  group?: string;
   description?: string;
   disabled?: boolean;
 }
@@ -122,6 +124,8 @@ export function SimpleSelect({
   id?: string;
   'aria-describedby'?: string;
   'aria-invalid'?: boolean;
+  'aria-label'?: string;
+  'data-testid'?: string;
 }) {
   return (
     <Select value={value || undefined} onValueChange={onValueChange} disabled={disabled}>
@@ -129,15 +133,23 @@ export function SimpleSelect({
         <SelectValue placeholder={placeholder} />
       </SelectTrigger>
       <SelectContent>
-        {options.map((o) => (
-          <SelectItem
-            key={o.value}
-            value={o.value}
-            disabled={o.disabled}
-            {...(o.description ? { description: o.description } : {})}
-          >
-            {o.label}
-          </SelectItem>
+        {options.map((o, i) => (
+          <Fragment key={o.value}>
+            {o.group && o.group !== options[i - 1]?.group ? (
+              <SelectPrimitive.Group>
+                <SelectPrimitive.Label className="px-2 pt-2 pb-1 text-[11px] font-semibold text-muted-foreground">
+                  {o.group}
+                </SelectPrimitive.Label>
+              </SelectPrimitive.Group>
+            ) : null}
+            <SelectItem
+              value={o.value}
+              disabled={o.disabled}
+              {...(o.description ? { description: o.description } : {})}
+            >
+              {o.label}
+            </SelectItem>
+          </Fragment>
         ))}
       </SelectContent>
     </Select>

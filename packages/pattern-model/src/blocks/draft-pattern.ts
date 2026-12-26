@@ -20,6 +20,7 @@ import {
   draftPatchPocket,
   draftPocketBag,
 } from './collar.js';
+import { cupsMark, draftDori, draftNeckPlacket } from './ethnic.js';
 import {
   draftPleatedSkirt,
   draftRuffles,
@@ -29,9 +30,15 @@ import {
   wrapFront,
 } from './extras.js';
 import { type DraftPiece, edgeLength, mark, P, roundPiece } from './geom.js';
+import { dipWaist, shapeHems, slitMarks, waistedBodice } from './gown.js';
 import {
+  draftBackBelt,
   draftButtonPlacket,
   draftFrontFacing,
+  draftJacketWelts,
+  draftSideAdjusters,
+  draftTopLineExtras,
+  jacketWeltMarks,
   draftHood,
   draftKangaroo,
   draftLinings,
@@ -39,9 +46,13 @@ import {
   draftSleevePlackets,
   sleeveSlit,
 } from './jacket.js';
+import { draftLayers } from './layers.js';
+import { draftOrnaments } from './ornaments.js';
+import { modestyPanel } from './princess.js';
+import { applyRecipe } from './recipe.js';
 import { type Ctx, garmentName, lengthFor, resolve } from './resolve.js';
 import { draftSkirt, draftWaistband, waistOf } from './skirt.js';
-import { draftSleeve } from './sleeve.js';
+import { cutCapForTopLine, draftSleeve } from './sleeve.js';
 import { draftTrousers, type TrouserOptions } from './trousers.js';
 
 /**
@@ -103,6 +114,7 @@ export function draftPattern(input: PatternSpec | PatternSpecInput): PatternDraf
         pieces: part.pieces.map((p) => ({
           ...p,
           template: pre(p.template),
+          ...(p.partOf ? { partOf: pre(p.partOf) } : {}),
           // Same piece name in two garments (Front…): say which garment.
           name:
             (pieceNames.get(p.name) ?? 0) > 1
@@ -154,11 +166,19 @@ export function draftGarment(spec: PatternSpec): PatternDraft {
       dungarees(ctx, add);
       break;
   }
+  // G6 (ADR-112): layers (underskirt, overskirt, cape), before the recipe (steps may use them).
+  for (const l of draftLayers(ctx, parts)) add(l.key, 'custom', l.name, l.pieces);
+  // G6 part 2: sculptural trims (bows, rosettes, flowers, petals).
+  for (const o of draftOrnaments(ctx, parts)) add(o.key, 'custom', o.name, o.pieces);
+  // G5 (ADR-109): the style recipe, applied to the drafted pieces.
+  if (ctx.style.recipe?.length) applyRecipe(ctx, parts);
   const category =
     spec.family === 'top'
       ? spec.style.topType === 'tshirt'
         ? 'knit_tshirt'
-        : 'woven_shirt'
+        : spec.style.topType === 'kurta'
+          ? 'dress'
+          : 'woven_shirt'
       : spec.family === 'jacket'
         ? ctx.knit
           ? 'hoodie'
@@ -168,7 +188,9 @@ export function draftGarment(spec: PatternSpec): PatternDraft {
     spec.family === 'top'
       ? spec.style.topType === 'tshirt'
         ? 'tshirt'
-        : 'shirt'
+        : spec.style.topType === 'kurta'
+          ? 'dress'
+          : 'shirt'
       : spec.family === 'jacket' && ctx.knit
         ? 'hoodie'
         : spec.family;
@@ -195,14 +217,71 @@ function upper(
   add: Add,
   b: ReturnType<typeof draftBodice>,
   front: DraftPiece,
-): { sleeve?: DraftPiece; neck: number } {
+): { sleeve?: DraftPiece; underSleeve?: DraftPiece | undefined; neck: number } {
   const { style } = ctx;
   if (b.yoke) add('yoke', 'yoke', 'Yoke', [b.yoke]);
+  // G3 part 2: princess / corset side panels next to the centre panels.
+  // (Their own component: a garment has one front and one back body panel.)
+  if (b.frontSide) add('side_front', 'custom', 'Side front', [b.frontSide]);
+  if (b.backSide) add('side_back', 'custom', 'Side back', [b.backSide]);
+  if (style.bodiceSeams === 'corset') {
+    add(
+      'lining',
+      'lining',
+      'Corset lining',
+      draftLinings(ctx, [
+        front,
+        b.back,
+        ...(b.frontSide ? [b.frontSide] : []),
+        ...(b.backSide ? [b.backSide] : []),
+      ]).map((p) => ({
+        ...p,
+        markings: [],
+        notes: ['Cut in lining (coutil for a structured corset); boning channels sewn to it'],
+      })),
+    );
+    if (style.closure === 'lacing')
+      add('modesty_panel', 'custom', 'Modesty panel', [modestyPanel(maxY(b.back), ctx.kids)]);
+  }
   let sleevePiece: DraftPiece | undefined;
-  if (style.sleeve !== 'none') {
+  let underSleevePiece: DraftPiece | undefined;
+  // G3: a bodice cut along a top line (strapless, sweetheart, off-shoulder, halter) has no
+  // armhole for a set-in sleeve.
+  const offShoulderSleeves =
+    !!b.topLines && style.neckline === 'off_shoulder' && style.sleeve !== 'none';
+  if (b.topLines && style.sleeve !== 'none' && !offShoulderSleeves)
+    ctx.notes.push(
+      `${style.neckline.replace('_', '-')} top: sleeves left off (add a frill or straps instead)`,
+    );
+  if (offShoulderSleeves) {
+    // G3: sleeves drafted to the whole armhole, the cap cut along the top line.
+    const full = b.armholeBeforeTop;
+    const s = draftSleeve(
+      { ...ctx, style: { ...style, cuff: 'none' } },
+      { front: full * 0.48, back: full * 0.52 },
+    );
+    sleevePiece = cutCapForTopLine(s.pieces[0]!, b.frontArmhole + b.backArmhole + 6);
+    add('sleeves', 'sleeve', 'Sleeves', [sleevePiece], 'body', 'center');
+  } else if (b.topLines) {
+    // One-shoulder: the covered armhole is bound (G3 part 2).
+    if (style.neckline === 'one_shoulder' && b.frontArmhole > 0)
+      add('armhole_finish', 'facing', 'Armhole binding', [draftArmholeBinding(ctx, b)]);
+    const extra = draftTopLineExtras(ctx, b);
+    if (extra.length)
+      add(
+        style.neckline === 'halter' ? 'halter_ties' : 'straps',
+        'custom',
+        style.neckline === 'halter' ? 'Halter ties' : 'Straps',
+        extra,
+      );
+  } else if (b.kimono) {
+    ctx.notes.push(
+      'Kimono sleeves: cut in one with the front and back; reinforce the underarm curve (or add a gusset for a close fit)',
+    );
+  } else if (style.sleeve !== 'none') {
     // Rib cuffs replace the sleeve's own cuff.
     const sctx = style.ribbing ? { ...ctx, style: { ...style, cuff: 'none' as const } } : ctx;
-    const s = draftSleeve(sctx, { front: b.frontArmhole, back: b.backArmhole });
+    const s = draftSleeve(sctx, { front: b.frontArmhole, back: b.backArmhole }, b.raglan);
     const [sleeve, ...rest] = s.pieces;
     sleevePiece = sleeve!;
     const cuff = rest.find((p) => p.template === 'cuff' || p.template === 'sleeve_band');
@@ -226,7 +305,17 @@ function upper(
         };
       }
     }
-    add('sleeves', 'sleeve', 'Sleeves', [sleevePiece], 'body', 'center');
+    // G7: a two-piece sleeve is the top sleeve + the under sleeve, one part.
+    const underSleeve = rest.find((p) => p.template === 'under_sleeve');
+    if (underSleeve) underSleevePiece = underSleeve;
+    add(
+      'sleeves',
+      'sleeve',
+      'Sleeves',
+      underSleeve ? [sleevePiece, underSleeve] : [sleevePiece],
+      'body',
+      'center',
+    );
     if (cuff)
       add(
         'cuffs',
@@ -245,8 +334,10 @@ function upper(
         'sleeves',
         'center',
       );
-  } else if (!style.ribbing)
+  } else if (!style.ribbing && !(ctx.spec.family === 'jacket' && style.lining))
     add('armhole_finish', 'facing', 'Armhole binding', [draftArmholeBinding(ctx, b)]);
+  else if (style.sleeve === 'none' && style.lining)
+    ctx.notes.push('Sleeveless and lined: the armholes are finished by bagging out the lining');
   if (style.hood) add('hood', 'hood', 'Hood', draftHood(ctx, b));
   const neck = draftNeckFinish(ctx, b);
   const collar = neck.filter((p) => ['collar', 'collar_stand', 'collar_band'].includes(p.template));
@@ -254,6 +345,8 @@ function upper(
   const main = collar.find((p) => p.template !== 'collar_stand');
   if (main) add('collar', 'collar', main.name, [main]);
   if (stand) add('collar_stand', 'collar_stand', 'Collar stand', [stand], main ? 'collar' : 'body');
+  const cowl = neck.filter((p) => p.template === 'cowl');
+  if (cowl.length) add('cowl', 'collar', 'Cowl drape', cowl);
   const band = neck.filter((p) => p.template === 'neckband');
   if (band.length) add('neckband', 'neckline', 'Neckband', band);
   const facings = neck.filter((p) => p.template.startsWith('facing'));
@@ -263,6 +356,12 @@ function upper(
     add('neck_facing', 'facing', facings.length > 1 ? 'Facings' : facings[0]!.name, facings);
   if (style.closure === 'front_buttons' && style.placket === 'separate' && !b.lapel)
     add('placket', 'placket', 'Button placket', [draftButtonPlacket(ctx, b, front)]);
+  // G4: kurta half placket, choli back ties.
+  if (b.neckOpening?.kind === 'placket')
+    add('placket', 'placket', 'Neck placket', [draftNeckPlacket(ctx, b.neckOpening.length)]);
+  if (b.neckOpening?.kind === 'slit')
+    ctx.notes.push('Neck slit: extend the front neck facing 30 mm below the slit');
+  if (b.tieBack) add('dori', 'custom', 'Dori (back ties)', [draftDori(ctx)], 'back');
   if (style.pockets === 'patch') {
     const p = draftPatchPocket(ctx);
     add('pockets', 'pocket', style.pocketCount > 1 ? 'Chest pockets' : 'Chest pocket', [
@@ -275,7 +374,11 @@ function upper(
   }
   if (style.pockets === 'kangaroo')
     add('pockets', 'pocket', 'Kangaroo pocket', [draftKangaroo(ctx)]);
-  return { sleeve: sleevePiece, neck: 2 * (b.frontNeck + b.backNeck) };
+  return {
+    sleeve: sleevePiece,
+    underSleeve: underSleevePiece,
+    neck: 2 * (b.frontNeck + b.backNeck),
+  };
 }
 
 /** Placement of chest pockets on the front (left chest; both sides when two). */
@@ -301,7 +404,7 @@ function hemCurveFor(ctx: Ctx): number {
   const h = ctx.style.hemShape;
   const shirt = ctx.spec.family === 'top' && ctx.style.topType === 'shirt';
   const curve = ctx.kids ? 30 : 45;
-  return h === 'curved' ? curve : h === 'straight' ? 0 : shirt ? curve : 0;
+  return h === 'curved' ? curve : h === 'straight' || h === 'pointed' ? 0 : shirt ? curve : 0;
 }
 
 /** Style tweaks for a wrap front: deep V to the waist, no other opening. */
@@ -329,6 +432,11 @@ function ruffleParts(
 }
 
 function dress(ctx0: Ctx, add: Add) {
+  // G4: the basque dip is not drafted on kalis yet.
+  if (ctx0.style.skirt === 'kali' && ctx0.style.waistPosition === 'basque') {
+    ctx0.notes.push('Kali skirt: the basque dip is not drafted on kalis yet (natural waist line)');
+    ctx0 = { ...ctx0, style: { ...ctx0.style, waistPosition: 'natural' } };
+  }
   const ctx = wrapCtx(ctx0);
   const { style } = ctx;
   const overlap = Math.round((ctx.m.waist + ctx.ease.waist) / 8);
@@ -361,18 +469,22 @@ function dress(ctx0: Ctx, add: Add) {
       sleeve: len(u.sleeve, 'hem'),
     });
   } else if (style.waistSeam) {
-    const b = draftBodice(ctx, { kind: 'waist' });
+    // G3: natural, empire, dropped or basque waist; the hem stays where the length option puts it.
+    const wb = waistedBodice(ctx, lengthFor(ctx, 'skirt'));
+    const b = wb.b;
     const front = style.wrap ? wrapFront(ctx, b.front, overlap) : b.front;
     add('front', 'front_body_panel', 'Bodice front', [withMarks(front, chestPocketMarks(ctx, b))]);
     add('back', 'back_body_panel', 'Bodice back', [b.back]);
     const u = upper(ctx, add, b, front);
     const waistFull = 2 * (b.frontWaist + b.backWaist);
-    const L = lengthFor(ctx, 'skirt');
+    const L = wb.skirtLength;
+    const sctx: Ctx =
+      L === lengthFor(ctx, 'skirt') ? ctx : { ...ctx, style: { ...style, lengthMm: L } };
     let skirtPieces: DraftPiece[];
-    if (style.skirt === 'tiered') skirtPieces = draftTiers(ctx, waistFull, L);
-    else if (style.skirt === 'pleated') skirtPieces = draftPleatedSkirt(ctx, waistFull, L);
+    if (style.skirt === 'tiered') skirtPieces = draftTiers(sctx, waistFull, L);
+    else if (style.skirt === 'pleated') skirtPieces = draftPleatedSkirt(sctx, waistFull, L);
     else
-      skirtPieces = draftSkirt(ctx, {
+      skirtPieces = draftSkirt(sctx, {
         frontWaist: b.frontWaist,
         backWaist: b.backWaist,
         forDress: true,
@@ -382,7 +494,14 @@ function dress(ctx0: Ctx, add: Add) {
       skirtPieces = skirtPieces.map((p) =>
         p.template === 'skirt_front' ? wrapFront(ctx, p, overlap) : p,
       );
-    add('skirt', 'skirt_panel', style.skirt === 'tiered' ? 'Tiered skirt' : 'Skirt', skirtPieces);
+    if (wb.basque) skirtPieces = basqueSkirt(skirtPieces, wb.basque);
+    skirtPieces = slitMarks(ctx, shapeHems(ctx, skirtPieces, L), L);
+    add(
+      'skirt',
+      'skirt_panel',
+      style.skirt === 'tiered' ? 'Tiered skirt' : style.skirt === 'kali' ? 'Kalis' : 'Skirt',
+      skirtPieces,
+    );
     if (style.wrap) add('ties', 'custom', 'Ties', [draftTies(ctx, waistFull)]);
     ruffleParts(ctx, add, {
       hem: skirtPieces.reduce((s, p) => s + 2 * len(p, 'hem'), 0),
@@ -400,9 +519,18 @@ function dress(ctx0: Ctx, add: Add) {
             ? -15
             : 0;
     const b = draftBodice(ctx, { kind: 'length', lengthMm: L, flare });
-    const front = style.wrap ? wrapFront(ctx, b.front, overlap) : b.front;
+    // G4: side slits of a kurta open from the hem to the hip line by default.
+    const hipY = 20 + ctx.m.back_length + ctx.m.waist_to_hip;
+    const [front, back] = slitMarks(
+      ctx,
+      [style.wrap ? wrapFront(ctx, b.front, overlap) : b.front, b.back],
+      L - 20 - ctx.m.back_length,
+      style.topType === 'kurta' && ctx.spec.family === 'top' && L - hipY > 60
+        ? Math.round(L - hipY)
+        : undefined,
+    ) as [DraftPiece, DraftPiece];
     add('front', 'front_body_panel', 'Front', [front]);
-    add('back', 'back_body_panel', 'Back', [b.back]);
+    add('back', 'back_body_panel', 'Back', [back]);
     const u = upper(ctx, add, b, front);
     if (style.wrap) add('ties', 'custom', 'Ties', [draftTies(ctx, ctx.m.waist + ctx.ease.waist)]);
     ruffleParts(ctx, add, {
@@ -416,6 +544,18 @@ function dress(ctx0: Ctx, add: Add) {
 }
 
 function top(ctx0: Ctx, add: Add) {
+  // G4: a kurta is drafted like a dress — one piece with flare, or (kali skirt) an anarkali with a
+  // waist seam.
+  if (ctx0.style.topType === 'kurta') {
+    dress(
+      {
+        ...ctx0,
+        style: { ...ctx0.style, waistSeam: ctx0.style.skirt === 'kali', yoke: false },
+      },
+      add,
+    );
+    return;
+  }
   const ctx = wrapCtx(ctx0);
   const { style } = ctx;
   if (style.peplum) {
@@ -448,8 +588,14 @@ function top(ctx0: Ctx, add: Add) {
   });
   const front = withMarks(
     style.wrap ? wrapFront(ctx, b.front, Math.round((ctx.m.bust + ctx.ease.bust) / 10)) : b.front,
-    chestPocketMarks(ctx, b),
+    [
+      ...chestPocketMarks(ctx, b),
+      // G4: sewn-in cups (cholis).
+      ...(style.cups && ctx.women ? [cupsMark(ctx)] : []),
+    ],
   );
+  if (style.cups && ctx.women)
+    ctx.notes.push('Bust cups: line the choli and sew the cups to the lining');
   add('front', 'front_body_panel', 'Front', [front]);
   add('back', 'back_body_panel', 'Back', [b.back]);
   const u = upper(ctx, add, b, front);
@@ -463,10 +609,13 @@ function top(ctx0: Ctx, add: Add) {
 
 function jacket(ctx: Ctx, add: Add) {
   const { style } = ctx;
-  const b = draftBodice(ctx, {
+  const waistcoat = style.jacketType === 'waistcoat';
+  let b = draftBodice(ctx, {
     kind: 'length',
     lengthMm: lengthFor(ctx, 'top') - (style.ribbing ? (ctx.kids ? 45 : 65) : 0),
     hemCurve: hemCurveFor(ctx),
+    // G7: waistcoat points.
+    point: style.hemShape === 'pointed' ? (ctx.kids ? 35 : 60) : 0,
   });
   const kangarooMark =
     style.pockets === 'kangaroo'
@@ -481,10 +630,46 @@ function jacket(ctx: Ctx, add: Add) {
           ),
         ]
       : [];
-  const front = withMarks(b.front, [...chestPocketMarks(ctx, b), ...kangarooMark]);
+  const weltMarks = style.pockets === 'welt' ? jacketWeltMarks(ctx, b) : [];
+  const front0 = withMarks(b.front, [...chestPocketMarks(ctx, b), ...kangarooMark, ...weltMarks]);
+  // G4 part 2: side slits on long coats (sherwani), from the hem up to the hip line.
+  const coatL = lengthFor(ctx, 'top');
+  const hipY = 20 + ctx.m.back_length + ctx.m.waist_to_hip;
+  const [front, slitBack] = slitMarks(
+    ctx,
+    [front0, b.back],
+    coatL - 20 - ctx.m.back_length,
+    coatL - hipY > 60 ? Math.round(coatL - hipY) : undefined,
+  ) as [DraftPiece, DraftPiece];
+  b = { ...b, back: slitBack };
   add('front', 'front_body_panel', 'Front', [front]);
-  add('back', 'back_body_panel', 'Back', [b.back]);
+  // G7: a waistcoat back is traditionally cut in lining fabric, with a back belt.
+  const back =
+    waistcoat && style.lining
+      ? {
+          ...b.back,
+          fabricRole: 'lining' as const,
+          notes: [...b.back.notes, 'Waistcoat back: cut in lining fabric (or self fabric)'],
+          markings: style.backBelt
+            ? [
+                ...b.back.markings,
+                mark(
+                  'placement',
+                  [
+                    P(0, 20 + ctx.m.back_length),
+                    P((ctx.m.waist + ctx.ease.waist) / 4, 20 + ctx.m.back_length),
+                  ],
+                  'back belt',
+                ),
+              ]
+            : b.back.markings,
+        }
+      : b.back;
+  add('back', 'back_body_panel', 'Back', [back]);
   const u = upper(ctx, add, b, front);
+  if (style.pockets === 'welt') add('pockets', 'pocket', 'Hip welt pockets', draftJacketWelts(ctx));
+  if (waistcoat && style.backBelt)
+    add('back_belt', 'custom', 'Back belt', [draftBackBelt(ctx, b)], 'back');
   if (style.ribbing)
     add(
       'ribs',
@@ -499,7 +684,14 @@ function jacket(ctx: Ctx, add: Add) {
       'lining',
       'lining',
       'Lining',
-      draftLinings(ctx, [front, b.back, ...(u.sleeve ? [u.sleeve] : [])]),
+      draftLinings(ctx, [
+        front,
+        back,
+        ...(b.frontSide ? [b.frontSide] : []),
+        ...(b.backSide ? [b.backSide] : []),
+        ...(u.sleeve ? [u.sleeve] : []),
+        ...(u.underSleeve ? [u.underSleeve] : []),
+      ]),
     );
 }
 
@@ -516,7 +708,21 @@ function skirt(ctx0: Ctx, add: Add) {
     const overlap = Math.round(waistFull / 6);
     pieces = pieces.map((p) => (p.template === 'skirt_front' ? wrapFront(ctx, p, overlap) : p));
   }
-  add('skirt', 'skirt_panel', style.skirt === 'tiered' ? 'Tiered skirt' : 'Skirt', pieces);
+  // G3: high-low hem, train, slit.
+  pieces = slitMarks(ctx, shapeHems(ctx, pieces, L), L);
+  const patch = style.pockets === 'patch' ? draftFrontPatchPockets(ctx) : null;
+  if (patch)
+    placePatchOnFront(
+      pieces.find((p) => p.template === 'skirt_front'),
+      patch,
+      'side',
+    );
+  add(
+    'skirt',
+    'skirt_panel',
+    style.skirt === 'tiered' ? 'Tiered skirt' : style.skirt === 'kali' ? 'Kalis' : 'Skirt',
+    pieces,
+  );
   if (style.waistband) {
     add('waistband', 'waistband', 'Waistband', draftBottomWaistband(ctx, waistFull));
     const loops = draftBeltLoops(ctx);
@@ -525,14 +731,47 @@ function skirt(ctx0: Ctx, add: Add) {
   if (style.wrap) add('ties', 'custom', 'Ties', [draftTies(ctx, waistFull)]);
   if (style.pockets === 'side_seam' || style.pockets === 'slant' || style.pockets === 'scoop')
     add('pocket_bags', 'pocket', 'Side-seam pockets', [draftPocketBag(ctx)]);
-  if (style.pockets === 'patch')
-    add('pockets', 'pocket', 'Front patch pockets', [draftFrontPatchPockets(ctx)]);
+  if (patch) add('pockets', 'pocket', 'Front patch pockets', [patch]);
   ruffleParts(ctx, add, { hem: pieces.reduce((t, p) => t + 2 * len(p, 'hem'), 0) });
 }
 
 /** Legs with their pockets, fly, back/cargo pockets (shared by trousers, jumpsuits, dungarees). */
+/**
+ * Placement mark for a front patch pocket (ADR-076): its top edge, 30 mm in from the side seam and
+ * a little below the waist, so the garment flat and the tech pack show it where it is sewn.
+ */
+function placePatchOnFront(
+  front: DraftPiece | undefined,
+  pocket: DraftPiece,
+  side: 'outseam' | 'side',
+) {
+  if (!front) return;
+  const xs = pocket.outline.map((q) => q.x);
+  const w = Math.max(...xs) - Math.min(...xs);
+  const waist = front.edges?.find((e) => e.name === 'waist');
+  if (!waist) return;
+  const a = front.outline[waist.from]!;
+  const b = front.outline[waist.to]!;
+  const y = Math.max(a.y, b.y) + 70;
+  // Trouser legs: the outseam is the low-x end of the waist; skirt fronts: the side is high x.
+  const x0 = side === 'outseam' ? Math.min(a.x, b.x) + 30 : Math.max(a.x, b.x) - 30 - w;
+  front.markings = [
+    ...(front.markings ?? []),
+    mark('placement', [P(x0, y), P(x0 + w, y)], 'front patch pocket'),
+  ];
+}
+
 function legs(ctx: Ctx, add: Add, opts: TrouserOptions = {}) {
   const t = draftTrousers(ctx, opts);
+  const st = ctx.style;
+  const patch =
+    !t.pocketPieces.length && st.pockets === 'patch' ? draftFrontPatchPockets(ctx) : null;
+  if (patch)
+    placePatchOnFront(
+      t.pieces.find((p) => p.template === 'trouser_front'),
+      patch,
+      'outseam',
+    );
   add(
     'legs',
     'leg_panel',
@@ -541,9 +780,13 @@ function legs(ctx: Ctx, add: Add, opts: TrouserOptions = {}) {
     'body',
     'center',
   );
+  const ankle = t.pieces.filter((p) => p.template === 'ankle_band');
+  if (ankle.length) add('ankle_bands', 'hem', 'Ankle bands', ankle);
+  // G4 part 2: the gharara flare, gathered to the knee.
+  const flare = t.pieces.filter((p) => p.template === 'leg_flare');
+  if (flare.length) add('leg_flares', 'custom', 'Gharara flares', flare, 'legs');
   const fly = t.pieces.filter((p) => p.template.startsWith('fly'));
   if (fly.length) add('fly', 'facing', 'Fly', fly);
-  const st = ctx.style;
   if (t.pocketPieces.length)
     add(
       'pocket_bags',
@@ -553,8 +796,7 @@ function legs(ctx: Ctx, add: Add, opts: TrouserOptions = {}) {
     );
   else if (st.pockets === 'side_seam')
     add('pocket_bags', 'pocket', 'Side-seam pockets', [draftPocketBag(ctx)]);
-  else if (st.pockets === 'patch')
-    add('pockets', 'pocket', 'Front patch pockets', [draftFrontPatchPockets(ctx)]);
+  else if (patch) add('pockets', 'pocket', 'Front patch pockets', [patch]);
   const back = draftBackPockets(ctx);
   if (back.length) add('back_pockets', 'pocket', 'Back pockets', back);
   const cargo = draftCargoPockets(ctx);
@@ -571,8 +813,17 @@ function trousers(ctx: Ctx, add: Add) {
       'Waistband',
       draftBottomWaistband(ctx, t.waist, { frontWaist: t.frontWaist, backWaist: t.backWaist }),
     );
-    const loops = draftBeltLoops(ctx);
-    if (loops) add('belt_loops', 'belt_loop', 'Belt loops', [loops], 'waistband');
+    // G7: side adjusters replace belt loops on tailored trousers.
+    if (ctx.style.sideAdjusters) {
+      add('side_adjusters', 'custom', 'Side adjusters', [draftSideAdjusters(ctx)], 'waistband');
+      if (ctx.style.beltLoops)
+        ctx.notes.push(
+          'Side adjusters: belt loops left off (the trousers are worn without a belt)',
+        );
+    } else {
+      const loops = draftBeltLoops(ctx);
+      if (loops) add('belt_loops', 'belt_loop', 'Belt loops', [loops], 'waistband');
+    }
   } else ctx.notes.push('No waistband: finish the waist with a facing');
 }
 
@@ -631,10 +882,22 @@ function dungarees(ctx: Ctx, add: Add) {
       inputs: { width: halfW * 2, height },
     } satisfies DraftPiece;
   };
-  add('bib', 'bib', 'Bibs', [
-    bib('Front bib', 'bib_front', h),
-    bib('Back bib', 'bib_back', Math.round(h * 0.6)),
-  ]);
+  const bibFront: DraftPiece = bib('Front bib', 'bib_front', h);
+  const bibPocket =
+    style.pockets === 'patch'
+      ? { ...draftPatchPocket(ctx), template: 'bib_pocket', name: 'Bib pocket', cutQuantity: 1 }
+      : null;
+  if (bibPocket) {
+    // Centred on the front bib (ADR-076: every sewn-on pocket has its placement mark).
+    const xs = bibPocket.outline.map((q) => q.x);
+    const w = Math.max(...xs) - Math.min(...xs);
+    const y = ctx.kids ? 40 : 55;
+    bibFront.markings = [
+      ...(bibFront.markings ?? []),
+      mark('placement', [P(-w / 2, y), P(w / 2, y)], 'bib pocket (centre)'),
+    ];
+  }
+  add('bib', 'bib', 'Bibs', [bibFront, bib('Back bib', 'bib_back', Math.round(h * 0.6))]);
   const strapW = ctx.kids ? 30 : 40;
   const strapL = Math.round(ctx.m.back_length + h * 0.4 + (ctx.kids ? 120 : 180));
   add('straps', 'strap', 'Straps', [
@@ -662,15 +925,42 @@ function dungarees(ctx: Ctx, add: Add) {
       inputs: { length: strapL, width: strapW },
     },
   ]);
-  if (style.pockets === 'patch')
-    add(
-      'bib_pocket',
-      'pocket',
-      'Bib pocket',
-      [{ ...draftPatchPocket(ctx), template: 'bib_pocket', name: 'Bib pocket', cutQuantity: 1 }],
-      'bib',
-    );
+  if (bibPocket) add('bib_pocket', 'pocket', 'Bib pocket', [bibPocket], 'bib');
   ctx.notes.push('Side openings at the top of the outseams close with 2 buttons each');
 }
 
 export { draftWaistband, waistOf };
+
+/**
+ * Basque skirt (G3): the skirt top dips with the bodice at centre front. A gored skirt's side
+ * front gore dips by where it sits across the half front.
+ */
+function basqueSkirt(pieces: DraftPiece[], dip: number): DraftPiece[] {
+  const front = pieces.find((p) => p.template === 'skirt_front');
+  const waistW = (p: DraftPiece | undefined) => {
+    const e = p?.edges.find((x) => x.name === 'waist');
+    return e ? Math.max(...edgePointsOf(p!, e).map((q) => Math.abs(q.x))) : 0;
+  };
+  const cw = waistW(front);
+  const side = pieces.find((p) => p.template === 'skirt_side_front');
+  const half = cw + 2 * waistW(side);
+  return pieces.map((p) => {
+    if (p.template === 'skirt_front') return dipWaist(p, 'waist', dip * 1, false, half);
+    if (p.template === 'skirt_side_front') {
+      // The side gore's waist runs from 1/3 to all of the half front.
+      const sw = waistW(p);
+      return dipWaist(p, 'waist', dip, false, half, cw + sw);
+    }
+    return p;
+  });
+}
+
+const edgePointsOf = (p: DraftPiece, e: { from: number; to: number }) => {
+  const n = p.outline.length;
+  const out = [p.outline[e.from]!];
+  for (let i = e.from; i !== e.to; i = (i + 1) % n) out.push(p.outline[(i + 1) % n]!);
+  return out;
+};
+
+const maxY = (p: DraftPiece) =>
+  Math.max(...p.outline.map((q) => q.y)) - Math.min(...p.outline.map((q) => q.y));

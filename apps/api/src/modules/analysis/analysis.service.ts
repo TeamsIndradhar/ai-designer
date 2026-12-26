@@ -1,6 +1,9 @@
 import {
+  type AiActivity,
   type Analysis,
+  type changePromptDesignRequestSchema,
   type chooseFabricSuggestionRequestSchema,
+  type chooseSketchDesignRequestSchema,
   type createAnalysisRequestSchema,
   type createBlockDesignRequestSchema,
   type createDesignFromAnalysisRequestSchema,
@@ -17,7 +20,9 @@ import {
   type InputRole,
   libraryCategoryOf,
   normalizedAttributes,
+  type PromptDesign,
   type SketchAnalysis,
+  type SketchSheet,
   type SourceImage,
 } from '@ai-designer/design-ai';
 import {
@@ -25,7 +30,13 @@ import {
   type PropertyValue,
   validateDesignState,
 } from '@ai-designer/garment-model';
-import { draftPattern, patternDesignState } from '@ai-designer/pattern-model';
+import {
+  applyLibraryItem,
+  draftPattern,
+  type FabricLook,
+  patternDesignState,
+  withFabricSurface,
+} from '@ai-designer/pattern-model';
 import { Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import type { z } from 'zod';
 
@@ -33,12 +44,15 @@ import { AuditService } from '../../platform/audit/audit.service.js';
 import type { AuthzContext } from '../../platform/authz/authorizer.js';
 import { ResourceResolverRegistry } from '../../platform/authz/resource-resolvers.js';
 import { AppError } from '../../platform/errors/app-error.js';
+import { JobSubjectRegistry } from '../../platform/jobs/job-subjects.js';
 import { JobService } from '../../platform/jobs/job.service.js';
 import { PrismaService } from '../../platform/prisma/prisma.service.js';
+import { AiActivityService } from '../ai/ai-activity.service.js';
 import { AiUsageService } from '../ai/ai-usage.service.js';
 import { ArtifactsService } from '../artifacts/artifacts.service.js';
 import { AssetsService } from '../assets/assets.service.js';
 import { DesignsService } from '../designs/designs.service.js';
+import { PatternLibraryService } from '../pattern-library/pattern-library.service.js';
 import { ProjectsService } from '../projects/projects.service.js';
 
 type AnalysisRow = Prisma.DesignAnalysisGetPayload<object>;
@@ -98,9 +112,16 @@ export class AnalysisService implements OnModuleInit {
     private readonly designs: DesignsService,
     private readonly artifacts: ArtifactsService,
     private readonly ai: AiUsageService,
+    private readonly activityOf: AiActivityService,
+    private readonly jobSubjects: JobSubjectRegistry,
+    private readonly library: PatternLibraryService,
   ) {}
 
   onModuleInit(): void {
+    this.jobSubjects.register('design_analysis', {
+      resourceType: 'analysis',
+      stop: (ctx, id) => this.stop(ctx, id),
+    });
     this.resolvers.register('analysis', {
       label: 'Analysis',
       organizationOf: async (id) =>
@@ -149,13 +170,15 @@ export class AnalysisService implements OnModuleInit {
         );
       inputs.push({ assetId: asset.id, role: input.role, fileName: asset.fileName });
     }
-    const max = { sketch: 4, photo: 4, fabric: 3, images: 10 }[body.mode];
+    const max = { sketch: 4, photo: 4, fabric: 3, images: 10, prompt: 0 }[body.mode];
     if (body.inputs.length > max)
       throw new AppError(
         'VALIDATION_FAILED',
-        body.mode === 'fabric'
-          ? 'Upload one fabric (and up to 2 more photos of it)'
-          : `Upload one ${body.mode === 'photo' ? 'photo' : 'sketch'} (and up to 3 more views of it)`,
+        body.mode === 'prompt'
+          ? 'A design from a prompt takes no images'
+          : body.mode === 'fabric'
+            ? 'Upload one fabric (and up to 2 more photos of it)'
+            : `Upload one ${body.mode === 'photo' ? 'photo' : 'sketch'} (and up to 3 more views of it)`,
         { issues: [{ path: 'inputs', message: 'Too many images', code: 'too_many' }] },
       );
     // AI calls: sketch = two reading passes (classify, checklist — ADR-061); photo = the line
@@ -164,6 +187,9 @@ export class AnalysisService implements OnModuleInit {
       sketch: [2, ['image_analysis']] as const,
       photo: [3, ['image_generation', 'image_analysis']] as const,
       fabric: [1, ['image_analysis']] as const,
+      prompt: body.promptOutput
+        ? ([1, ['image_generation']] as const)
+        : ([3, ['image_generation', 'image_analysis']] as const),
       images: [2, ['garment_reconstruction']] as const,
     }[body.mode];
     const provider = await this.ai.preflight(ctx, body.provider, calls, operations);
@@ -184,11 +210,27 @@ export class AnalysisService implements OnModuleInit {
           mode: body.mode,
           size: body.size ?? null,
           provider,
+          // ADR-129: the user changes the picture prompt by prompt before anything is read.
+          ...(body.mode === 'prompt' && body.promptOutput
+            ? {
+                result: {
+                  mode: 'prompt_design',
+                  output: body.promptOutput,
+                  versions: [],
+                  pending: { prompt: body.notes!, output: body.promptOutput, from: null },
+                } satisfies PromptDesign as unknown as Prisma.InputJsonValue,
+              }
+            : {}),
           createdBy: ctx.userId,
         },
       });
       const job = await this.jobs.create(
-        { kind: JobKinds.designAnalysis, payload: { analysisId: id }, maxAttempts: 2 },
+        {
+          kind: JobKinds.designAnalysis,
+          payload: { analysisId: id },
+          maxAttempts: 2,
+          subject: { type: 'design_analysis', id },
+        },
         tx,
       );
       await this.audit.record(
@@ -207,6 +249,57 @@ export class AnalysisService implements OnModuleInit {
     return this.view(row);
   }
 
+  /** Progress, Stop state and every AI call of the run (ADR-088). */
+  async activity(ctx: AuthzContext, analysisId: string): Promise<AiActivity> {
+    const row = await this.aiRunRow(ctx, analysisId);
+    return this.activityOf.activity(
+      ctx.organizationId,
+      { type: 'design_analysis', id: row.id },
+      row,
+    );
+  }
+
+  /** Stop (ADR-088): a waiting run ends at once, a running one within seconds. */
+  async stop(ctx: AuthzContext, analysisId: string): Promise<Analysis> {
+    const row = await this.aiRunRow(ctx, analysisId);
+    if (row.status !== 'queued' && row.status !== 'running')
+      throw new AppError('INVALID_STATE_TRANSITION', 'The AI is not working on this');
+    const result = await this.activityOf.stop(ctx.organizationId, row.jobId);
+    await this.prisma.$transaction(async (tx) => {
+      if (result === 'stopped')
+        await tx.designAnalysis.updateMany({
+          where: { id: row.id, status: { in: ['queued', 'running'] } },
+          data: {
+            status: 'cancelled',
+            stage: null,
+            error: { message: 'Stopped by the designer', kind: 'cancelled' },
+            completedAt: new Date(),
+          },
+        });
+      else await tx.designAnalysis.update({ where: { id: row.id }, data: { stage: 'Stopping…' } });
+      await this.audit.record(
+        {
+          eventType: 'analysis.stopped',
+          action: 'design.generate',
+          outcome: 'success',
+          resourceType: 'analysis',
+          resourceId: row.id,
+          metadata: { projectId: row.projectId, was: row.status },
+        },
+        tx,
+      );
+    });
+    return this.get(ctx, analysisId);
+  }
+
+  private async aiRunRow(ctx: AuthzContext, id: string) {
+    const row = await this.prisma.designAnalysis.findFirst({
+      where: { id, organizationId: ctx.organizationId },
+    });
+    if (!row) throw AppError.notFound('Analysis');
+    return row;
+  }
+
   async get(ctx: AuthzContext, analysisId: string): Promise<Analysis> {
     return this.view(await this.find(ctx, analysisId));
   }
@@ -221,9 +314,22 @@ export class AnalysisService implements OnModuleInit {
       throw new AppError('INVALID_STATE_TRANSITION', 'The analysis has not finished', {
         status: row.status,
       });
-    if (row.mode === 'sketch' || row.mode === 'photo' || row.mode === 'fabric') {
-      if ((row.result as { mode?: string }).mode !== 'sketch')
-        throw new AppError('INVALID_STATE_TRANSITION', 'Choose a garment for the fabric first');
+    if (
+      row.mode === 'sketch' ||
+      row.mode === 'photo' ||
+      row.mode === 'fabric' ||
+      row.mode === 'prompt'
+    ) {
+      const kind = (row.result as { mode?: string }).mode;
+      if (kind !== 'sketch')
+        throw new AppError(
+          'INVALID_STATE_TRANSITION',
+          kind === 'sketch_sheet'
+            ? 'Choose one design of the sheet first'
+            : kind === 'prompt_design'
+              ? 'Confirm the picture first'
+              : 'Choose a garment for the fabric first',
+        );
       return this.createPatternDesign(ctx, row, body);
     }
     const result = row.result as unknown as AnalysisResult;
@@ -416,7 +522,10 @@ export class AnalysisService implements OnModuleInit {
     projectId: string,
     body: z.output<typeof createBlockDesignRequestSchema>,
   ) {
-    const parsed = patternSpecSchema.safeParse(body.patternSpec);
+    // From the library the saved garment's own spec is used (ADR-078).
+    const parsed = body.libraryItemId
+      ? patternSpecSchema.safeParse({ family: 'top', audience: 'women', size: 'M' })
+      : patternSpecSchema.safeParse(body.patternSpec);
     if (!parsed.success)
       throw new AppError('VALIDATION_FAILED', 'The pattern options are not valid', {
         issues: parsed.error.issues.slice(0, 20).map((i) => ({
@@ -425,9 +534,35 @@ export class AnalysisService implements OnModuleInit {
           code: i.code,
         })),
       });
-    const draft = draftPattern(parsed.data);
+    let draft = draftPattern(parsed.data);
     const state = patternDesignState(draft, { createdFrom: 'user', sources: [] });
     state.metadata = { garmentLabel: draft.rootName, startedFrom: 'blocks' };
+    let summary = `Patterns drafted from garment blocks (${draft.rootName})`;
+    if (body.libraryItemId) {
+      // ADR-078: start from a saved garment — its style and its exact pieces.
+      const item = await this.library.useItem(ctx, body.libraryItemId);
+      if (item.kind !== 'garment')
+        throw new AppError('VALIDATION_FAILED', 'Start a design from a saved garment, not a part', {
+          issues: [{ path: 'libraryItemId', message: 'Not a garment', code: 'kind' }],
+        });
+      const saved = patternSpecSchema.parse(item.payload.patternSpec);
+      draft = draftPattern(saved);
+      const base = patternDesignState(draft, { createdFrom: 'user', sources: [] });
+      const applied = applyLibraryItem(base, base.patternSpec!, 'main', {
+        patternSpec: saved,
+        patternPieces: item.payload.patternPieces as unknown as NonNullable<
+          typeof base.patternPieces
+        >,
+        partId: null,
+      });
+      Object.assign(state, base, {
+        components: applied.components,
+        patternPieces: applied.patternPieces,
+        patternSpec: applied.patternSpec,
+        metadata: { garmentLabel: draft.rootName, startedFrom: 'library', libraryItemId: item.id },
+      });
+      summary = `Started from the pattern library (${item.displayId} ${item.name})`;
+    }
     const issues = validateDesignState(state).findings.filter((f) => f.outcome === 'error');
     if (issues.length)
       throw new AppError(
@@ -442,7 +577,7 @@ export class AnalysisService implements OnModuleInit {
     const design = await this.designs.createFromState(ctx, projectId, {
       name: body.name,
       state,
-      summary: `Patterns drafted from garment blocks (${draft.rootName})`,
+      summary,
     });
     return { design };
   }
@@ -467,7 +602,13 @@ export class AnalysisService implements OnModuleInit {
         })),
       });
     const inputs = row.inputs as unknown as { assetId: string; fileName: string | null }[];
-    const draft = draftPattern(parsed.data);
+    // ADR-079: a design started from a fabric is made of that fabric (picture, colours, print).
+    const fabricReading = (result as { fabric?: FabricLook }).fabric;
+    const spec =
+      row.mode === 'fabric' && fabricReading
+        ? withFabricSurface(parsed.data, fabricReading, inputs[0]?.assetId ?? null)
+        : parsed.data;
+    const draft = draftPattern(spec);
     // ADR-066: the line sketch made from a photo / fabric design comes first (it is what was read),
     // then the uploads (photo → reference, fabric → fabric) and the fabric design picture.
     const made = (result as { generated?: { sketchAssetId?: string; designAssetId?: string } })
@@ -513,9 +654,11 @@ export class AnalysisService implements OnModuleInit {
       where: { id: row.id },
       data: { designId: design.id },
     });
+    // ADR-078: every AI-generated pattern goes into the organization's pattern library.
+    const saved = await this.library.saveGenerated(ctx, { id: design.id, name: body.name }, state);
     return {
       design,
-      libraryEntriesCreated: 0,
+      libraryEntriesCreated: saved,
       fabricsCreated: 0,
       notes: [...(result.notes ?? [])].slice(0, 30),
     };
@@ -555,7 +698,12 @@ export class AnalysisService implements OnModuleInit {
     ]);
     const updated = await this.prisma.$transaction(async (tx) => {
       const job = await this.jobs.create(
-        { kind: JobKinds.designAnalysis, payload: { analysisId: row.id }, maxAttempts: 2 },
+        {
+          kind: JobKinds.designAnalysis,
+          payload: { analysisId: row.id },
+          maxAttempts: 2,
+          subject: { type: 'design_analysis', id: row.id },
+        },
         tx,
       );
       await this.audit.record(
@@ -595,6 +743,149 @@ export class AnalysisService implements OnModuleInit {
     return this.view(updated);
   }
 
+  /**
+   * From a prompt (ADR-129): another prompt changes one of the pictures drawn so far. Every version
+   * stays, so the user can go back; confirming one starts a sketch or garment photo analysis on it.
+   */
+  async changePromptDesign(
+    ctx: AuthzContext,
+    analysisId: string,
+    body: z.output<typeof changePromptDesignRequestSchema>,
+  ): Promise<Analysis> {
+    const row = await this.find(ctx, analysisId);
+    const result = row.result as unknown as PromptDesign | null;
+    if (
+      row.mode !== 'prompt' ||
+      result?.mode !== 'prompt_design' ||
+      row.status === 'queued' ||
+      row.status === 'running'
+    )
+      throw new AppError('INVALID_STATE_TRANSITION', 'There is no picture to change right now');
+    const from = body.from ?? (result.versions.length ? result.versions.length - 1 : null);
+    if (from !== null && !result.versions[from])
+      throw new AppError('VALIDATION_FAILED', 'Choose one of the pictures', {
+        issues: [{ path: 'from', message: 'No such picture', code: 'out_of_range' }],
+      });
+    if (result.versions.length >= 100)
+      throw new AppError('INVALID_STATE_TRANSITION', 'Start a new design to keep going');
+    await this.projects.requireWorkable(ctx.organizationId, row.projectId);
+    const provider = await this.ai.preflight(ctx, row.provider as never, 1, ['image_generation']);
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const job = await this.jobs.create(
+        {
+          kind: JobKinds.designAnalysis,
+          payload: { analysisId: row.id },
+          maxAttempts: 2,
+          subject: { type: 'design_analysis', id: row.id },
+        },
+        tx,
+      );
+      await this.audit.record(
+        {
+          eventType: 'analysis.prompt_change',
+          action: 'design.generate',
+          outcome: 'success',
+          resourceType: 'analysis',
+          resourceId: row.id,
+          metadata: { version: result.versions.length + 1, provider },
+        },
+        tx,
+      );
+      return tx.designAnalysis.update({
+        where: { id: row.id },
+        data: {
+          status: 'queued',
+          stage: 'Waiting for the designer',
+          provider,
+          error: Prisma.DbNull,
+          completedAt: null,
+          jobId: job.id,
+          result: {
+            mode: 'prompt_design',
+            output: result.output,
+            versions: result.versions,
+            pending: { prompt: body.prompt, output: body.output ?? result.output, from },
+          } satisfies PromptDesign as unknown as Prisma.InputJsonValue,
+        },
+      });
+    });
+    return this.view(updated);
+  }
+
+  /**
+   * From a design sheet (G2, ADR-103): the first reading found several designs in one image and
+   * stopped. The user picked one; the same analysis runs again in the worker on the crop of that
+   * design (pass 1 + pass 2). A failed attempt keeps the designs, so the user can pick again.
+   */
+  async chooseSketchDesign(
+    ctx: AuthzContext,
+    analysisId: string,
+    body: z.output<typeof chooseSketchDesignRequestSchema>,
+  ): Promise<Analysis> {
+    const row = await this.find(ctx, analysisId);
+    const result = row.result as unknown as (SketchSheet & { chosen?: number }) | null;
+    if (
+      row.mode !== 'sketch' ||
+      row.designId ||
+      result?.mode !== 'sketch_sheet' ||
+      !result.designs?.length ||
+      (row.status !== 'succeeded' && row.status !== 'failed')
+    )
+      throw new AppError('INVALID_STATE_TRANSITION', 'There are no designs to choose');
+    const design = result.designs[body.design];
+    if (!design)
+      throw new AppError('VALIDATION_FAILED', 'Choose one of the designs', {
+        issues: [{ path: 'design', message: 'No such design', code: 'out_of_range' }],
+      });
+    await this.projects.requireWorkable(ctx.organizationId, row.projectId);
+    // The two sketch reading passes on the crop.
+    const provider = await this.ai.preflight(ctx, body.provider ?? (row.provider as never), 2, [
+      'image_analysis',
+    ]);
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const job = await this.jobs.create(
+        {
+          kind: JobKinds.designAnalysis,
+          payload: { analysisId: row.id },
+          maxAttempts: 2,
+          subject: { type: 'design_analysis', id: row.id },
+        },
+        tx,
+      );
+      await this.audit.record(
+        {
+          eventType: 'analysis.design_choice',
+          action: 'design.generate',
+          outcome: 'success',
+          resourceType: 'analysis',
+          resourceId: row.id,
+          metadata: { design: body.design, label: design.label, provider },
+        },
+        tx,
+      );
+      return tx.designAnalysis.update({
+        where: { id: row.id },
+        data: {
+          status: 'queued',
+          stage: 'Waiting for the designer',
+          provider,
+          error: Prisma.DbNull,
+          completedAt: null,
+          jobId: job.id,
+          result: {
+            mode: 'sketch_sheet',
+            classification: result.classification,
+            designs: result.designs,
+            provider: result.provider,
+            models: result.models,
+            chosen: body.design,
+          } as unknown as Prisma.InputJsonValue,
+        },
+      });
+    });
+    return this.view(updated);
+  }
+
   private async find(ctx: AuthzContext, id: string): Promise<AnalysisRow> {
     const row = await this.prisma.designAnalysis.findFirst({
       where: { id, organizationId: ctx.organizationId },
@@ -615,7 +906,7 @@ export class AnalysisService implements OnModuleInit {
       notes: row.notes,
       garmentHint: row.garmentHint,
       audience: row.audience,
-      mode: (['sketch', 'photo', 'fabric'].includes(row.mode)
+      mode: (['sketch', 'photo', 'fabric', 'prompt'].includes(row.mode)
         ? row.mode
         : 'images') as Analysis['mode'],
       size: row.size,

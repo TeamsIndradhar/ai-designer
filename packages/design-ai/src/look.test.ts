@@ -110,4 +110,53 @@ describe('look preview prompt (ADR-064)', () => {
     // Only the shorts' pieces are listed.
     for (const p of shirtPieces) expect(back).not.toContain(`- ${p.name}:`);
   });
+
+  it('uses the model and the closures chosen from the materials (R5)', () => {
+    const s = {
+      ...coord(),
+      materials: [
+        {
+          id: 'mtl_btn123def456',
+          type: 'button' as const,
+          name: 'Mother-of-pearl 11 mm',
+          assetIds: [],
+          color: null,
+          colorName: null,
+          supplier: null,
+          article: null,
+          price: null,
+          currency: null,
+          composition: null,
+          widthCm: null,
+          size: null,
+          note: null,
+        },
+      ],
+      materialChoice: {
+        model: 'girl' as const,
+        buttons: 'mtl_btn123def456',
+        zip: null,
+        zipLengthCm: null,
+        notes: null,
+        production: {},
+      },
+    };
+    const p = lookPrompt('front', {
+      state: s,
+      style: 'model',
+      reference: null,
+      closures: { buttons: { name: 'Mother-of-pearl 11 mm', picture: true } },
+    });
+    expect(p).toContain('a girl model');
+    expect(p).toContain('Reference image 2 is the BUTTONS to use (Mother-of-pearl 11 mm)');
+    expect(p).toContain('Closures (from the materials): Buttons: Mother-of-pearl 11 mm.');
+    // A line sketch has no model or closures.
+    const sketch = lookPrompt('front', {
+      state: s,
+      style: 'sketch',
+      reference: null,
+      closures: {},
+    });
+    expect(sketch).not.toContain('Closures');
+  });
 });

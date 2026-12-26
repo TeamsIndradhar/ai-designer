@@ -2,6 +2,7 @@ import { cva, type VariantProps } from 'class-variance-authority';
 import { Slot } from 'radix-ui';
 import type { ComponentProps } from 'react';
 
+import { ACTION_CLASS, ACTIVE_STATE_CLASS } from '@/lib/ui-choice';
 import { cn } from '@/lib/utils';
 
 export const buttonVariants = cva(
@@ -9,11 +10,15 @@ export const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: 'bg-primary text-primary-foreground hover:bg-primary/90',
+        // Owner request U1 (ADR-114): every action button is blue; the chosen one is white with a
+        // blue border. Outline / secondary keep their names for callers but share the look.
+        default: `${ACTION_CLASS} ${ACTIVE_STATE_CLASS}`,
         destructive: 'bg-destructive text-destructive-foreground hover:bg-destructive/90',
-        outline: 'border border-input bg-transparent hover:bg-accent hover:text-accent-foreground',
-        secondary: 'bg-secondary text-secondary-foreground hover:bg-secondary/80',
-        ghost: 'hover:bg-accent hover:text-accent-foreground',
+        outline: `${ACTION_CLASS} ${ACTIVE_STATE_CLASS}`,
+        secondary: `${ACTION_CLASS} ${ACTIVE_STATE_CLASS}`,
+        // Text buttons become action buttons (compound variant below); icon-only buttons in lists
+        // (close, row menus) stay quiet unless they are a chosen toggle.
+        ghost: `hover:bg-accent hover:text-accent-foreground border border-transparent ${ACTIVE_STATE_CLASS}`,
         link: 'text-primary underline-offset-4 hover:underline',
       },
       size: {
@@ -24,6 +29,9 @@ export const buttonVariants = cva(
         'icon-sm': 'size-7',
       },
     },
+    compoundVariants: [
+      { variant: 'ghost', size: ['default', 'sm', 'lg'], className: ACTION_CLASS },
+    ],
     defaultVariants: { variant: 'default', size: 'default' },
   },
 );

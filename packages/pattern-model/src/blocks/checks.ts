@@ -27,7 +27,9 @@ export interface SeamCheck {
   hint: string;
 }
 
-type PieceLike = Pick<PatternPiece, 'outline' | 'edges' | 'draft' | 'name' | 'partOf'>;
+type PieceLike = Pick<PatternPiece, 'outline' | 'edges' | 'draft' | 'name' | 'partOf'> & {
+  cutQuantity?: number;
+};
 type Term = { template: string | string[]; edge: string; factor?: number; withIntake?: boolean };
 
 export function seamChecks(
@@ -73,7 +75,7 @@ function garmentChecks(
   // Parts cut from a drafted piece (ADR-069) add their share of its seams.
   const parts = new Map<string, PieceLike[]>();
   for (const p of pieces) {
-    const t = p.draft?.template ?? p.partOf;
+    const t = p.partOf ?? p.draft?.template;
     if (t) parts.set(t, [...(parts.get(t) ?? []), p]);
   }
   const len = (t: Term): number | null => {
@@ -126,44 +128,113 @@ function garmentChecks(
   };
   const F = ['bodice_front', 'front'];
   const B = ['bodice_back', 'back'];
+  // G3 part 2: princess / corset side panels carry part of the shoulder, armhole, side and waist.
+  const SF = ['bodice_side_front', 'front_side'];
+  const SB = ['bodice_side_back', 'back_side'];
+  // G4: kali skirts — every half front / back is the centre kali half + (N − 2) / 4 kalis.
+  const kali = byTemplate.get('kali');
+  const kaliN = kali ? Math.max(0, kali.cutQuantity ?? 0) : 0;
+  const kaliTerm = (factor: number): Term[] =>
+    kaliN ? [{ template: 'kali', edge: 'waist', factor: (kaliN / 4) * factor }] : [];
+  const hasEdge = (tpls: string[], edge: string) =>
+    tpls.some((t) => (byTemplate.get(t)?.edges ?? []).some((e) => e.name === edge));
+  const terms = (tpls: string[], edge: string, extra: Partial<Term> = {}): Term[] =>
+    hasEdge(tpls, edge) ? [{ template: tpls, edge, ...extra }] : [];
+  const both = (main: string[], side: string[], edge: string, extra: Partial<Term> = {}) => {
+    const t = [...terms(main, edge, extra), ...terms(side, edge, extra)];
+    return t.length ? t : [{ template: main, edge, ...extra }];
+  };
   check(
     'shoulder',
     'Shoulder seams (front ↔ back)',
-    [{ template: F, edge: 'shoulder' }],
-    [{ template: ['yoke', ...B], edge: 'shoulder' }],
+    both(F, SF, 'shoulder'),
+    byTemplate.has('yoke')
+      ? [{ template: ['yoke', ...B], edge: 'shoulder' }]
+      : both(B, SB, 'shoulder'),
     [-2, 6],
     'The back shoulder may be up to 6 mm longer (eased in).',
   );
   check(
     'side',
     'Side seams (front ↔ back)',
-    [{ template: F, edge: 'side' }],
-    [{ template: B, edge: 'side' }],
+    both(F, SF, 'side'),
+    both(B, SB, 'side'),
     [-3, 3],
     'Front and back side seams must be the same length once darts are sewn.',
   );
+  // G3 part 2: kimono sleeves — overarm and underarm seams front ↔ back.
+  if (hasEdge(F, 'overarm'))
+    for (const [id, label, edge] of [
+      ['overarm', 'Kimono overarm seams (front ↔ back)', 'overarm'],
+      ['underarm_kimono', 'Kimono underarm seams (front ↔ back)', 'underarm'],
+    ] as const)
+      check(
+        id,
+        label,
+        [{ template: F, edge }],
+        [{ template: B, edge }],
+        [-4, 4],
+        'Front and back of the kimono sleeve are sewn together.',
+      );
+  for (const [id, label, a, b] of [
+    ['princess_front', 'Princess seam (centre front ↔ side front)', F, SF],
+    ['princess_back', 'Princess seam (centre back ↔ side back)', B, SB],
+  ] as const)
+    if (hasEdge([...b], 'princess'))
+      check(
+        id,
+        label,
+        [{ template: [...a], edge: 'princess' }],
+        [{ template: [...b], edge: 'princess' }],
+        [-3, 3],
+        'The centre and side panels are sewn edge to edge.',
+      );
   if (spec && spec.style.sleeve !== 'none') {
     const ctx = resolve(spec);
     check(
       'cap',
       'Sleeve cap ↔ armhole',
       [
-        { template: F, edge: 'armhole' },
-        { template: B, edge: 'armhole' },
-        { template: 'yoke', edge: 'armhole' },
-      ].filter((t) => t.template !== 'yoke' || byTemplate.has('yoke')),
-      [{ template: 'sleeve', edge: 'cap', withIntake: true }],
+        ...both(F, SF, 'armhole'),
+        ...both(B, SB, 'armhole'),
+        ...(byTemplate.has('yoke') ? [{ template: 'yoke', edge: 'armhole' }] : []),
+      ],
+      [
+        { template: 'sleeve', edge: 'cap', withIntake: true },
+        // G7: a two-piece sleeve's cap is the top and the under sleeve together.
+        ...(byTemplate.has('under_sleeve')
+          ? [{ template: 'under_sleeve', edge: 'cap', withIntake: true }]
+          : []),
+      ],
       capEaseRange(ctx),
       'Cap ease: how much longer the sleeve cap is than the armhole.',
     );
-    check(
-      'underarm',
-      'Sleeve underarm seams',
-      [{ template: 'sleeve', edge: 'underarm_front' }],
-      [{ template: 'sleeve', edge: 'underarm_back' }],
-      [-3, 3],
-      'Both underarm edges of the sleeve are sewn together.',
-    );
+    if (byTemplate.has('under_sleeve')) {
+      check(
+        'sleeve_front_seam',
+        'Two-piece sleeve front seam (top ↔ under)',
+        [{ template: 'sleeve', edge: 'underarm_front' }],
+        [{ template: 'under_sleeve', edge: 'front_seam' }],
+        [-3, 3],
+        'The front seams of the top and under sleeve are sewn together.',
+      );
+      check(
+        'sleeve_back_seam',
+        'Two-piece sleeve back seam (top ↔ under)',
+        [{ template: 'under_sleeve', edge: 'back_seam' }],
+        [{ template: 'sleeve', edge: 'underarm_back' }],
+        [-3, 8],
+        'The top sleeve back seam may be up to 8 mm longer (eased at the elbow).',
+      );
+    } else
+      check(
+        'underarm',
+        'Sleeve underarm seams',
+        [{ template: 'sleeve', edge: 'underarm_front' }],
+        [{ template: 'sleeve', edge: 'underarm_back' }],
+        [-3, 3],
+        'Both underarm edges of the sleeve are sewn together.',
+      );
     if (byTemplate.has('cuff'))
       check(
         'cuff',
@@ -186,19 +257,68 @@ function garmentChecks(
   check(
     'waist_front',
     'Bodice ↔ skirt (front waist)',
-    [{ template: 'bodice_front', edge: 'waist' }],
-    [{ template: 'skirt_front', edge: 'waist' }],
+    both(['bodice_front'], ['bodice_side_front'], 'waist'),
+    [
+      { template: 'skirt_front', edge: 'waist' },
+      // G3: a gored skirt's half front is the centre gore half + one side gore.
+      ...(byTemplate.has('skirt_side_front')
+        ? [{ template: 'skirt_side_front', edge: 'waist' }]
+        : []),
+      ...kaliTerm(1),
+    ],
     [-6, 6],
     'Bodice and skirt waists must match once darts and gathers are sewn.',
   );
   check(
     'waist_back',
     'Bodice ↔ skirt (back waist)',
-    [{ template: 'bodice_back', edge: 'waist' }],
-    [{ template: 'skirt_back', edge: 'waist' }],
+    both(['bodice_back'], ['bodice_side_back'], 'waist'),
+    [
+      { template: 'skirt_back', edge: 'waist' },
+      ...(byTemplate.has('skirt_side_back')
+        ? [{ template: 'skirt_side_back', edge: 'waist' }]
+        : []),
+      ...kaliTerm(1),
+    ],
     [-6, 6],
     'Bodice and skirt waists must match once darts and gathers are sewn.',
   );
+  if (byTemplate.has('skirt_side_front')) {
+    check(
+      'gore_front',
+      'Gore seams (centre front ↔ side front gore)',
+      [{ template: 'skirt_front', edge: 'side' }],
+      [{ template: 'skirt_side_front', edge: 'side_b' }],
+      [-3, 3],
+      'Neighbouring gores are sewn edge to edge.',
+    );
+    check(
+      'gore_side',
+      'Side seams (side front ↔ side back gore)',
+      [{ template: 'skirt_side_front', edge: 'side' }],
+      [{ template: 'skirt_side_back', edge: 'side' }],
+      [-3, 3],
+      'The side seam joins the front and back side gores.',
+    );
+  }
+  if (kaliN) {
+    check(
+      'kali_front',
+      'Kali seams (centre front kali ↔ kali)',
+      [{ template: 'skirt_front', edge: 'side' }],
+      [{ template: 'kali', edge: 'side_b' }],
+      [-3, 3],
+      'Neighbouring kalis are sewn edge to edge.',
+    );
+    check(
+      'kali_kali',
+      'Kali seams (kali ↔ kali)',
+      [{ template: 'kali', edge: 'side' }],
+      [{ template: 'kali', edge: 'side_b' }],
+      [-3, 3],
+      'Neighbouring kalis are sewn edge to edge.',
+    );
+  }
   if (byTemplate.has('bodice_front') && byTemplate.has('trouser_front')) {
     check(
       'waist_legs',
@@ -216,7 +336,8 @@ function garmentChecks(
       'The legs join the bodice at the waist.',
     );
   }
-  if (!byTemplate.has('bodice_front'))
+  // (A gored skirt's side seam is between the side gores: checked as gore_side.)
+  if (!byTemplate.has('bodice_front') && !byTemplate.has('skirt_side_front') && !kaliN)
     check(
       'skirt_side',
       'Skirt side seams (front ↔ back)',
@@ -248,6 +369,13 @@ function garmentChecks(
         : [
             { template: 'skirt_front', edge: 'waist', factor: 2 },
             { template: 'skirt_back', edge: 'waist', factor: 2 },
+            ...(byTemplate.has('skirt_side_front')
+              ? [
+                  { template: 'skirt_side_front', edge: 'waist', factor: 2 },
+                  { template: 'skirt_side_back', edge: 'waist', factor: 2 },
+                ]
+              : []),
+            ...kaliTerm(4),
           ],
       [{ template: 'waistband', edge: 'long' }],
       !st || opens ? [25, 50] : [-6, 6],
@@ -295,14 +423,22 @@ function garmentChecks(
       'Front and back side seams must match.',
     );
   }
+  // G3: a bodice cut along a top line is faced along it.
+  const topFaced = (byTemplate.get('facing_front')?.edges ?? []).some((e) => e.name === 'top');
   if (byTemplate.has('facing_front'))
     check(
       'facing',
-      'Neckline ↔ front facing',
-      [{ template: F, edge: 'neck' }],
-      [{ template: 'facing_front', edge: 'neck' }],
+      topFaced ? 'Top line ↔ front top facing' : 'Neckline ↔ front facing',
+      [
+        { template: F, edge: topFaced ? 'top' : 'neck' },
+        // G3 part 2: a raglan sleeve carries part of the neckline.
+        ...(!topFaced && hasEdge(['sleeve'], 'neck_front')
+          ? [{ template: 'sleeve', edge: 'neck_front' }]
+          : []),
+      ],
+      [{ template: 'facing_front', edge: topFaced ? 'top' : 'neck' }],
       [-2, 2],
-      'The facing follows the neckline.',
+      topFaced ? 'The top facing follows the top line.' : 'The facing follows the neckline.',
     );
   return out;
 }

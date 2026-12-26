@@ -3,6 +3,7 @@ import { Module } from '@nestjs/common';
 import { AiModule } from '../ai/ai.module.js';
 import { ArtifactsModule } from '../artifacts/artifacts.module.js';
 import { DesignsModule } from '../designs/designs.module.js';
+import { PatternLibraryModule } from '../pattern-library/pattern-library.module.js';
 
 import {
   AnalysesController,
@@ -17,7 +18,7 @@ import { AnalysisService } from './analysis.service.js';
  * Docs: docs/architecture/ai-studio.md.
  */
 @Module({
-  imports: [AiModule, DesignsModule, ArtifactsModule],
+  imports: [AiModule, DesignsModule, ArtifactsModule, PatternLibraryModule],
   controllers: [ProjectAnalysesController, AnalysesController, BlockDesignsController],
   providers: [AnalysisService],
   exports: [AnalysisService],

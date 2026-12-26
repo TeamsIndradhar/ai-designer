@@ -1,7 +1,13 @@
 import { expect, test } from '@playwright/test';
 
 import { createVerifiedAccount, resetRateLimits } from '../support/accounts.js';
-import { createOrganizationInOnboarding, submitSignIn } from '../support/ui.js';
+import {
+  createOrganizationInOnboarding,
+  openCategory,
+  openConfigSection,
+  submitSignIn,
+  zoomFit,
+} from '../support/ui.js';
 
 /**
  * Grading (ADR-072): a hand-edited piece follows a size change (graded, the edit kept), and the
@@ -29,6 +35,7 @@ test('pattern editor sizes: hand-edited pieces are graded, all sizes on top (ADR
   await submitSignIn(page, email);
   await createOrganizationInOnboarding(page);
   await page.getByRole('link', { name: 'Projects' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
   await page.getByRole('button', { name: 'New project' }).first().click();
   await page.getByRole('dialog', { name: 'New project' }).getByLabel('Name').fill('Grade');
   await page.getByRole('button', { name: 'Create project' }).click();
@@ -39,6 +46,8 @@ test('pattern editor sizes: hand-edited pieces are graded, all sizes on top (ADR
     .locator('input[type=file]')
     .setInputFiles([{ name: 'dress.png', mimeType: 'image/png', buffer: PNG }]);
   await expect(page.getByTestId('analysis-input')).toHaveCount(1, { timeout: 45_000 });
+  await page.locator('#audience').click();
+  await page.getByRole('option', { name: /decide|auto/i }).click();
   await page.getByLabel('Garment', { exact: true }).click();
   await page.getByRole('option', { name: 'Dress' }).click();
   await page.getByTestId('analyze-button').click();
@@ -57,11 +66,11 @@ test('pattern editor sizes: hand-edited pieces are graded, all sizes on top (ADR
         .first()
         .textContent()) ?? '0',
     );
-  await page.getByTestId('zoom-fit').click();
+  await zoomFit(page);
 
   // Lengthen the skirt front by 4 cm (a hand edit).
   const h0 = await dim('Skirt front', 'height');
-  await page.getByTestId('category-size').click();
+  await openCategory(page, 'size');
   await page.getByTestId('tool-lengthen').click();
   const b = (await canvas
     .locator('[data-piece-name="Skirt front"] [data-testid="cut-line"]')
@@ -73,10 +82,10 @@ test('pattern editor sizes: hand-edited pieces are graded, all sizes on top (ADR
   await expect.poll(() => dim('Skirt front', 'height')).toBeCloseTo(h0 + 4, 0);
   const w1 = await dim('Skirt front', 'width');
   const back0 = await dim('Skirt back', 'width');
-  await expect(page.getByTestId('edited-banner')).toContainText('graded');
 
   // A bigger size: the edited skirt front grows with it and keeps its extra 4 cm.
-  await page.getByRole('tab', { name: 'Sizes' }).click();
+  await openConfigSection(page, 'size');
+  await expect(page.getByTestId('edited-banner').first()).toContainText('graded');
   const basics = page.getByTestId('garment-basics');
   await basics.getByLabel('Size', { exact: true }).click();
   await page.getByRole('option', { name: '12y', exact: true }).click();
@@ -88,7 +97,6 @@ test('pattern editor sizes: hand-edited pieces are graded, all sizes on top (ADR
   expect(front1 - back1).toBeLessThan(5);
 
   // All sizes drawn on top, smaller in blue, larger in red.
-  await page.getByTestId('category-view').click();
   await page.getByTestId('toggle-all-sizes').click();
   await expect(page.getByTestId('nested-legend')).toBeVisible();
   const n = await canvas.locator('[data-testid="nested-sizes"] polygon').count();

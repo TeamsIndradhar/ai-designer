@@ -12,10 +12,10 @@ import { type AiProvider, AiProviderError, type AiTask } from './types.js';
 export const aiEnvSchema = z.object({
   AI_PROVIDER: z.enum(['gemini', 'openai', 'fake']).default('fake'),
   GEMINI_API_KEY: z.string().default(''),
-  GEMINI_TEXT_MODEL: z.string().default('gemini-2.5-flash'),
+  GEMINI_TEXT_MODEL: z.string().default('gemini-3.8-flash'),
   GEMINI_IMAGE_MODEL: z.string().default('gemini-2.5-flash-image'),
   /** Comma-separated models tried when the main one is overloaded (503) or rate limited (429). */
-  GEMINI_FALLBACK_TEXT_MODELS: z.string().default('gemini-2.5-flash'),
+  GEMINI_FALLBACK_TEXT_MODELS: z.string().default('gemini-flash-latest'),
   GEMINI_FALLBACK_IMAGE_MODELS: z.string().default('gemini-2.5-flash-image'),
   OPENAI_API_KEY: z.string().default(''),
   OPENAI_TEXT_MODEL: z.string().default('gpt-4.1-mini'),

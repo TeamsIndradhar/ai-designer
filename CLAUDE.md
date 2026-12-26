@@ -17,6 +17,15 @@ Stack: TypeScript · pnpm + Turborepo · Next.js (web) · NestJS modular monolit
   - `iterations/I<NN>-*.md` — what to build in each iteration.
   - `10-editor-tools-roadmap.md` — **the pattern editor tools to build and their order (ADR-063). Read before adding a tool; tick it off when shipped.**
   - `11-pattern-flats.md` — **garment flats drawn from the patterns without AI (ADR-065): the plan and build order. Start phrase: "Start pattern flats".**
+  - `12-owner-requests-r1.md` — **owner requests R1–R10 (A4 overview print, save points, messages panel, measurements, new preview look + materials, point pencil, Generate menu + build-only tech pack…): requirements and build order. These come before I22.**
+  - `13-owner-requests-r2.md` — **owner requests S1–S6 (toolbar groups, one sidebar, piece actions, material add flow, Configuration tab with one-click look / tech pack, tech pack company, size chart, BOM and costing; ADR-100).**
+  - `14-designer-garments.md` — **designer garments G1–G7 (owner, 2026-12-12): Western gowns, Indian ethnic wear, style recipes, layers; test set `samples/CATALOG.md` + `samples/expected.json`, scorecard `pnpm eval:sketches` (ADR-101); G2 designer inputs (ADR-103), G7 men's tailoring (ADR-104) G3 gowns (ADR-105/106) and G4 Indian wear (ADR-107/108) built. G5 style recipes (ADR-109/110/111) built. G6 layers, ruching and trims (ADR-112/113) built — the G series is complete. Next: the owner's evaluation runs decide the next round.**
+  - `15-owner-requests-r3.md` — **owner requests U1–U5 (2026-12-18): blue buttons, sidebar follows the selection, mirror images of pieces, size tables + custom sizes, AI prompt box (ADR-114–118). Next round: renaming (owner lists the buttons). Start phrase: "Continue owner requests".**
+  - `16-owner-requests-r4.md` — **owner requests V1–V9 (2026-12-18 evening): button gaps, dialogs, print copies, renames (Edit, Measurement, Fit defects, Edit output, Global configuration, Generated output), size first, tech pack set-up, simple top strip (ADR-119, ADR-120).**
+  - `17-owner-requests-r5.md` — **owner requests X1–X6 (2026-12-22): start steps and prompt start, garment types, central libraries, editor layout (one top bar, two-group sidebar), production order, tech pack for one piece and production (ADR-123–127).**
+  - `18-owner-requests-r6.md` — **owner requests Y1–Y6 (2026-12-22): material quantities, cost preview, named costs, tech pack model choice, piece card, reference viewer (ADR-128).**
+  - `19-owner-requests-r7.md` — **owner requests Z1–Z12 (2026-12-24): navigation, start steps, prompt loop, one sidebar, Product costing, tech pack sizes (ADR-129).**
+  - `20-owner-requests-r8.md` — **owner requests T1–T3 (2026-12-25): the tech pack draws its picture, fabric photos are read instead of repeated, garment details apart (ADR-130).**
   - `01-architecture.md`, `02-conventions.md`, `03-domain-model.md`, `05-decisions.md` — rules you must follow.
 - `docs/plan/claude-commands/` — source of the `/next-iteration`, `/finish-iteration`, `/handoff` slash commands (copy into `.claude/commands/`; I01 does this).
 - Code layout (as it gets created): `apps/web`, `apps/api`, `apps/worker`, `packages/*` (`contracts`, `db`, `logger`, `config`, …), `infra/*`, `tests/*`.
@@ -33,6 +42,7 @@ Stack: TypeScript · pnpm + Turborepo · Next.js (web) · NestJS modular monolit
 - `packages/garment-render/README.md` — **the 2D technical-flat renderer: coordinates (mm, origin CF neck), property→geometry mapping, placeholders, trims, `sceneToSvg`.**
 - `docs/architecture/validation.md` — **design-structure validation: engine and constraint sets in garment-model, runs/findings API, staleness, editor panel. Never production readiness.**
 - `docs/architecture/ai-studio.md` — **AI studio (ADR-056/057/058): pattern-first flow (sketch → AI reading → `pattern-model` drafting → pattern editor → tech pack), editable vector reconstruction (component `shapes`), model discovery + capability routing + org keys (`packages/ai`, `packages/secrets`), analyzer + library reuse (`packages/design-ai`), pattern pieces (`packages/pattern-model`), tech packs + PDF, worker jobs.**
+- `docs/architecture/pattern-library.md` — **saved garments and parts (private / organization), AI patterns saved automatically, search, similarity, reuse (ADR-078).**
 - `docs/how-it-works/` — **plain-language walkthrough of the current product for the owner**: the journey, the three components, pattern engine, platform services, data structures, limits and where to change things. Keep it current when behaviour changes.
 - `docs/architecture/frontend-guidelines.md` — **web conventions (folders, API client, query keys, tokens, shortcuts).** Read before writing UI; for Next.js APIs read `apps/web/node_modules/next/dist/docs/`.
 
@@ -70,3 +80,4 @@ Stack: TypeScript · pnpm + Turborepo · Next.js (web) · NestJS modular monolit
 | `pnpm logs` (`-f`, `--errors`, `api`)      | view local log files in `logs/` (git-ignored)        | ADR-036 |
 | `pnpm api:openapi`                         | regenerate `docs/api/openapi.json` after API changes | I03     |
 | `pnpm e2e` (`pnpm e2e:install` once)       | Playwright browser tests (`tests/e2e`)               | I04     |
+| `pnpm eval:sketches` (`--yes`, `--limit`)  | score sketch readings of `samples/` (real AI, owner) | ADR-101 |

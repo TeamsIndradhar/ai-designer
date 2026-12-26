@@ -1,7 +1,12 @@
 import { expect, test } from '@playwright/test';
 
 import { createVerifiedAccount, resetRateLimits } from '../support/accounts.js';
-import { createOrganizationInOnboarding, submitSignIn } from '../support/ui.js';
+import {
+  createOrganizationInOnboarding,
+  submitSignIn,
+  openCategory,
+  zoomFit,
+} from '../support/ui.js';
 
 /**
  * Smart drawing tools of the pattern editor (ADR-068): the pencil reads what a line is for and
@@ -30,6 +35,7 @@ test('pattern editor drawing: pencil suggestions, cut, join, pen pocket (ADR-068
   await submitSignIn(page, email);
   await createOrganizationInOnboarding(page);
   await page.getByRole('link', { name: 'Projects' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
   await page.getByRole('button', { name: 'New project' }).first().click();
   await page.getByRole('dialog', { name: 'New project' }).getByLabel('Name').fill('Draw');
   await page.getByRole('button', { name: 'Create project' }).click();
@@ -53,7 +59,7 @@ test('pattern editor drawing: pencil suggestions, cut, join, pen pocket (ADR-068
   const canvas = page.getByTestId('pattern-canvas');
   const cad = page.getByTestId('pattern-cad');
   const pieces = canvas.getByTestId('pattern-piece');
-  await page.getByTestId('zoom-fit').click();
+  await zoomFit(page);
   const n0 = await pieces.count();
   const boxOf = async (name: string) =>
     (await canvas
@@ -72,7 +78,7 @@ test('pattern editor drawing: pencil suggestions, cut, join, pen pocket (ADR-068
   }
 
   // Draw & cut category with its four tools; B picks the pencil.
-  await page.getByTestId('category-draw').click();
+  await openCategory(page, 'draw');
   for (const t of ['pencil', 'pen', 'cut', 'join'])
     await expect(page.getByTestId(`tool-${t}`)).toBeVisible();
   await cad.focus();
@@ -106,6 +112,7 @@ test('pattern editor drawing: pencil suggestions, cut, join, pen pocket (ADR-068
 
   // Join: the yoke back onto the back (the matching new seam is found and suggested).
   await page.getByTestId('tool-join').click();
+  await zoomFit(page);
   b = await boxOf('Back upper panel');
   await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
   await expect(canvas.getByTestId('join-first')).toHaveCount(1);
@@ -133,6 +140,13 @@ test('pattern editor drawing: pencil suggestions, cut, join, pen pocket (ADR-068
 
   // Pen: a rectangle inside the back, closed on its first point → pocket suggestions.
   await page.getByTestId('tool-pen').click();
+  b = await boxOf('Back');
+  // Zoom in on the back so the clicks are well inside it (the fit view is small).
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  for (let i = 0; i < 3; i++) {
+    await page.mouse.wheel(0, -100);
+    await page.waitForTimeout(30);
+  }
   b = await boxOf('Back');
   const px = b.x + b.width * 0.3;
   const py = b.y + b.height * 0.3;

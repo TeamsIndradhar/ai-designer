@@ -14,6 +14,8 @@ import {
   peekUndo,
   recordOperation,
   revertSequence,
+  rebuildCommandStack,
+  type StoredStep,
 } from './command-stack.js';
 import {
   ackBatch,
@@ -167,6 +169,58 @@ describe('command stack', () => {
         },
       ),
     );
+  });
+});
+
+describe('rebuild after reload (R2)', () => {
+  const step = (id: string, at: number, over: Partial<StoredStep> = {}): StoredStep => ({
+    id,
+    revertsOperationId: null,
+    status: 'completed',
+    hasInverse: true,
+    label: id.toUpperCase(),
+    groupId: null,
+    operationType: 'set_property',
+    createdAt: new Date(Date.UTC(2026, 10, 23, 10, 0, at)).toISOString(),
+    ...over,
+  });
+
+  it('keeps active changes in order, drops undone ones, follows redo chains and groups', () => {
+    const steps = [
+      step('a', 1),
+      step('b', 2, { groupId: 'g' }),
+      step('c', 3, { groupId: 'g' }),
+      // d was undone (r1) …
+      step('d', 4, { status: 'reverted' }),
+      step('r1', 5, {
+        revertsOperationId: 'd',
+        operationType: 'revert_operation',
+        status: 'reverted',
+      }),
+      // … and redone (r2): active again, now the newest step.
+      step('r2', 6, { revertsOperationId: 'r1', operationType: 'revert_operation' }),
+      // e was undone and stays undone.
+      step('e', 7, { status: 'reverted' }),
+      step('r3', 8, { revertsOperationId: 'e', operationType: 'revert_operation' }),
+    ];
+    const s = rebuildCommandStack(steps);
+    expect(s.undo.map((e) => [e.id, e.label, e.operationIds])).toEqual([
+      ['a', 'A', ['a']],
+      ['b', 'B', ['b', 'c']],
+      ['d', 'D', ['r2']],
+    ]);
+    expect(s.redo).toEqual([]);
+  });
+
+  it('a change that cannot be undone cuts what came before; depth is capped', () => {
+    const steps = [step('a', 1), step('x', 2, { hasInverse: false }), step('b', 3)];
+    expect(rebuildCommandStack(steps).undo.map((e) => e.id)).toEqual(['b']);
+    const many = Array.from({ length: 5 }, (_, i) => step(`s${i}`, i));
+    expect(rebuildCommandStack(many, { maxDepth: 3 }).undo.map((e) => e.id)).toEqual([
+      's2',
+      's3',
+      's4',
+    ]);
   });
 });
 

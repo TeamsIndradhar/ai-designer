@@ -15,6 +15,6 @@ setup('sign in a test user with an organization', async ({ page }) => {
   await page.goto('/sign-in');
   await submitSignIn(page, email);
   await createOrganizationInOnboarding(page);
-  await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Home dashboard' })).toBeVisible();
   await page.context().storageState({ path: STORAGE_STATE });
 });

@@ -16,6 +16,8 @@ import { PageHeader } from '@/components/shell/page-header';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { SimpleSelect } from '@/components/ui/select';
+import { assetContentUrl } from '@/features/assets/api';
+import { useUpload } from '@/features/assets/use-upload';
 import { useSession } from '@/features/auth/session-provider';
 import { queryKeys } from '@/lib/query/keys';
 
@@ -44,7 +46,7 @@ function RenameForm() {
     <form
       noValidate
       className="flex max-w-md flex-col gap-3"
-      onSubmit={form.handleSubmit((v) => rename.mutate(v.name))}
+      onSubmit={form.handleSubmit((v) => rename.mutate(v.name ?? active.name))}
     >
       <FormField label="Organization name" error={form.formState.errors.name?.message}>
         <Input {...form.register('name')} />
@@ -61,6 +63,73 @@ function RenameForm() {
         Save
       </Button>
     </form>
+  );
+}
+
+/** Company logo (owner request S6): shown at the top of the tech pack's first page. */
+function LogoForm() {
+  const { active } = useOrganization();
+  const queryClient = useQueryClient();
+  const save = useMutation({
+    mutationFn: (id: string | null) => orgsApi.setLogo(active.id, id),
+    onSuccess: async (_, id) => {
+      toast.success(id ? 'Logo saved' : 'Logo removed');
+      await queryClient.invalidateQueries({ queryKey: queryKeys.myOrgs() });
+    },
+  });
+  const { items, upload } = useUpload(active.id, {
+    assetType: 'artwork',
+    onSettled: (asset) => {
+      if (asset.status === 'ready') save.mutate(asset.id);
+    },
+  });
+  const uploading = items.some((i) => !['ready', 'rejected', 'failed'].includes(i.phase));
+  const failed = items.find((i) => i.phase === 'rejected' || i.phase === 'failed');
+  return (
+    <section className="flex max-w-md flex-col gap-2" data-testid="org-logo">
+      <div>
+        <h2 className="text-sm font-semibold">Company logo</h2>
+        <p className="text-[13px] text-muted-foreground">
+          Printed with the organization name at the top of the tech pack.
+        </p>
+      </div>
+      <div className="flex items-center gap-3">
+        {active.logoAssetId ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={assetContentUrl(active.id, active.logoAssetId, 'preview_1024')}
+            alt={`${active.name} logo`}
+            className="h-14 max-w-40 rounded border bg-white object-contain p-1"
+            data-testid="org-logo-image"
+          />
+        ) : (
+          <div className="flex h-14 w-28 items-center justify-center rounded border border-dashed text-[11px] text-muted-foreground">
+            No logo
+          </div>
+        )}
+        <label className="cursor-pointer rounded-md border px-2.5 py-1 text-[12px] hover:bg-accent">
+          {uploading || save.isPending ? 'Uploading…' : active.logoAssetId ? 'Replace' : 'Upload'}
+          <input
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            className="sr-only"
+            aria-label="Logo image"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) void upload([f]);
+              e.target.value = '';
+            }}
+            data-testid="org-logo-input"
+          />
+        </label>
+        {active.logoAssetId ? (
+          <Button size="sm" variant="ghost" onClick={() => save.mutate(null)}>
+            Remove
+          </Button>
+        ) : null}
+      </div>
+      {failed ? <p className="text-[12px] text-destructive">{failed.error}</p> : null}
+    </section>
   );
 }
 
@@ -135,7 +204,10 @@ export function GeneralSettings() {
       <PageHeader title="Organization settings" description={active.name} />
       <div className="flex flex-col gap-8 p-6">
         {can('organization.update') ? (
-          <RenameForm />
+          <>
+            <RenameForm />
+            <LogoForm />
+          </>
         ) : (
           <p className="text-[13px] text-muted-foreground">
             Your roles don't include changing organization settings.

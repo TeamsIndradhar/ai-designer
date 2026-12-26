@@ -17,16 +17,22 @@ A **design** lives in a project and has exactly one **working copy** (the mutabl
 
 ## API (`/v1/orgs/:orgId/…`)
 
-| Route                                                               | Permission (resource)                             |
-| ------------------------------------------------------------------- | ------------------------------------------------- |
-| `GET/POST projects/:projectId/designs`                              | `design.view` / `design.create` (project)         |
-| `GET designs/:designId` · `GET designs/:designId/working-copy`      | `design.view` (design)                            |
-| `PUT designs/:designId/working-copy`                                | `design.edit`                                     |
-| `POST designs/:designId/revisions` (idempotent) · `GET …/revisions` | `design.commit` / `design.view`                   |
-| `GET designs/:designId/compare?from=<rev>&to=<rev\|working>`        | `design.view`                                     |
-| `POST designs/:designId/restore`                                    | `design.restore`                                  |
-| `POST designs/:designId/duplicate` (`targetProjectId?`)             | `design.create` (+ checked on the target project) |
-| `GET revisions/:revisionId`                                         | `design.view` (revision)                          |
+| Route                                                                                                        | Permission (resource)                             |
+| ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------- |
+| `GET/POST projects/:projectId/designs`                                                                       | `design.view` / `design.create` (project)         |
+| `GET designs/:designId` · `GET designs/:designId/working-copy`                                               | `design.view` (design)                            |
+| `PUT designs/:designId/working-copy`                                                                         | `design.edit`                                     |
+| `POST designs/:designId/revisions` (idempotent) · `GET …/revisions`                                          | `design.commit` / `design.view`                   |
+| `GET designs/:designId/compare?from=<rev>&to=<rev\|working>`                                                 | `design.view`                                     |
+| `POST designs/:designId/restore`                                                                             | `design.restore`                                  |
+| `POST designs/:designId/duplicate` (`targetProjectId?`)                                                      | `design.create` (+ checked on the target project) |
+| `GET revisions/:revisionId`                                                                                  | `design.view` (revision)                          |
+| `GET/POST designs/:designId/save-points` · `GET/PATCH/DELETE …/:savePointId` (ADR-094)                       | `design.view` / `design.edit`                     |
+| `POST designs/:designId/save-points/:savePointId/restore` (operations module, one `replace_state` operation) | `design.edit`                                     |
+
+Save points (ADR-094) are snapshots of the working copy, not revisions: kept until deleted (the
+newest 30 automatic ones per design), made from the stored state, and restoring one is an ordinary
+undoable operation. A revision restore keeps the state before as an automatic save point.
 
 ## Code
 

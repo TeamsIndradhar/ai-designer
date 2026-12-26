@@ -79,6 +79,50 @@ describe('organizations, memberships & invitations (integration)', () => {
     return { ...member, membershipId: body.organization.membership.id };
   }
 
+  it('company logo (S6): a ready image of the org; others refused; kept while in use', async () => {
+    const { client, org } = await ownerWithOrg('Logo House');
+    const other = await ownerWithOrg('Other House');
+    const asset = async (organizationId: string, mediaType: string, status = 'ready') => {
+      const id = newId();
+      await prisma.asset.create({
+        data: {
+          id,
+          organizationId,
+          displayId: `AST-${id.slice(-12)}`,
+          assetType: 'artwork',
+          status,
+          bucket: 'test',
+          storageKey: `org/${organizationId}/${id}`,
+          mediaType,
+        },
+      });
+      return id;
+    };
+    const logo = await asset(org.id, 'image/png');
+    const res = await client.patch(`/v1/orgs/${org.id}`, { logoAssetId: logo });
+    expect(res.status).toBe(200);
+    expect((await json<{ logoAssetId: string; name: string }>(res)).logoAssetId).toBe(logo);
+    const listed = await json<{ items: { id: string; logoAssetId: string | null }[] }>(
+      await client.get('/v1/orgs'),
+    );
+    expect(listed.items.find((o) => o.id === org.id)?.logoAssetId).toBe(logo);
+    // Another org's image, a PDF, an upload not finished: refused.
+    const foreign = await asset(other.org.id, 'image/png');
+    expect((await client.patch(`/v1/orgs/${org.id}`, { logoAssetId: foreign })).status).toBe(404);
+    const pdf = await asset(org.id, 'application/pdf');
+    expect(await code(await client.patch(`/v1/orgs/${org.id}`, { logoAssetId: pdf }))).toBe(
+      'VALIDATION_FAILED',
+    );
+    const pending = await asset(org.id, 'image/png', 'quarantined');
+    expect((await client.patch(`/v1/orgs/${org.id}`, { logoAssetId: pending })).status).toBe(400);
+    // The logo cannot be deleted while it is the logo; removing it frees it.
+    expect((await client.delete(`/v1/orgs/${org.id}/assets/${logo}`)).status).toBe(409);
+    const cleared = await client.patch(`/v1/orgs/${org.id}`, { logoAssetId: null });
+    expect((await json<{ logoAssetId: string | null }>(cleared)).logoAssetId).toBeNull();
+    // Nothing to change: refused.
+    expect((await client.patch(`/v1/orgs/${org.id}`, {})).status).toBe(400);
+  });
+
   it('creating an organization makes the creator its owner, with default workspace, audit and event', async () => {
     const { client, org } = await ownerWithOrg('Ateliér Nord & Co.');
     expect(org.displayId).toMatch(/^ORG-\d{6}$/);

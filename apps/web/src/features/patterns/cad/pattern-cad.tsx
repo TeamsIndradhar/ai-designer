@@ -1,6 +1,6 @@
 'use client';
 
-import type { PatternPiece, PatternSpec } from '@ai-designer/garment-model';
+import type { Markup, PatternPiece, PatternSpec, Trim } from '@ai-designer/garment-model';
 import {
   centreLine,
   type CutLine,
@@ -14,6 +14,8 @@ import {
   ensurePath,
   insertNode,
   layoutCanvas,
+  pieceCopies,
+  withCopiesFootprint,
   linkedPieces,
   mapAcross,
   matchSeamLength,
@@ -26,7 +28,6 @@ import {
   pointInPolygon,
   rotatePiece,
   scalePieceFrom,
-  type SeamPair,
   seamLength,
   seamPairs,
   setEdgeLength,
@@ -78,6 +79,7 @@ import {
   useState,
 } from 'react';
 
+import { ACTION_CLASS } from '@/lib/ui-choice';
 import { cn } from '@/lib/utils';
 
 import { fmt, type Unit } from '../options';
@@ -88,7 +90,9 @@ import { type PieceChange, useDrawTools } from './draw-tools';
 import { useMarkTools } from './mark-tools';
 import { useMatchTools } from './match-tools';
 import { usePartLibrary } from './part-library';
+import { type PieceBadge, PieceBadges } from './piece-badges';
 import { PieceVector } from './piece-vector';
+import { useSketchTools } from './sketch-tools';
 import { type CadTool, POINT_TOOLS, TOOL_BY_KEY, TOOLS } from './tools';
 
 export type { CadTool } from './tools';
@@ -108,12 +112,21 @@ export interface CadSettings {
   showAllowance: boolean;
   /** Seam names and lengths on every piece (otherwise only the selected one). */
   showDimensions: boolean;
+  /**
+   * Every piece to cut (owner request U3, ADR-116): mirror images of pairs and fold halves opened
+   * out, drawn from their piece. Absent = shown.
+   */
+  showCopies?: boolean;
   /** Screen pixels per millimetre at 100 % (calibration). */
   pxPerMm: number;
 }
 
 export interface CadApi {
   zoomTo(level: 'fit' | 'actual' | 'in' | 'out'): void;
+  /** Bring a piece into view (keeps the zoom). */
+  reveal?(pieceId: string): void;
+  /** Open the part library card for a piece (ADR-077). */
+  openStyles?(pieceId: string): boolean;
 }
 
 const RULER = 22;
@@ -143,6 +156,24 @@ interface Spread {
   amount: number;
 }
 
+const NO_MARKUPS: readonly Markup[] = [];
+const NO_TRIMS: readonly Trim[] = [];
+
+/** Kept free above the pieces: the ruler and one row of material icons. */
+const TOP_PX = 64;
+/**
+ * Readable canvas (owner request R10): "fit" keeps a typical piece at least this many pixels
+ * tall; dimensions are drawn only on pieces at least DETAIL_PX on screen (or selected); below
+ * NAME_ONLY_PX a piece shows its name only.
+ */
+const READABLE_PX = 140;
+const DETAIL_PX = 90;
+const NAME_ONLY_PX = 60;
+const pieceScreenPx = (p: PatternPiece, z: number) => {
+  const b = pieceBounds(p);
+  return Math.max(b.width, b.height) * z;
+};
+
 export function PatternCad({
   pieces,
   unit,
@@ -161,9 +192,19 @@ export function PatternCad({
   nested,
   spec,
   onStyle,
+  onOpenStyles,
   apiRef,
   overlay,
   fabric,
+  markups,
+  onMarkups,
+  trims,
+  onTrims,
+  highlight,
+  alsoSelected,
+  onToggleAlso,
+  badges,
+  onBadges,
 }: {
   pieces: readonly PatternPiece[];
   unit: Unit;
@@ -173,11 +214,17 @@ export function PatternCad({
   settings: CadSettings;
   selectedId: string | null;
   onSelect: (id: string | null) => void;
+  /**
+   * Owner request U5 (ADR-118): more pieces picked with Ctrl / ⌘-click with the select tool, so a
+   * request to the AI can be about several pieces.
+   */
+  alsoSelected?: readonly string[];
+  onToggleAlso?: (id: string) => void;
   nodes: readonly number[];
   onNodes: (n: number[]) => void;
   onCommit: (piece: PatternPiece, label: string, group?: string) => void;
   /** Changes that add or remove pieces (cut, join, new piece — ADR-068): one undo step. */
-  onChangePieces?: (change: PieceChange) => void;
+  onChangePieces?: (change: PieceChange, group?: string) => void;
   /** Linked editing (ADR-069): size changes and seam lengths reach the front and back together. */
   linked?: boolean;
   /** Garment family (button sizes and spacing). */
@@ -187,10 +234,27 @@ export function PatternCad({
   /** The drafting spec and how to apply a style change (part library, ADR-073). */
   spec?: PatternSpec | null;
   onStyle?: (spec: PatternSpec, label: string) => void;
+  /**
+   * Opens a piece's styles somewhere else (the sidebar's Library, owner request S3) instead of the
+   * pop-up on the canvas; a click on a piece then only selects it.
+   */
+  onOpenStyles?: (piece: PatternPiece) => void;
   apiRef?: React.RefObject<CadApi | null>;
+  /** An edge or point to light up (the measurement row under the pointer, R4). */
+  highlight?: { pieceId: string; edge?: string; point?: Pt } | null;
   overlay?: ReactNode;
   /** Arrange: the fabric band pieces are packed into (canvas mm). */
   fabric?: { x: number; y: number; width: number; length: number } | null;
+  /** Sketch markups on the pattern (ADR-082) and how to change them (one undo step each). */
+  markups?: readonly Markup[];
+  onMarkups?: (next: Markup[], label: string, group?: string) => void;
+  /** Small icons on each piece: its materials, and the ones still missing (ADR-125). */
+  badges?: ReadonlyMap<string, readonly PieceBadge[]>;
+  /** The pointer on a piece's icons (select tool only). */
+  onBadges?: (pieceId: string, what: 'hover' | 'leave' | 'click', at: DOMRect) => void;
+  /** Trims on the pieces (ADR-083). */
+  trims?: readonly Trim[];
+  onTrims?: (next: Trim[], label: string, group?: string) => void;
 }) {
   const wrap = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
@@ -244,7 +308,13 @@ export function PatternCad({
     return () => ro.disconnect();
   }, []);
 
-  const layout = useMemo(() => layoutCanvas(pieces), [pieces]);
+  const showCopies = settings.showCopies !== false;
+  // U3: a piece's copies take room on the canvas, so the layout places the piece with them.
+  const footprints = useMemo(
+    () => (showCopies ? pieces.map((p) => withCopiesFootprint(p)) : pieces),
+    [pieces, showCopies],
+  );
+  const layout = useMemo(() => layoutCanvas(footprints), [footprints]);
   const shown = useMemo(
     () => pieces.map((p) => (draft && p.pieceId === draft.pieceId ? draft : p)),
     [pieces, draft],
@@ -262,7 +332,7 @@ export function PatternCad({
     let y0 = Infinity;
     let x1 = -Infinity;
     let y1 = -Infinity;
-    for (const p of pieces) {
+    for (const p of footprints) {
       const o = layout.get(p.pieceId) ?? { x: 0, y: 0 };
       const b = pieceBounds(p);
       x0 = Math.min(x0, b.x + o.x);
@@ -277,23 +347,47 @@ export function PatternCad({
       y1 = Math.max(y1, fabric.y + fabric.length);
     }
     return Number.isFinite(x0) ? { x0, y0, x1, y1 } : { x0: 0, y0: 0, x1: 1000, y1: 800 };
-  }, [pieces, layout, fabric]);
+  }, [footprints, layout, fabric]);
 
-  const fit = useCallback(() => {
-    const pad = 60;
-    const z = Math.min(
-      size.w / (extent.x1 - extent.x0 + pad * 2),
-      size.h / (extent.y1 - extent.y0 + pad * 2),
-    );
-    setView({
-      z,
-      x: extent.x0 - pad - (size.w / z - (extent.x1 - extent.x0 + pad * 2)) / 2,
-      y: extent.y0 - pad,
-    });
-  }, [extent, size]);
+  // A typical piece's size (mm), so "fit" never shrinks pieces below a readable size (R10).
+  const typical = useMemo(() => {
+    const sizes = pieces
+      .map((p) => {
+        const b = pieceBounds(p);
+        return Math.max(b.width, b.height);
+      })
+      .sort((a, b) => a - b);
+    return sizes.length ? sizes[Math.floor(sizes.length / 2)]! : 0;
+  }, [pieces]);
+
+  /** `readable`: the first view (R10) — never shrink a typical piece below READABLE_PX. */
+  const fit = useCallback(
+    (readable = false) => {
+      const pad = 60;
+      const fitZ = Math.min(
+        size.w / (extent.x1 - extent.x0 + pad * 2),
+        (size.h - TOP_PX) / (extent.y1 - extent.y0 + pad),
+      );
+      // Everything fits when that keeps a typical piece at least READABLE_PX on screen; otherwise
+      // show the start of the layout at a readable size and let the designer scroll.
+      const z = readable && typical > 0 ? Math.max(fitZ, Math.min(READABLE_PX / typical, 1)) : fitZ;
+      // The ruler and the material icons of the top row need their room at every zoom.
+      const top = Math.max(pad, TOP_PX / z);
+      setView(
+        z > fitZ * 1.02
+          ? { z, x: extent.x0 - pad, y: extent.y0 - top }
+          : {
+              z,
+              x: extent.x0 - pad - (size.w / z - (extent.x1 - extent.x0 + pad * 2)) / 2,
+              y: extent.y0 - top,
+            },
+      );
+    },
+    [extent, size, typical],
+  );
 
   useEffect(() => {
-    if (!view && pieces.length) fit();
+    if (!view && pieces.length) fit(true);
   }, [view, pieces.length, fit]);
 
   const v = view ?? { z: 1, x: 0, y: 0 };
@@ -313,6 +407,7 @@ export function PatternCad({
   useEffect(() => {
     if (!apiRef) return;
     apiRef.current = {
+      ...apiRef.current,
       zoomTo: (level) => {
         if (level === 'fit') fit();
         else if (level === 'in') zoomAt(1.25);
@@ -396,6 +491,20 @@ export function PatternCad({
     visible: { x0: v.x, x1: v.x + size.w / v.z },
   });
 
+  const sketch = useSketchTools({
+    tool,
+    editable: editable && !!onMarkups,
+    pieces,
+    offset,
+    zoom: v.z,
+    unit,
+    markups: markups ?? NO_MARKUPS,
+    ...(onMarkups ? { onMarkups } : {}),
+    trims: trims ?? NO_TRIMS,
+    ...(onTrims ? { onTrims } : {}),
+    ...(onChangePieces ? { onChangePieces } : {}),
+  });
+
   // ── linked editing and seam matching (ADR-069) ──
   const pairs = useMemo(() => seamPairs(pieces), [pieces]);
   const match = useMatchTools({
@@ -443,6 +552,35 @@ export function PatternCad({
     editable,
     ...(onStyle ? { onStyle } : {}),
   });
+  const openStyles = (p: PatternPiece | null) => {
+    if (onOpenStyles) {
+      if (p) onOpenStyles(p);
+      return true;
+    }
+    return library.open(p);
+  };
+  // Reveal a piece / open its styles from outside the canvas (the flat, the library, ADR-077).
+  useEffect(() => {
+    if (!apiRef?.current) return;
+    apiRef.current = {
+      ...apiRef.current,
+      reveal: (id) => {
+        const p = pieces.find((x) => x.pieceId === id);
+        if (!p) return;
+        const b = pieceBounds(p);
+        const o = offset(p);
+        setView((c) => {
+          const cur = c ?? { z: 1, x: 0, y: 0 };
+          return {
+            ...cur,
+            x: o.x + b.cx - size.w / cur.z / 2,
+            y: o.y + b.cy - size.h / cur.z / 2,
+          };
+        });
+      },
+      openStyles: (id) => openStyles(pieces.find((x) => x.pieceId === id) ?? null),
+    };
+  });
   /** Commits a change; with Linked on, `partner` makes the same change on the front/back counterparts. */
   const commitLinked = (
     primary: PatternPiece,
@@ -489,45 +627,8 @@ export function PatternCad({
     };
   };
 
-  // Seams that stopped fitting after an edit: offer to make them match.
-  const [nudge, setNudge] = useState<SeamPair | null>(null);
-  const prevSeams = useRef<{ pairs: SeamPair[]; pieces: readonly PatternPiece[] }>({
-    pairs,
-    pieces,
-  });
-  useEffect(() => {
-    const before = prevSeams.current;
-    prevSeams.current = { pairs, pieces };
-    if (before.pieces === pieces) return;
-    const broken = pairs.find(
-      (q) =>
-        !q.multi && q.status !== 'ok' && before.pairs.find((x) => x.id === q.id)?.status === 'ok',
-    );
-    setNudge(
-      (cur) =>
-        broken ??
-        (cur && pairs.find((x) => x.id === cur.id)?.status !== 'ok'
-          ? pairs.find((x) => x.id === cur.id)!
-          : null),
-    );
-  }, [pairs, pieces]);
-  // A new tool means the user moved on: drop the note.
-  useEffect(() => setNudge(null), [tool]);
-  const fixNudge = (side: 'a' | 'b') => {
-    if (!nudge) return;
-    const ref = (side === 'a' ? nudge.a : nudge.b)[0]!;
-    const piece = pieces.find((p) => p.pieceId === ref.pieceId);
-    if (!piece) return;
-    const target =
-      side === 'b'
-        ? nudge.lengthA + (nudge.range[0] + nudge.range[1]) / 2
-        : nudge.lengthB - (nudge.range[0] + nudge.range[1]) / 2;
-    onCommit(
-      matchSeamLength(piece, ref.edge, target),
-      `Match the ${nudge.label.toLowerCase()}: change ${piece.name}`,
-    );
-    setNudge(null);
-  };
+  // Relativity (ADR-086): joined pieces that must follow an edit are asked about in the editor's
+  // Messages panel (R3, `useFollowUpQuestions`), not here.
 
   /** Piece under a canvas point (topmost), via the SVG hit target or a geometric test. */
   const pieceAt = (target: Element): PatternPiece | null => {
@@ -599,6 +700,7 @@ export function PatternCad({
     }
     if (e.button !== 0) return;
     const piece = pieceAt(e.target as Element);
+    if (sketch.down(p, piece)) return;
     if (draw.down(p, piece)) return;
     if (match.down(p)) return;
     if (build.down(p)) return;
@@ -619,6 +721,10 @@ export function PatternCad({
         return;
       }
       case 'select': {
+        if (piece && onToggleAlso && (e.ctrlKey || e.metaKey) && selectedId) {
+          if (piece.pieceId !== selectedId) onToggleAlso(piece.pieceId);
+          return;
+        }
         choose(piece);
         if (!piece) return startPan();
         if (editable)
@@ -832,6 +938,7 @@ export function PatternCad({
   const onPointerMove = (e: ReactPointerEvent) => {
     const p = toMm(e);
     setCursor(p);
+    if (gesture.current?.kind !== 'pan' && sketch.move(p, e.buttons)) return;
     if (gesture.current?.kind !== 'pan' && draw.move(p, e.buttons)) return;
     if (!gesture.current) {
       match.move(p);
@@ -957,12 +1064,13 @@ export function PatternCad({
   };
 
   const onPointerUp = (e: ReactPointerEvent) => {
+    if (!gesture.current && sketch.up()) return;
     if (!gesture.current && draw.up()) return;
     const g = gesture.current;
     gesture.current = null;
     setSnapMark(null);
     if (!g) return;
-    if (g.kind === 'move-piece' && !g.moved) library.open(g.piece);
+    if (g.kind === 'move-piece' && !g.moved && !onOpenStyles) library.open(g.piece);
     else if (g.kind === 'move-piece' && g.moved && draft?.canvas)
       onCommit({ ...g.piece, canvas: draft.canvas }, `Move ${g.piece.name}`);
     else if ((g.kind === 'nodes' || g.kind === 'handle') && draft)
@@ -1021,6 +1129,7 @@ export function PatternCad({
   };
 
   const onDoubleClick = (e: React.MouseEvent) => {
+    if (sketch.doubleClick()) return;
     if (draw.doubleClick()) return;
     // Point tool shortcut: double-click a seam to add a point.
     if (!editable || tool !== 'point' || !selected) return;
@@ -1046,6 +1155,7 @@ export function PatternCad({
       setSeam(job.seam);
       return;
     }
+    if (sketch.down(job.p, job.piece)) return;
     if (draw.down(job.p, job.piece)) return;
     if (match.down(job.p)) return;
     if (build.down(job.p)) return;
@@ -1054,7 +1164,8 @@ export function PatternCad({
   }, [tool]);
   const startTool = (t: CadTool, p: Pt, piece: PatternPiece | null = null) => {
     if (t === tool) {
-      if (!draw.down(p, piece) && !match.down(p) && !build.down(p)) marks.down(p);
+      if (!sketch.down(p, piece) && !draw.down(p, piece) && !match.down(p) && !build.down(p))
+        marks.down(p);
       return;
     }
     pending.current = { p, piece };
@@ -1064,6 +1175,8 @@ export function PatternCad({
   const onContextMenu = (e: React.MouseEvent) => {
     e.preventDefault();
     const p = toMm(e);
+    // The point pencil uses the right button to remove points / delete the shape (ADR-099).
+    if (sketch.rightClick(p)) return;
     const r = wrap.current?.getBoundingClientRect();
     if (!r) return;
     const at = {
@@ -1076,7 +1189,7 @@ export function PatternCad({
       sections.push({
         items: [
           {
-            label: 'Back to Select',
+            label: 'Back to Arrow',
             icon: MousePointer2Icon,
             hint: 'Esc',
             onSelect: () => onTool('select'),
@@ -1240,7 +1353,7 @@ export function PatternCad({
         items.push({
           label: `${part.title} styles…`,
           icon: LibraryIcon,
-          onSelect: () => library.open(piece),
+          onSelect: () => openStyles(piece),
         });
       if (editable) {
         items.push(
@@ -1355,6 +1468,7 @@ export function PatternCad({
       return;
     }
     if (
+      (sketch.busy && sketch.key(k)) ||
       (draw.busy && draw.key(k)) ||
       (match.busy && match.key(k)) ||
       (build.busy && build.key(k)) ||
@@ -1552,7 +1666,7 @@ export function PatternCad({
         ) : null}
         {shown.map((p) => {
           const o = offset(p);
-          const isSel = p.pieceId === selectedId;
+          const isSel = p.pieceId === selectedId || !!alsoSelected?.includes(p.pieceId);
           const show = spreadPreview && spreadPreview.pieceId === p.pieceId ? spreadPreview : p;
           return (
             <g
@@ -1562,18 +1676,66 @@ export function PatternCad({
               data-piece-name={p.name}
               data-testid="pattern-piece"
             >
+              {showCopies
+                ? pieceCopies(show).map((c) => (
+                    <PieceCopyOutline key={c.kind} copy={c} k={1 / v.z} fs={fs} selected={isSel} />
+                  ))
+                : null}
               <PieceVector
                 piece={show}
                 selected={isSel}
                 k={1 / v.z}
                 unit={unit}
                 showAllowance={settings.showAllowance}
-                detailed={isSel || settings.showDimensions}
+                detailed={
+                  isSel ||
+                  (settings.showDimensions && (!editable || pieceScreenPx(show, v.z) >= DETAIL_PX))
+                }
+                compact={editable && !isSel && pieceScreenPx(show, v.z) < NAME_ONLY_PX}
                 fs={fs}
               />
+              {badges?.get(p.pieceId)?.length ? (
+                <PieceBadges
+                  badges={badges.get(p.pieceId)!}
+                  bounds={pieceBounds(show)}
+                  k={1 / v.z}
+                  strong={isSel}
+                  onPoint={
+                    onBadges && tool === 'select'
+                      ? (what, at) => onBadges(p.pieceId, what, at)
+                      : null
+                  }
+                />
+              ) : null}
             </g>
           );
         })}
+        {(() => {
+          const hp = highlight ? shown.find((p) => p.pieceId === highlight.pieceId) : null;
+          if (!hp || !highlight) return null;
+          const o = offset(hp);
+          return highlight.edge ? (
+            <EdgeHighlight
+              piece={hp}
+              edge={highlight.edge}
+              offset={o}
+              color="#2563eb"
+              width={4}
+              testId="measure-highlight"
+            />
+          ) : highlight.point ? (
+            <circle
+              cx={highlight.point.x + o.x}
+              cy={highlight.point.y + o.y}
+              r={7 / v.z}
+              fill="none"
+              stroke="#2563eb"
+              strokeWidth={2.5 / v.z}
+              pointerEvents="none"
+              data-testid="measure-highlight"
+            />
+          ) : null;
+        })()}
         {/* Seam tool: highlight of the chosen / hovered seam. */}
         {seamPiece && seam ? (
           <EdgeHighlight
@@ -1850,6 +2012,7 @@ export function PatternCad({
         ) : null}
         {library.svg}
         {draw.svg}
+        {sketch.svg}
         {match.svg}
         {build.svg}
         {marks.svg}
@@ -1956,72 +2119,16 @@ export function PatternCad({
         <ContextMenu at={menu.at} sections={menu.sections} onClose={() => setMenu(null)} />
       ) : null}
       {draw.panel}
+      {sketch.panel}
       {match.panel}
       {build.panel}
       {marks.panel}
-      {nudge && editable ? (
-        <SeamNudge
-          pair={nudge}
-          names={(id) => pieces.find((p) => p.pieceId === id)?.name ?? ''}
-          unit={unit}
-          onFix={fixNudge}
-          onClose={() => setNudge(null)}
-        />
-      ) : null}
       {overlay}
     </div>
   );
 }
 
 // ── tool bars ─────────────────────────────────────────────────────────────────
-
-/** A seam pair stopped fitting after an edit (ADR-069): offer to make one side match the other. */
-function SeamNudge({
-  pair,
-  names,
-  unit,
-  onFix,
-  onClose,
-}: {
-  pair: SeamPair;
-  names: (pieceId: string) => string;
-  unit: Unit;
-  onFix: (side: 'a' | 'b') => void;
-  onClose: () => void;
-}) {
-  const single = pair.a.length === 1 && pair.b.length === 1;
-  const A = names(pair.a[0]!.pieceId);
-  const B = names(pair.b[0]!.pieceId);
-  const label = (
-    EDGE_LABELS[pair.a[0]!.edge] ?? pair.a[0]!.edge.replaceAll('_', ' ')
-  ).toLowerCase();
-  return (
-    <div
-      className="absolute bottom-8 left-1/2 z-20 flex max-w-[calc(100%-32px)] -translate-x-1/2 flex-wrap items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[12px] text-amber-950 shadow-lg dark:bg-amber-950 dark:text-amber-50"
-      data-testid="seam-nudge"
-      role="status"
-    >
-      <span>
-        The {pair.label.toLowerCase()} no longer fit: {A} {label} {fmt(pair.lengthA, unit)} {unit},{' '}
-        {B} {fmt(pair.lengthB, unit)} {unit} — {B} is {fmt(Math.abs(pair.difference), unit)} {unit}{' '}
-        {pair.difference > 0 ? 'longer' : 'shorter'}.
-      </span>
-      {single ? (
-        <>
-          <BarButton primary onClick={() => onFix('b')} testId="nudge-fix-b">
-            Make {B} match
-          </BarButton>
-          <BarButton onClick={() => onFix('a')} testId="nudge-fix-a">
-            Make {A} match
-          </BarButton>
-        </>
-      ) : null}
-      <BarButton onClick={onClose} testId="nudge-dismiss">
-        Keep as is
-      </BarButton>
-    </div>
-  );
-}
 
 function FloatingBar({ children, testId }: { children: ReactNode; testId?: string }) {
   return (
@@ -2037,7 +2144,7 @@ function FloatingBar({ children, testId }: { children: ReactNode; testId?: strin
 function BarButton({
   children,
   onClick,
-  primary,
+  primary: _primary,
   testId,
   title,
 }: {
@@ -2051,10 +2158,7 @@ function BarButton({
     <button
       type="button"
       title={title}
-      className={cn(
-        'rounded px-2 py-0.5',
-        primary ? 'bg-primary text-primary-foreground' : 'border hover:bg-accent',
-      )}
+      className={cn('rounded px-2 py-0.5', ACTION_CLASS)}
       onClick={onClick}
       data-testid={testId}
     >
@@ -2540,5 +2644,64 @@ function Rulers({
         ) : null}
       </svg>
     </>
+  );
+}
+
+/**
+ * A piece's copy (owner request U3, ADR-116): the mirror image of a pair or the other half of a
+ * fold piece, drawn dashed from the piece itself. Clicking it selects the piece (it sits in the
+ * piece's group); to change one side only, split the pair.
+ */
+function PieceCopyOutline({
+  copy,
+  k,
+  fs,
+  selected,
+}: {
+  copy: ReturnType<typeof pieceCopies>[number];
+  k: number;
+  fs: number;
+  selected: boolean;
+}) {
+  const b = pieceBounds(copy.piece);
+  const points = copy.piece.outline.map((p) => `${p.x},${p.y}`).join(' ');
+  return (
+    <g data-testid={`piece-copy-${copy.kind}`} aria-label={copy.label}>
+      <polygon
+        points={points}
+        fill={copy.kind === 'fold' ? 'none' : selected ? '#dbeafe' : '#f1f5f9'}
+        fillOpacity={0.6}
+        stroke={selected ? '#2563eb' : '#64748b'}
+        strokeWidth={1.2}
+        strokeDasharray="8 5"
+        vectorEffect="non-scaling-stroke"
+      />
+      {copy.kind === 'mirror' ? (
+        <text
+          x={b.x + b.width / 2}
+          y={b.y + b.height / 2}
+          fontSize={fs}
+          textAnchor="middle"
+          fill="#475569"
+          style={{ pointerEvents: 'none' }}
+        >
+          <tspan x={b.x + b.width / 2}>{copy.label.split(' · ')[0]}</tspan>
+          <tspan x={b.x + b.width / 2} dy={fs * 1.3} fontSize={fs * 0.85}>
+            mirror image · other side
+          </tspan>
+        </text>
+      ) : (
+        <text
+          x={b.x + b.width - 8 * k}
+          y={b.y + fs * 1.2}
+          fontSize={fs * 0.85}
+          textAnchor="end"
+          fill="#475569"
+          style={{ pointerEvents: 'none' }}
+        >
+          other half (cut on the fold)
+        </text>
+      )}
+    </g>
   );
 }

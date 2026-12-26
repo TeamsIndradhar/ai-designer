@@ -86,7 +86,7 @@ flowchart LR
   capabilities (vision, multi-image, structured output, image generation). Both sketch passes are
   _image analysis_.
 - **Adapters**: Gemini, OpenAI, and a **fake** provider (fixed answers for tests and demos).
-  Defaults in `.env` (e.g. `gemini-2.5-flash` for text/vision, `gemini-2.5-flash-image` for images;
+  Defaults in `.env` (e.g. `gemini-3.8-flash` for text/vision, `gemini-2.5-flash-image` for images;
   `gpt-4.1-mini` / `gpt-image-1`).
 - **Model discovery & preferences**: the organization's connected providers are queried for their
   models; admins choose preferred models per operation (Settings → AI). A run uses that chain.
@@ -95,6 +95,37 @@ flowchart LR
   The tried attempts are kept and shown in the tech pack's _AI processing record_.
 - **Structured output**: every answer is validated against a schema (`zod`) that is deliberately
   tolerant (unknown values become "not answered" instead of failing).
+- **Time limits and retired models** (ADR-088): one call may take at most `AI_TIMEOUT_MS`
+  (180 s). A model that does not answer in time is not asked again — the next model is tried. A
+  model the vendor has retired ("no longer available… use models/X") hands over to X, and is left
+  out of the chain for 24 h.
+
+## Watching and stopping an AI run (ADR-088)
+
+Every AI feature (sketch changes, analyses, looks, tech packs) shows the same box while it works:
+**step n of m** with a bar, time so far, the model being asked and how long it may take, and a
+**Stop** button. Stop ends a waiting run at once and a running one within ~2 seconds (the worker
+checks `jobs.cancel_requested_at`; the provider request is aborted); the run ends _Stopped_ and
+can be dismissed.
+
+**AI calls — what was sent** lists every provider call of the run (also after it finished): the
+system text, the prompt exactly as sent, the pictures (copies kept in storage), the answer or the
+error, tokens and duration. Stored in `ai_calls`; keys and request headers are never recorded.
+
+**Live updates and the overview** (ADR-089): the box follows its job over a live connection
+(Server-Sent Events) — every stage, call and the end appear at once; polling is only a fallback.
+Settings → **AI activity** lists every AI run of the organization live, with progress, Stop and the
+calls (admins). Every job records what it works for (sketch change, analysis, look, tech pack) and
+its design, so access to a job follows access to that record. A job whose requester has left the
+organization by the time it starts is not run.
+
+**When a run fails** (ADR-090) the screen says what it means and whether trying again can help
+(busy or slow AI: yes; a rejected key or quota: fix that first). **Try again** is always your
+action. If the worker stops while the AI is working, the run ends **result unknown** — it is not
+re-run by itself, because the AI may already have done (and charged) it.
+
+While a job runs the worker marks it alive every 15 s, so a long call is never mistaken for a
+crashed worker (before ADR-088 the sweeper re-queued such jobs every minute).
 
 ## Keys, usage and limits
 

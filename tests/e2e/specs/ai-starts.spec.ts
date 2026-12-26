@@ -1,7 +1,12 @@
 import { expect, type Page, test } from '@playwright/test';
 
 import { createVerifiedAccount, resetRateLimits } from '../support/accounts.js';
-import { createOrganizationInOnboarding, submitSignIn } from '../support/ui.js';
+import {
+  createOrganizationInOnboarding,
+  enableFlags,
+  submitSignIn,
+  sideTab,
+} from '../support/ui.js';
 
 /**
  * The other two ways to start (ADR-066), with the offline fake provider: a garment photo is redrawn
@@ -17,6 +22,11 @@ const PNG = Buffer.from(
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
+// The garment flat is switched off by default for now (owner request R8).
+test.beforeEach(async ({ page }) => {
+  await enableFlags(page, 'garmentFlat');
+});
+
 test.beforeEach(async () => {
   await resetRateLimits();
 });
@@ -27,6 +37,7 @@ async function newDesignWithAi(page: Page, who: string, project: string) {
   await submitSignIn(page, email);
   await createOrganizationInOnboarding(page);
   await page.getByRole('link', { name: 'Projects' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
   await page.getByRole('button', { name: 'New project' }).first().click();
   await page.getByRole('dialog', { name: 'New project' }).getByLabel('Name').fill(project);
   await page.getByRole('button', { name: 'Create project' }).click();
@@ -50,12 +61,12 @@ test('from a garment photo: AI makes the line sketch, then the sketch flow (ADR-
   await page.getByTestId('start-photo').click();
   await expect(page.getByTestId('start-photo')).toHaveAttribute('aria-pressed', 'true');
   await expect(
-    page.getByRole('heading', { name: '1. Your garment photo or design' }),
+    page.getByRole('heading', { name: 'Step 3 — Your garment photo or design' }),
   ).toBeVisible();
   await upload(page, 'model-in-dress.png');
   await page.getByLabel('Garment', { exact: true }).click();
   await page.getByRole('option', { name: 'Dress' }).click();
-  await expect(page.getByTestId('analyze-button')).toHaveText(/Make the line sketch and read it/);
+  await expect(page.getByTestId('analyze-button')).toHaveText(/Next: Make the line sketch/);
   await page.getByTestId('analyze-button').click();
 
   await expect(page.getByRole('heading', { level: 1, name: /^Review/ })).toBeVisible({
@@ -75,9 +86,11 @@ test('from a fabric: suggestions, pick one, design + line sketch, then the sketc
   test.setTimeout(240_000);
   await newDesignWithAi(page, 'Fia Fabric', 'Fabrics');
   await page.getByTestId('start-fabric').click();
-  await expect(page.getByRole('heading', { name: '2. Who is it for?' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Who is it for?' })).toBeVisible();
   // The sketch-only context is hidden; the wearer is chosen with buttons.
   await expect(page.getByLabel('Garment', { exact: true })).toBeHidden();
+  // It starts on the wearer chosen with the size; hand the choice to the AI.
+  await page.getByTestId('fabric-for-auto').click();
   await expect(page.getByTestId('fabric-for-auto')).toHaveAttribute('aria-checked', 'true');
   await upload(page, 'daisy-lawn.png');
   await expect(page.getByTestId('analyze-button')).toHaveText(/Suggest garments/);
@@ -110,4 +123,15 @@ test('from a fabric: suggestions, pick one, design + line sketch, then the sketc
   await expect(page.getByTestId('garment-tab-shorts')).toBeVisible();
   await page.getByTestId('garment-tab-__all').click();
   await expect(page.getByTestId('piece-list')).toContainText('Shorts');
+  // Made of the fabric (ADR-079): its colours and picture on every garment, the flat painted.
+  await expect(
+    page.getByTestId('flat-panel').getByTestId('flat-front').first().locator('pattern'),
+  ).not.toHaveCount(0);
+  await sideTab(page, 'library').click();
+  await page.getByTestId('library-garment-colour-toggle').click();
+  await expect(page.getByTestId('surface-summary')).toContainText('navy');
+  await expect(page.getByTestId('surface-fabric')).toBeVisible();
+  await page.screenshot({
+    path: '/tmp/claude-0/-home-claude/ae5adc4f-72ea-52d9-942b-e904970a51f4/scratchpad/audit/fabric-start.png',
+  });
 });

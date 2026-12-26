@@ -8,7 +8,7 @@ import { draftToState } from '../blocks/state.js';
 import { pieceBounds, spreadPiece } from '../cad/path.js';
 
 import { flatWidthAt, garmentFlat, garmentFlats, overlapFor } from './flat.js';
-import { baseTemplate, recipeOf } from './recipes.js';
+import { recipeOf } from './recipes.js';
 import { flatSvg } from './svg.js';
 
 const pieces = (spec: Parameters<typeof draftPattern>[0]) =>
@@ -34,10 +34,6 @@ const edge = (p: PatternPiece, name: string) => {
   return { e, a: p.outline[e.from]!, b: p.outline[e.to]! };
 };
 
-/** Templates drawn in a later session of the flats plan (docs/plan/11-pattern-flats.md §9). */
-const LATER =
-  /^(cargo_pocket|cargo_flap|welt|back_pocket|belt_loops|strap|ties|trouser_front|trouser_back|side_front|bib_front|bib_back|bib_pocket|front_patch_pocket|waistband)$/;
-
 describe('garment flats from the patterns (ADR-065)', () => {
   for (const [name, spec] of CASES)
     it(`draws front and back, every piece accounted for: ${name}`, () => {
@@ -59,11 +55,8 @@ describe('garment flats from the patterns (ADR-065)', () => {
             'back body',
           ).toBe(true);
         }
-        for (const n of f.notDrawn) {
-          expect(n.reason).toBe('later');
-          const t = baseTemplate(ps.find((p) => p.pieceId === n.pieceId)!.draft!.template);
-          expect(t, `${n.name} should be drawn`).toMatch(LATER);
-        }
+        // Every visible piece is drawn (facings, linings, pocket bags never are).
+        expect(f.notDrawn.map((n) => n.name)).toEqual([]);
         for (const s of [...f.front.shapes, ...f.back.shapes])
           expect(s.points.every((q) => Number.isFinite(q.x) && Number.isFinite(q.y))).toBe(true);
       }
@@ -277,6 +270,74 @@ describe('garment flats from the patterns (ADR-065)', () => {
     expect(f.notDrawn).toEqual([]);
     expect(f.front.shapes.filter((s) => s.role === 'collar')).toHaveLength(2);
     expect(f.back.shapes.filter((s) => s.role === 'collar')).toHaveLength(2);
+  });
+
+  it('draws trouser legs: waist and leg opening exact, pockets, fly, waistband and belt loops', () => {
+    const spec = CASES.find((c) => c[0].startsWith("men's chinos"))![1];
+    const ps = pieces(spec);
+    const f = garmentFlats(ps, { overlap: 'right' });
+    const front = tpl(ps, 'trouser_front');
+    const back = tpl(ps, 'trouser_back');
+    const len = (p: PatternPiece, n: string) => {
+      const { a, b } = edge(p, n);
+      return Math.abs(b.x - a.x);
+    };
+    // Leg opening: half of (front hem + back hem), each leg.
+    const legs = f.front.shapes.filter((s) => s.template === 'trouser_front');
+    expect(legs).toHaveLength(2);
+    const hemY = Math.max(...legs[0]!.points.map((q) => q.y));
+    const hem = legs[1]!.points.filter((q) => Math.abs(q.y - hemY) < 0.5).map((q) => q.x);
+    expect(Math.max(...hem) - Math.min(...hem)).toBeCloseTo(
+      (len(front, 'hem') + len(back, 'hem')) / 2,
+      0,
+    );
+    // Waist: finished front + back (pleats and darts out), halved, each side.
+    const waist = (s: (typeof legs)[number]) => {
+      const xs = s.points.filter((q) => Math.abs(q.y) < 0.5).map((q) => q.x);
+      return Math.max(...xs) - Math.min(...xs);
+    };
+    expect(waist(legs[1]!)).toBeGreaterThan(100);
+    expect(f.front.lines.some((l) => l.kind === 'stitch' && l.points.length > 5)).toBe(true);
+    // Waistband with belt loops on both views, welts on the back.
+    expect(f.front.shapes.filter((s) => s.template === 'belt_loops').length).toBeGreaterThanOrEqual(
+      3,
+    );
+    expect(f.back.shapes.filter((s) => s.template === 'belt_loops').length).toBeGreaterThanOrEqual(
+      2,
+    );
+    expect(f.back.shapes.filter((s) => s.template === 'welt')).toHaveLength(2);
+    expect(f.front.marks.some((m) => m.kind === 'button')).toBe(true);
+    // A longer leg makes a longer flat.
+    const b = pieceBounds(front);
+    const longer = ps.map((p) =>
+      p.pieceId === front.pieceId || p.pieceId === back.pieceId
+        ? spreadPiece(p, { point: { x: b.cx, y: b.y + b.height * 0.7 }, dir: { x: 1, y: 0 } }, 50)
+        : p,
+    );
+    expect(garmentFlat(longer, 'front').bounds.height - f.front.bounds.height).toBeCloseTo(
+      50,
+      -0.5,
+    );
+  });
+
+  it('hangs jumpsuit legs from the bodice and stands dungaree bibs on the waistband', () => {
+    const js = garmentFlats(pieces(CASES.find((c) => c[0].startsWith('jumpsuit'))![1]));
+    const bodice = js.front.shapes.find((s) => s.template === 'bodice_front')!;
+    const leg = js.front.shapes.find((s) => s.template === 'trouser_front')!;
+    expect(Math.min(...leg.points.map((q) => q.y))).toBeCloseTo(
+      Math.max(...bodice.points.map((q) => q.y)),
+      -1,
+    );
+    const dg = garmentFlats(pieces(CASES.find((c) => c[0].startsWith("kids' dungarees"))![1]));
+    const band = dg.front.shapes.find((s) => s.template === 'waistband')!;
+    const bib = dg.front.shapes.find((s) => s.template === 'bib_front')!;
+    expect(Math.max(...bib.points.map((q) => q.y))).toBeCloseTo(
+      Math.min(...band.points.map((q) => q.y)),
+      0,
+    );
+    expect(dg.front.shapes.filter((s) => s.template === 'strap')).toHaveLength(2);
+    expect(dg.back.shapes.filter((s) => s.template === 'strap')).toHaveLength(2);
+    expect(dg.front.shapes.filter((s) => s.role === 'pocket')).toHaveLength(3);
   });
 
   it('renders SVG with technical-flat line weights', () => {

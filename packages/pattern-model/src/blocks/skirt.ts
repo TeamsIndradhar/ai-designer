@@ -1,5 +1,6 @@
 import {
   clamp,
+  cubicPts,
   dart,
   type DraftPiece,
   edgeLength,
@@ -8,6 +9,7 @@ import {
   P,
   piece,
   quadPts,
+  rect,
 } from './geom.js';
 import { type Ctx, lengthFor } from './resolve.js';
 
@@ -88,6 +90,12 @@ export function draftSkirt(ctx: Ctx, input: SkirtInput = {}): SkirtResult {
     }
     return { pieces, waist: full };
   }
+
+  if (shape === 'kali')
+    return draftKaliSkirt(ctx, { qwF, qwB, L, backZip, sideZip, forDress: !!input.forDress });
+
+  if (GORED.includes(shape))
+    return draftGoredSkirt(ctx, { qwF, qwB, qhF, qhB, L, backZip, forDress: !!input.forDress });
 
   if (shape === 'gathered') {
     const ratio = style.gatherRatio;
@@ -257,3 +265,332 @@ function openingMarks(o: { ext: number }, L: number, buttons: number | null) {
     out.push(mark('button', [P(0, 60 + ((L - 220) * i) / Math.max(1, count - 1))]));
   return out;
 }
+
+/** G3 (ADR-105): skirts drafted as six gores. */
+const GORED: readonly string[] = ['gored', 'trumpet', 'mermaid', 'ball_gown'];
+
+/**
+ * Six-gore skirt (G3, ADR-105): a centre front and centre back gore (half drawn, on the fold or
+ * split at CB for the zip) and a side front and side back gore (cut 2 each). Each gore takes a
+ * third of its half waist and hip, follows the hip, then flares: from the hip (gored, ball gown —
+ * a ball gown from the waist, very full, with a tulle petticoat), from mid-thigh (trumpet) or from
+ * just below the knee, fitted above it (mermaid). The hem curves up at every seam so the seams are
+ * no longer than the centre lines.
+ */
+function draftGoredSkirt(
+  ctx: Ctx,
+  g: {
+    qwF: number;
+    qwB: number;
+    qhF: number;
+    qhB: number;
+    L: number;
+    backZip: boolean;
+    forDress: boolean;
+  },
+): SkirtResult {
+  const { m, style } = ctx;
+  const shape = style.skirt;
+  const wh = m.waist_to_hip;
+  const L = g.L;
+  const k = ctx.kids ? 0.55 : 1;
+  const knee = m.waist_to_knee;
+  // Flare per seam edge and where it starts.
+  const spec = {
+    gored: { flare: 70 * k, from: wh, taper: 1 },
+    trumpet: { flare: 150 * k, from: wh + (knee - wh) * 0.55, taper: 0.97 },
+    mermaid: { flare: 200 * k, from: knee + 40 * k, taper: 0.9 },
+    ball_gown: { flare: 300 * k, from: 0, taper: 1 },
+  }[shape as 'gored' | 'trumpet' | 'mermaid' | 'ball_gown'];
+  const from = Math.min(spec.from, L - 80);
+
+  /** Seam edge (right side) of a gore with half widths wa (waist) and hb (hip). */
+  const seam = (wa: number, hb: number): P[] => {
+    if (shape === 'ball_gown') return [P(wa, 0), P(wa + spec.flare, L)];
+    const hip = quadPts(P(wa, 0), P(hb, wh * 0.45), P(hb, wh), 8);
+    const pts = [P(wa, 0), ...hip];
+    const fitted = hb * spec.taper;
+    if (from > wh + 5) pts.push(P(fitted, from));
+    // Flare curving out (a little concave like a trumpet bell).
+    const start = pts[pts.length - 1]!;
+    pts.push(
+      ...quadPts(
+        start,
+        P(start.x + spec.flare * 0.15, start.y + (L - start.y) * 0.6),
+        P(start.x + spec.flare, L),
+        10,
+      ),
+    );
+    return pts;
+  };
+  /** Shortens the seam at the hem so it is no longer than the centre line. */
+  const level = (pts: P[]) => {
+    const extra = polyLen(pts) - L;
+    if (extra <= 0.5) return { pts, lift: 0 };
+    const last = pts[pts.length - 1]!;
+    const lifted = [...pts.slice(0, -1), P(last.x, last.y - extra)];
+    return { pts: lifted, lift: extra };
+  };
+  /**
+   * Hem from the seam end (xEnd, L − lift) to the centre (0, L), leaving the seam at a right
+   * angle (so neighbouring gores meet in a smooth line) and level at the centre; `half`: the
+   * right half only, else mirrored on to the left.
+   */
+  const hemCurve = (seamPts: P[], lift: number, half: boolean) => {
+    const a = seamPts[seamPts.length - 1]!;
+    const before = seamPts[seamPts.length - 2] ?? P(a.x, 0);
+    const dx = a.x - before.x;
+    const dy = a.y - before.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const k = Math.max(8, a.x * 0.12);
+    // Square to the seam, but never turning up more than half way (a strongly flared seam runs
+    // almost sideways at the hem).
+    const px = -dy / len;
+    const py = dx / len;
+    const mx = (px - 1) / 2;
+    const my = py / 2;
+    const ml = Math.hypot(mx, my) || 1;
+    // A seam running more sideways than down (strong flare): leave the hem level instead.
+    const c1 =
+      Math.abs(dx / len) > 0.7 ? P(a.x - k, a.y) : P(a.x + (mx / ml) * k, a.y + (my / ml) * k);
+    const right = [a, ...cubicPts(a, c1, P(a.x * 0.5, L), P(0, L), 14)];
+    void lift;
+    if (half) return right;
+    const mirror = (q: P) => P(-q.x, q.y);
+    return [...right, ...[...right].reverse().slice(1).map(mirror)];
+  };
+
+  const pieces: DraftPiece[] = [];
+  const centre = (front: boolean) => {
+    const qw = front ? g.qwF : g.qwB;
+    const qh = front ? g.qhF : g.qhB;
+    const { pts, lift } = level(seam(qw / 3, qh / 3));
+    const o = new Outline(P(0, 0));
+    o.poly('waist', [pts[0]!]).poly('side', pts.slice(1));
+    const hem = hemCurve(pts, lift, true);
+    o.poly('hem', hem.slice(1));
+    if (o.last.x > 0.01) o.line('hem', P(0, L));
+    const s = o.close(front ? 'cf' : 'cb');
+    const split = !front && g.backZip;
+    return piece(
+      front ? 'skirt_front' : 'skirt_back',
+      front ? 'Centre front gore' : 'Centre back gore',
+      s,
+      {
+        cutQuantity: split ? 2 : 1,
+        mirrored: split,
+        foldLine: split ? null : { from: P(0, 0), to: P(0, L) },
+        grainline: { from: P(qw / 6, 60), to: P(qw / 6, L - 60) },
+        markings: split
+          ? [mark('zip', [P(0, 0), P(0, g.forDress ? 150 : 180)], 'invisible zip')]
+          : [],
+        notes: [split ? 'Cut 2 (pair); centre back seam with zip' : 'Cut 1 on the fold'],
+        inputs: { length: L, waist: qw / 3, hip: qh / 3 },
+      },
+    );
+  };
+  const side = (front: boolean) => {
+    const qw = front ? g.qwF : g.qwB;
+    const qh = front ? g.qhF : g.qhB;
+    const { pts, lift } = level(seam(qw / 3, qh / 3));
+    const mirror = (q: P) => P(-q.x, q.y);
+    const o = new Outline(mirror(pts[0]!));
+    o.line('waist', pts[0]!).poly('side', pts.slice(1));
+    o.poly('hem', hemCurve(pts, lift, false).slice(1));
+    o.poly('side_b', [...pts].reverse().slice(1, -1).map(mirror));
+    const s = o.close('side_b');
+    return piece(
+      front ? 'skirt_side_front' : 'skirt_side_back',
+      front ? 'Side front gore' : 'Side back gore',
+      s,
+      {
+        cutQuantity: 2,
+        mirrored: true,
+        grainline: { from: P(0, 60), to: P(0, L - 60) },
+        notes: ['Cut 2 (pair); joins the centre gore and, at the side seam, the other side gore'],
+        inputs: { length: L, waist: (2 * qw) / 3, hip: (2 * qh) / 3 },
+      },
+    );
+  };
+  pieces.push(centre(true), centre(false), side(true), side(false));
+  if (shape === 'ball_gown') {
+    for (const p of pieces) {
+      const e = p.edges.find((x) => x.name === 'hem');
+      if (e) p.markings.push(mark('line', edgePointsOf(p, e), 'horsehair braid (hem)'));
+    }
+    pieces.push(...draftPetticoat(ctx, 2 * (g.qwF + g.qwB), L));
+  }
+  if (shape === 'mermaid')
+    for (const p of pieces)
+      p.notes.push('Mermaid: fitted to the knee — check the walking ease on the toile');
+  return { pieces, waist: 2 * (g.qwF + g.qwB) };
+}
+
+/**
+ * Kali skirt (G4, ADR-107): lehengas and anarkalis. `kalis` panels, each a slice of a cone, so the
+ * sides are straight, the waist and hem are arcs and every seam has the same length as the centre
+ * line. A centre front and a centre back kali are cut on the fold (they take up the 10 mm the
+ * bodice front is wider than the back); the other N − 2 kalis are identical. The hem circumference
+ * (ghera) is `hemWidthMm`, else 2.2–4 × the hip by length — never less than clears the hip.
+ */
+function draftKaliSkirt(
+  ctx: Ctx,
+  g: {
+    qwF: number;
+    qwB: number;
+    L: number;
+    backZip: boolean;
+    sideZip: boolean;
+    forDress: boolean;
+  },
+): SkirtResult {
+  const { m, style, ease } = ctx;
+  const N = style.kalis ?? (ctx.kids ? 8 : 12);
+  const L = g.L;
+  const W = 2 * (g.qwF + g.qwB);
+  const kw = W / N;
+  // Enough fullness at the hip (measured from the natural waist: conservative for an empire seam).
+  const wh = Math.min(m.waist_to_hip, L - 40);
+  const needHip = m.hip + Math.max(ease.hip, 40);
+  const minG = W + (Math.max(needHip - W, 0) * L) / Math.max(1, wh);
+  const auto = Math.round((m.hip * (2.2 + 1.8 * Math.min(1, L / m.waist_to_floor))) / 10) * 10;
+  const asked = style.hemWidthMm ?? null;
+  const G = Math.round(Math.max(asked ?? auto, minG, W + 40));
+  if (asked !== null && asked < minG - 1)
+    ctx.notes.push(
+      `Kali skirt: the ghera was raised to ${Math.round(G)} mm so the skirt clears the hip`,
+    );
+  const flare = (G - W) / N; // extra hem width per panel
+  const phi = flare / L; // angle every panel's sides open by
+  /** Cone slice of waist width w (whole panel); `half`: the right half only (cut on the fold). */
+  const panel = (w: number, half: boolean) => {
+    const R1 = (L * w) / flare;
+    const R2 = R1 + L;
+    const at = (R: number, t: number) => P(R * Math.sin(t), R * Math.cos(t) - R1);
+    const steps = 12;
+    const t0 = half ? 0 : -phi / 2;
+    const ts = Array.from({ length: steps + 1 }, (_, i) => t0 + ((phi / 2 - t0) * i) / steps);
+    const o = new Outline(at(R1, t0));
+    o.poly(
+      'waist',
+      ts.slice(1).map((t) => at(R1, t)),
+    )
+      .line('side', at(R2, phi / 2))
+      .poly(
+        'hem',
+        [...ts]
+          .reverse()
+          .slice(1)
+          .map((t) => at(R2, t)),
+      );
+    if (half) return o.close('cf');
+    o.line('side_b', at(R1, t0));
+    return o.close('side_b');
+  };
+  const pieces: DraftPiece[] = [];
+  const s = (N - 2) / 4; // side kalis per quarter
+  for (const front of [true, false]) {
+    const half = (front ? g.qwF : g.qwB) - s * kw;
+    const sh = panel(2 * half, true);
+    const split = !front && g.backZip;
+    pieces.push(
+      piece(
+        front ? 'skirt_front' : 'skirt_back',
+        front ? 'Centre front kali' : 'Centre back kali',
+        sh,
+        {
+          cutQuantity: split ? 2 : 1,
+          mirrored: split,
+          foldLine: split ? null : { from: P(0, 0), to: P(0, L) },
+          grainline: { from: P(half * 0.4, 60), to: P(half * 0.4, L - 60) },
+          markings: split
+            ? [mark('zip', [P(0, 0), P(0, g.forDress ? 150 : 180)], 'invisible zip')]
+            : [],
+          notes: [split ? 'Cut 2 (pair); centre back seam with zip' : 'Cut 1 on the fold'],
+          inputs: { length: L, waist: half, kalis: N, ghera: G },
+        },
+      ),
+    );
+  }
+  const k = panel(kw, false);
+  const f = (ctx.kids ? 150 : 200) / L;
+  const sideOpen = g.sideZip && !g.forDress;
+  pieces.push(
+    piece('kali', 'Kali', k, {
+      cutQuantity: N - 2,
+      mirrored: true,
+      grainline: { from: P(0, 60), to: P(0, L - 60) },
+      markings: sideOpen
+        ? [
+            mark(
+              'zip',
+              (([p0, p1]) => [p0!, P(p0!.x + (p1!.x - p0!.x) * f, p0!.y + (p1!.y - p0!.y) * f)])(
+                edgePointsOf(
+                  k,
+                  k.edges.find((e) => e.name === 'side')!,
+                ),
+              ),
+              'side opening (one kali seam at the left side: placket, hooks or zip)',
+            ),
+          ]
+        : [],
+      notes: [
+        `Cut ${N - 2}: with the centre front and back kalis, ${N} kalis in all`,
+        'Lay the kalis head to toe to save fabric (one-way prints and pile: all the same way)',
+      ],
+      inputs: { length: L, waist: kw, hem: kw + flare, kalis: N, ghera: G },
+    }),
+  );
+  ctx.notes.push(`Kali skirt: ${N} kalis, ghera ${Math.round(G)} mm`);
+  if (style.canCan) pieces.push(...draftPetticoat(ctx, W, Math.round(L * 0.92), 'Can-can', 'net'));
+  return { pieces, waist: W };
+}
+
+/** Two gathered tulle tiers sewn into the waist seam under a ball-gown skirt (G3). */
+function draftPetticoat(
+  ctx: Ctx,
+  waist: number,
+  L: number,
+  label = 'Petticoat',
+  fabric = 'tulle',
+): DraftPiece[] {
+  const h1 = Math.round(L * 0.45);
+  const h2 = Math.round(L * 0.62);
+  const w1 = Math.round(waist * 2.5);
+  const w2 = Math.round(w1 * 2);
+  const tier = (tpl: string, name: string, w: number, h: number, note: string) =>
+    piece(tpl, name, rect(w / 2, h, ['top', 'side', 'bottom', 'side_b']), {
+      cutQuantity: 2,
+      fabricRole: 'tulle',
+      grainline: { from: P(30, 20), to: P(30, h - 20) },
+      markings: [mark('gather', [P(15, 0), P(w / 2 - 15, 0)], note)],
+      notes: [`Cut 2 in ${fabric} (front and back halves); no hem needed`],
+      inputs: { width: w, height: h },
+    });
+  void ctx;
+  return [
+    tier(
+      'petticoat_tier_1',
+      `${label} upper tier`,
+      w1,
+      h1,
+      `gather to the waist (${Math.round(waist)} mm)`,
+    ),
+    tier(
+      'petticoat_tier_2',
+      `${label} lower tier`,
+      w2,
+      h2,
+      `gather to the upper tier, ${Math.round(h1 * 0.75)} mm down`,
+    ),
+  ];
+}
+
+const polyLen = (pts: readonly P[]) =>
+  pts.reduce((s, q, i) => (i ? s + Math.hypot(q.x - pts[i - 1]!.x, q.y - pts[i - 1]!.y) : 0), 0);
+const edgePointsOf = (p: Pick<DraftPiece, 'outline'>, e: { from: number; to: number }) => {
+  const n = p.outline.length;
+  const out = [p.outline[e.from]!];
+  for (let i = e.from; i !== e.to; i = (i + 1) % n) out.push(p.outline[(i + 1) % n]!);
+  return out;
+};

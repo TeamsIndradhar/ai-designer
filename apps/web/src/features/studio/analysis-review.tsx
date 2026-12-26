@@ -1,6 +1,6 @@
 'use client';
 
-import type { Analysis } from '@ai-designer/contracts';
+import { aiErrorPolicy, type Analysis } from '@ai-designer/contracts';
 import type { AnalysisComponent, AnalysisResult, ComponentMatchView } from '@ai-designer/design-ai';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -26,13 +26,16 @@ import { SimpleSelect } from '@/components/ui/select';
 import { assetContentUrl } from '@/features/assets/api';
 import { newIdempotencyKey } from '@/features/designs/api';
 import { useOrganization } from '@/features/organizations/organization-provider';
+import { AiRunCalls, AiRunProgress } from '@/features/studio/ai-run';
 import { queryKeys } from '@/lib/query/keys';
 import { cn } from '@/lib/utils';
 
 import { studioApi } from './api';
 import { FabricSuggestionsReview } from './fabric-suggestions';
 import { ROLE_OPTIONS } from './new-analysis';
+import { PromptDesignReview } from './prompt-design';
 import { SketchReview } from './sketch-review';
+import { SketchSheetReview } from './sketch-sheet';
 
 const human = (s: string) => s.replaceAll('_', ' ');
 
@@ -106,7 +109,7 @@ export function AnalysisReviewPage({
     queryFn: ({ signal }) => studioApi.analysis(active.id, analysisId, signal),
     refetchInterval: (q) =>
       q.state.data && (q.state.data.status === 'queued' || q.state.data.status === 'running')
-        ? 1500
+        ? 4000
         : false,
   });
 
@@ -121,6 +124,18 @@ export function AnalysisReviewPage({
   if (analysis.isError)
     return <ErrorState error={analysis.error} onRetry={() => void analysis.refetch()} />;
   const a = analysis.data;
+
+  // From a prompt (ADR-129): once there is a picture, the page stays while the next one is drawn.
+  const prompting = a.result as { mode?: string; versions?: unknown[] } | null;
+  if (prompting?.mode === 'prompt_design' && prompting.versions?.length)
+    return (
+      <PromptDesignReview
+        projectId={projectId}
+        analysis={a}
+        back={back}
+        onRefresh={() => void analysis.refetch()}
+      />
+    );
 
   if (a.status === 'queued' || a.status === 'running')
     return (
@@ -139,10 +154,23 @@ export function AnalysisReviewPage({
               ? 'AI redraws the garment in your photo as a black-and-white line sketch, then reads the sketch to draft the patterns.'
               : a.mode === 'fabric'
                 ? 'AI reads the fabric and suggests garments that suit it; for the one you pick it draws the design and its line sketch.'
-                : a.mode === 'sketch'
-                  ? 'AI reads the sketch: who it is for, each garment, then a checklist of its details.'
-                  : 'The analyzer looks at all images together, compares each component with your library and only asks AI for details of components it does not know yet.'}
+                : a.mode === 'prompt'
+                  ? prompting?.mode === 'prompt_design'
+                    ? 'AI draws the garment from your description. Next you can change it with more prompts.'
+                    : 'AI draws a line sketch from your description, then reads it to draft the patterns.'
+                  : a.mode === 'sketch'
+                    ? 'AI reads the sketch: who it is for, each garment, then a checklist of its details.'
+                    : 'The analyzer looks at all images together, compares each component with your library and only asks AI for details of components it does not know yet.'}
           </p>
+          <AiRunProgress
+            orgId={active.id}
+            kind="analyses"
+            id={a.id}
+            showStage={false}
+            className="w-full text-left text-[12px]"
+            onStopped={() => void analysis.refetch()}
+            onUpdate={() => void analysis.refetch()}
+          />
           <InputStrip orgId={active.id} analysis={a} />
         </div>
       </div>
@@ -152,20 +180,34 @@ export function AnalysisReviewPage({
   // From a fabric: a failed design attempt keeps the suggestions — pick again.
   if (a.status === 'failed' && a.mode === 'fabric' && kind === 'fabric_suggestions')
     return <FabricSuggestionsReview analysis={a} back={back} failed={a.error?.message ?? null} />;
-  if (a.status === 'failed')
+  // From a design sheet (G2): a failed reading of the chosen design keeps the designs — pick again.
+  if (a.status === 'failed' && a.mode === 'sketch' && kind === 'sketch_sheet')
+    return <SketchSheetReview analysis={a} back={back} failed={a.error?.message ?? null} />;
+  if (a.status === 'failed' || a.status === 'cancelled')
     return (
       <div className="flex flex-col">
-        <PageHeader title={`Analysis failed · ${a.displayId}`} actions={back} />
+        <PageHeader
+          title={`Analysis ${a.status === 'cancelled' ? 'stopped' : 'failed'} · ${a.displayId}`}
+          actions={back}
+        />
         <div className="mx-auto flex max-w-xl flex-col items-center gap-4 p-10 text-center">
           <AlertTriangleIcon className="size-8 text-destructive" aria-hidden />
           <p className="text-sm" role="alert">
             {a.error?.message ?? 'The analysis failed.'}
           </p>
+          {a.error?.kind ? (
+            <p className="text-[13px] text-muted-foreground" data-testid="analysis-advice">
+              {aiErrorPolicy(a.error.kind).advice}
+            </p>
+          ) : null}
           {a.error?.kind === 'auth' || a.error?.kind === 'not_configured' ? (
             <p className="text-[13px] text-muted-foreground">
               Check the provider’s API key in the server configuration.
             </p>
           ) : null}
+          <div className="w-full text-left text-[12px]">
+            <AiRunCalls orgId={active.id} kind="analyses" id={a.id} />
+          </div>
           <RetryAnalysis projectId={projectId} analysis={a} />
         </div>
       </div>
@@ -173,7 +215,9 @@ export function AnalysisReviewPage({
 
   if (a.mode === 'fabric' && kind === 'fabric_suggestions')
     return <FabricSuggestionsReview analysis={a} back={back} />;
-  if (a.mode === 'sketch' || a.mode === 'photo' || a.mode === 'fabric')
+  if (a.mode === 'sketch' && kind === 'sketch_sheet')
+    return <SketchSheetReview analysis={a} back={back} />;
+  if (['sketch', 'photo', 'fabric', 'prompt'].includes(a.mode))
     return <SketchReview projectId={projectId} analysis={a} back={back} />;
   return <Review projectId={projectId} analysis={a} back={back} />;
 }
@@ -202,6 +246,9 @@ function RetryAnalysis({ projectId, analysis }: { projectId: string; analysis: A
             ? { audience: analysis.audience as 'men' | 'women' | 'kids' | 'unisex' }
             : {}),
           mode: analysis.mode,
+          ...((analysis.result as { mode?: string } | null)?.mode === 'prompt_design'
+            ? { promptOutput: (analysis.result as { output: 'sketch' | 'image' }).output }
+            : {}),
           ...(analysis.size ? { size: analysis.size } : {}),
           provider: provider as 'gemini' | 'openai' | 'fake',
         },
@@ -235,7 +282,11 @@ function RetryAnalysis({ projectId, analysis }: { projectId: string; analysis: A
           disabled={retry.isPending}
           data-testid="retry-analysis"
         >
-          {retry.isPending ? 'Starting…' : 'Try again with the same images'}
+          {retry.isPending
+            ? 'Starting…'
+            : analysis.mode === 'prompt'
+              ? 'Try again with the same prompt'
+              : 'Try again with the same images'}
         </Button>
       </div>
       {retry.isError ? (
@@ -244,7 +295,7 @@ function RetryAnalysis({ projectId, analysis }: { projectId: string; analysis: A
         </p>
       ) : null}
       <Link href={`/projects/${projectId}/ai/new`} className="text-[13px] underline">
-        Start over with other images
+        Start over
       </Link>
     </div>
   );

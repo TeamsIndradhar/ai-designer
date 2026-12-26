@@ -8,10 +8,15 @@ import { AuditModule } from './modules/audit/audit.module.js';
 import { AuthorizationModule } from './modules/authorization/authorization.module.js';
 import { DesignsModule } from './modules/designs/designs.module.js';
 import { DevExamplesModule } from './modules/dev-examples/dev-examples.module.js';
+import { EditorMessagesModule } from './modules/editor-messages/editor-messages.module.js';
 import { IdentityModule } from './modules/identity/identity.module.js';
+import { JobsModule } from './modules/jobs/jobs.module.js';
+import { LibraryItemsModule } from './modules/library-items/library-items.module.js';
 import { LooksModule } from './modules/looks/looks.module.js';
 import { OperationsModule } from './modules/operations/operations.module.js';
 import { OrganizationsModule } from './modules/organizations/organizations.module.js';
+import { PatternEditsModule } from './modules/pattern-edits/pattern-edits.module.js';
+import { PatternLibraryModule } from './modules/pattern-library/pattern-library.module.js';
 import { ProjectsModule } from './modules/projects/projects.module.js';
 import { SizeChartsModule } from './modules/size-charts/size-charts.module.js';
 import { TechPacksModule } from './modules/techpacks/techpacks.module.js';
@@ -45,7 +50,12 @@ const FEATURE_MODULES: DynamicModule['imports'] = [
   AnalysisModule,
   TechPacksModule,
   LooksModule,
+  PatternEditsModule,
+  JobsModule,
+  EditorMessagesModule,
+  LibraryItemsModule,
   SizeChartsModule,
+  PatternLibraryModule,
   OrganizationsModule,
 ];
 

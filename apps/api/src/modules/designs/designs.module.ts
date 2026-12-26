@@ -12,15 +12,22 @@ import {
 import { DesignsService } from './designs.service.js';
 import { DesignReferencesService } from './references.service.js';
 import { RevisionService } from './revision.service.js';
+import { SavePointsController } from './save-points.controller.js';
+import { SavePointsService } from './save-points.service.js';
 import { WorkingCopyService } from './working-copy.service.js';
 
 /**
  * Designs, working copies and immutable revisions (SS-03 persistence, I12). Owns the `designs`,
- * `working_copies` and `design_revisions` tables. Docs: docs/architecture/designs.md.
+ * `working_copies`, `design_revisions` and `working_copy_checkpoints` (save points, ADR-094) tables. Docs: docs/architecture/designs.md.
  */
 @Module({
   imports: [IdentityModule],
-  controllers: [ProjectDesignsController, DesignsController, RevisionsController],
+  controllers: [
+    ProjectDesignsController,
+    DesignsController,
+    RevisionsController,
+    SavePointsController,
+  ],
   providers: [
     DesignsService,
     WorkingCopyService,
@@ -28,6 +35,7 @@ import { WorkingCopyService } from './working-copy.service.js';
     CompareService,
     DesignReferencesService,
     DesignCommitHooks,
+    SavePointsService,
   ],
   exports: [
     DesignsService,
@@ -35,6 +43,7 @@ import { WorkingCopyService } from './working-copy.service.js';
     RevisionService,
     DesignReferencesService,
     DesignCommitHooks,
+    SavePointsService,
   ],
 })
 export class DesignsModule {}

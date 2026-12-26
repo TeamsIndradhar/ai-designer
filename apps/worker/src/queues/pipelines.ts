@@ -13,6 +13,7 @@ import { type EventConsumer, processEvent } from '../events/consumers.js';
 import {
   type JobHandler,
   RetryableJobError,
+  type DurableJobDeps,
   runDurableJob,
 } from '../jobs/durable-job-processor.js';
 
@@ -59,6 +60,7 @@ export interface PipelineDeps {
   handlers: ReadonlyMap<string, JobHandler>;
   workerId: string;
   logger: Logger;
+  publish?: DurableJobDeps['publish'];
 }
 
 export function createEventsWorker(

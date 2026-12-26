@@ -3,7 +3,11 @@ import { Module } from '@nestjs/common';
 import { ArtifactsModule } from '../artifacts/artifacts.module.js';
 import { DesignsModule } from '../designs/designs.module.js';
 
-import { DesignOperationsController, OperationsController } from './operations.controller.js';
+import {
+  DesignOperationsController,
+  OperationsController,
+  SavePointRestoreController,
+} from './operations.controller.js';
 import { OperationsService } from './operations.service.js';
 
 /**
@@ -13,7 +17,7 @@ import { OperationsService } from './operations.service.js';
  */
 @Module({
   imports: [DesignsModule, ArtifactsModule],
-  controllers: [DesignOperationsController, OperationsController],
+  controllers: [DesignOperationsController, OperationsController, SavePointRestoreController],
   providers: [OperationsService],
   exports: [OperationsService],
 })

@@ -1,3 +1,4 @@
+import { callSignal, throwIfCancelled } from './abort.js';
 import { httpError, toBase64, withValidation } from './json.js';
 import {
   type AiProvider,
@@ -46,10 +47,18 @@ export class OpenAiProvider implements AiProvider {
     this.models = { text: cfg.textModel, image: cfg.imageModel };
   }
 
-  private async post(path: string, body: string | FormData, json: boolean): Promise<unknown> {
+  private async post(
+    path: string,
+    body: string | FormData,
+    json: boolean,
+    outer?: AbortSignal,
+  ): Promise<unknown> {
     const base = this.cfg.baseUrl ?? 'https://api.openai.com/v1';
     const f = this.cfg.fetch ?? fetch;
+    throwIfCancelled(outer, 'openai');
+    const limit = callSignal('openai', this.cfg.timeoutMs ?? 180_000, outer);
     let res: Response;
+    let text: string;
     try {
       res = await f(`${base}${path}`, {
         method: 'POST',
@@ -58,16 +67,12 @@ export class OpenAiProvider implements AiProvider {
           ...(json ? { 'content-type': 'application/json' } : {}),
         },
         body,
-        signal: AbortSignal.timeout(this.cfg.timeoutMs ?? 180_000),
+        signal: limit.signal,
       });
+      text = await res.text();
     } catch (e) {
-      throw new AiProviderError(
-        'unavailable',
-        `OpenAI request failed: ${(e as Error).message}`,
-        'openai',
-      );
+      throw limit.failure(e, 'OpenAI');
     }
-    const text = await res.text();
     if (!res.ok) throw httpError('openai', res.status, text);
     return JSON.parse(text);
   }
@@ -94,6 +99,7 @@ export class OpenAiProvider implements AiProvider {
           ],
         }),
         true,
+        req.signal,
       )) as ChatResponse;
       const msg = json.choices?.[0]?.message;
       if (msg?.refusal)
@@ -134,12 +140,13 @@ export class OpenAiProvider implements AiProvider {
           `ref-${i}.${ext}`,
         );
       });
-      json = (await this.post('/images/edits', form, false)) as ImageResponse;
+      json = (await this.post('/images/edits', form, false, req.signal)) as ImageResponse;
     } else {
       json = (await this.post(
         '/images/generations',
         JSON.stringify({ model: this.models.image, prompt: req.prompt, size: SIZES[req.aspect] }),
         true,
+        req.signal,
       )) as ImageResponse;
     }
     const b64 = json.data?.[0]?.b64_json;

@@ -1,6 +1,11 @@
 'use client';
 
-import type { Look, LookView, LookViewImage } from '@ai-designer/contracts';
+import {
+  aiErrorPolicy,
+  type Look,
+  type LookView,
+  type LookViewImage,
+} from '@ai-designer/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { GitCompareIcon, Loader2Icon, Undo2Icon } from 'lucide-react';
 import { useState } from 'react';
@@ -16,6 +21,7 @@ import {
 } from '@/components/ui/dialog';
 import { assetContentUrl } from '@/features/assets/api';
 import { useOrganization } from '@/features/organizations/organization-provider';
+import { AiRunCalls, AiRunProgress } from '@/features/studio/ai-run';
 import { studioApi } from '@/features/studio/api';
 import { queryKeys } from '@/lib/query/keys';
 import { cn } from '@/lib/utils';
@@ -56,6 +62,7 @@ export function LooksPanel() {
   const { active } = useOrganization();
   const designId = useEditor((s) => s.meta.design.id);
   const canRestore = useEditor((s) => s.meta.capabilities.canRestore);
+  const canGenerate = useEditor((s) => s.meta.capabilities.canEdit);
   const base = useEditor((s) => s.server.baseRevisionId);
   const clean = useEditor((s) => !s.server.hasUncommittedChanges && !selectHasUnsavedWork(s));
   const restoredFrom = useEditor((s) => s.server.restoredFromRevisionId);
@@ -67,10 +74,19 @@ export function LooksPanel() {
     queryFn: ({ signal }) => studioApi.looks(active.id, designId, signal),
     refetchInterval: (q) =>
       q.state.data?.items.some((l) => l.status === 'queued' || l.status === 'running')
-        ? 1500
+        ? 4000
         : false,
   });
   const items = looks.data?.items ?? [];
+  // R5: the tech pack uses the look chosen for it, else the newest finished one.
+  const forTechPack =
+    items.find((l) => l.usedInTechPack && l.status === 'succeeded') ??
+    items.find((l) => l.status === 'succeeded') ??
+    null;
+  const useInTechPack = async (id: string) => {
+    await studioApi.useLookInTechPack(active.id, id);
+    await looks.refetch();
+  };
 
   if (looks.isPending)
     return <p className="p-3 text-[12px] text-muted-foreground">Loading looks…</p>;
@@ -113,6 +129,15 @@ export function LooksPanel() {
                   current patterns
                 </Badge>
               ) : null}
+              {forTechPack?.id === look.id ? (
+                <Badge
+                  variant="secondary"
+                  className="h-5 px-1.5 text-[11px]"
+                  data-testid="look-techpack"
+                >
+                  in the tech pack
+                </Badge>
+              ) : null}
               {restored ? (
                 <Badge className="h-5 px-1.5 text-[11px]" data-testid="look-restored">
                   restored — commit to keep
@@ -127,10 +152,28 @@ export function LooksPanel() {
                 {look.stage ?? 'Waiting…'}
               </p>
             ) : null}
-            {look.status === 'failed' && look.error ? (
+            {busy ? (
+              <AiRunProgress
+                orgId={active.id}
+                kind="looks"
+                onUpdate={() => void looks.refetch()}
+                id={look.id}
+                showStage={false}
+                canStop={canGenerate}
+              />
+            ) : null}
+            {(look.status === 'failed' || look.status === 'cancelled') && look.error ? (
               <p role="alert" className="text-destructive">
-                {look.error.message}
+                {look.status === 'cancelled' ? 'Stopped.' : look.error.message}
+                {look.status === 'failed' && look.error.kind ? (
+                  <span className="block text-[11px] text-muted-foreground">
+                    {aiErrorPolicy(look.error.kind).advice}
+                  </span>
+                ) : null}
               </p>
+            ) : null}
+            {!busy && (i === 0 || look.status !== 'succeeded') ? (
+              <AiRunCalls orgId={active.id} kind="looks" id={look.id} />
             ) : null}
             <div className="grid grid-cols-2 gap-1.5">
               {look.views.map((v, index) => (
@@ -166,6 +209,17 @@ export function LooksPanel() {
                 </figure>
               ))}
             </div>
+            {look.status === 'succeeded' && forTechPack?.id !== look.id && canGenerate ? (
+              <Button
+                size="sm"
+                variant="ghost"
+                className="h-6 w-fit px-1.5 text-xs"
+                onClick={() => void useInTechPack(look.id)}
+                data-testid="look-use-techpack"
+              >
+                Use in the tech pack
+              </Button>
+            ) : null}
             {!current && !restored ? (
               <div className="flex gap-1">
                 <Button
@@ -206,7 +260,7 @@ function LookViewer({ look, index, onClose }: { look: Look; index: number; onClo
   const current = look.views[shown];
   return (
     <Dialog open onOpenChange={(o) => (o ? null : onClose())}>
-      <DialogContent className="max-w-3xl" data-testid="look-viewer">
+      <DialogContent className="sm:max-w-3xl" data-testid="look-viewer">
         <DialogHeader>
           <DialogTitle>
             {look.displayId} · {current ? `${caption(look, current)} view` : ''}

@@ -1,6 +1,7 @@
 'use client';
 
-import { type TechPackDocument, techPackHtml } from '@ai-designer/design-ai';
+import { aiErrorPolicy } from '@ai-designer/contracts';
+import { documentHtml, type TechPackDocument } from '@ai-designer/design-ai';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import {
   AlertTriangleIcon,
@@ -18,6 +19,7 @@ import { Button } from '@/components/ui/button';
 import { assetContentUrl } from '@/features/assets/api';
 import { designsApi } from '@/features/designs/api';
 import { useOrganization } from '@/features/organizations/organization-provider';
+import { AiRunCalls, AiRunProgress } from '@/features/studio/ai-run';
 import { queryKeys } from '@/lib/query/keys';
 
 import { studioApi } from './api';
@@ -32,12 +34,11 @@ export function TechPackPage({ techPackId }: { techPackId: string }) {
     queryKey: queryKeys.org(active.id).techPack(techPackId),
     queryFn: ({ signal }) => studioApi.techPack(active.id, techPackId, signal),
     refetchInterval: (q) =>
-      q.state.data &&
-      (q.state.data.status === 'queued' ||
-        q.state.data.status === 'running' ||
-        q.state.data.pdfStatus === 'printing')
+      q.state.data?.pdfStatus === 'printing'
         ? 1500
-        : false,
+        : q.state.data && (q.state.data.status === 'queued' || q.state.data.status === 'running')
+          ? 4000
+          : false,
   });
   const designId = techPack.data?.designId;
   const design = useQuery({
@@ -84,8 +85,10 @@ export function TechPackPage({ techPackId }: { techPackId: string }) {
   const html = useMemo(() => {
     const doc = techPack.data?.document as TechPackDocument | null | undefined;
     if (!doc) return null;
-    return techPackHtml(doc, (img) =>
-      img.assetId ? assetContentUrl(active.id, img.assetId, 'preview_1024') : null,
+    return documentHtml(
+      doc,
+      (img) => (img.assetId ? assetContentUrl(active.id, img.assetId, 'preview_1024') : null),
+      (id) => assetContentUrl(active.id, id, 'preview_1024'),
     );
   }, [techPack.data?.document, active.id]);
 
@@ -93,6 +96,7 @@ export function TechPackPage({ techPackId }: { techPackId: string }) {
   if (techPack.isError)
     return <ErrorState error={techPack.error} onRetry={() => void techPack.refetch()} />;
   const tp = techPack.data;
+  const coverNote = (tp.document as TechPackDocument | null)?.cover?.note ?? null;
   const editor = design.data
     ? `/projects/${design.data.projectId}/designs/${design.data.id}`
     : undefined;
@@ -100,7 +104,7 @@ export function TechPackPage({ techPackId }: { techPackId: string }) {
   return (
     <div className="flex h-full flex-col">
       <PageHeader
-        title={`Tech pack · ${design.data?.name ?? tp.displayId}`}
+        title={`${KIND_TITLES[tp.kind]} · ${design.data?.name ?? tp.displayId}`}
         description={`${tp.displayId} · revision ${tp.revisionLabel} · ${tp.provider}`}
         actions={
           <>
@@ -144,13 +148,29 @@ export function TechPackPage({ techPackId }: { techPackId: string }) {
             The tech pack documents revision {tp.revisionLabel} exactly as committed — the design is
             not changed. Missing information is listed, never invented.
           </p>
+          <AiRunProgress
+            orgId={active.id}
+            kind="techpacks"
+            onUpdate={() => void techPack.refetch()}
+            id={tp.id}
+            showStage={false}
+            className="w-full text-left text-[12px]"
+          />
         </div>
-      ) : tp.status === 'failed' ? (
+      ) : tp.status === 'failed' || tp.status === 'cancelled' ? (
         <div className="mx-auto flex max-w-xl flex-col items-center gap-3 p-10 text-center">
           <AlertTriangleIcon className="size-8 text-destructive" aria-hidden />
           <p role="alert" className="text-sm">
-            {tp.error?.message ?? 'Generation failed.'}
+            {tp.status === 'cancelled' ? 'Stopped.' : (tp.error?.message ?? 'Generation failed.')}
           </p>
+          {tp.status === 'failed' && tp.error?.kind ? (
+            <p className="text-[13px] text-muted-foreground">
+              {aiErrorPolicy(tp.error.kind).advice}
+            </p>
+          ) : null}
+          <div className="w-full text-left text-[12px]">
+            <AiRunCalls orgId={active.id} kind="techpacks" id={tp.id} />
+          </div>
         </div>
       ) : html ? (
         <div className="flex-1 bg-muted/40 p-4">
@@ -181,6 +201,17 @@ export function TechPackPage({ techPackId }: { techPackId: string }) {
               </Button>
             </div>
           ) : null}
+          {coverNote ? (
+            <p
+              className="mb-2 rounded-md border border-status-needs-review/50 p-2 text-[13px]"
+              data-testid="cover-note"
+            >
+              {coverNote}
+              {(tp.document as TechPackDocument | null)?.cover?.lookAssetId
+                ? ''
+                : '. The pattern flat is on the cover instead.'}
+            </p>
+          ) : null}
           {download.isError ? (
             <p role="alert" className="mb-2 text-[13px] text-destructive">
               {download.error.message}
@@ -198,3 +229,10 @@ export function TechPackPage({ techPackId }: { techPackId: string }) {
     </div>
   );
 }
+
+/** R7: the three documents of the Generate menu. */
+const KIND_TITLES: Record<'techpack' | 'body' | 'details', string> = {
+  techpack: 'Tech pack',
+  body: 'Body measurements',
+  details: 'Garment details',
+};

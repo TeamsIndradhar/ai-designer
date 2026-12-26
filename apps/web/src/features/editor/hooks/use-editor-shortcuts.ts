@@ -2,6 +2,7 @@
 
 import { useShortcut } from '@/lib/shortcuts-provider';
 
+import { useSavePoints } from '../save-points/save-points-context';
 import { useEditorStore } from '../store-context';
 
 /**
@@ -12,6 +13,7 @@ import { useEditorStore } from '../store-context';
 export function useEditorShortcuts() {
   const store = useEditorStore();
   const s = store.getState;
+  const savePoints = useSavePoints();
   useShortcut({
     id: 'editor.undo',
     combo: 'mod+z',
@@ -33,9 +35,10 @@ export function useEditorShortcuts() {
   useShortcut({
     id: 'editor.save',
     combo: 'mod+s',
-    description: 'Save now',
+    description: 'Save point (a snapshot you can go back to)',
     allowInInputs: true,
-    handler: () => void s().flush(),
+    // R2: Ctrl+S makes a save point (pending changes are sent first); read-only just saves.
+    handler: () => void savePoints.create(),
   });
   useShortcut({
     id: 'editor.clear-selection',

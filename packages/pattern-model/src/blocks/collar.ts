@@ -1,5 +1,5 @@
 import type { BodiceResult } from './bodice.js';
-import { type DraftPiece, mark, Outline, P, piece, quadPts } from './geom.js';
+import { clipBelow, type DraftPiece, mark, Outline, P, piece, quadPts } from './geom.js';
 import type { Ctx } from './resolve.js';
 
 /** Collars, neckbands, facings and binding drafted to the measured neckline (ADR-058). */
@@ -18,32 +18,52 @@ export function draftNeckFinish(ctx: Ctx, b: BodiceResult): DraftPiece[] {
     const lift = 10;
     const co = new Outline(P(0, depth));
     co.quad('neck', P(half * 0.6, depth), P(half, depth - lift), 10);
+    // G7: a peak lapel takes a shorter, higher collar end; a shawl collar runs on into the
+    // lapel with no notch.
+    const lapel = camp ? null : (b.lapel?.kind ?? 'notched');
     const point = camp
       ? P(half + (ctx.kids ? 18 : 30), -4)
-      : P(half + (ctx.kids ? 10 : 18), depth * 0.25);
+      : lapel === 'shawl'
+        ? P(half + (ctx.kids ? 4 : 8), 0)
+        : lapel === 'peak'
+          ? P(half + (ctx.kids ? 6 : 10), depth * 0.45)
+          : P(half + (ctx.kids ? 10 : 18), depth * 0.25);
     co.line('front', point);
-    if (!camp) co.line('front', P(half - (ctx.kids ? 4 : 6), -2));
+    if (!camp && lapel !== 'shawl') co.line('front', P(half - (ctx.kids ? 4 : 6), -2));
     co.quad('outer', P(half * 0.55, -2), P(0, 0), 12);
     out.push(
-      piece('collar', camp ? 'Camp collar' : 'Top collar', co.close('cb'), {
-        cutQuantity: 2,
-        foldLine: { from: P(0, 0), to: P(0, depth) },
-        grainline: { from: P(half * 0.2, depth * 0.45), to: P(half * 0.8, depth * 0.45) },
-        notches: [P(b.backNeck, depth - lift * (b.backNeck / half) ** 2)],
-        notes: [
-          camp
-            ? 'Cut 2 (upper and under collar) + 1 interfacing; ends at CF'
-            : 'Cut 2 (top collar + under collar) + interfacing; meets the lapel at the gorge',
-        ],
-        inputs: { neckline: half, depth },
-      }),
+      piece(
+        'collar',
+        camp ? 'Camp collar' : lapel === 'shawl' ? 'Shawl collar' : 'Top collar',
+        co.close('cb'),
+        {
+          cutQuantity: 2,
+          foldLine: { from: P(0, 0), to: P(0, depth) },
+          grainline: { from: P(half * 0.2, depth * 0.45), to: P(half * 0.8, depth * 0.45) },
+          notches: [P(b.backNeck, depth - lift * (b.backNeck / half) ** 2)],
+          notes: [
+            camp
+              ? 'Cut 2 (upper and under collar) + 1 interfacing; ends at CF'
+              : lapel === 'shawl'
+                ? 'Cut 2 (top collar + under collar) + interfacing; runs on into the lapel (shawl) — the short gorge seam is hidden under the roll'
+                : 'Cut 2 (top collar + under collar) + interfacing; meets the lapel at the gorge',
+          ],
+          inputs: { neckline: half, depth },
+        },
+      ),
     );
     out.push(backNeckFacing(ctx, b));
     return out;
   }
-  if (style.collar === 'shirt' || style.collar === 'mandarin') {
+  // G3: strapless, sweetheart, off-shoulder and halter tops are finished by top facings.
+  if (b.topLines) return draftTopFacings(ctx, b);
+  // G3 part 2: a cowl is a self-faced bias drape sewn into the scoop; the back neck is faced.
+  if (style.neckline === 'cowl' && style.collar === 'none')
+    return [draftCowl(ctx, b), backNeckFacing(ctx, b)];
+  const highNeck = style.collar === 'none' && style.neckline === 'high_neck';
+  if (style.collar === 'shirt' || style.collar === 'mandarin' || highNeck) {
     const ext = b.extension;
-    const standH = ctx.kids ? 25 : 32;
+    const standH = highNeck ? (ctx.kids ? 35 : 50) : ctx.kids ? 25 : 32;
     const lift = 8;
     // Stand on the CB fold: neck edge (bottom) CB → CF, then the button extension, curved up.
     const so = new Outline(P(0, standH));
@@ -56,12 +76,19 @@ export function draftNeckFinish(ctx: Ctx, b: BodiceResult): DraftPiece[] {
     const stand = so.close('cb');
     out.push(
       piece(
-        style.collar === 'mandarin' ? 'collar_band' : 'collar_stand',
-        style.collar === 'mandarin' ? 'Mandarin collar' : 'Collar stand',
+        style.collar === 'mandarin' || highNeck ? 'collar_band' : 'collar_stand',
+        highNeck
+          ? 'High neck band'
+          : style.collar === 'mandarin'
+            ? 'Mandarin collar'
+            : 'Collar stand',
         stand,
         {
-          cutQuantity: 2,
-          foldLine: { from: P(0, 0), to: P(0, standH) },
+          // A high neck on a back-zip dress opens at CB: cut as a pair, not on the fold.
+          cutQuantity: highNeck && backOpen ? 4 : 2,
+          ...(highNeck && backOpen
+            ? { mirrored: true }
+            : { foldLine: { from: P(0, 0), to: P(0, standH) } }),
           grainline: { from: P(half * 0.2, standH * 0.5), to: P(half * 0.8, standH * 0.5) },
           notches: [P(b.backNeck, standH - lift * (b.backNeck / half) ** 2)],
           markings: ext ? [mark('buttonhole', [P(half + ext * 0.4, standH * 0.45)])] : [],
@@ -274,5 +301,81 @@ export function backNeckFacing(ctx: Ctx, b: BodiceResult): DraftPiece {
     foldLine: { from: pts[0]!, to: P(0, pts[0]!.y + depth) },
     grainline: { from: P(hps.x * 0.4, pts[0]!.y), to: P(hps.x * 0.4, pts[0]!.y + depth * 0.8) },
     notes: ['Cut in fabric + interfacing'],
+  });
+}
+
+/**
+ * Top facings for a bodice cut along a top line (G3, ADR-105): the strip of the front and back
+ * between the top line and a line 55 mm (kids 45 mm) below it, cut in fabric + interfacing.
+ */
+function draftTopFacings(ctx: Ctx, b: BodiceResult): DraftPiece[] {
+  const depth = ctx.kids ? 45 : 55;
+  const strip = (p: DraftPiece, top: (x: number) => number) => {
+    // Keep below the top line (the piece already is), then above top + depth: flip y to reuse
+    // clipBelow.
+    const flip = (q: P) => P(q.x, -q.y);
+    const flipped = { outline: p.outline.map(flip), edges: p.edges.map((e) => ({ ...e })) };
+    const kept = clipBelow(flipped, (x) => -(top(x) + depth), 'inner');
+    return { outline: kept.outline.map(flip), edges: kept.edges };
+  };
+  const out: DraftPiece[] = [];
+  for (const [src, top, tpl, name] of [
+    [b.front, b.topLines!.front, 'facing_front', 'Front top facing'],
+    [b.back, b.topLines!.back, 'facing_back', 'Back top facing'],
+  ] as const) {
+    const sh = strip(src, top);
+    if (sh.outline.length < 3) continue;
+    const xs = sh.outline.map((q) => q.x);
+    const ys = sh.outline.map((q) => q.y);
+    const midX = (Math.min(...xs) + Math.max(...xs)) / 2;
+    out.push(
+      piece(tpl, name, sh, {
+        cutQuantity: src.cutQuantity,
+        mirrored: src.mirrored,
+        foldLine: src.foldLine,
+        grainline: { from: P(midX, Math.min(...ys) + 10), to: P(midX, Math.max(...ys) - 10) },
+        notes: ['Cut in fabric + interfacing; turned to the inside along the top line'],
+      }),
+    );
+  }
+  return out;
+}
+
+/**
+ * Cowl drape (G3 part 2, ADR-106): half on the fold, cut on the bias, folded along its top so it is
+ * self-faced. Both layers are sewn into the scoop neckline; the fold is wider than the neckline
+ * (by the drape amount), so the extra falls in soft folds at the front.
+ */
+function draftCowl(ctx: Ctx, b: BodiceResult): DraftPiece {
+  const neck = b.frontNeckPts; // CF → HPS
+  const cf = neck[0]!;
+  const hps = neck[neck.length - 1]!;
+  const drape = ctx.kids ? 60 : 110;
+  const rise = ctx.kids ? 25 : 40;
+  const foldY = hps.y - rise;
+  const reflect = (q: P) => P(q.x, 2 * foldY - q.y);
+  // Spread towards the fold: x grows with height above the seam.
+  const spread = (q: P) => {
+    const t = Math.max(0, Math.min(1, (cf.y - q.y) / Math.max(1, cf.y - foldY)));
+    return P(q.x + drape * t * (q.x / Math.max(1, hps.x)), q.y);
+  };
+  const o = new Outline(cf);
+  o.poly('neck', neck.slice(1));
+  const end = spread(P(hps.x, foldY));
+  o.line('shoulder', end);
+  o.line('shoulder_facing', reflect(hps));
+  o.poly('neck_facing', [...neck].reverse().slice(1).map(reflect));
+  const shape = o.close('cf');
+  return piece('cowl', 'Cowl drape', shape, {
+    cutQuantity: 1,
+    foldLine: { from: P(0, reflect(cf).y), to: cf },
+    // On the bias: 45° to the centre front.
+    grainline: { from: P(hps.x * 0.2, foldY + 40), to: P(hps.x * 0.2 + 60, foldY - 20) },
+    markings: [mark('fold', [P(0, foldY), end], 'fold (top edge of the cowl)')],
+    notes: [
+      'Cut 1 on the fold, on the bias; fold along the top and baste both layers into the neckline',
+      `Drape: ${drape} mm more at the fold than at the neckline; catch the ends in the shoulder seams`,
+    ],
+    inputs: { drape, rise },
   });
 }

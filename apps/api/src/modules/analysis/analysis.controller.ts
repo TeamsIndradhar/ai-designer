@@ -1,7 +1,10 @@
 import {
+  aiActivitySchema,
   analysisParamsSchema,
   analysisSchema,
+  changePromptDesignRequestSchema,
   chooseFabricSuggestionRequestSchema,
+  chooseSketchDesignRequestSchema,
   createAnalysisRequestSchema,
   createDesignFromAnalysisRequestSchema,
   createDesignFromAnalysisResponseSchema,
@@ -9,7 +12,7 @@ import {
   createBlockDesignResponseSchema,
   projectParamsSchema,
 } from '@ai-designer/contracts';
-import { Body, Controller, Get, Param, Post, Req } from '@nestjs/common';
+import { Body, Controller, HttpCode, Get, Param, Post, Req } from '@nestjs/common';
 import type { Request } from 'express';
 import type { z } from 'zod';
 
@@ -58,6 +61,34 @@ export class ProjectAnalysesController {
 @Controller('orgs/:orgId/analyses/:analysisId')
 export class AnalysesController {
   constructor(private readonly analyses: AnalysisService) {}
+
+  @Get('activity')
+  @RequirePermission('design.view', { resource: ANALYSIS })
+  @Endpoint({
+    summary:
+      'What the AI is doing for this design analysis: progress and every call (prompt, pictures, answer)',
+    tags: ['ai-studio'],
+    params: analysisParamsSchema,
+    response: aiActivitySchema,
+    errors: ['NOT_FOUND', 'PERMISSION_DENIED'],
+  })
+  activity(@Req() req: Request, @Param('analysisId') analysisId: string) {
+    return this.analyses.activity(authzContext(req), analysisId);
+  }
+
+  @Post('stop')
+  @HttpCode(200)
+  @RequirePermission('design.generate', { resource: ANALYSIS })
+  @Endpoint({
+    summary: 'Stop the AI working on this design analysis',
+    tags: ['ai-studio'],
+    params: analysisParamsSchema,
+    response: analysisSchema,
+    errors: ['NOT_FOUND', 'PERMISSION_DENIED', 'INVALID_STATE_TRANSITION'],
+  })
+  stop(@Req() req: Request, @Param('analysisId') analysisId: string) {
+    return this.analyses.stop(authzContext(req), analysisId);
+  }
 
   @Get()
   @RequirePermission('design.view', { resource: ANALYSIS })
@@ -119,6 +150,62 @@ export class AnalysesController {
     @Body() body: z.output<typeof chooseFabricSuggestionRequestSchema>,
   ) {
     return this.analyses.chooseFabricSuggestion(authzContext(req), analysisId, body);
+  }
+
+  @Post('prompt-change')
+  @Idempotent()
+  @RequirePermission('design.generate', { resource: ANALYSIS })
+  @Endpoint({
+    summary:
+      'From a prompt (ADR-129): another prompt changes one of the pictures drawn so far; every version is kept',
+    tags: ['ai-studio'],
+    params: analysisParamsSchema,
+    body: changePromptDesignRequestSchema,
+    response: analysisSchema,
+    successStatus: 201,
+    errors: [
+      'NOT_FOUND',
+      'PERMISSION_DENIED',
+      'VALIDATION_FAILED',
+      'INVALID_STATE_TRANSITION',
+      'UNSUPPORTED_CAPABILITY',
+      'QUOTA_EXCEEDED',
+    ],
+  })
+  changePromptDesign(
+    @Req() req: Request,
+    @Param('analysisId') analysisId: string,
+    @Body() body: z.output<typeof changePromptDesignRequestSchema>,
+  ) {
+    return this.analyses.changePromptDesign(authzContext(req), analysisId, body);
+  }
+
+  @Post('design-choice')
+  @Idempotent()
+  @RequirePermission('design.generate', { resource: ANALYSIS })
+  @Endpoint({
+    summary:
+      'From a design sheet (ADR-103): read the chosen design — its part of the image is cut out and read like any sketch',
+    tags: ['ai-studio'],
+    params: analysisParamsSchema,
+    body: chooseSketchDesignRequestSchema,
+    response: analysisSchema,
+    successStatus: 201,
+    errors: [
+      'NOT_FOUND',
+      'PERMISSION_DENIED',
+      'VALIDATION_FAILED',
+      'INVALID_STATE_TRANSITION',
+      'UNSUPPORTED_CAPABILITY',
+      'QUOTA_EXCEEDED',
+    ],
+  })
+  chooseSketchDesign(
+    @Req() req: Request,
+    @Param('analysisId') analysisId: string,
+    @Body() body: z.output<typeof chooseSketchDesignRequestSchema>,
+  ) {
+    return this.analyses.chooseSketchDesign(authzContext(req), analysisId, body);
   }
 }
 

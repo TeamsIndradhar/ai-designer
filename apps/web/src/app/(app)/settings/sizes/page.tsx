@@ -1,9 +1,6 @@
-import type { Metadata } from 'next';
+import { redirect } from 'next/navigation';
 
-import { SizeChartsPage } from '@/features/sizes/size-charts-page';
-
-export const metadata: Metadata = { title: 'Size charts' };
-
+/** Moved to the main navigation as Body measurements (ADR-125); old links keep working. */
 export default function Page() {
-  return <SizeChartsPage />;
+  redirect('/body-measurements');
 }

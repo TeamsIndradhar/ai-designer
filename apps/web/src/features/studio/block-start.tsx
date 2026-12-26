@@ -16,6 +16,7 @@ import { PatternPreview } from '@/features/patterns/cad/pattern-preview';
 import { cn } from '@/lib/utils';
 
 import { studioApi } from './api';
+import { useSizeChoice, withSizeChoice } from './size-choice';
 
 /**
  * Start from garment blocks (ADR-073): no sketch and no AI. Pick the garment — or a set such as a
@@ -56,7 +57,7 @@ export const BLOCKS: Block[] = [
   { key: 'shorts', label: 'Shorts', family: 'trousers', style: { length: 'shorts' } },
   {
     key: 'blazer',
-    label: 'Blazer / coat',
+    label: 'Blazer',
     family: 'jacket',
     style: {
       jacketType: 'blazer',
@@ -64,6 +65,43 @@ export const BLOCKS: Block[] = [
       closure: 'front_buttons',
       sleeve: 'long',
       lining: true,
+    },
+  },
+  // G7 (ADR-104): men's tailoring.
+  {
+    key: 'waistcoat',
+    label: 'Waistcoat',
+    family: 'jacket',
+    style: {
+      jacketType: 'waistcoat',
+      collar: 'none',
+      neckline: 'v_neck',
+      sleeve: 'none',
+      cuff: 'none',
+      closure: 'front_buttons',
+      lining: true,
+      pockets: 'welt',
+      pocketCount: 2,
+      hemShape: 'pointed',
+      fit: 'fitted',
+      buttons: 5,
+    },
+  },
+  {
+    key: 'overcoat',
+    label: 'Overcoat',
+    family: 'jacket',
+    style: {
+      jacketType: 'overcoat',
+      collar: 'notched',
+      closure: 'front_buttons',
+      lining: true,
+      cuff: 'none',
+      sleeve: 'long',
+      sleeveStyle: 'two_piece',
+      hemShape: 'straight',
+      pockets: 'welt',
+      pocketCount: 2,
     },
   },
   {
@@ -79,6 +117,10 @@ export const BLOCKS: Block[] = [
 const SETS: { label: string; blocks: string[] }[] = [
   { label: 'Shirt + trousers', blocks: ['shirt', 'trousers'] },
   { label: 'Three-piece suit (shirt, blazer, trousers)', blocks: ['shirt', 'blazer', 'trousers'] },
+  {
+    label: 'Suit with waistcoat (blazer, waistcoat, trousers)',
+    blocks: ['blazer', 'waistcoat', 'trousers'],
+  },
   { label: 'Top + shorts', blocks: ['tshirt', 'shorts'] },
   { label: 'Blouse + skirt', blocks: ['blouse', 'skirt'] },
 ];
@@ -110,15 +152,22 @@ export function BlockStart({ projectId }: { projectId: string }) {
   const { active, can } = useOrganization();
   const router = useRouter();
   const [chosen, setChosen] = useState<string[]>(['shirt']);
-  const [audience, setAudience] = useState<PatternAudience>('men');
+  // V7 (ADR-120): starts from the size chosen in step 1.
+  const sizeChoice = useSizeChoice((s) => s.choice);
+  const [audience, setAudience] = useState<PatternAudience>(sizeChoice.audience);
   const sizes = sizesFor(audience);
-  const [size, setSize] = useState<string>('');
+  const [size, setSize] = useState<string>(sizeChoice.sizeSystem === 'intl' ? sizeChoice.size : '');
   const sz = sizes.includes(size) ? size : (sizes[Math.floor(sizes.length / 2)] ?? sizes[0]!);
   const [name, setName] = useState('');
   const key = useRef(newIdempotencyKey());
   const spec = useMemo(
-    () => (chosen.length ? blockSpec(chosen, audience, sz) : null),
-    [chosen, audience, sz],
+    () =>
+      chosen.length
+        ? sizeChoice.sizeSystem !== 'intl' && sizeChoice.audience === audience
+          ? withSizeChoice(blockSpec(chosen, audience, sz), sizeChoice)
+          : blockSpec(chosen, audience, sz)
+        : null,
+    [chosen, audience, sz, sizeChoice],
   );
   const preview = useMemo(() => {
     if (!spec) return null;

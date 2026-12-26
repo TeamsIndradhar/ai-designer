@@ -39,6 +39,8 @@ export const queryKeys = {
       artifacts: (filters?: Record<string, unknown>) =>
         [...all, 'artifacts', filters ?? {}] as const,
       artifact: (artifactId: string) => [...all, 'artifact', artifactId] as const,
+      patternLibrary: (filters?: Record<string, unknown>) =>
+        [...all, 'pattern-library', filters ?? {}] as const,
       artifactRenderInfo: (ids: readonly string[]) =>
         [...all, 'artifact-render-info', [...ids].sort().join(',')] as const,
       whereUsed: (artifactId: string) => [...all, 'artifact', artifactId, 'where-used'] as const,
@@ -53,11 +55,22 @@ export const queryKeys = {
       editorState: (designId: string) => [...all, 'design', designId, 'editor-state'] as const,
       aiStatus: () => [...all, 'ai-status'] as const,
       aiSettings: () => [...all, 'ai-settings'] as const,
+      /** AI jobs overview (ADR-089). */
+      jobs: () => [...all, 'jobs'] as const,
+      jobActivity: (jobId: string) => [...all, 'jobs', jobId, 'activity'] as const,
+      /** Photo, fabric and material libraries (ADR-125). */
+      libraryItems: (filters?: Record<string, unknown>) =>
+        [...all, 'library-items', ...(filters ? [filters] : [])] as const,
       sizeCharts: () => [...all, 'size-charts'] as const,
       analysis: (analysisId: string) => [...all, 'analysis', analysisId] as const,
       techPacks: (designId: string) => [...all, 'design', designId, 'techpacks'] as const,
       techPack: (techPackId: string) => [...all, 'techpack', techPackId] as const,
       looks: (designId: string) => [...all, 'design', designId, 'looks'] as const,
+      /** Save points (R2, ADR-094). */
+      savePoints: (designId: string) => [...all, 'design', designId, 'save-points'] as const,
+      patternEdits: (designId: string) => [...all, 'design', designId, 'pattern-edits'] as const,
+      /** Progress and calls of one AI run (ADR-088). */
+      aiActivity: (kind: string, id: string) => [...all, 'ai-activity', kind, id] as const,
       compare: (designId: string, from: string, to: string) =>
         [...all, 'design', designId, 'compare', from, to] as const,
     };

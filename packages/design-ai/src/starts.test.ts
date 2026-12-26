@@ -6,7 +6,11 @@ import {
   designToSketchPrompt,
   fabricDesignPrompt,
   photoToSketchPrompt,
+  promptDesignPrompt,
+  promptTrail,
+  type PromptVersion,
   suggestFromFabric,
+  trailNotes,
 } from './starts.js';
 
 const image = { mediaType: 'image/png', data: new Uint8Array([1]) };
@@ -52,5 +56,42 @@ describe('starting points (ADR-066)', () => {
     const sketch = designToSketchPrompt(s);
     expect(sketch).toContain('Details to keep: square neckline');
     expect(sketch).toContain('BLACK LINES ONLY');
+  });
+});
+
+describe('from a prompt, picture by picture (ADR-129)', () => {
+  const versions: PromptVersion[] = [
+    { prompt: 'A red wrap dress', output: 'image', assetId: 'a', from: null },
+    { prompt: 'Make it knee length', output: 'image', assetId: 'b', from: 0 },
+    { prompt: 'Make it blue', output: 'image', assetId: 'c', from: 0 },
+    { prompt: 'Add pockets', output: 'sketch', assetId: 'd', from: 2 },
+  ];
+
+  it('follows the versions a picture was made from, not the ones left behind', () => {
+    expect(promptTrail(versions, 3)).toEqual(['A red wrap dress', 'Make it blue', 'Add pockets']);
+    expect(promptTrail(versions, 0)).toEqual(['A red wrap dress']);
+  });
+
+  it('keeps the newest words when the notes get long', () => {
+    const notes = trailNotes(['x'.repeat(990), 'Make it blue', 'Add pockets']);
+    expect(notes.length).toBeLessThanOrEqual(1000);
+    expect(notes).toContain('Then: Make it blue');
+    expect(notes.endsWith('Then: Add pockets')).toBe(true);
+  });
+
+  it('a change names only what changes and keeps the rest', () => {
+    const first = promptDesignPrompt({ output: 'image', trail: [], prompt: 'A red wrap dress' });
+    expect(first).toContain('Description: A red wrap dress');
+    const change = promptDesignPrompt({
+      output: 'image',
+      trail: ['A red wrap dress'],
+      prompt: 'Make it blue',
+    });
+    expect(change).toContain('Change: Make it blue');
+    expect(change).toContain('A red wrap dress');
+    expect(change).toMatch(/Keep everything that is not mentioned/);
+    expect(promptDesignPrompt({ output: 'sketch', trail: [], prompt: 'A kurta' })).toContain(
+      'technical fashion flat',
+    );
   });
 });

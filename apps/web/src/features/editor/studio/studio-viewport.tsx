@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { assetContentUrl } from '@/features/assets/api';
 import { useOrganization } from '@/features/organizations/organization-provider';
+import { ACTIVE_CLASS } from '@/lib/ui-choice';
 import { cn } from '@/lib/utils';
 
 import { GarmentCanvas } from '../canvas/garment-canvas';
@@ -67,7 +68,7 @@ export function StudioViewport() {
               size="sm"
               variant="ghost"
               aria-pressed={mode === m}
-              className={cn('h-6 px-2 text-xs', mode === m && 'bg-accent text-accent-foreground')}
+              className={cn('h-6 px-2 text-xs', mode === m && ACTIVE_CLASS)}
               onClick={() => setChosen(m)}
               data-testid={`view-${m}`}
             >

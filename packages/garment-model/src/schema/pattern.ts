@@ -84,7 +84,8 @@ export const patternPieceSchema = z.object({
   foldLine: segmentSchema.nullable().default(null),
   notches: z.array(pointSchema).max(60).default([]),
   /** Pieces to cut per garment (e.g. 2 for a pair of cuffs). */
-  cutQuantity: z.number().int().min(1).max(12).default(1),
+  /** Up to 48 (G4: a kali skirt cuts up to 46 identical kalis). */
+  cutQuantity: z.number().int().min(1).max(48).default(1),
   /** Cut as mirrored pairs (left/right). */
   mirrored: z.boolean().default(false),
   /** main · contrast · lining · interfacing · … */
@@ -126,6 +127,11 @@ export const patternPieceSchema = z.object({
    * `back`, so its side seam still counts in the back's seams (checks, linked editing).
    */
   partOf: z.string().max(80).optional(),
+  /**
+   * The wearer's side of a piece split out of a pair (ADR-086): a left and a right sleeve that are
+   * no longer the same. Absent for pieces cut as a pair or on the fold (both sides alike).
+   */
+  side: z.enum(['left', 'right']).optional(),
   /** Where the piece sits on the editor canvas (mm); layout only, not geometry. */
   canvas: z.object({ x: z.number().finite(), y: z.number().finite() }).optional(),
 });

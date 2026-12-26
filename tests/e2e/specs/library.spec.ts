@@ -9,7 +9,7 @@ test.beforeEach(async () => {
   await resetRateLimits();
 });
 
-test('browse the library, create a lace artifact, add a revision, deactivate it (I13)', async ({
+test('the library shows garment parts and their styles, drawn from the pattern engine (ADR-077)', async ({
   page,
 }) => {
   test.setTimeout(120_000);
@@ -18,52 +18,34 @@ test('browse the library, create a lace artifact, add a revision, deactivate it 
   await submitSignIn(page, email);
   await createOrganizationInOnboarding(page);
 
-  await page.getByRole('link', { name: 'Library' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Library' })).toBeVisible();
-
-  // Built-in items, by category, with previews.
-  await page.getByRole('tab', { name: 'Collars' }).click();
-  const collar = page.getByTestId('artifact-card').filter({ hasText: 'Point collar' });
-  await expect(collar).toBeVisible();
-  await expect(collar).toContainText('Built-in');
-  const img = collar.getByRole('img', { name: 'Point collar' });
-  await expect
-    .poll(() => img.evaluate((el) => (el as HTMLImageElement).naturalWidth))
-    .toBeGreaterThan(0);
-
-  // Create a private lace artifact.
-  await page.getByRole('button', { name: 'New artifact' }).click();
-  const dialog = page.getByRole('dialog', { name: 'New artifact' });
-  await dialog.getByLabel('Name').fill('Our scalloped lace');
-  await dialog.getByLabel('Preferred regions').fill('hem');
-  await dialog.getByRole('button', { name: 'Create artifact' }).click();
-  await expect(page.getByText(/Created LAC-\d{4}/)).toBeVisible();
-  const drawer = page.getByRole('dialog').filter({ hasText: 'Our scalloped lace' });
-  await expect(drawer.getByTestId('artifact-revision')).toHaveCount(1);
-  await expect(drawer).toContainText('Not specified — this is a design asset');
-
-  // New immutable revision.
-  await drawer.getByRole('button', { name: 'New revision' }).click();
-  const revise = page.getByRole('dialog', { name: /New revision of Our scalloped lace/ });
-  await revise.getByLabel('Allowed regions').fill('hem, opening');
-  await revise.getByLabel('What changed').fill('Only hems and openings');
-  await revise.getByRole('button', { name: 'Save revision' }).click();
-  await expect(page.getByText(/Saved LAC-\d{4}-R002/)).toBeVisible();
-  await expect(drawer.getByTestId('artifact-revision')).toHaveCount(2);
-  await expect(drawer.getByTestId('artifact-revision').first()).toContainText(
-    'Only hems and openings',
-  );
-
-  // Deactivate: hidden from browsing unless asked for.
-  await drawer.getByRole('button', { name: 'Deactivate' }).click();
-  await expect(page.getByText('Deactivated', { exact: true }).first()).toBeVisible();
-  await page.keyboard.press('Escape');
-  await page.getByRole('tab', { name: 'Lace' }).click();
+  await page.getByRole('navigation').getByRole('link', { name: 'Component library' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Component library' })).toBeVisible();
+  // Every part and its styles first; the team's saved parts are empty in a new organization.
+  await page.getByRole('tab', { name: 'Saved parts' }).click();
+  await expect(page.getByTestId('saved-empty')).toBeVisible();
+  await page.getByRole('tab', { name: 'Parts and styles' }).click();
+  const lib = page.getByTestId('parts-library');
+  // A shirt: collar styles drawn as pieces, the current one marked, what each style also changes.
+  const collar = lib.getByTestId('catalogue-part-collar');
   await expect(
-    page.getByTestId('artifact-card').filter({ hasText: 'Our scalloped lace' }),
-  ).toHaveCount(0);
-  await page.getByLabel('Show deactivated').check();
+    collar.getByTestId('catalogue-option').filter({ hasText: 'Mandarin' }),
+  ).toBeVisible();
   await expect(
-    page.getByTestId('artifact-card').filter({ hasText: 'Our scalloped lace' }),
+    collar.getByTestId('catalogue-option').filter({ hasText: 'Shirt collar' }),
+  ).toHaveClass(/border-violet/);
+  await expect(
+    collar.getByTestId('catalogue-option').filter({ hasText: 'Notched lapel' }),
+  ).toContainText('Front facing');
+  await expect(collar.locator('svg polygon').first()).toBeVisible();
+  // Trousers: legs, waistband, pockets.
+  await lib.getByTestId('library-garment-trousers').click();
+  await expect(lib.getByTestId('catalogue-part-legs')).toBeVisible();
+  await expect(lib.getByTestId('catalogue-part-collar')).toHaveCount(0);
+  await lib.getByTestId('catalogue-part-legs').getByRole('tab', { name: 'Leg shape' }).click();
+  await expect(
+    lib
+      .getByTestId('catalogue-part-legs')
+      .getByTestId('catalogue-option')
+      .filter({ hasText: /^Wide/ }),
   ).toBeVisible();
 });

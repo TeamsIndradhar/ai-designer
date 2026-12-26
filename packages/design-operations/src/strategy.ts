@@ -62,6 +62,9 @@ export const OPERATION_TYPES: readonly OperationTypeDef[] = [
   d('replace_pattern_pieces', 'Replace the pattern pieces of a component'),
   d('set_component_shapes', 'Change the shape of a component'),
   d('set_pattern_draft', 'Redraft the pattern'),
+  d('set_markups', 'Sketch on the pattern'),
+  d('set_trims', 'Trims on the pattern'),
+  d('set_materials', 'Materials of the design'),
   d('attach_artifact', 'Attach an artifact', [
     'rule_based_composition',
     'deterministic_model_update',

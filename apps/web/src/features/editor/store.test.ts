@@ -240,6 +240,22 @@ describe('editor store (I15 save pipeline)', () => {
     expect(selectCanRedo(s())).toBe(false);
   });
 
+  it('undo / redo report the local ids of the changes they covered (R3 messages)', async () => {
+    s().apply(rename(server.state, 'A'), { label: 'Rename', groupId: 'g' });
+    const first = s().lastChangeKey;
+    s().apply(rename(server.state, 'B'), { label: 'Rename', groupId: 'g' });
+    const second = s().lastChangeKey;
+    expect(first).toBeTruthy();
+    expect(second).not.toBe(first);
+    await settle();
+    await s().undo();
+    expect(s().lastChangeKey).toBeNull();
+    expect(s().historyEvent).toMatchObject({ direction: 'undo' });
+    expect(new Set(s().historyEvent!.causes)).toEqual(new Set([first, second]));
+    await s().redo();
+    expect(s().historyEvent).toMatchObject({ direction: 'redo', seq: 2 });
+  });
+
   it('undo right after a change first saves it, then reverts it', async () => {
     const original = sleeveOf(server.state).displayName;
     s().apply(rename(server.state, 'A'), { label: 'Rename' });

@@ -12,6 +12,7 @@ import {
   P,
   piece,
   quadPts,
+  rect,
 } from './geom.js';
 import { type Ctx, lengthFor } from './resolve.js';
 
@@ -66,10 +67,29 @@ export function draftTrousers(ctx: Ctx, opts: TrouserOptions = {}): TrouserResul
   const fx = H / 16;
   const bx = H / 9;
   const riseEase = { fitted: 8, regular: 15, relaxed: 25, oversized: 35 }[style.fit];
-  const CD = m.crotch_depth + riseEase + (opts.riseExtra ?? 0);
+  // G7: harem trousers drop the crotch well below the body (G4: salwar and dhoti deeper still).
+  const k = ctx.kids ? 0.5 : 1;
+  const haremDrop =
+    style.leg === 'harem'
+      ? ctx.kids
+        ? 70
+        : 140
+      : style.leg === 'salwar'
+        ? 230 * k
+        : style.leg === 'dhoti'
+          ? 200 * k
+          : 0;
+  const CD = m.crotch_depth + riseEase + (opts.riseExtra ?? 0) + haremDrop;
   const yH = m.waist_to_hip;
   const yK = m.waist_to_knee;
-  const OS = lengthFor(ctx, 'trousers');
+  // G4 part 2: a churidar is cut longer than the leg (the extra ruches at the ankle); a gharara's
+  // leg ends just below the knee, where the flare is joined.
+  const fullLength = lengthFor(ctx, 'trousers');
+  const churidarExtra = style.leg === 'churidar' ? Math.round(220 * (ctx.kids ? 0.55 : 1)) : 0;
+  const gharara = style.leg === 'gharara' && fullLength > yK + 150;
+  const OS = gharara ? yK + Math.round(40 * k) : fullLength + churidarExtra;
+  // G4 part 2: a dhoti's front is cut wider at the waist and pleated (draped look).
+  const dhotiExtra = style.leg === 'dhoti' ? Math.round(160 * k) : 0;
 
   let kneeT = m.knee + KNEE_EASE[style.fit];
   let hemT = kneeT;
@@ -86,12 +106,43 @@ export function draftTrousers(ctx: Ctx, opts: TrouserOptions = {}): TrouserResul
       kneeT += 80;
       hemT = kneeT + 140;
       break;
+    // G7: extra wide (palazzo-like) and harem (full, gathered into an ankle band).
+    case 'extra_wide':
+      kneeT += 180;
+      hemT = kneeT + 260;
+      break;
+    case 'harem':
+      kneeT += ctx.kids ? 100 : 170;
+      hemT = kneeT;
+      break;
+    // G4 part 2.
+    case 'churidar':
+      kneeT = m.knee + 50 * (ctx.kids ? 0.7 : 1);
+      hemT = m.ankle + 50 * (ctx.kids ? 0.7 : 1);
+      break;
+    case 'salwar':
+      kneeT += 350 * k;
+      hemT = kneeT;
+      break;
+    case 'sharara':
+      kneeT += 60 * k;
+      hemT = kneeT + 1000 * k;
+      break;
+    case 'gharara':
+      kneeT += 40 * k;
+      hemT = kneeT;
+      break;
+    case 'dhoti':
+      kneeT += 200 * k;
+      hemT = m.ankle + 110 * k;
+      break;
   }
 
-  const leg = (front: boolean, sideWaistY: number) => {
-    const hip = front ? fH : bH;
+  const leg = (front: boolean, sideWaistY: number, crotchAdj = 0) => {
+    const extra = front ? dhotiExtra : 0;
+    const hip = (front ? fH : bH) + extra;
     const ext = front ? fx : bx;
-    const crotchY = CD + (front ? 0 : 10);
+    const crotchY = CD + (front ? 0 : 10) + crotchAdj;
     const C = P(hip + ext, crotchY);
     const crease = (hip + ext) / 2 - (front ? 0 : 10);
     const kneeHalf = (kneeT / 2 + (front ? -20 : 20)) / 2;
@@ -106,10 +157,11 @@ export function draftTrousers(ctx: Ctx, opts: TrouserOptions = {}): TrouserResul
       return kneeHalf + (hemHalf - kneeHalf) * clamp((y - yK) / Math.max(1, OS - yK), 0, 1);
     };
     const gathered = elastic || (elasticBack && !front);
-    const q = gathered ? hip : front ? W / 4 - 5 : W / 4 + 5;
-    const excess = Math.max(0, hip - q);
+    const q = gathered ? hip - extra : front ? W / 4 - 5 : W / 4 + 5;
+    const excess = Math.max(0, hip - extra - q);
     let d = gathered ? 0 : front ? clamp(excess * 0.3, 0, 20) : clamp(excess * 0.5, 0, 40);
     if (front && pleat && !gathered) d = pleat;
+    d += extra;
     const cTop = front ? P(hip - 10, 0) : P(hip - 25, -25);
     const sideWaist = P(
       cTop.x - Math.sqrt(Math.max(1, (q + d) ** 2 - (cTop.y - sideWaistY) ** 2)),
@@ -216,7 +268,19 @@ export function draftTrousers(ctx: Ctx, opts: TrouserOptions = {}): TrouserResul
           'elastic',
         ),
       );
-    if (front && pleat && !gathered) {
+    if (extra) {
+      // G4: the dhoti front — three deep pleats towards the side, the first near the crease.
+      marks.length = 0;
+      const each = extra / 3;
+      for (let i = 0; i < 3; i++) {
+        const x = crease + 20 - i * (each + 20);
+        const yAt =
+          sideWaistY + ((cTop.y - sideWaistY) * (x - sideWaist.x)) / (cTop.x - sideWaist.x);
+        marks.push(
+          mark('pleat', [P(x - each, yAt), P(x, yAt)], i === 0 ? '3 pleats (draped front)' : null),
+        );
+      }
+    } else if (front && pleat && !gathered) {
       // Pleats folded towards the side, the first on the crease.
       marks.length = 0;
       const n = style.pleats === 'double' ? 2 : 1;
@@ -266,6 +330,24 @@ export function draftTrousers(ctx: Ctx, opts: TrouserOptions = {}): TrouserResul
   // Match the outseams by moving the back side-waist point.
   const diff = f.outseam - b.outseam;
   if (Math.abs(diff) > 0.5) b = leg(false, -diff);
+  // G4 part 2: a deep crotch drop (salwar, dhoti) leaves the back inseam short — raise the back
+  // crotch point until the inseams match (then match the outseams again).
+  if (haremDrop > 150) {
+    const inseam = (x: typeof f) =>
+      edgeLength(
+        x.shape.outline,
+        x.shape.edges.find((e) => e.name === 'inseam')!,
+      );
+    let adj = 0;
+    for (let i = 0; i < 3; i++) {
+      const di = inseam(f) - inseam(b);
+      if (di < 6) break;
+      adj -= di - 3;
+      b = leg(false, 0, adj);
+      const d2 = f.outseam - b.outseam;
+      if (Math.abs(d2) > 0.5) b = leg(false, -d2, adj);
+    }
+  }
 
   const marksF = [...f.marks];
   if (style.cargoPockets) {
@@ -296,11 +378,28 @@ export function draftTrousers(ctx: Ctx, opts: TrouserOptions = {}): TrouserResul
         'zip on the left side seam',
       ),
     );
+  // G4: a churidar is cut on the bias (grain at 45°) and opens at the ankle.
+  const bias = style.leg === 'churidar';
+  const grain = (crease: number) =>
+    bias
+      ? { from: P(crease - 120, CD + 80), to: P(crease + 120, CD + 320) }
+      : { from: P(crease, CD + 40), to: P(crease, OS - 60) };
+  if (bias) {
+    const hem = f.shape.edges.find((e) => e.name === 'hem')!;
+    const outer = f.shape.outline[hem.to]!;
+    marksF.push(
+      mark(
+        'line',
+        [outer, P(outer.x - 2, outer.y - (ctx.kids ? 70 : 110))],
+        '6 hooks and eyes (ankle openings, 3 a leg)',
+      ),
+    );
+  }
   const pieces: DraftPiece[] = [
     piece('trouser_front', 'Front leg', f.shape, {
       cutQuantity: 2,
       mirrored: true,
-      grainline: { from: P(f.crease, CD + 40), to: P(f.crease, OS - 60) },
+      grainline: grain(f.crease),
       notches: [P(fH, yH * 0.75)],
       markings: [...marksF, mark('line', [P(f.crease, 0), P(f.crease, OS)], 'crease line')],
       inputs: { hip: fH, crotchExtension: fx, rise: CD, outseam: OS },
@@ -308,7 +407,7 @@ export function draftTrousers(ctx: Ctx, opts: TrouserOptions = {}): TrouserResul
     piece('trouser_back', 'Back leg', b.shape, {
       cutQuantity: 2,
       mirrored: true,
-      grainline: { from: P(b.crease, CD + 40), to: P(b.crease, OS - 60) },
+      grainline: grain(b.crease),
       notches: [P(bH, yH * 0.85 - 6), P(bH, yH * 0.85 + 6)],
       markings: [
         ...b.marks,
@@ -393,6 +492,78 @@ export function draftTrousers(ctx: Ctx, opts: TrouserOptions = {}): TrouserResul
   const frontWaist = legWaist(f) + sfWaist;
   const backWaist = legWaist(b);
   const waist = 2 * (frontWaist + backWaist);
+  if (bias)
+    for (const pc of pieces.slice(0, 2))
+      pc.notes.push(
+        `Churidar: cut on the bias; ${churidarExtra} mm longer than the leg — it ruches at the ankle`,
+        'Leave the outseam open 110 mm at the ankle; face it, hooks and eyes',
+      );
+  if (style.leg === 'sharara')
+    for (const pc of pieces.slice(0, 2))
+      pc.notes.push('Sharara: flares from the knee; let it hang 24 h before hemming');
+  if (gharara) {
+    // The gathered flare from the knee down: a loop per leg, cut in two halves.
+    const circ = pieces.slice(0, 2).reduce(
+      (t, pc) =>
+        t +
+        edgeLength(
+          pc.outline,
+          pc.edges.find((e) => e.name === 'hem')!,
+        ),
+      0,
+    );
+    const w = Math.round((circ * 2.5) / 2);
+    const h = Math.max(100, fullLength - OS);
+    for (const pc of pieces.slice(0, 2)) {
+      const hem = pc.edges.find((e) => e.name === 'hem')!;
+      pc.markings = [
+        ...pc.markings,
+        mark('line', [pc.outline[hem.from]!, pc.outline[hem.to]!], 'knee joint (gota band)'),
+      ];
+    }
+    pieces.push(
+      piece('leg_flare', 'Gharara flare', rect(w, h, ['top', 'side', 'hem', 'side_b']), {
+        cutQuantity: 4,
+        grainline: { from: P(w / 2, 30), to: P(w / 2, h - 30) },
+        markings: [
+          mark(
+            'gather',
+            [P(15, 0), P(w - 15, 0)],
+            `gather to the knee (${Math.round(circ)} mm a leg)`,
+          ),
+        ],
+        notes: ['Cut 4 (two per leg); seam each pair into a loop and gather it to the knee seam'],
+        inputs: { width: w, height: h, knee: circ },
+      }),
+    );
+  }
+  if (style.leg === 'harem' || style.leg === 'salwar') {
+    // G7: the full hem is gathered into an ankle band (ankle + ease, folded). G4: a salwar's
+    // band (mohri) is wider.
+    const band = Math.round(
+      m.ankle + (style.leg === 'salwar' ? 160 * (ctx.kids ? 0.6 : 1) : ctx.kids ? 50 : 70),
+    );
+    const depth = style.leg === 'salwar' ? (ctx.kids ? 30 : 45) : ctx.kids ? 30 : 40;
+    for (const pc of pieces.filter((x) => x.template.startsWith('trouser'))) {
+      const hem = pc.edges.find((e) => e.name === 'hem');
+      if (!hem) continue;
+      const hemLen = edgeLength(pc.outline, hem);
+      const share = pc.template === 'trouser_front' ? 0.48 : 0.52;
+      hem.intakeMm = Math.max(0, Math.round(hemLen - band * share));
+      const a = pc.outline[hem.from]!;
+      const z = pc.outline[hem.to]!;
+      pc.markings = [...pc.markings, mark('gather', [a, z], 'gather into the ankle band')];
+    }
+    pieces.push(
+      piece('ankle_band', 'Ankle band', rect(band, depth * 2, ['top', 'end', 'bottom', 'end_b']), {
+        cutQuantity: 2,
+        foldLine: { from: P(0, depth), to: P(band, depth) },
+        grainline: { from: P(20, depth), to: P(band - 20, depth) },
+        notes: ['Cut 2; seam into a loop, fold in half; the gathered leg hem is sewn to it'],
+        inputs: { length: band, depth },
+      }),
+    );
+  }
   return {
     pieces,
     waist,

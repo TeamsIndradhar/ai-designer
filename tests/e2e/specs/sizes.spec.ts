@@ -1,7 +1,12 @@
 import { expect, test } from '@playwright/test';
 
 import { createVerifiedAccount, resetRateLimits } from '../support/accounts.js';
-import { createOrganizationInOnboarding, submitSignIn } from '../support/ui.js';
+import {
+  createOrganizationInOnboarding,
+  openConfigSection,
+  openTechPackDialog,
+  submitSignIn,
+} from '../support/ui.js';
 
 /**
  * Size standards (ADR-067): an organization size chart in Settings, the standard picker in the
@@ -29,9 +34,9 @@ test('size standards: a custom chart, the standard in the editor, a graded tech 
   await submitSignIn(page, email);
   await createOrganizationInOnboarding(page);
 
-  // 1. Settings → Size charts: start from UK girls' sizes, keep three.
-  await page.goto('/settings/sizes');
-  await expect(page.getByRole('heading', { level: 1, name: 'Size charts' })).toBeVisible();
+  // 1. Body measurements: start from UK girls' sizes, keep three.
+  await page.goto('/body-measurements');
+  await expect(page.getByRole('heading', { level: 1, name: 'Body measurements' })).toBeVisible();
   await page.getByTestId('new-size-chart').click();
   const editor = page.getByTestId('size-chart-editor');
   await editor.getByLabel('Name').fill('House girls');
@@ -51,6 +56,7 @@ test('size standards: a custom chart, the standard in the editor, a graded tech 
 
   // 2. A girls' dress from a sketch.
   await page.getByRole('link', { name: 'Projects' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
   await page.getByRole('button', { name: 'New project' }).first().click();
   await page.getByRole('dialog', { name: 'New project' }).getByLabel('Name').fill('Sizes');
   await page.getByRole('button', { name: 'Create project' }).click();
@@ -61,6 +67,8 @@ test('size standards: a custom chart, the standard in the editor, a graded tech 
     .locator('input[type=file]')
     .setInputFiles([{ name: 'dress.png', mimeType: 'image/png', buffer: PNG }]);
   await expect(page.getByTestId('analysis-input')).toHaveCount(1, { timeout: 45_000 });
+  await page.locator('#audience').click();
+  await page.getByRole('option', { name: /decide|auto/i }).click();
   await page.getByLabel('Garment', { exact: true }).click();
   await page.getByRole('option', { name: 'Dress' }).click();
   await page.getByTestId('analyze-button').click();
@@ -72,7 +80,7 @@ test('size standards: a custom chart, the standard in the editor, a graded tech 
   await expect(page.getByTestId('pattern-workspace')).toBeVisible({ timeout: 30_000 });
 
   // 3. Sizes tab: switch the standard to UK (same body, UK label), then to the house chart.
-  await page.getByRole('tab', { name: 'Sizes' }).click();
+  await openConfigSection(page, 'size');
   const basics = page.getByTestId('garment-basics');
   await expect(basics.getByLabel('Size', { exact: true })).toContainText('8y');
   await basics.getByLabel('Size standard').click();
@@ -89,31 +97,112 @@ test('size standards: a custom chart, the standard in the editor, a graded tech 
   await basics.getByLabel('Size', { exact: true }).click();
   await page.getByRole('option', { name: '7-8y' }).click();
 
-  // 4. Tech pack: UK, base 7-8y, graded 5-6y … 9-10y.
-  await page.getByTestId('techpack-button').click();
-  const sizing = page.getByTestId('techpack-sizing');
-  await expect(sizing.getByLabel('Size standard')).toContainText('UK');
-  await expect(sizing.getByLabel('Base size (patterns)')).toContainText('7-8y');
-  await sizing.getByTestId('tp-size-5-6y').click();
-  await sizing.getByTestId('tp-size-6-7y').click();
-  await sizing.getByTestId('tp-size-8-9y').click();
-  await sizing.getByTestId('tp-size-9-10y').click();
-  await expect(page.getByTestId('tp-size-summary')).toContainText(
-    'Size chart for 5 sizes (5-6y–9-10y), graded from the base size 7-8y.',
-  );
-  await page.getByTestId('generate-techpack').click();
+  // 4. Tech pack (owner request R7): the design's UK standard and base 7-8y, read-only; more sizes.
+  const tpDialog = await openTechPackDialog(page);
+  await expect(tpDialog).toContainText('7-8y is always included');
+  await expect(tpDialog.getByTestId('config-tp-size-5-6y')).toBeDisabled();
+  await tpDialog.getByTestId('tp-edit').click();
+  for (const size of ['5-6y', '6-7y', '8-9y', '9-10y'])
+    await tpDialog.getByTestId(`config-tp-size-${size}`).check();
+  await tpDialog.getByTestId('config-qty-6-7y').fill('20');
+  await tpDialog.getByTestId('config-qty-6-7y').press('Enter');
+  await tpDialog.getByTestId('techpack-setup-generate').click();
   await expect(page.getByTestId('techpack-document')).toBeVisible({ timeout: 120_000 });
   const frame = page.frameLocator('[data-testid="techpack-document"]');
   await expect(frame.getByRole('heading', { name: 'Size chart — UK' })).toBeVisible();
   const grade = frame.locator('table.grade').first();
+  // S6: every body measurement, the garment per size, the base size's body last.
   await expect(grade.locator('thead th')).toHaveText([
-    'Point of measure (cm)',
+    'Measurement (cm)',
+    '± mm',
+    /^5-6y/,
+    /^6-7y/,
+    /^7-8y/,
+    /^8-9y/,
+    /^9-10y/,
+    /^Body/,
+  ]);
+  await expect(grade.locator('th.base')).toContainText('7-8y');
+  await expect(grade.locator('th.body')).toContainText('7-8y');
+  await expect(frame.locator('.cover2')).toContainText('5-6y, 6-7y, 7-8y, 8-9y, 9-10y');
+  // One garment in the base size, then the order with every size of the tech pack.
+  const single = frame.locator('[data-bom="single"]');
+  await expect(
+    single.locator('tbody tr').filter({ hasText: 'Main fabric' }).locator('td.r'),
+  ).toHaveText(/\d\.\d\d m/);
+  const order = frame.locator('[data-bom="production"]');
+  await expect(order.locator('thead th.r')).toHaveText([
     '5-6y',
     '6-7y',
     '7-8y',
     '8-9y',
     '9-10y',
+    'Needed',
+    'To buy',
   ]);
-  await expect(grade.locator('th.base')).toHaveText('7-8y');
-  await expect(frame.locator('.cover')).toContainText('UK 5-6y–9-10y');
+});
+
+test('dress forms: make one, draft on it, save a design body as one (ADR-080)', async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const email = await createVerifiedAccount(undefined, 'Dora Forms');
+  await page.goto('/sign-in');
+  await submitSignIn(page, email);
+  await createOrganizationInOnboarding(page);
+
+  // Settings: a women's dress form, started from a standard size, one measurement changed.
+  await page.goto('/body-measurements');
+  await page.getByTestId('new-dress-form').click();
+  const editor = page.getByTestId('size-chart-editor');
+  await expect(editor.getByTestId('dress-form-editor')).toBeVisible();
+  await editor.getByLabel('Name').fill('Studio form A');
+  await editor.getByLabel('Size label').fill('12');
+  await editor.getByLabel('Notes').fill('Rack 2');
+  await editor.getByLabel('Waist (cm)', { exact: true }).fill('74');
+  await editor.getByLabel('Waist (cm)', { exact: true }).blur();
+  await editor.getByTestId('save-size-chart').click();
+  const list = page.getByTestId('size-chart-list');
+  await expect(list).toContainText('Dress forms');
+  await expect(list).toContainText('Studio form A');
+  await expect(list).toContainText('size 12 · Rack 2');
+
+  // A dress from blocks, drafted on the form.
+  await page.getByRole('link', { name: 'Projects' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
+  await page.getByRole('button', { name: 'New project' }).first().click();
+  await page.getByRole('dialog', { name: 'New project' }).getByLabel('Name').fill('Forms');
+  await page.getByRole('button', { name: 'Create project' }).click();
+  await page.getByRole('tab', { name: 'Designs' }).click();
+  await page.getByRole('link', { name: 'New design with AI' }).first().click();
+  await page.getByTestId('start-library').click();
+  await page.getByTestId('library-from-standard').click();
+  const start = page.getByTestId('block-start');
+  await start.getByTestId('block-shirt').click();
+  await start.getByTestId('block-dress').click();
+  await start.getByLabel('For').click();
+  await page.getByRole('option', { name: 'Women' }).click();
+  await start.getByTestId('block-create').click();
+  await expect(page.getByTestId('pattern-workspace')).toBeVisible({ timeout: 30_000 });
+  await openConfigSection(page, 'size');
+  await page.getByLabel('Size standard').click();
+  await page.getByRole('option', { name: 'Dress form · Studio form A' }).click();
+  const form = page.getByTestId('measurements-form');
+  await expect(form).toContainText('dress form Studio form A');
+  await expect(page.getByTestId('body-waist')).toHaveValue('74.0');
+
+  // Change the body and keep it as another dress form, used by the design straight away.
+  await page.getByTestId('body-hip').fill('101');
+  await page.getByTestId('body-hip').press('Enter');
+  await form.getByTestId('save-size-open').click();
+  const dialog = page.getByTestId('save-size');
+  await dialog.getByTestId('save-size-mode-dress_form').click();
+  await dialog.getByLabel('Name').fill('Fit model Mia');
+  await dialog.getByLabel('Size label').fill('M');
+  await dialog.getByTestId('save-size-go').click();
+  await expect(page.getByText('Saved dress form “Fit model Mia”')).toBeVisible();
+  await expect(form).toContainText('dress form Fit model Mia');
+  await expect(page.getByTestId('body-hip')).toHaveValue('101.0');
+  await page.goto('/body-measurements');
+  await expect(page.getByTestId('size-chart-list')).toContainText('Fit model Mia');
 });

@@ -13,6 +13,7 @@ import {
   FAKE_MODELS,
   healthFrom,
   type ModelPreferences,
+  type AiOperation,
   type ModelRef,
   planChain,
   readAiEnv,
@@ -33,12 +34,14 @@ import {
   designSummary,
   fakeResponders,
   imagePrompt,
+  lookPrompt,
   type LibraryEntry,
   libraryEntryFromArtifact,
   TECHPACK_TEXT_SHAPE,
   type TechPackImage,
   type TechPackText,
-  techPackHtml,
+  buildDocumentV2,
+  documentHtml,
   techPackTextPrompt,
   techPackTextSchema,
   technicalFlats,
@@ -48,14 +51,24 @@ import {
   DEFAULT_PRESENTATION,
   type Presentation,
   readSketch,
+  classifySketch,
+  isDesignSheet,
+  type SketchDesign,
+  type SketchSheet,
   patternDescription,
   designToSketchPrompt,
   type FabricAudience,
   fabricDesignPrompt,
   type FabricSuggestions,
   photoToSketchPrompt,
+  type PromptDesign,
+  promptDesignPrompt,
+  promptToSketchPrompt,
+  promptTrail,
   suggestFromFabric,
   patternSection,
+  patternFlatViews,
+  withCurrentMaterials,
 } from '@ai-designer/design-ai';
 import {
   canonicalJson,
@@ -66,13 +79,23 @@ import {
   sha256Hex,
 } from '@ai-designer/garment-model';
 import { type AssetProcessingDeps, processAsset, storeGeneratedAsset } from '@ai-designer/media';
-import { sewingOrder } from '@ai-designer/pattern-model';
+import { patternSheetSvg, sewingOrder } from '@ai-designer/pattern-model';
 import { createSecretCipher } from '@ai-designer/secrets';
 import type { Logger } from 'pino';
 import sharp from 'sharp';
 import { z } from 'zod';
 
+import {
+  type AiSubjectType,
+  callTracer,
+  type CallTracer,
+  tracedProvider,
+  withSignal,
+} from './ai-trace.js';
 import type { JobHandler, JobHandlerContext } from './durable-job-processor.js';
+import { loadFabrics, NO_FABRICS } from './fabric.js';
+import { drawLook } from './look.js';
+import { endSubject } from './subjects.js';
 
 /**
  * AI studio jobs (ADR-056): `design.analysis` (Component 1) and `techpack.generate` (Component 3).
@@ -154,7 +177,7 @@ export function usageRecorder(
   prisma: PrismaClient,
   organizationId: string,
   jobId: string,
-  subject: { type: 'design_analysis' | 'tech_pack' | 'design_look'; id: string },
+  subject: { type: 'design_analysis' | 'tech_pack' | 'design_look' | 'pattern_edit'; id: string },
 ): UsageSink {
   const attempts = new Map<string, number>();
   return async (usage, outcome, error) => {
@@ -233,11 +256,71 @@ async function loadCatalog(
  * busy and capability-safe fallback to other compatible models. Every call is metered; the
  * returned `history` is stored with the result.
  */
+/**
+ * "Step n of m" for a job (ADR-088): `next` moves on and shows the label; `total` grows when a run
+ * turns out longer than first thought (one more picture to draw).
+ */
+export function stepper(
+  ctx: JobHandlerContext,
+  total: number,
+  stage: (t: string) => Promise<void>,
+) {
+  let n = 0;
+  return {
+    total,
+    async next(label: string) {
+      n++;
+      if (n > this.total) this.total = n;
+      await ctx.progress(n, this.total, label);
+      await stage(label);
+    },
+  };
+}
+
+/** The error stored on a run the designer stopped (ADR-088). */
+export const STOPPED = { message: 'Stopped by the designer', kind: 'cancelled' };
+
+/**
+ * Usage metering, the "AI call" record and the Stop signal of one job's AI run (ADR-088): spread
+ * into `studioProvider`'s options.
+ */
+export function aiRun(
+  deps: AiStudioDeps,
+  ctx: JobHandlerContext,
+  organizationId: string,
+  subject: { type: AiSubjectType; id: string },
+): { record: UsageSink; trace: CallTracer; signal: AbortSignal } {
+  const prisma = deps.assets.prisma;
+  const env = deps.aiEnv ?? readAiEnv(process.env);
+  return {
+    record: usageRecorder(prisma, organizationId, ctx.job.id, subject),
+    trace: callTracer({
+      prisma,
+      storage: deps.assets.storage,
+      bucket: deps.assets.buckets.derived,
+      organizationId,
+      jobId: ctx.job.id,
+      subject,
+      timeoutMs: env.AI_TIMEOUT_MS,
+      logger: ctx.logger,
+      notify: ctx.notify,
+    }),
+    signal: ctx.signal,
+  };
+}
+
 export async function studioProvider(
   deps: AiStudioDeps,
   organizationId: string,
   requested: string,
-  opts: { record: UsageSink; stage: (text: string) => Promise<void> },
+  opts: {
+    record: UsageSink;
+    stage: (text: string) => Promise<void>;
+    trace?: CallTracer;
+    signal?: AbortSignal;
+    /** The model the user picked for one operation; the usual fallbacks stay behind it. */
+    prefer?: { operation: AiOperation; ref: ModelRef } | null;
+  },
 ): Promise<AiProvider & { history: AttemptRecord[]; chains: Partial<Record<AiTask, ModelRef[]>> }> {
   const env = deps.aiEnv ?? readAiEnv(process.env);
   const prisma = deps.assets.prisma;
@@ -246,13 +329,23 @@ export async function studioProvider(
     prisma.aiSettings.findUnique({ where: { organizationId } }),
     prisma.aiUsageRecord.findMany({
       where: { organizationId, createdAt: { gte: new Date(Date.now() - 24 * 3600_000) } },
-      select: { provider: true, model: true, outcome: true, errorMessage: true },
+      select: {
+        provider: true,
+        model: true,
+        outcome: true,
+        errorMessage: true,
+        errorKind: true,
+        createdAt: true,
+      },
       take: 500,
     }),
   ]);
   const plan = {
     catalog,
-    preferences: (settings?.preferences as ModelPreferences | undefined) ?? {},
+    preferences: {
+      ...((settings?.preferences as ModelPreferences | undefined) ?? {}),
+      ...(opts.prefer ? { [opts.prefer.operation]: opts.prefer.ref } : {}),
+    },
     provider: requested as AiProviderName,
     env,
     health: healthFrom(recent),
@@ -261,23 +354,27 @@ export async function studioProvider(
   const chains: Partial<Record<AiTask, ModelRef[]>> = {};
   const router = routedProvider({
     chainFor: (task) => (chains[task] ??= planChain(plan, TASK_OPERATION[task])),
-    create: (ref) =>
-      meteredProvider(
+    create: (ref) => {
+      const metered = meteredProvider(
         deps.providerFactory
           ? deps.providerFactory(ref.provider)
           : createAdapter(ref, keys[ref.provider] ?? '', env, fakeResponders),
         opts.record,
-      ),
+      );
+      return opts.trace ? tracedProvider(metered, ref, opts.trace) : metered;
+    },
     busyRetries: env.AI_BUSY_RETRIES,
     busyWaitMs: env.AI_BUSY_WAIT_MS,
     onBusy: async ({ provider, model, waitMs, next }) =>
       opts.stage(
         next
-          ? `${model} could not be used — continuing with ${PROVIDER_LABEL[next.provider] ?? next.provider} ${next.model}`
+          ? `${model} did not work — continuing with ${PROVIDER_LABEL[next.provider] ?? next.provider} ${next.model}`
           : `${PROVIDER_LABEL[provider] ?? provider} (${model}) is busy right now — trying again in ${Math.round(waitMs / 1000)} s`,
       ),
   });
-  return Object.assign(router, { chains });
+  return withSignal(Object.assign(router, { chains }), opts.signal) as typeof router & {
+    chains: typeof chains;
+  };
 }
 
 export function errorOf(err: unknown): {
@@ -341,6 +438,59 @@ export async function loadImage(
     width: info.width,
     height: info.height,
   };
+}
+
+/**
+ * G2 (ADR-103): one design of a design sheet, cut from the full-resolution upload (box in 0–1 of
+ * the image, with a small margin), as a PNG no larger than the provider input edge.
+ */
+export async function cropDesign(
+  deps: AiStudioDeps,
+  organizationId: string,
+  assetId: string,
+  box: NonNullable<SketchDesign['box']>,
+): Promise<Buffer | null> {
+  const asset = await deps.assets.prisma.asset.findFirst({
+    where: { id: assetId, organizationId, deletedAt: null, status: 'ready' },
+  });
+  if (!asset || asset.mediaType === 'image/svg+xml' || asset.mediaType === 'application/pdf')
+    return null;
+  const raw = await deps.assets.storage.getObject(asset.bucket, asset.storageKey);
+  const { data, info } = await sharp(raw, { limitInputPixels: deps.assets.maxPixels })
+    .rotate()
+    .toBuffer({ resolveWithObject: true });
+  const r = designCropRect(box, info.width, info.height);
+  if (!r) return null;
+  return sharp(data)
+    .extract(r)
+    .resize({
+      width: MAX_INPUT_EDGE,
+      height: MAX_INPUT_EDGE,
+      fit: 'inside',
+      withoutEnlargement: true,
+    })
+    .flatten({ background: '#ffffff' })
+    .png()
+    .toBuffer();
+}
+
+/** Pixel rectangle of a design box (0–1) with a 3 % margin, clamped to the image. */
+export function designCropRect(
+  box: { x: number; y: number; w: number; h: number },
+  width: number,
+  height: number,
+): { left: number; top: number; width: number; height: number } | null {
+  const m = 0.03;
+  const x0 = Math.max(0, box.x - m);
+  const y0 = Math.max(0, box.y - m);
+  const x1 = Math.min(1, box.x + box.w + m);
+  const y1 = Math.min(1, box.y + box.h + m);
+  if (box.w * width < 16 || box.h * height < 16) return null;
+  const left = Math.round(x0 * width);
+  const top = Math.round(y0 * height);
+  const w = Math.min(width - left, Math.round((x1 - x0) * width));
+  const h = Math.min(height - top, Math.round((y1 - y0) * height));
+  return { left, top, width: w, height: h };
 }
 
 export async function storeImage(
@@ -414,7 +564,7 @@ export function designAnalysisHandler(deps: AiStudioDeps): JobHandler {
     const prisma = deps.assets.prisma;
     const row = await prisma.designAnalysis.findUnique({ where: { id: analysisId } });
     if (!row) return { skipped: 'not_found' };
-    if (row.status === 'succeeded' || row.status === 'failed') return { skipped: row.status };
+    if (['succeeded', 'failed', 'cancelled'].includes(row.status)) return { skipped: row.status };
     const stage = async (text: string) => {
       await prisma.designAnalysis.update({
         where: { id: row.id },
@@ -422,8 +572,23 @@ export function designAnalysisHandler(deps: AiStudioDeps): JobHandler {
       });
       await ctx.heartbeat();
     };
+    // ADR-129: a prompt start whose pictures the user is still changing.
+    const promptDesign =
+      row.mode === 'prompt' && (row.result as { mode?: string } | null)?.mode === 'prompt_design'
+        ? (row.result as unknown as PromptDesign)
+        : null;
+    // prepare (+ photo/fabric → sketch) + read + finish
+    const steps = stepper(
+      ctx,
+      row.mode === 'sketch' || promptDesign
+        ? 2
+        : row.mode === 'photo' || row.mode === 'prompt'
+          ? 3
+          : 4,
+      stage,
+    );
     try {
-      await stage('Preparing your images');
+      await steps.next('Preparing your images');
       const inputs = row.inputs as { assetId: string; role: string; fileName: string | null }[];
       const loaded: { buffer: Buffer; width: number; height: number }[] = [];
       const images: AnalyzerImage[] = [];
@@ -435,10 +600,7 @@ export function designAnalysisHandler(deps: AiStudioDeps): JobHandler {
       }
       const library = await loadLibrary(prisma, row.organizationId, row.createdBy);
       const provider = await studioProvider(deps, row.organizationId, row.provider, {
-        record: usageRecorder(prisma, row.organizationId, ctx.job.id, {
-          type: 'design_analysis',
-          id: row.id,
-        }),
+        ...aiRun(deps, ctx, row.organizationId, { type: 'design_analysis', id: row.id }),
         stage,
       });
       // ADR-066: a photo or a fabric first becomes a line sketch; the sketch is then read as usual.
@@ -479,7 +641,7 @@ export function designAnalysisHandler(deps: AiStudioDeps): JobHandler {
         });
       };
       if (row.mode === 'photo') {
-        await stage('Turning the photo into a line sketch');
+        await steps.next('Turning the photo into a line sketch');
         const drawn = await provider.generateImage({
           task: 'image_line_sketch',
           prompt: photoToSketchPrompt({
@@ -512,6 +674,74 @@ export function designAnalysisHandler(deps: AiStudioDeps): JobHandler {
         await finishSketch(sketch, { generated: { sketchAssetId } });
         return { family: sketch.spec.family, from: 'photo' };
       }
+      if (promptDesign) {
+        const ask = promptDesign.pending;
+        if (!ask) throw new Error('Nothing was asked for');
+        const before = ask.from === null ? null : (promptDesign.versions[ask.from] ?? null);
+        await steps.next(before ? 'Changing the picture as you asked' : 'Drawing your design');
+        const reference = before ? await loadImage(deps, row.organizationId, before.assetId) : null;
+        if (before && !reference) throw new Error('The picture to change is not available');
+        const drawn = await provider.generateImage({
+          task: ask.output === 'sketch' ? 'image_line_sketch' : 'image_prompt_design',
+          prompt: promptDesignPrompt({
+            output: ask.output,
+            trail: ask.from === null ? [] : promptTrail(promptDesign.versions, ask.from),
+            prompt: ask.prompt,
+            garmentHint: row.garmentHint,
+            audience: row.audience,
+          }),
+          referenceImages: reference
+            ? [{ ...reference.image, label: 'the picture to change' }]
+            : [],
+          aspect: 'portrait',
+        });
+        const assetId = await keep(
+          await toPng(drawn.image.data),
+          `${ask.output === 'sketch' ? 'sketch' : 'picture'}-${promptDesign.versions.length + 1}`,
+        );
+        await finishSketch(
+          {
+            mode: 'prompt_design',
+            output: ask.output,
+            versions: [
+              ...promptDesign.versions,
+              { prompt: ask.prompt, output: ask.output, assetId, from: ask.from },
+            ],
+          },
+          {},
+        );
+        return { versions: promptDesign.versions.length + 1, from: 'prompt' };
+      }
+      if (row.mode === 'prompt') {
+        // ADR-124: the words become a line sketch, which is then read like an uploaded one.
+        await steps.next('Drawing a line sketch from your description');
+        const drawn = await provider.generateImage({
+          task: 'image_line_sketch',
+          prompt: promptToSketchPrompt({
+            description: row.notes ?? '',
+            garmentHint: row.garmentHint,
+            audience: row.audience,
+          }),
+          referenceImages: [],
+          aspect: 'portrait',
+        });
+        const png = await toPng(drawn.image.data);
+        const sketchAssetId = await keep(png, 'line-sketch');
+        await steps.next('Reading the sketch');
+        const sketch = await readSketch(
+          {
+            images: [asImage(png, 'line sketch')],
+            labels: ['line sketch'],
+            garmentHint: row.garmentHint,
+            audience: audienceOf(row.audience),
+            size: row.size,
+            notes: row.notes,
+          },
+          { provider, progress: stage },
+        );
+        await finishSketch(sketch, { generated: { sketchAssetId } });
+        return { family: sketch.spec.family, from: 'prompt' };
+      }
       if (row.mode === 'fabric') {
         const prev = row.result as (FabricSuggestions & { chosen?: number | null }) | null;
         const chosen = prev?.chosen ?? null;
@@ -543,10 +773,10 @@ export function designAnalysisHandler(deps: AiStudioDeps): JobHandler {
         }
         // Step 2: the chosen garment drawn in the fabric, then its line sketch, then the reading.
         const s = prev.suggestions[chosen]!;
-        await stage(`Designing the ${s.title.toLowerCase()} in your fabric`);
+        await steps.next(`Designing the ${s.title.toLowerCase()} in your fabric`);
         const design = await provider.generateImage({
           task: 'image_fabric_design',
-          prompt: fabricDesignPrompt(s, prev.fabric),
+          prompt: fabricDesignPrompt(s, prev.fabric, row.notes),
           referenceImages: images.map((i, n) => ({
             ...i.image,
             label: n === 0 ? 'fabric swatch' : `fabric photo ${n + 1}`,
@@ -555,15 +785,16 @@ export function designAnalysisHandler(deps: AiStudioDeps): JobHandler {
         });
         const designPng = await toPng(design.image.data);
         const designAssetId = await keep(designPng, 'design');
-        await stage('Drawing the line sketch');
+        await steps.next('Drawing the line sketch');
         const drawn = await provider.generateImage({
           task: 'image_line_sketch',
-          prompt: designToSketchPrompt(s),
+          prompt: designToSketchPrompt(s, row.notes),
           referenceImages: [asImage(designPng, 'design picture')],
           aspect: 'portrait',
         });
         const png = await toPng(drawn.image.data);
         const sketchAssetId = await keep(png, 'line-sketch');
+        await steps.next('Reading the sketch');
         const sketch = await readSketch(
           {
             images: [asImage(png, 'line sketch'), asImage(designPng, 'design picture')],
@@ -571,7 +802,10 @@ export function designAnalysisHandler(deps: AiStudioDeps): JobHandler {
             garmentHint: `${s.title} (${s.garmentType.replaceAll('_', ' ')})`,
             audience: s.audience,
             size: row.size,
-            notes: s.styleDetails.length ? `Details: ${s.styleDetails.join('; ')}` : row.notes,
+            notes:
+              [s.styleDetails.length ? `Details: ${s.styleDetails.join('; ')}` : null, row.notes]
+                .filter(Boolean)
+                .join('. ') || null,
           },
           { provider, progress: stage },
         );
@@ -589,13 +823,71 @@ export function designAnalysisHandler(deps: AiStudioDeps): JobHandler {
         const audience = ['women', 'men', 'girls', 'boys'].includes(row.audience ?? '')
           ? (row.audience as PatternAudience)
           : null;
+        const imageSizes = loaded.map((l) => (l ? { width: l.width, height: l.height } : null));
+        const base = {
+          garmentHint: row.garmentHint,
+          audience,
+          size: row.size,
+          notes: row.notes,
+        };
+        // G2 (ADR-103): a design sheet stops after pass 1 — the user picks one design, then the
+        // same analysis runs again on the crop of that design.
+        const prev = row.result as (SketchSheet & { chosen?: number | null }) | null;
+        const chosen =
+          prev?.mode === 'sketch_sheet' && typeof prev.chosen === 'number'
+            ? (prev.designs[prev.chosen] ?? null)
+            : null;
+        await steps.next('Reading the sketch');
+        let readImages = images.map((i) => i.image);
+        let classification = undefined as Awaited<ReturnType<typeof classifySketch>> | undefined;
+        let sheet: object | undefined;
+        if (prev && chosen) {
+          let cropAssetId: string | null = null;
+          if (chosen.box && inputs[0]) {
+            const png = await cropDesign(deps, row.organizationId, inputs[0].assetId, chosen.box);
+            if (png) {
+              cropAssetId = await keep(png, `design-${prev.chosen! + 1}`);
+              readImages = [asImage(png, 'sketch'), ...readImages.slice(1)];
+            }
+          }
+          sheet = { designs: prev.designs, chosen: prev.chosen, cropAssetId };
+        } else {
+          classification = await classifySketch(
+            { images: readImages, ...base },
+            { provider, progress: stage },
+          );
+          if (isDesignSheet(classification)) {
+            const result: SketchSheet = {
+              mode: 'sketch_sheet',
+              classification,
+              designs: classification.designs,
+              provider: provider.name,
+              models: provider.models,
+            };
+            await prisma.designAnalysis.update({
+              where: { id: row.id },
+              data: {
+                status: 'succeeded',
+                stage: null,
+                result: JSON.parse(
+                  JSON.stringify({
+                    ...result,
+                    imageSizes,
+                    processing: { chains: provider.chains, history: provider.history },
+                  }),
+                ) as object,
+                completedAt: new Date(),
+              },
+            });
+            return { designs: classification.designs.length };
+          }
+        }
         const sketch = await readSketch(
           {
-            images: images.map((i) => i.image),
-            garmentHint: row.garmentHint,
-            audience,
-            size: row.size,
-            notes: row.notes,
+            images: readImages,
+            ...base,
+            design: chosen?.label ?? null,
+            ...(classification ? { classification } : {}),
           },
           { provider, progress: stage },
         );
@@ -607,7 +899,8 @@ export function designAnalysisHandler(deps: AiStudioDeps): JobHandler {
             result: JSON.parse(
               JSON.stringify({
                 ...sketch,
-                imageSizes: loaded.map((l) => (l ? { width: l.width, height: l.height } : null)),
+                imageSizes,
+                ...(sheet ? { sheet } : {}),
                 processing: { chains: provider.chains, history: provider.history },
               }),
             ) as object,
@@ -616,11 +909,12 @@ export function designAnalysisHandler(deps: AiStudioDeps): JobHandler {
         });
         return { family: sketch.spec.family, size: sketch.spec.size };
       }
+      await steps.next('Reading the design');
       const result = await analyzeDesign(
         { images, notes: row.notes, garmentHint: row.garmentHint, audience: row.audience },
         { provider, library, progress: stage },
       );
-      await stage('Cutting out component images');
+      await steps.next('Cutting out component images');
       const crops = await cropComponents(deps, ctx.logger, row, result, loaded, ctx.job.id);
       await prisma.designAnalysis.update({
         where: { id: row.id },
@@ -647,9 +941,9 @@ export function designAnalysisHandler(deps: AiStudioDeps): JobHandler {
       await prisma.designAnalysis.update({
         where: { id: row.id },
         data: {
-          status: 'failed',
+          status: ctx.signal.aborted ? 'cancelled' : 'failed',
           stage: null,
-          error: errorOf(err) as object,
+          error: (ctx.signal.aborted ? STOPPED : errorOf(err)) as object,
           completedAt: new Date(),
         },
       });
@@ -707,6 +1001,8 @@ const techPackPayload = z.object({ techPackId: z.uuid(), pdfOnly: z.boolean().op
 
 interface TechPackOptions {
   modelImages?: boolean;
+  /** The look page (ADR-085). */
+  images?: 'model' | 'mannequin' | 'both' | 'none';
   presentation?: Presentation;
   revisionLabel?: string;
   designName?: string;
@@ -714,6 +1010,26 @@ interface TechPackOptions {
   projectName?: string;
   /** Size chart request, checked by the API (ADR-067). */
   sizing?: TechPackSizing;
+  /** R7 (ADR-098): the build-only documents. Absent: the older full tech pack. */
+  kind?: 'techpack' | 'body' | 'details';
+  cuttingLayout?: boolean;
+  costing?: boolean;
+  /** Also the body measurements of every size (ADR-126). */
+  bodyMeasurements?: boolean;
+  /** Also the sewing instructions, by this model or the default (ADR-128). */
+  sewingInstructions?: boolean;
+  model?: ModelRef;
+  toBeSpecified?: string[];
+  /** The look on the cover; without a picture yet (`assetId` null) this job draws it (ADR-130). */
+  cover?: {
+    lookId: string;
+    lookDisplayId: string;
+    assetId: string | null;
+    note?: string | null;
+  } | null;
+  /** Why no picture is drawn for the cover (no image model, allowance used up). */
+  coverNote?: string | null;
+  designerName?: string | null;
 }
 
 async function artifactNames(
@@ -793,7 +1109,7 @@ export function techPackHandler(deps: AiStudioDeps): JobHandler {
       });
       return { pdf: !!pdf.assetId };
     }
-    if (row.status === 'succeeded' || row.status === 'failed') return { skipped: row.status };
+    if (['succeeded', 'failed', 'cancelled'].includes(row.status)) return { skipped: row.status };
     const stage = async (text: string) => {
       await prisma.techPack.update({
         where: { id: row.id },
@@ -801,8 +1117,10 @@ export function techPackHandler(deps: AiStudioDeps): JobHandler {
       });
       await ctx.heartbeat();
     };
+    // read + notes + images + components + assemble + PDF (images counted once known)
+    const steps = stepper(ctx, 5, stage);
     try {
-      await stage('Reading the committed design');
+      await steps.next('Reading the committed design');
       const revision = await prisma.designRevision.findFirst({
         where: { id: row.revisionId, organizationId: row.organizationId, designId: row.designId },
       });
@@ -813,16 +1131,16 @@ export function techPackHandler(deps: AiStudioDeps): JobHandler {
         where: { id: row.designId },
         select: { projectId: true },
       });
-      const state = readAnyVersion(revision.snapshot).state;
+      const state = withCurrentMaterials(readAnyVersion(revision.snapshot).state);
       const artifacts = await artifactNames(prisma, row.organizationId, state);
       const provider = await studioProvider(deps, row.organizationId, row.provider, {
-        record: usageRecorder(prisma, row.organizationId, ctx.job.id, {
-          type: 'tech_pack',
-          id: row.id,
-        }),
+        ...aiRun(deps, ctx, row.organizationId, { type: 'tech_pack', id: row.id }),
         stage,
+        prefer: options.model ? { operation: 'techpack_documentation', ref: options.model } : null,
       });
       const projectId = design?.projectId ?? null;
+      if (options.kind)
+        return await buildOnly(deps, ctx, { row, state, artifacts, provider, options, steps });
       const dataUris = new Map<string, string>();
       const store = async (
         buffer: Buffer,
@@ -850,7 +1168,15 @@ export function techPackHandler(deps: AiStudioDeps): JobHandler {
           svg: v.svg,
         }));
       const patternFirst = !!state.patternSpec;
-      const flats = patternFirst ? [] : technicalFlats(state);
+      // Pattern-first: the flats drawn from the patterns, in the design's colours (ADR-079).
+      const fabrics = patternFirst
+        ? await loadFabrics(deps, row.organizationId, state, {
+            provider: options.images === 'none' ? null : provider,
+            logger: ctx.logger,
+            signal: ctx.signal,
+          })
+        : NO_FABRICS;
+      const flats = patternFirst ? patternFlatViews(state, fabrics.url) : technicalFlats(state);
       // Original uploads: references for the document and the image model.
       const references: TechPackImage[] = [];
       let original: AiImageInput | null = null;
@@ -873,7 +1199,9 @@ export function techPackHandler(deps: AiStudioDeps): JobHandler {
       }
       // The image model follows the final drawing; the original only helps with look and feel.
       let reference: AiImageInput | null = null;
-      const drawing = reconstructed[0]?.svg ?? flats[0]?.svg;
+      const drawing = patternFirst
+        ? (flats[0]?.svg ?? reconstructed[0]?.svg)
+        : (reconstructed[0]?.svg ?? flats[0]?.svg);
       if (drawing) {
         const png = await sharp(Buffer.from(drawing))
           .resize({ width: 1024 })
@@ -886,9 +1214,11 @@ export function techPackHandler(deps: AiStudioDeps): JobHandler {
           label: 'finalized garment drawing',
         };
       }
-      const imageRefs = [reference, original].filter((x): x is AiImageInput => !!x);
+      const imageRefs = [reference, original, ...fabrics.refs].filter(
+        (x): x is AiImageInput => !!x,
+      );
 
-      await stage('Drafting construction notes');
+      await steps.next('Drafting construction notes');
       let text: TechPackText | null = null;
       try {
         text = (
@@ -918,23 +1248,59 @@ export function techPackHandler(deps: AiStudioDeps): JobHandler {
           })
         ).data;
       } catch (err) {
+        if (ctx.signal.aborted) throw err;
         ctx.logger.warn({ err, techPackId }, 'tech pack text failed; using generic steps');
       }
 
-      // Pattern-first designs: the garment sewn from the patterns (the sketch only shows the look).
+      // The look page (ADR-085): the garment on a model, a mannequin or both. Pattern-first designs
+      // are drawn like a look preview — from the pattern sheet of this revision (pencil edits
+      // included), the coloured flat with its trims and the fabric pictures; no original sketch.
+      const which = options.images ?? (options.modelImages === false ? 'none' : 'both');
+      const kinds: ('model' | 'mannequin')[] =
+        which === 'both' ? ['model', 'mannequin'] : which === 'none' ? [] : [which];
+      const presentation = options.presentation ?? DEFAULT_PRESENTATION;
+      let lookRefs: AiImageInput[] = imageRefs;
+      if (patternFirst && kinds.length) {
+        const sheetPng = await sharp(
+          Buffer.from(patternSheetSvg(state.patternPieces ?? [], { trims: state.trims ?? [] })),
+          { density: 72 },
+        )
+          .resize({ width: 1600, height: 1600, fit: 'inside' })
+          .flatten({ background: '#ffffff' })
+          .png()
+          .toBuffer();
+        lookRefs = [
+          {
+            mediaType: 'image/png',
+            data: new Uint8Array(sheetPng),
+            label: 'pattern sheet (source of the shape)',
+          },
+          ...(reference ? [{ ...reference, label: 'coloured flat (colours, prints, trims)' }] : []),
+          ...fabrics.refs,
+        ];
+      }
       const description = patternDescription(state) ?? designDescriptionForImages(state, artifacts);
-      const category = state.garmentCategory ?? '';
-      const kinds: ImageKind[] = ['front', 'back'];
-      if (['jacket', 'dress', 'hoodie', 'trousers'].includes(category)) kinds.push('side');
-      if (options.modelImages !== false) kinds.push('mannequin', 'model');
       const aiViews: TechPackImage[] = [];
+      steps.total = 5 + kinds.length;
       for (const kind of kinds) {
-        await stage(`Generating the ${IMAGE_TITLES[kind].toLowerCase()} image`);
+        await steps.next(`Generating the ${IMAGE_TITLES[kind].toLowerCase()} image`);
         try {
           const out = await provider.generateImage({
-            task: IMAGE_TASK[kind],
-            prompt: imagePrompt(kind, description, options.presentation ?? DEFAULT_PRESENTATION),
-            referenceImages: imageRefs,
+            task: patternFirst ? 'image_look_view' : IMAGE_TASK[kind],
+            prompt: patternFirst
+              ? lookPrompt(presentation.view === 'back' ? 'back' : 'front', {
+                  state,
+                  style: kind,
+                  reference: null,
+                  colours: {
+                    flat: !!reference,
+                    fabrics: fabrics.refs.length,
+                    cloth: fabrics.cloth,
+                  },
+                  presentation,
+                })
+              : imagePrompt(kind, description, presentation, fabrics.refs.length),
+            referenceImages: lookRefs,
             aspect: 'portrait',
           });
           // Normalize (the fake returns SVG placeholders) to PNG for storage and the PDF.
@@ -943,6 +1309,7 @@ export function techPackHandler(deps: AiStudioDeps): JobHandler {
           dataUris.set(assetId, `data:image/png;base64,${png.toString('base64')}`);
           aiViews.push({ key: `ai_${kind}`, title: IMAGE_TITLES[kind], kind: 'ai', assetId });
         } catch (err) {
+          if (ctx.signal.aborted) throw err;
           aiViews.push({
             key: `ai_${kind}`,
             title: IMAGE_TITLES[kind],
@@ -953,7 +1320,7 @@ export function techPackHandler(deps: AiStudioDeps): JobHandler {
         }
       }
 
-      await stage('Collecting component images');
+      await steps.next('Collecting component images');
       const componentImages: Record<string, TechPackImage> = {};
       for (const c of state.components) {
         const visual = c.assetRefs.find((a) => a.role === 'visual');
@@ -972,7 +1339,7 @@ export function techPackHandler(deps: AiStudioDeps): JobHandler {
         };
       }
 
-      await stage('Assembling the tech pack');
+      await steps.next('Assembling the tech pack');
       const document = buildTechPack({
         state,
         header: {
@@ -996,7 +1363,7 @@ export function techPackHandler(deps: AiStudioDeps): JobHandler {
         ...document,
         processing: { chains: provider.chains, history: provider.history },
       };
-      await stage('Printing the PDF');
+      await steps.next('Printing the PDF');
       const pdf = await printPdf(
         deps,
         row,
@@ -1022,12 +1389,19 @@ export function techPackHandler(deps: AiStudioDeps): JobHandler {
       return { pdf: pdf.assetId !== null, images: aiViews.filter((v) => v.assetId).length };
     } catch (err) {
       ctx.logger.warn({ err, techPackId }, 'tech pack generation failed');
+      if (options.cover && !options.cover.assetId)
+        await endSubject(
+          prisma,
+          { subjectType: 'design_look', subjectId: options.cover.lookId },
+          ctx.signal.aborted ? 'cancelled' : 'failed',
+          ctx.signal.aborted ? STOPPED : { message: 'The tech pack failed', kind: 'error' },
+        );
       await prisma.techPack.update({
         where: { id: row.id },
         data: {
-          status: 'failed',
+          status: ctx.signal.aborted ? 'cancelled' : 'failed',
           stage: null,
-          error: errorOf(err) as object,
+          error: (ctx.signal.aborted ? STOPPED : errorOf(err)) as object,
           completedAt: new Date(),
         },
       });
@@ -1049,6 +1423,11 @@ async function dataUrisFor(
   doc.views.forEach(add);
   (doc.references ?? []).forEach(add);
   doc.components.forEach((c) => add(c.image));
+  // R7: the cover look, material pictures and fabric pictures of the layouts.
+  if (doc.cover?.lookAssetId) ids.add(doc.cover.lookAssetId);
+  if (doc.company?.logoAssetId) ids.add(doc.company.logoAssetId);
+  for (const r of doc.materialsBom?.rows ?? []) if (r.pictureAssetId) ids.add(r.pictureAssetId);
+  for (const m of doc.fabricMarkers?.markers ?? []) if (m.pictureAssetId) ids.add(m.pictureAssetId);
   const out = new Map<string, string>();
   for (const id of ids) {
     const img = await loadImage(deps, organizationId, id).catch(() => null);
@@ -1068,17 +1447,38 @@ async function printPdf(
   logger: Logger,
 ): Promise<{ assetId: string | null; error: string | null }> {
   try {
-    const html = techPackHtml(doc, (img) =>
-      img.assetId ? (dataUris.get(img.assetId) ?? null) : null,
+    const html = documentHtml(
+      doc,
+      (img) => (img.assetId ? (dataUris.get(img.assetId) ?? null) : null),
+      (id) => dataUris.get(id) ?? null,
     );
-    const footer = `${options.designDisplayId ?? ''} · ${options.revisionLabel ?? ''} · ${options.projectName ?? ''}`;
-    const header = `${options.designName ?? 'Design'} — technical package`;
+    // No revision on the tech pack's pages (owner request, ADR-126): it is named under the cutting list.
+    const footer = [
+      options.designDisplayId,
+      options.kind === 'techpack' ? null : options.revisionLabel,
+      options.projectName,
+    ]
+      .filter(Boolean)
+      .join(' · ');
+    const header = `${options.designName ?? 'Design'} — ${
+      doc.kind === 'body'
+        ? 'body measurements'
+        : doc.kind === 'details'
+          ? 'garment details & sewing instructions'
+          : 'technical package'
+    }`;
     const pdf = await renderPdf(html, deps.pdfChromiumPath, footer, header);
     const design = await deps.assets.prisma.design.findFirst({
       where: { id: row.designId },
       select: { projectId: true },
     });
-    const name = `${options.designDisplayId ?? 'design'}-${options.revisionLabel ?? ''}-tech-pack.pdf`;
+    const what =
+      doc.kind === 'body'
+        ? 'body-measurements'
+        : doc.kind === 'details'
+          ? 'garment-details'
+          : 'tech-pack';
+    const name = `${options.designDisplayId ?? 'design'}-${options.revisionLabel ?? ''}-${what}.pdf`;
     const assetId = await storeImage(deps, {
       organizationId: row.organizationId,
       projectId: design?.projectId ?? null,
@@ -1180,4 +1580,185 @@ export async function renderPdf(
   } finally {
     await browser.close();
   }
+}
+
+/**
+ * The look for the cover (ADR-130). When no finished look shows this design, the API adds one to
+ * draw and this job draws it, like any preview look. A picture that fails does not stop the tech
+ * pack: the flat takes its place and the reason is shown with the document.
+ */
+async function coverLook(
+  deps: AiStudioDeps,
+  ctx: JobHandlerContext,
+  row: { organizationId: string },
+  cover: NonNullable<TechPackOptions['cover']>,
+  steps: ReturnType<typeof stepper>,
+): Promise<{ assetId: string | null; lookDisplayId: string; note: string | null }> {
+  if (cover.assetId)
+    return { assetId: cover.assetId, lookDisplayId: cover.lookDisplayId, note: cover.note ?? null };
+  steps.total += 2;
+  await drawLook(deps, ctx, cover.lookId, (label) => steps.next(label));
+  if (ctx.signal.aborted) throw new Error('stopped');
+  const look = await deps.assets.prisma.designLook.findFirst({
+    where: { id: cover.lookId, organizationId: row.organizationId },
+    select: { views: true, error: true },
+  });
+  const views = (look?.views as { assetId?: string | null; note?: string | null }[] | null) ?? [];
+  const drawn = views.find((v) => v.assetId);
+  const why =
+    (look?.error as { message?: string } | null)?.message ??
+    views.find((v) => v.note)?.note?.replace(/^Not drawn: /, '') ??
+    'the image model gave no picture';
+  return {
+    assetId: drawn?.assetId ?? null,
+    lookDisplayId: cover.lookDisplayId,
+    note: drawn ? null : `The picture could not be drawn: ${why}`,
+  };
+}
+
+/**
+ * The build-only documents (owner request R7, ADR-098). The tech pack and the body measurements
+ * use no AI: cover with the tech pack's look (or the coloured flat), garment size chart, bill of
+ * materials with pictures, patterns, one cutting layout per fabric. The garment details draft their
+ * construction notes with AI (generic steps when that fails); a tech pack can have them too (ADR-128).
+ */
+async function buildOnly(
+  deps: AiStudioDeps,
+  ctx: JobHandlerContext,
+  input: {
+    row: {
+      id: string;
+      organizationId: string;
+      designId: string;
+      revisionId: string;
+      createdBy: string | null;
+    };
+    state: GarmentDesignState;
+    artifacts: Map<string, ArtifactName>;
+    provider: Awaited<ReturnType<typeof studioProvider>>;
+    options: TechPackOptions;
+    steps: ReturnType<typeof stepper>;
+  },
+) {
+  const { row, state, artifacts, provider, options, steps } = input;
+  const prisma = deps.assets.prisma;
+  const kind = options.kind!;
+  const dataUris = new Map<string, string>();
+  const keep = async (id: string | null | undefined) => {
+    if (!id || dataUris.has(id)) return false;
+    const img = await loadImage(deps, row.organizationId, id).catch(() => null);
+    if (img)
+      dataUris.set(id, `data:${img.image.mediaType};base64,${img.buffer.toString('base64')}`);
+    return !!img;
+  };
+  const patternFirst = !!state.patternSpec;
+  let text: TechPackText | null = null;
+  const writes = kind === 'details' || options.sewingInstructions === true;
+  if (writes) {
+    await steps.next('Drafting the sewing instructions');
+    try {
+      text = (
+        await provider.generateStructured({
+          task: 'techpack_text',
+          system: ANALYST_SYSTEM,
+          prompt: techPackTextPrompt({
+            state,
+            summary: patternFirst
+              ? {
+                  garment: patternDescription(state),
+                  pattern: patternSection(state),
+                  proposedSewingOrder: state.patternSpec
+                    ? sewingOrder({
+                        patternSpec: state.patternSpec,
+                        components: state.components,
+                        patternPieces: state.patternPieces ?? [],
+                      }).map((x) => `${x.step}. ${x.title}: ${x.detail}`)
+                    : [],
+                }
+              : designSummary(state, artifacts),
+          }),
+          images: [],
+          schema: techPackTextSchema,
+          shapeHint: TECHPACK_TEXT_SHAPE,
+        })
+      ).data;
+    } catch (err) {
+      if (ctx.signal.aborted) throw err;
+      ctx.logger.warn({ err, techPackId: row.id }, 'garment details text failed; generic steps');
+    }
+  } else await steps.next('Collecting the materials');
+  // The cover's picture first (ADR-130): it reads the fabrics, which the flats then use too.
+  const cover = options.cover ? await coverLook(deps, ctx, row, options.cover, steps) : null;
+  const fabrics = patternFirst
+    ? await loadFabrics(deps, row.organizationId, state, { logger: ctx.logger })
+    : NO_FABRICS;
+  const flats = patternFirst ? patternFlatViews(state, fabrics.url) : technicalFlats(state);
+  const look = cover?.assetId && (await keep(cover.assetId)) ? cover : null;
+  const lookNote = look
+    ? (cover?.note ?? null)
+    : cover
+      ? (cover.note ?? 'The picture could not be opened')
+      : (options.coverNote ?? null);
+  // S6: the company name and logo on page 1 (read when the document is built, so they are current).
+  const org =
+    kind === 'techpack'
+      ? await prisma.organization.findUnique({
+          where: { id: row.organizationId },
+          select: { name: true, logoAssetId: true },
+        })
+      : null;
+  const logoAssetId = org?.logoAssetId && (await keep(org.logoAssetId)) ? org.logoAssetId : null;
+  for (const m of (state.materials ?? []).slice(0, 30)) await keep(m.assetIds[0]);
+
+  await steps.next('Assembling the document');
+  const document = buildDocumentV2(
+    {
+      state,
+      header: {
+        designName: options.designName ?? 'Design',
+        designDisplayId: options.designDisplayId ?? '',
+        revisionLabel: options.revisionLabel ?? '',
+        revisionId: row.revisionId,
+        projectName: options.projectName ?? '',
+        generatedAt: new Date().toISOString(),
+        provider: writes ? `${provider.name} (${provider.models.text})` : 'none',
+      },
+      artifacts,
+      text,
+      views: flats,
+      componentImages: {},
+      sizing: options.sizing ?? null,
+    },
+    {
+      kind,
+      toBeSpecified: options.toBeSpecified ?? [],
+      cuttingLayout: options.cuttingLayout !== false,
+      withCosting: options.costing !== false,
+      bodyMeasurements: options.bodyMeasurements === true,
+      sewingInstructions: options.sewingInstructions === true,
+      look: look ? { assetId: look.assetId!, title: look.lookDisplayId } : null,
+      lookNote,
+      flatSvg: flats[0]?.svg ?? null,
+      designerName: options.designerName ?? null,
+      company: org ? { name: org.name, logoAssetId } : null,
+    },
+  );
+  const finalDocument = writes
+    ? { ...document, processing: { chains: provider.chains, history: provider.history } }
+    : document;
+  await steps.next('Printing the PDF');
+  const pdf = await printPdf(deps, row, finalDocument, options, dataUris, ctx.job.id, ctx.logger);
+  await prisma.techPack.update({
+    where: { id: row.id },
+    data: {
+      status: 'succeeded',
+      stage: null,
+      document: JSON.parse(JSON.stringify(finalDocument)) as object,
+      pdfAssetId: pdf.assetId,
+      pdfStatus: pdf.assetId ? 'ready' : 'failed',
+      pdfError: pdf.error,
+      completedAt: new Date(),
+    },
+  });
+  return { pdf: pdf.assetId !== null, kind };
 }

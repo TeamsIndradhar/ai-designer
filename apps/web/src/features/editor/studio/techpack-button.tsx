@@ -25,11 +25,14 @@ import { useCustomCharts } from '@/features/patterns/pattern-forms';
 import { studioApi } from '@/features/studio/api';
 import { toApiError } from '@/lib/api/errors';
 import { queryKeys } from '@/lib/query/keys';
+import { choice } from '@/lib/ui-choice';
 import { cn } from '@/lib/utils';
 
 import { useRevisionsApi } from '../revisions/use-revisions';
 import { selectHasUnsavedWork } from '../store';
 import { useEditor, useEditorStore } from '../store-context';
+
+import { GenerateMenu } from './generate-menu';
 
 const rev = (n: number | undefined) => (n ? `R${String(n).padStart(3, '0')}` : '—');
 
@@ -44,6 +47,8 @@ export function TechPackButton() {
   const [open, setOpen] = useState(false);
   const patternFirst = useEditor((s) => !!s.display.patternSpec);
   if (!can('design.generate')) return null;
+  // R7: pattern-first designs get the Generate menu (build-only tech pack and its documents).
+  if (patternFirst) return <GenerateMenu />;
   return (
     <>
       <Button
@@ -73,7 +78,7 @@ function TechPackDialog({ onClose }: { onClose: () => void }) {
   const [commitFirst, setCommitFirst] = useState(true);
   const [commitKey] = useState(() => globalThis.crypto.randomUUID());
   const willCommit = uncommitted && canEdit && commitFirst;
-  const [modelImages, setModelImages] = useState(true);
+  const [images, setImages] = useState<'model' | 'mannequin' | 'both' | 'none'>('model');
   const [presentation, setPresentation] = useState({
     model: 'female' as 'female' | 'male' | 'child' | 'none',
     pose: 'standing_front' as 'standing_front' | 'three_quarter' | 'walking',
@@ -122,7 +127,8 @@ function TechPackDialog({ onClose }: { onClose: () => void }) {
         active.id,
         designId,
         {
-          modelImages,
+          modelImages: images !== 'none',
+          images,
           ...(sizing.request ? { sizing: sizing.request } : {}),
           presentation,
           ...(chosen ? { provider: chosen as 'gemini' | 'openai' | 'fake' } : {}),
@@ -185,15 +191,38 @@ function TechPackDialog({ onClose }: { onClose: () => void }) {
               }))}
             />
           </div>
-          <label className="flex items-center gap-2 text-[13px]">
-            <input
-              type="checkbox"
-              checked={modelImages}
-              onChange={(e) => setModelImages(e.target.checked)}
-            />
-            Include mannequin and model images (2 more AI images)
-          </label>
-          {modelImages ? (
+          <div className="flex flex-col gap-1 text-[13px]">
+            <span className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
+              Look page
+            </span>
+            <div className="flex flex-wrap gap-1" role="radiogroup" aria-label="Look page">
+              {(
+                [
+                  ['model', 'On a model'],
+                  ['mannequin', 'On a mannequin'],
+                  ['both', 'Both'],
+                  ['none', 'No look'],
+                ] as const
+              ).map(([v, label]) => (
+                <button
+                  key={v}
+                  type="button"
+                  role="radio"
+                  aria-checked={images === v}
+                  onClick={() => setImages(v)}
+                  className={cn('rounded-md border px-2 py-1', choice(images === v))}
+                  data-testid={`techpack-images-${v}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <span className="text-[11px] text-muted-foreground">
+              Drawn by AI from the latest committed patterns, trims and colours —{' '}
+              {images === 'both' ? '2 images' : images === 'none' ? 'no image' : '1 image'}.
+            </span>
+          </div>
+          {images !== 'none' ? (
             <div className="grid grid-cols-2 gap-2" data-testid="presentation-presets">
               <Preset
                 label="Model"
@@ -307,7 +336,7 @@ function Preset({
   );
 }
 
-const STANDARD_SYSTEMS: Exclude<SizeSystem, 'custom'>[] = ['intl', 'uk', 'us', 'eu'];
+const STANDARD_SYSTEMS: Exclude<SizeSystem, 'custom'>[] = ['intl', 'uk', 'us', 'eu', 'in'];
 
 /**
  * Size chart of the tech pack (ADR-067): the standard (or an organization chart), the base size —

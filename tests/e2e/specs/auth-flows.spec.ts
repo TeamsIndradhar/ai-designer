@@ -35,7 +35,7 @@ test('sign up → confirm email → sign in → sign out (AC1)', async ({ page }
   await page.getByLabel('Password', { exact: true }).fill(E2E_PASSWORD);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await createOrganizationInOnboarding(page);
-  await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Home dashboard' })).toBeVisible();
   const cookie = (await page.context().cookies()).find((c) => c.name === '__Host-aid_session');
   expect(cookie).toMatchObject({ httpOnly: true, secure: true, sameSite: 'Lax' });
 

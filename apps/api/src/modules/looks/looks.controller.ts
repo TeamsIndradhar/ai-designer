@@ -1,11 +1,13 @@
 import {
+  aiActivitySchema,
   createLookRequestSchema,
   designParamsSchema,
   lookListResponseSchema,
   lookParamsSchema,
   lookSchema,
+  updateLookRequestSchema,
 } from '@ai-designer/contracts';
-import { Body, Controller, Get, Param, Post, Req } from '@nestjs/common';
+import { Body, Controller, HttpCode, Get, Param, Patch, Post, Req } from '@nestjs/common';
 import type { Request } from 'express';
 import type { z } from 'zod';
 
@@ -71,6 +73,34 @@ export class DesignLooksController {
 export class LooksController {
   constructor(private readonly looks: LooksService) {}
 
+  @Get('activity')
+  @RequirePermission('design.view', { resource: LOOK })
+  @Endpoint({
+    summary:
+      'What the AI is doing for this look preview: progress and every call (prompt, pictures, answer)',
+    tags: ['ai-studio'],
+    params: lookParamsSchema,
+    response: aiActivitySchema,
+    errors: ['NOT_FOUND', 'PERMISSION_DENIED'],
+  })
+  activity(@Req() req: Request, @Param('lookId') lookId: string) {
+    return this.looks.activity(authzContext(req), lookId);
+  }
+
+  @Post('stop')
+  @HttpCode(200)
+  @RequirePermission('design.generate', { resource: LOOK })
+  @Endpoint({
+    summary: 'Stop the AI working on this look preview',
+    tags: ['ai-studio'],
+    params: lookParamsSchema,
+    response: lookSchema,
+    errors: ['NOT_FOUND', 'PERMISSION_DENIED', 'INVALID_STATE_TRANSITION'],
+  })
+  stop(@Req() req: Request, @Param('lookId') lookId: string) {
+    return this.looks.stop(authzContext(req), lookId);
+  }
+
   @Get()
   @RequirePermission('design.view', { resource: LOOK })
   @Endpoint({
@@ -82,5 +112,23 @@ export class LooksController {
   })
   get(@Req() req: Request, @Param('lookId') lookId: string) {
     return this.looks.get(authzContext(req), lookId);
+  }
+
+  @Patch()
+  @RequirePermission('design.edit', { resource: LOOK })
+  @Endpoint({
+    summary: 'Use this look in the tech pack (the design’s other looks stop being used)',
+    tags: ['ai-studio'],
+    params: lookParamsSchema,
+    body: updateLookRequestSchema,
+    response: lookSchema,
+    errors: ['NOT_FOUND', 'PERMISSION_DENIED', 'INVALID_STATE_TRANSITION'],
+  })
+  update(
+    @Req() req: Request,
+    @Param('lookId') lookId: string,
+    @Body() _body: z.output<typeof updateLookRequestSchema>,
+  ) {
+    return this.looks.useInTechPack(authzContext(req), lookId);
   }
 }

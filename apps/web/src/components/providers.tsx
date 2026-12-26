@@ -2,6 +2,7 @@
 
 import type { ReactNode } from 'react';
 
+import { ServerStatusBanner } from '@/components/server-status-banner';
 import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { SessionProvider } from '@/features/auth/session-provider';
@@ -20,6 +21,7 @@ export function Providers({ children }: { children: ReactNode }) {
             <TooltipProvider>
               <StepUpProvider>{children}</StepUpProvider>
               <Toaster />
+              <ServerStatusBanner />
             </TooltipProvider>
           </ShortcutsProvider>
         </SessionProvider>

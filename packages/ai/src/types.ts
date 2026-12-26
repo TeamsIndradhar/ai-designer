@@ -28,8 +28,12 @@ export type AiTask =
   | 'image_line_sketch'
   /** A suggested garment drawn in the uploaded fabric (ADR-066). */
   | 'image_fabric_design'
+  /** The garment of a prompt as a photo-like picture, or a changed version of it (ADR-129). */
+  | 'image_prompt_design'
   /** Fabric reading and garment suggestions (ADR-066). */
-  | 'fabric_suggest';
+  | 'fabric_suggest'
+  /** Sketch markups on pattern pieces → changed pieces (ADR-082). */
+  | 'pattern_edit';
 
 export interface AiImageInput {
   /** image/png · image/jpeg · image/webp */
@@ -50,6 +54,8 @@ export interface StructuredRequest<T> {
   /** Example or description of the JSON shape, included in the prompt. */
   shapeHint: string;
   temperature?: number;
+  /** Stops the call (Stop button, ADR-088); the adapter throws `cancelled`. */
+  signal?: AbortSignal;
 }
 
 export type ImageAspect = 'portrait' | 'square' | 'landscape';
@@ -60,6 +66,8 @@ export interface ImageRequest {
   /** Reference images (design, fabrics); used when the model supports image editing/conditioning. */
   referenceImages: readonly AiImageInput[];
   aspect: ImageAspect;
+  /** Stops the call (Stop button, ADR-088); the adapter throws `cancelled`. */
+  signal?: AbortSignal;
 }
 
 export interface AiUsage {
@@ -108,7 +116,11 @@ export type AiErrorKind =
   /** Quota or billing limit of the account — another model of the same provider will not help. */
   | 'quota'
   /** The model id is unknown, retired or not enabled for this key/API version. */
-  | 'model_unavailable';
+  | 'model_unavailable'
+  /** The model did not answer within the time limit (ADR-088): try another model, never wait again. */
+  | 'timeout'
+  /** The designer stopped the run (ADR-088). */
+  | 'cancelled';
 
 /** Failures with a kind the caller can act on; messages never contain credentials. */
 export class AiProviderError extends Error {

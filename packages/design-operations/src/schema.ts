@@ -11,6 +11,10 @@ import {
   unitSchema,
   componentShapeSchema,
   patternPieceSchema,
+  markupsSchema,
+  trimsSchema,
+  materialChoiceSchema,
+  materialsSchema,
   patternSpecSchema,
 } from '@ai-designer/garment-model';
 import { z } from 'zod';
@@ -109,6 +113,25 @@ export const setPatternDraftSchema = z.object({
     .string()
     .regex(/^[a-z][a-z0-9_]{0,63}$/)
     .optional(),
+});
+
+/** Sketch markups on the pattern (ADR-082): the whole list, replaced (they never change pieces). */
+export const setMarkupsSchema = z.object({
+  type: z.literal('set_markups'),
+  markups: markupsSchema,
+});
+
+/** Trims on the pieces (ADR-083): the whole list, replaced. */
+export const setTrimsSchema = z.object({
+  type: z.literal('set_trims'),
+  trims: trimsSchema,
+});
+
+/** Materials and what the look uses (R5, ADR-097): the whole section, replaced. */
+export const setMaterialsSchema = z.object({
+  type: z.literal('set_materials'),
+  materials: materialsSchema,
+  materialChoice: materialChoiceSchema.nullable().optional(),
 });
 
 /** Replaces the editable reconstruction shapes of a component (ADR-057). */
@@ -226,6 +249,9 @@ const singleClientOperations = [
   renameComponentSchema,
   replacePatternPiecesSchema,
   setPatternDraftSchema,
+  setMarkupsSchema,
+  setTrimsSchema,
+  setMaterialsSchema,
   setComponentShapesSchema,
   attachArtifactSchema,
   replaceArtifactSchema,
@@ -304,8 +330,16 @@ export const sourceRefSchema = z.object({
   entityId: uuidLike,
 });
 
+/** What the editor calls the change and its undo group — kept so undo survives a reload (R2). */
+export const clientMetaSchema = z.object({
+  label: z.string().trim().max(200).optional(),
+  groupId: z.string().max(80).nullable().optional(),
+});
+export type ClientMeta = z.infer<typeof clientMetaSchema>;
+
 export const operationEnvelopeSchema = z.object({
   operation: clientOperationSchema,
+  meta: clientMetaSchema.optional(),
   preservationConstraints: z.array(preservationConstraintSchema).max(50).default([]),
   sourceRefs: z.array(sourceRefSchema).max(50).default([]),
   executionPolicy: executionPolicySchema.default({

@@ -27,6 +27,7 @@ async function openEditor(page: Page) {
   await submitSignIn(page, email);
   const orgName = await createOrganizationInOnboarding(page);
   await page.getByRole('link', { name: 'Projects' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
   await page.getByRole('button', { name: 'New project' }).first().click();
   await page.getByRole('dialog', { name: 'New project' }).getByLabel('Name').fill('Lace');
   await page.getByRole('button', { name: 'Create project' }).click();

@@ -1,4 +1,5 @@
 import {
+  aiActivitySchema,
   createTechPackRequestSchema,
   designParamsSchema,
   techPackListResponseSchema,
@@ -6,7 +7,7 @@ import {
   techPackSchema,
   techPackSummarySchema,
 } from '@ai-designer/contracts';
-import { Body, Controller, Get, Param, Post, Req } from '@nestjs/common';
+import { Body, Controller, HttpCode, Get, Param, Post, Req } from '@nestjs/common';
 import type { Request } from 'express';
 import type { z } from 'zod';
 
@@ -71,6 +72,34 @@ export class DesignTechPacksController {
 @Controller('orgs/:orgId/techpacks/:techPackId')
 export class TechPacksController {
   constructor(private readonly techPacks: TechPacksService) {}
+
+  @Get('activity')
+  @RequirePermission('design.view', { resource: TECH_PACK })
+  @Endpoint({
+    summary:
+      'What the AI is doing for this tech pack: progress and every call (prompt, pictures, answer)',
+    tags: ['ai-studio'],
+    params: techPackParamsSchema,
+    response: aiActivitySchema,
+    errors: ['NOT_FOUND', 'PERMISSION_DENIED'],
+  })
+  activity(@Req() req: Request, @Param('techPackId') techPackId: string) {
+    return this.techPacks.activity(authzContext(req), techPackId);
+  }
+
+  @Post('stop')
+  @HttpCode(200)
+  @RequirePermission('design.generate', { resource: TECH_PACK })
+  @Endpoint({
+    summary: 'Stop the AI working on this tech pack',
+    tags: ['ai-studio'],
+    params: techPackParamsSchema,
+    response: techPackSchema,
+    errors: ['NOT_FOUND', 'PERMISSION_DENIED', 'INVALID_STATE_TRANSITION'],
+  })
+  stop(@Req() req: Request, @Param('techPackId') techPackId: string) {
+    return this.techPacks.stop(authzContext(req), techPackId);
+  }
 
   @Get()
   @RequirePermission('design.view', { resource: TECH_PACK })

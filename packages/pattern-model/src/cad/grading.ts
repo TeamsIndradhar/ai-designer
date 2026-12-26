@@ -1,4 +1,4 @@
-import type { PatternPiece, PatternSpec } from '@ai-designer/garment-model';
+import type { PatternPiece, PatternSpec, Trim } from '@ai-designer/garment-model';
 
 import { draftPattern } from '../blocks/draft-pattern.js';
 import { specForSize } from '../blocks/sizes.js';
@@ -164,6 +164,40 @@ export function gradePiece(piece: Piece, from: PatternSpec, to: PatternSpec): Pi
       ? { markings: piece.markings.map((mk) => ({ ...mk, points: mk.points.map(m) })) }
       : {}),
   };
+}
+
+/**
+ * A whole design moved to another size (ADR-085, per-size bill of materials): every piece graded
+ * (hand edits kept) and the trims with them — seam trims follow their seam by themselves, drawn
+ * trims move the way their piece does.
+ */
+export function gradeDesign(
+  pieces: readonly Piece[],
+  trims: readonly Trim[] | undefined,
+  from: PatternSpec,
+  to: PatternSpec,
+): { pieces: Piece[]; trims: Trim[] } {
+  const graded = pieces.map((p) => gradePiece(p, from, to));
+  const out: Trim[] = [];
+  for (const t of trims ?? []) {
+    const piece = pieces.find((p) => p.pieceId === t.pieceId);
+    const tpl = piece ? gradeTemplate(piece) : null;
+    const base = tpl ? draftedByTemplate(from).get(tpl) : undefined;
+    const target = tpl ? draftedByTemplate(to).get(tpl) : undefined;
+    if (t.edge || !base || !target) {
+      out.push(t);
+      continue;
+    }
+    const f = gradeField(base, target);
+    out.push({
+      ...t,
+      points: t.points.map((q) => {
+        const r = f(q);
+        return { x: r2(r.x), y: r2(r.y) };
+      }),
+    });
+  }
+  return { pieces: graded, trims: out };
 }
 
 /** Only measurements changed (size, body, ease, allowances) — not the garment or its style. */

@@ -3,8 +3,12 @@ import {
   aiSettingsSchema,
   aiStatusSchema,
   analysisSchema,
+  type ChangePromptDesignRequest,
+  changePromptDesignRequestSchema,
   type ChooseFabricSuggestionRequest,
   chooseFabricSuggestionRequestSchema,
+  type ChooseSketchDesignRequest,
+  chooseSketchDesignRequestSchema,
   type CreateAnalysisRequest,
   createAnalysisRequestSchema,
   type CreateDesignFromAnalysisRequest,
@@ -102,6 +106,31 @@ export const studioApi = {
       schema: analysisSchema,
       idempotencyKey,
     }),
+  /** From a prompt (ADR-129): one more prompt changes the picture. */
+  changePromptDesign: (
+    orgId: string,
+    analysisId: string,
+    body: ChangePromptDesignRequest,
+    idempotencyKey: string,
+  ) =>
+    apiRequest(`${org(orgId)}/analyses/${encodeURIComponent(analysisId)}/prompt-change`, {
+      method: 'POST',
+      body: changePromptDesignRequestSchema.parse(body),
+      schema: analysisSchema,
+      idempotencyKey,
+    }),
+  chooseSketchDesign: (
+    orgId: string,
+    analysisId: string,
+    body: ChooseSketchDesignRequest,
+    idempotencyKey: string,
+  ) =>
+    apiRequest(`${org(orgId)}/analyses/${encodeURIComponent(analysisId)}/design-choice`, {
+      method: 'POST',
+      body: chooseSketchDesignRequestSchema.parse(body),
+      schema: analysisSchema,
+      idempotencyKey,
+    }),
   createBlockDesign: (
     orgId: string,
     projectId: string,
@@ -144,6 +173,13 @@ export const studioApi = {
       body: createLookRequestSchema.parse(body),
       schema: lookSchema,
       idempotencyKey,
+    }),
+  /** Use a finished look in the tech pack (R5). */
+  useLookInTechPack: (orgId: string, lookId: string) =>
+    apiRequest(`${org(orgId)}/looks/${encodeURIComponent(lookId)}`, {
+      method: 'PATCH',
+      body: { usedInTechPack: true },
+      schema: lookSchema,
     }),
   looks: (orgId: string, designId: string, signal?: AbortSignal) =>
     apiRequest(`${org(orgId)}/designs/${encodeURIComponent(designId)}/looks`, {

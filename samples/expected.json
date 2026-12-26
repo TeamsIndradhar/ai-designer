@@ -1,0 +1,3585 @@
+{
+  "version": 1,
+  "reviewed": "2026-12-12",
+  "note": "Expected readings for the G1 evaluation (docs/plan/14-designer-garments.md). Garment families use the target vocabulary; features use the feature list in packages/design-ai/src/sketch-eval.ts.",
+  "samples": [
+    {
+      "id": "women-sketch/1x",
+      "file": "women-sketch/women (1)",
+      "tier": "D",
+      "view": "fig",
+      "description": "one-shoulder draped mini, flared cape sleeve, long asymmetric drape panel; colour inset",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "mini"
+        }
+      ],
+      "features": ["one_shoulder", "asymmetric", "drape", "cape_sleeve", "high_low"],
+      "designs": 1
+    },
+    {
+      "id": "women-sketch/1",
+      "file": "women-sketch/women (1).jpg",
+      "tier": "S",
+      "view": "fig",
+      "description": "sheet of 12 minis: corset, ruched, halter, asymmetric ruffles, bell sleeves",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "mini"
+        }
+      ],
+      "features": ["corset", "ruching", "halter", "cascade_ruffle", "bell_sleeve", "off_shoulder"],
+      "designs": 12
+    },
+    {
+      "id": "women-sketch/2",
+      "file": "women-sketch/women (2).jpg",
+      "tier": "C",
+      "view": "fig",
+      "description": "deep V gown, crossed draped bodice, empire, draped overlay, train",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "gown"
+        }
+      ],
+      "features": ["v_neck", "drape", "empire", "overskirt", "train", "sleeveless"],
+      "designs": 1
+    },
+    {
+      "id": "women-sketch/3",
+      "file": "women-sketch/women (3).jpg",
+      "tier": "S",
+      "view": "fig",
+      "description": "sheet of 16 day dresses (A-line, wrap, tiered, high-low) — mostly B",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "day dress"
+        }
+      ],
+      "features": ["a_line", "wrap", "tiered", "high_low", "puff_sleeve"],
+      "designs": 16
+    },
+    {
+      "id": "women-sketch/4",
+      "file": "women-sketch/women (4).jpg",
+      "tier": "D",
+      "view": "fig",
+      "description": "strapless draped mini + open overskirt with train",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "mini"
+        },
+        {
+          "family": "skirt",
+          "name": "overskirt"
+        }
+      ],
+      "features": ["strapless", "drape", "overskirt", "train", "asymmetric"],
+      "designs": 1
+    },
+    {
+      "id": "women-sketch/5",
+      "file": "women-sketch/women (5).jpg",
+      "tier": "B",
+      "view": "fig",
+      "description": "star-point bustier, peplum, mermaid skirt",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "gown"
+        }
+      ],
+      "features": ["strapless", "corset", "peplum", "mermaid", "sculptural"],
+      "designs": 1
+    },
+    {
+      "id": "women-sketch/6",
+      "file": "women-sketch/women (6).jpg",
+      "tier": "D",
+      "view": "fig",
+      "description": "off-shoulder sculptural ruffle collar, mermaid with huge ruffles",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "gown"
+        }
+      ],
+      "features": ["off_shoulder", "sculptural", "mermaid", "cascade_ruffle", "train"],
+      "designs": 1
+    },
+    {
+      "id": "women-sketch/7",
+      "file": "women-sketch/women (7).jpg",
+      "tier": "C",
+      "view": "fig",
+      "description": "one-shoulder fitted bodice, asymmetric cascade layered ball skirt, high-low",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "gown"
+        }
+      ],
+      "features": [
+        "one_shoulder",
+        "ball_gown",
+        "cascade_ruffle",
+        "high_low",
+        "asymmetric",
+        "drape"
+      ],
+      "designs": 1
+    },
+    {
+      "id": "women-sketch/8",
+      "file": "women-sketch/women (8).jpg",
+      "tier": "B",
+      "view": "form",
+      "description": "halter with bow, corset front with buttons, two-tier ruffle skirt",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "mini"
+        }
+      ],
+      "features": ["halter", "bow", "corset", "tiered", "ruffles"],
+      "designs": 1
+    },
+    {
+      "id": "women-sketch/9",
+      "file": "women-sketch/women (9).jpg",
+      "tier": "C",
+      "view": "form",
+      "description": "strapless with bow, sash, asymmetric high-low ruffles",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "mini"
+        }
+      ],
+      "features": ["strapless", "bow", "belt", "high_low", "cascade_ruffle", "asymmetric"],
+      "designs": 1
+    },
+    {
+      "id": "women-sketch/10",
+      "file": "women-sketch/women (10).jpg",
+      "tier": "C",
+      "view": "fig",
+      "description": "sweetheart corset gown with sheer long cape sleeves / overlay",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "gown"
+        }
+      ],
+      "features": [
+        "sweetheart",
+        "corset",
+        "sheer_sleeve",
+        "cape_sleeve",
+        "ball_gown",
+        "embroidery"
+      ],
+      "designs": 1
+    },
+    {
+      "id": "women-sketch/11",
+      "file": "women-sketch/women (11).jpg",
+      "tier": "S",
+      "view": "form/flat",
+      "description": "off-shoulder top + ruffle skirt, corset dress, jeans",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "top"
+        },
+        {
+          "family": "skirt"
+        },
+        {
+          "family": "dress"
+        },
+        {
+          "family": "trousers",
+          "name": "jeans"
+        }
+      ],
+      "features": ["off_shoulder", "ruffles", "corset", "tiered", "bow"],
+      "designs": 4
+    },
+    {
+      "id": "women-sketch/12",
+      "file": "women-sketch/women (12).jpg",
+      "tier": "D",
+      "view": "fig",
+      "description": "strapless mini, draped hip sash, 3D flower",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "mini"
+        }
+      ],
+      "features": ["strapless", "drape", "sculptural", "asymmetric"],
+      "designs": 1
+    },
+    {
+      "id": "women-sketch/13",
+      "file": "women-sketch/women (13).jpg",
+      "tier": "C",
+      "view": "fig",
+      "description": "halter keyhole lace insert, ruched knot, mermaid with train",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "gown"
+        }
+      ],
+      "features": ["halter", "cutout", "ruching", "mermaid", "train"],
+      "designs": 1
+    },
+    {
+      "id": "women-sketch/14",
+      "file": "women-sketch/women (14).jpg",
+      "tier": "B",
+      "view": "fig",
+      "description": "same design as 5",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "gown"
+        }
+      ],
+      "features": ["strapless", "corset", "peplum", "mermaid", "sculptural"],
+      "designs": 1
+    },
+    {
+      "id": "women-sketch/15",
+      "file": "women-sketch/women (15).jpg",
+      "tier": "C",
+      "view": "flat",
+      "description": "halter plunge, corset waist, draped mermaid skirt",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "gown"
+        }
+      ],
+      "features": ["halter", "v_neck", "corset", "drape", "mermaid"],
+      "designs": 1
+    },
+    {
+      "id": "women-sketch/16",
+      "file": "women-sketch/women (16).jpg",
+      "tier": "C",
+      "view": "form",
+      "description": "square-neck corset bodice, draped overskirt, ball gown",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "gown"
+        }
+      ],
+      "features": ["square_neck", "corset", "overskirt", "drape", "ball_gown", "embroidery"],
+      "designs": 1
+    },
+    {
+      "id": "women-sketch/17",
+      "file": "women-sketch/women (17).jpg",
+      "tier": "C",
+      "view": "fig",
+      "description": "asymmetric neckline column, high slit, giant back bow",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "gown"
+        }
+      ],
+      "features": ["one_shoulder", "asymmetric", "slit", "bow", "sculptural", "mermaid"],
+      "designs": 1
+    },
+    {
+      "id": "women-sketch/18",
+      "file": "women-sketch/women (18).jpg",
+      "tier": "C",
+      "view": "fig",
+      "description": "belted blazer + flare trousers + cape panel; colour inset",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "jacket",
+          "name": "blazer"
+        },
+        {
+          "family": "trousers"
+        },
+        {
+          "family": "cape"
+        }
+      ],
+      "features": ["notched_lapel", "belt", "flare_leg", "cape", "long_sleeve"],
+      "designs": 1
+    },
+    {
+      "id": "women-sketch/19",
+      "file": "women-sketch/women (19).jpg",
+      "tier": "D",
+      "view": "form",
+      "description": "off-shoulder fold collar, ruched mermaid",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "gown"
+        }
+      ],
+      "features": ["off_shoulder", "ruching", "drape", "mermaid"],
+      "designs": 1
+    },
+    {
+      "id": "women-sketch/20",
+      "file": "women-sketch/women (20).jpg",
+      "tier": "B",
+      "view": "fig",
+      "description": "halter V-neck A-line gown",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "gown"
+        }
+      ],
+      "features": ["halter", "v_neck", "a_line", "sleeveless"],
+      "designs": 1
+    },
+    {
+      "id": "women-sketch/21",
+      "file": "women-sketch/women (21).jpg",
+      "tier": "C",
+      "view": "form",
+      "description": "off-shoulder cape sleeves, corset, ball gown with overlay",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "gown"
+        }
+      ],
+      "features": ["off_shoulder", "cape_sleeve", "corset", "ball_gown", "overskirt"],
+      "designs": 1
+    },
+    {
+      "id": "women-sketch/22",
+      "file": "women-sketch/women (22).jpg",
+      "tier": "B",
+      "view": "form",
+      "description": "sweetheart corset with straps, layered tulle ball gown",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "gown"
+        }
+      ],
+      "features": ["sweetheart", "corset", "ball_gown", "tiered", "embroidery"],
+      "designs": 1
+    },
+    {
+      "id": "women-sketch/23",
+      "file": "women-sketch/women (23).jpg",
+      "tier": "C",
+      "view": "form",
+      "description": "long coat dress, lapels, asymmetric front",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "coat",
+          "name": "coat dress"
+        }
+      ],
+      "features": ["notched_lapel", "asymmetric", "long_sleeve", "embroidery", "train"],
+      "designs": 1
+    },
+    {
+      "id": "women-sketch/24",
+      "file": "women-sketch/women (24).jpg",
+      "tier": "C",
+      "view": "form",
+      "description": "plunge draped bodice, mermaid",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "gown"
+        }
+      ],
+      "features": ["v_neck", "drape", "mermaid", "sleeveless"],
+      "designs": 1
+    },
+    {
+      "id": "women-sketch/25",
+      "file": "women-sketch/women (25).jpg",
+      "tier": "D",
+      "view": "fig",
+      "description": "one-shoulder draped gown, organza ruffle cascades",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "gown"
+        }
+      ],
+      "features": ["one_shoulder", "drape", "cascade_ruffle", "mermaid", "embroidery"],
+      "designs": 1
+    },
+    {
+      "id": "women-sketch/26",
+      "file": "women-sketch/women (26).jpg",
+      "tier": "B",
+      "view": "fig",
+      "description": "off-shoulder asymmetric collar, long sleeves, sheath mini",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "mini"
+        }
+      ],
+      "features": ["off_shoulder", "asymmetric", "long_sleeve", "shirt_collar"],
+      "designs": 1
+    },
+    {
+      "id": "women-sketch/27",
+      "file": "women-sketch/women (27).jpg",
+      "tier": "B",
+      "view": "fig",
+      "description": "asymmetric strapless column with train",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "gown"
+        }
+      ],
+      "features": ["strapless", "asymmetric", "train"],
+      "designs": 1
+    },
+    {
+      "id": "women-sketch/28",
+      "file": "women-sketch/women (28).jpg",
+      "tier": "B",
+      "view": "form",
+      "description": "strapless ball gown + giant bow (trim)",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "gown"
+        }
+      ],
+      "features": ["strapless", "ball_gown", "bow", "sculptural"],
+      "designs": 1
+    },
+    {
+      "id": "women-sketch/29",
+      "file": "women-sketch/women (29).jpg",
+      "tier": "C",
+      "view": "form",
+      "description": "high neck, cut-out, sheer puff sleeves, high-low layers; front + back view",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "gown"
+        }
+      ],
+      "features": [
+        "high_neck",
+        "cutout",
+        "sheer_sleeve",
+        "puff_sleeve",
+        "high_low",
+        "belt",
+        "cascade_ruffle"
+      ],
+      "designs": 1
+    },
+    {
+      "id": "women-sketch/30",
+      "file": "women-sketch/women (30).jpg",
+      "tier": "B",
+      "view": "fig",
+      "description": "back view: lace-up back, mermaid with bow",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "gown"
+        }
+      ],
+      "features": ["lace_up", "mermaid", "bow"],
+      "designs": 1
+    },
+    {
+      "id": "women-sketch/31",
+      "file": "women-sketch/women (31).jpg",
+      "tier": "C",
+      "view": "form",
+      "description": "strapless corset bodice, draped hip sash with train",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "gown"
+        }
+      ],
+      "features": ["strapless", "corset", "drape", "train", "overskirt"],
+      "designs": 1
+    },
+    {
+      "id": "women-sketch/32",
+      "file": "women-sketch/women (32).jpg",
+      "tier": "C",
+      "view": "flat",
+      "description": "halter, lace insert, ruched mermaid with train",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "gown"
+        }
+      ],
+      "features": ["halter", "cutout", "ruching", "mermaid", "train"],
+      "designs": 1
+    },
+    {
+      "id": "women-sketch/33",
+      "file": "women-sketch/women (33).jpg",
+      "tier": "C",
+      "view": "form",
+      "description": "one-shoulder draped bodice, hip sash, mermaid",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "gown"
+        }
+      ],
+      "features": ["one_shoulder", "drape", "mermaid", "embroidery"],
+      "designs": 1
+    },
+    {
+      "id": "women-sketch/34",
+      "file": "women-sketch/women (34).jpg",
+      "tier": "I",
+      "view": "fig",
+      "description": "saree with blouse",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "choli"
+        },
+        {
+          "family": "saree"
+        }
+      ],
+      "features": ["drape", "embroidery"],
+      "designs": 1
+    },
+    {
+      "id": "women-sketch/35",
+      "file": "women-sketch/women (35).jpg",
+      "tier": "S",
+      "view": "flat",
+      "description": "sheet of 6 ball gowns",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "gown"
+        }
+      ],
+      "features": ["ball_gown", "off_shoulder", "corset", "tiered", "overskirt"],
+      "designs": 6
+    },
+    {
+      "id": "women-sketch/36",
+      "file": "women-sketch/women (36).jpg",
+      "tier": "D",
+      "view": "form",
+      "description": "strapless bow-shoulder ruched mermaid with cascade",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "gown"
+        }
+      ],
+      "features": ["strapless", "bow", "ruching", "mermaid", "cascade_ruffle"],
+      "designs": 1
+    },
+    {
+      "id": "women-sketch/37",
+      "file": "women-sketch/women (37).jpg",
+      "tier": "C",
+      "view": "fig",
+      "description": "square neck shirred bodice, bishop sleeves, asymmetric ruffle skirt",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "mini"
+        }
+      ],
+      "features": ["square_neck", "smocking", "bishop_sleeve", "cascade_ruffle", "asymmetric"],
+      "designs": 1
+    },
+    {
+      "id": "women-sketch/38",
+      "file": "women-sketch/women (38).jpg",
+      "tier": "C",
+      "view": "fig",
+      "description": "sweetheart strapless, layered cascade ruffle ball gown",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "gown"
+        }
+      ],
+      "features": ["sweetheart", "strapless", "cascade_ruffle", "tiered", "ball_gown"],
+      "designs": 1
+    },
+    {
+      "id": "women-sketch/39",
+      "file": "women-sketch/women (39).jpg",
+      "tier": "B",
+      "view": "fig",
+      "description": "off-shoulder fold, V-point waist, ball gown",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "gown"
+        }
+      ],
+      "features": ["off_shoulder", "v_waist", "ball_gown"],
+      "designs": 1
+    },
+    {
+      "id": "women-sketch/40",
+      "file": "women-sketch/women (40).jpg",
+      "tier": "D",
+      "view": "fig",
+      "description": "sculptural petal collar, mermaid",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "gown"
+        }
+      ],
+      "features": ["sculptural", "sweetheart", "mermaid"],
+      "designs": 1
+    },
+    {
+      "id": "women-sketch/41",
+      "file": "women-sketch/women (41).jpg",
+      "tier": "C",
+      "view": "fig",
+      "description": "one-shoulder draped column, slit, cascade; back view",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "gown"
+        }
+      ],
+      "features": ["one_shoulder", "drape", "slit", "cascade_ruffle"],
+      "designs": 1
+    },
+    {
+      "id": "women-sketch/42",
+      "file": "women-sketch/women (42).jpg",
+      "tier": "B",
+      "view": "form",
+      "description": "sweetheart corset ball gown, high lace neck",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "gown"
+        }
+      ],
+      "features": ["sweetheart", "corset", "high_neck", "ball_gown", "embroidery"],
+      "designs": 1
+    },
+    {
+      "id": "women-sketch/43",
+      "file": "women-sketch/women (43).jpg",
+      "tier": "A",
+      "view": "fig",
+      "description": "square neck, long puff sleeves with cuffs, ball gown",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "gown"
+        }
+      ],
+      "features": ["square_neck", "puff_sleeve", "long_sleeve", "ball_gown"],
+      "designs": 1
+    },
+    {
+      "id": "women-sketch/44",
+      "file": "women-sketch/women (44).jpg",
+      "tier": "B",
+      "view": "fig",
+      "description": "sweetheart, puff sleeves, ball gown",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "gown"
+        }
+      ],
+      "features": ["sweetheart", "puff_sleeve", "ball_gown"],
+      "designs": 1
+    },
+    {
+      "id": "women-sketch/45",
+      "file": "women-sketch/women (45).jpg",
+      "tier": "C",
+      "view": "form",
+      "description": "V-neck sheath with cascading overskirt",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "gown"
+        }
+      ],
+      "features": ["v_neck", "sleeveless", "overskirt", "cascade_ruffle", "embroidery"],
+      "designs": 1
+    },
+    {
+      "id": "women-sketch/46",
+      "file": "women-sketch/women (46).jpg",
+      "tier": "D",
+      "view": "form",
+      "description": "sculptural petal gown",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "gown"
+        }
+      ],
+      "features": ["sculptural", "strapless", "ball_gown"],
+      "designs": 1
+    },
+    {
+      "id": "women-sketch/47",
+      "file": "women-sketch/women (47).jpg",
+      "tier": "A",
+      "view": "flat",
+      "description": "square neck puff sleeve A-line maxi",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "maxi"
+        }
+      ],
+      "features": ["square_neck", "puff_sleeve", "a_line"],
+      "designs": 1
+    },
+    {
+      "id": "women-sketch/48",
+      "file": "women-sketch/women (48).jpg",
+      "tier": "D",
+      "view": "fig",
+      "description": "sculptural rosette mermaid",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "gown"
+        }
+      ],
+      "features": ["sculptural", "mermaid"],
+      "designs": 1
+    },
+    {
+      "id": "women-sketch/49",
+      "file": "women-sketch/women (49).jpg",
+      "tier": "B",
+      "view": "fig",
+      "description": "high neck cut-out, cap sleeves, mermaid",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "gown"
+        }
+      ],
+      "features": ["high_neck", "cutout", "mermaid"],
+      "designs": 1
+    },
+    {
+      "id": "women-sketch/50",
+      "file": "women-sketch/women (50).jpg",
+      "tier": "B",
+      "view": "fig",
+      "description": "off-shoulder ball gown",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "gown"
+        }
+      ],
+      "features": ["off_shoulder", "ball_gown"],
+      "designs": 1
+    },
+    {
+      "id": "women-sketch/51",
+      "file": "women-sketch/women (51).jpg",
+      "tier": "C",
+      "view": "fig",
+      "description": "strapless asymmetric draped column (D if ruching is kept)",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "gown"
+        }
+      ],
+      "features": ["strapless", "asymmetric", "drape", "ruching"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/1",
+      "file": "women-outfit/women (1).jpg",
+      "tier": "I",
+      "view": "form",
+      "description": "choli + tiered lehenga + long jacket/cape",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "choli"
+        },
+        {
+          "family": "lehenga"
+        },
+        {
+          "family": "cape"
+        }
+      ],
+      "features": ["kali_panels", "tiered", "bell_sleeve", "embroidery"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/2",
+      "file": "women-outfit/women (2).jpg",
+      "tier": "I",
+      "view": "photo",
+      "description": "kurta + sharara/lehenga + dupatta",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "kurta"
+        },
+        {
+          "family": "lehenga"
+        },
+        {
+          "family": "dupatta"
+        }
+      ],
+      "features": ["dupatta", "embroidery", "long_sleeve"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/3",
+      "file": "women-outfit/women (3).jpg",
+      "tier": "C",
+      "view": "form",
+      "description": "off-shoulder ruffle corset bodice, asymmetric cascade skirt",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "gown"
+        }
+      ],
+      "features": ["off_shoulder", "ruffles", "corset", "cascade_ruffle", "asymmetric", "bow"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/4",
+      "file": "women-outfit/women (4).jpg",
+      "tier": "D",
+      "view": "form",
+      "description": "sculptural butterfly mini",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "mini"
+        }
+      ],
+      "features": ["sculptural", "strapless"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/5",
+      "file": "women-outfit/women (5).jpg",
+      "tier": "A",
+      "view": "lay",
+      "description": "tie-neck blouse + tiered skirt",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "blouse"
+        },
+        {
+          "family": "skirt"
+        }
+      ],
+      "features": ["high_neck", "bishop_sleeve", "tiered"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/6",
+      "file": "women-outfit/women (6).jpg",
+      "tier": "A",
+      "view": "photo",
+      "description": "peasant dress + corset belt",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "midi"
+        }
+      ],
+      "features": ["square_neck", "long_sleeve", "belt", "corset"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/7",
+      "file": "women-outfit/women (7).jpg",
+      "tier": "C",
+      "view": "lay",
+      "description": "halter tie-neck draped gown, cascade ruffle",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "gown"
+        }
+      ],
+      "features": ["halter", "drape", "cascade_ruffle", "bow"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/8",
+      "file": "women-outfit/women (8).jpg",
+      "tier": "D",
+      "view": "flat",
+      "description": "cowl cami, ruched, asymmetric hem midi",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "midi"
+        }
+      ],
+      "features": ["cowl", "ruching", "asymmetric", "high_low"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/9",
+      "file": "women-outfit/women (9).jpg",
+      "tier": "I",
+      "view": "form",
+      "description": "choli + lehenga + dupatta",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "choli"
+        },
+        {
+          "family": "lehenga"
+        },
+        {
+          "family": "dupatta"
+        }
+      ],
+      "features": ["sweetheart", "kali_panels", "dupatta", "embroidery"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/10",
+      "file": "women-outfit/women (10).jpg",
+      "tier": "I",
+      "view": "photo",
+      "description": "anarkali/kurta gown + dupatta",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "kurta",
+          "name": "anarkali"
+        },
+        {
+          "family": "dupatta"
+        }
+      ],
+      "features": ["v_neck", "long_sleeve", "dupatta", "kali_panels"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/11",
+      "file": "women-outfit/women (11).jpg",
+      "tier": "C",
+      "view": "fig",
+      "description": "high-neck sheath + lace cape",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "gown"
+        },
+        {
+          "family": "cape"
+        }
+      ],
+      "features": ["high_neck", "cape"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/12",
+      "file": "women-outfit/women (12).jpg",
+      "tier": "A",
+      "view": "photo",
+      "description": "belted shirt dress",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "shirt dress"
+        }
+      ],
+      "features": ["shirt_collar", "belt", "long_sleeve"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/13",
+      "file": "women-outfit/women (13).jpg",
+      "tier": "I",
+      "view": "lay",
+      "description": "saree",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "choli"
+        },
+        {
+          "family": "saree"
+        }
+      ],
+      "features": ["drape", "embroidery"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/14",
+      "file": "women-outfit/women (14).jpg",
+      "tier": "C",
+      "view": "flat",
+      "description": "boat neck mermaid, draped bell sleeves",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "gown"
+        }
+      ],
+      "features": ["mermaid", "bell_sleeve", "drape"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/15",
+      "file": "women-outfit/women (15).jpg",
+      "tier": "C",
+      "view": "form",
+      "description": "cape over corset mermaid",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "gown"
+        },
+        {
+          "family": "cape"
+        }
+      ],
+      "features": ["cape", "corset", "mermaid", "embroidery"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/16",
+      "file": "women-outfit/women (16).jpg",
+      "tier": "I",
+      "view": "photo",
+      "description": "anarkali + dupatta",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "kurta",
+          "name": "anarkali"
+        },
+        {
+          "family": "dupatta"
+        }
+      ],
+      "features": ["long_sleeve", "kali_panels", "dupatta", "embroidery"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/17",
+      "file": "women-outfit/women (17).jpg",
+      "tier": "A",
+      "view": "photo",
+      "description": "wrap shirt dress, D-ring belt",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "wrap shirt dress"
+        }
+      ],
+      "features": ["shirt_collar", "wrap", "belt", "long_sleeve"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/18",
+      "file": "women-outfit/women (18).jpg",
+      "tier": "D",
+      "view": "flat",
+      "description": "cowl cami, ruched, high slit, organza drape (19 is the same file)",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "gown"
+        }
+      ],
+      "features": ["cowl", "ruching", "slit", "drape"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/19",
+      "file": "women-outfit/women (19).jpg",
+      "tier": "D",
+      "view": "flat",
+      "description": "duplicate of 18",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "gown"
+        }
+      ],
+      "features": ["cowl", "ruching", "slit", "drape"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/20",
+      "file": "women-outfit/women (20).jpg",
+      "tier": "C",
+      "view": "form",
+      "description": "cape + mermaid",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "gown"
+        },
+        {
+          "family": "cape"
+        }
+      ],
+      "features": ["cape", "mermaid", "embroidery"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/21",
+      "file": "women-outfit/women (21).jpg",
+      "tier": "D",
+      "view": "lay",
+      "description": "draped gown, attached shoulder drape",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "gown"
+        }
+      ],
+      "features": ["off_shoulder", "drape", "cape", "train"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/22",
+      "file": "women-outfit/women (22).jpg",
+      "tier": "C",
+      "view": "lay",
+      "description": "one-shoulder ruffle sleeve, cascade ruffle mermaid",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "gown"
+        }
+      ],
+      "features": ["one_shoulder", "cascade_ruffle", "mermaid", "long_sleeve"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/23",
+      "file": "women-outfit/women (23).jpg",
+      "tier": "B",
+      "view": "form",
+      "description": "beaded mermaid + embroidered stole",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "gown"
+        }
+      ],
+      "features": ["mermaid", "embroidery"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/24",
+      "file": "women-outfit/women (24).jpg",
+      "tier": "A",
+      "view": "lay",
+      "description": "square neck bishop sleeve belted midi",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "midi"
+        }
+      ],
+      "features": ["square_neck", "bishop_sleeve", "belt"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/25",
+      "file": "women-outfit/women (25).jpg",
+      "tier": "I",
+      "view": "form",
+      "description": "asymmetric peplum kurta + palazzo",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "kurta"
+        },
+        {
+          "family": "trousers",
+          "name": "palazzo"
+        }
+      ],
+      "features": ["peplum", "asymmetric", "wide_leg", "embroidery"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/26",
+      "file": "women-outfit/women (26).jpg",
+      "tier": "I",
+      "view": "photo",
+      "description": "layered asymmetric kurta over skirt",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "kurta"
+        },
+        {
+          "family": "skirt"
+        }
+      ],
+      "features": ["asymmetric", "long_sleeve", "embroidery"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/27",
+      "file": "women-outfit/women (27).jpg",
+      "tier": "I",
+      "view": "photo",
+      "description": "front-open kurta gown over skirt",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "kurta"
+        },
+        {
+          "family": "skirt"
+        }
+      ],
+      "features": ["bell_sleeve", "embroidery"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/28",
+      "file": "women-outfit/women (28).jpg",
+      "tier": "D",
+      "view": "form",
+      "description": "strapless twisted drape gown with train overlay",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "gown"
+        }
+      ],
+      "features": ["strapless", "drape", "slit", "train", "overskirt", "embroidery"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/29",
+      "file": "women-outfit/women (29).jpg",
+      "tier": "C",
+      "view": "form",
+      "description": "cape-sleeve draped gown",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "gown"
+        },
+        {
+          "family": "cape"
+        }
+      ],
+      "features": ["cape_sleeve", "drape", "mermaid", "embroidery"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/30",
+      "file": "women-outfit/women (30).jpg",
+      "tier": "A",
+      "view": "photo",
+      "description": "smocked bodice, pleated skirt mini",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "mini"
+        }
+      ],
+      "features": ["smocking", "pleats", "long_sleeve"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/31",
+      "file": "women-outfit/women (31).jpg",
+      "tier": "I",
+      "view": "photo",
+      "description": "kurta + sharara + dupatta",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "kurta"
+        },
+        {
+          "family": "trousers",
+          "name": "sharara"
+        },
+        {
+          "family": "dupatta"
+        }
+      ],
+      "features": ["dupatta", "embroidery", "square_neck"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/32",
+      "file": "women-outfit/women (32).jpg",
+      "tier": "I",
+      "view": "form",
+      "description": "kurta + palazzo + dupatta",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "kurta"
+        },
+        {
+          "family": "trousers",
+          "name": "palazzo"
+        },
+        {
+          "family": "dupatta"
+        }
+      ],
+      "features": ["dupatta", "bell_sleeve", "wide_leg", "embroidery"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/33",
+      "file": "women-outfit/women (33).jpg",
+      "tier": "D",
+      "view": "flat",
+      "description": "ruched cami midi",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "midi"
+        }
+      ],
+      "features": ["ruching", "sleeveless"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/34",
+      "file": "women-outfit/women (34).jpg",
+      "tier": "A",
+      "view": "photo",
+      "description": "puff sleeve square neck midi",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "midi"
+        }
+      ],
+      "features": ["square_neck", "puff_sleeve", "a_line", "bow"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/35",
+      "file": "women-outfit/women (35).jpg",
+      "tier": "B",
+      "view": "flat",
+      "description": "square neck princess fit-and-flare, box pleats, belt",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "mini"
+        }
+      ],
+      "features": ["square_neck", "princess_seams", "pleats", "belt", "long_sleeve"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/36",
+      "file": "women-outfit/women (36).jpg",
+      "tier": "D",
+      "view": "flat",
+      "description": "off-shoulder bow, ruched mermaid, drape",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "gown"
+        }
+      ],
+      "features": ["off_shoulder", "bow", "ruching", "drape"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/37",
+      "file": "women-outfit/women (37).jpg",
+      "tier": "I",
+      "view": "lay",
+      "description": "saree + butterfly blouse",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "choli"
+        },
+        {
+          "family": "saree"
+        }
+      ],
+      "features": ["sculptural", "embroidery", "drape"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/38",
+      "file": "women-outfit/women (38).jpg",
+      "tier": "B",
+      "view": "lay",
+      "description": "wrap cami midi, ruffle hem",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "midi"
+        }
+      ],
+      "features": ["v_neck", "wrap", "ruffles", "bow"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/39",
+      "file": "women-outfit/women (39).jpg",
+      "tier": "A",
+      "view": "photo",
+      "description": "short sleeve gathered-waist midi",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "midi"
+        }
+      ],
+      "features": ["a_line"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/40",
+      "file": "women-outfit/women (40).jpg",
+      "tier": "B",
+      "view": "photo",
+      "description": "pinafore over turtleneck",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "pinafore"
+        },
+        {
+          "family": "top"
+        }
+      ],
+      "features": ["pinafore", "a_line"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/41",
+      "file": "women-outfit/women (41).jpg",
+      "tier": "B",
+      "view": "photo",
+      "description": "bias slip midi",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "slip dress"
+        }
+      ],
+      "features": ["sleeveless", "v_neck"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/42",
+      "file": "women-outfit/women (42).jpg",
+      "tier": "I",
+      "view": "photo",
+      "description": "kurta + leggings/churidar",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "kurta"
+        },
+        {
+          "family": "trousers",
+          "name": "churidar"
+        }
+      ],
+      "features": ["v_neck", "side_slits"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/43",
+      "file": "women-outfit/women (43).jpg",
+      "tier": "C",
+      "view": "form",
+      "description": "sweetheart draped cascade tulle gown",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "gown"
+        }
+      ],
+      "features": ["sweetheart", "drape", "cascade_ruffle", "embroidery"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/44",
+      "file": "women-outfit/women (44).jpg",
+      "tier": "C",
+      "view": "lay",
+      "description": "square neck bishop sleeves, bow, cascade",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "gown"
+        }
+      ],
+      "features": ["square_neck", "bishop_sleeve", "bow", "cascade_ruffle"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/45",
+      "file": "women-outfit/women (45).jpg",
+      "tier": "C",
+      "view": "photo",
+      "description": "off-shoulder bell sleeves, ruffle-hem mermaid over layers",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "gown"
+        }
+      ],
+      "features": ["off_shoulder", "bell_sleeve", "ruffles", "mermaid", "tiered", "bow"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/46",
+      "file": "women-outfit/women (46).jpg",
+      "tier": "I",
+      "view": "photo",
+      "description": "short kurti + flared lehenga + dupatta",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "kurta"
+        },
+        {
+          "family": "lehenga"
+        },
+        {
+          "family": "dupatta"
+        }
+      ],
+      "features": ["square_neck", "dupatta", "embroidery", "mermaid"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/47",
+      "file": "women-outfit/women (47).jpg",
+      "tier": "I",
+      "view": "photo",
+      "description": "asymmetric front-open jacket over lehenga + dupatta",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "kurta"
+        },
+        {
+          "family": "lehenga"
+        },
+        {
+          "family": "dupatta"
+        }
+      ],
+      "features": ["asymmetric", "bell_sleeve", "dupatta", "embroidery"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/48",
+      "file": "women-outfit/women (48).jpg",
+      "tier": "B",
+      "view": "form",
+      "description": "sweetheart corset ball gown",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "gown"
+        }
+      ],
+      "features": ["sweetheart", "corset", "ball_gown"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/49",
+      "file": "women-outfit/women (49).jpg",
+      "tier": "I",
+      "view": "photo",
+      "description": "choli + tiered lehenga + dupatta",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "choli"
+        },
+        {
+          "family": "lehenga"
+        },
+        {
+          "family": "dupatta"
+        }
+      ],
+      "features": ["tiered", "kali_panels", "dupatta", "embroidery"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/50",
+      "file": "women-outfit/women (50).jpg",
+      "tier": "I",
+      "view": "photo",
+      "description": "corset blouse + draped skirt + cape dupatta",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "choli"
+        },
+        {
+          "family": "skirt"
+        },
+        {
+          "family": "dupatta"
+        }
+      ],
+      "features": ["sweetheart", "drape", "cape", "embroidery"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/51",
+      "file": "women-outfit/women (51).jpg",
+      "tier": "I",
+      "view": "fig",
+      "description": "corset choli + lehenga + dupatta",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "choli"
+        },
+        {
+          "family": "lehenga"
+        },
+        {
+          "family": "dupatta"
+        }
+      ],
+      "features": ["corset", "v_waist", "dupatta", "kali_panels"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/52",
+      "file": "women-outfit/women (52).jpg",
+      "tier": "S",
+      "view": "lay",
+      "description": "collage of ~40 day dresses (mostly A/B)",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "day dress"
+        }
+      ],
+      "features": ["a_line", "puff_sleeve", "square_neck", "tiered"],
+      "designs": 40
+    },
+    {
+      "id": "women-outfit/53",
+      "file": "women-outfit/women (53).jpg",
+      "tier": "C",
+      "view": "flat",
+      "description": "cape top + ruched mermaid",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "gown"
+        },
+        {
+          "family": "cape"
+        }
+      ],
+      "features": ["cape", "ruching", "mermaid"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/54",
+      "file": "women-outfit/women (54).jpg",
+      "tier": "I",
+      "view": "fig",
+      "description": "kurta + sharara + dupatta",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "kurta"
+        },
+        {
+          "family": "trousers",
+          "name": "sharara"
+        },
+        {
+          "family": "dupatta"
+        }
+      ],
+      "features": ["dupatta", "sleeveless", "embroidery"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/55",
+      "file": "women-outfit/women (55).jpg",
+      "tier": "I",
+      "view": "form",
+      "description": "choli + lehenga + dupatta",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "choli"
+        },
+        {
+          "family": "lehenga"
+        },
+        {
+          "family": "dupatta"
+        }
+      ],
+      "features": ["kali_panels", "dupatta", "embroidery"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/56",
+      "file": "women-outfit/women (56).jpg",
+      "tier": "B",
+      "view": "photo",
+      "description": "crop top + flare trousers + long sheer jacket",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "top",
+          "name": "crop top"
+        },
+        {
+          "family": "trousers"
+        },
+        {
+          "family": "jacket"
+        }
+      ],
+      "features": ["ruching", "flare_leg", "sheer_sleeve"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/57",
+      "file": "women-outfit/women (57).jpg",
+      "tier": "I",
+      "view": "photo",
+      "description": "kurta + palazzo + dupatta",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "kurta"
+        },
+        {
+          "family": "trousers",
+          "name": "sharara"
+        },
+        {
+          "family": "dupatta"
+        }
+      ],
+      "features": ["bell_sleeve", "dupatta", "embroidery", "wide_leg"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/58",
+      "file": "women-outfit/women (58).jpg",
+      "tier": "C",
+      "view": "flat",
+      "description": "cowl cami, tiered asymmetric ruffles",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "mini"
+        }
+      ],
+      "features": ["cowl", "tiered", "asymmetric", "cascade_ruffle"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/59",
+      "file": "women-outfit/women (59).jpg",
+      "tier": "A",
+      "view": "photo",
+      "description": "puff sleeve mini, ruffle hem",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "mini"
+        }
+      ],
+      "features": ["puff_sleeve", "ruffles", "square_neck"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/60",
+      "file": "women-outfit/women (60).jpg",
+      "tier": "D",
+      "view": "flat",
+      "description": "one-shoulder scarf cowl mini",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "mini"
+        }
+      ],
+      "features": ["one_shoulder", "cowl", "drape"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/61",
+      "file": "women-outfit/women (61).jpg",
+      "tier": "I",
+      "view": "form",
+      "description": "choli + lehenga + dupatta",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "choli"
+        },
+        {
+          "family": "lehenga"
+        },
+        {
+          "family": "dupatta"
+        }
+      ],
+      "features": ["kali_panels", "dupatta", "embroidery", "puff_sleeve"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/62",
+      "file": "women-outfit/women (62).jpg",
+      "tier": "I",
+      "view": "form",
+      "description": "anarkali + dupatta",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "kurta",
+          "name": "anarkali"
+        },
+        {
+          "family": "dupatta"
+        }
+      ],
+      "features": ["square_neck", "long_sleeve", "kali_panels", "dupatta"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/63",
+      "file": "women-outfit/women (63).jpg",
+      "tier": "B",
+      "view": "flat",
+      "description": "halter blouson top + tiered skirt",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "top"
+        },
+        {
+          "family": "skirt"
+        }
+      ],
+      "features": ["halter", "tiered", "ruffles"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/64",
+      "file": "women-outfit/women (64).jpg",
+      "tier": "C",
+      "view": "photo",
+      "description": "off-shoulder puff sleeves, ruffle cascade maxi",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "gown"
+        }
+      ],
+      "features": ["off_shoulder", "puff_sleeve", "cascade_ruffle"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/65",
+      "file": "women-outfit/women (65).jpg",
+      "tier": "D",
+      "view": "form",
+      "description": "off-shoulder tiered mermaid, giant bow",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "gown"
+        }
+      ],
+      "features": ["off_shoulder", "mermaid", "tiered", "bow", "sculptural"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/66",
+      "file": "women-outfit/women (66).jpg",
+      "tier": "A",
+      "view": "flat",
+      "description": "notched-collar shirt dress",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "shirt dress"
+        }
+      ],
+      "features": ["notched_lapel", "belt", "a_line"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/67",
+      "file": "women-outfit/women (67).jpg",
+      "tier": "I",
+      "view": "photo",
+      "description": "front-open long jacket over skirt",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "kurta"
+        },
+        {
+          "family": "skirt"
+        }
+      ],
+      "features": ["long_sleeve", "embroidery", "side_slits"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/68",
+      "file": "women-outfit/women (68).jpg",
+      "tier": "I",
+      "view": "photo",
+      "description": "kurta + flared skirt + dupatta",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "kurta"
+        },
+        {
+          "family": "lehenga"
+        },
+        {
+          "family": "dupatta"
+        }
+      ],
+      "features": ["long_sleeve", "dupatta", "embroidery"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/69",
+      "file": "women-outfit/women (69).jpg",
+      "tier": "D",
+      "view": "form",
+      "description": "halter plunge, open back, ruched mermaid",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "gown"
+        }
+      ],
+      "features": ["halter", "v_neck", "ruching", "mermaid", "cutout"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/70",
+      "file": "women-outfit/women (70).jpg",
+      "tier": "I",
+      "view": "form",
+      "description": "asymmetric jacket over lehenga + dupatta",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "kurta"
+        },
+        {
+          "family": "lehenga"
+        },
+        {
+          "family": "dupatta"
+        }
+      ],
+      "features": ["asymmetric", "bell_sleeve", "dupatta", "embroidery"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/71",
+      "file": "women-outfit/women (71).jpg",
+      "tier": "B",
+      "view": "flat",
+      "description": "off-shoulder fold-over knit fit-and-flare",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "mini"
+        }
+      ],
+      "features": ["off_shoulder", "belt", "a_line", "long_sleeve", "knit"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/72",
+      "file": "women-outfit/women (72).jpg",
+      "tier": "A",
+      "view": "photo",
+      "description": "sleeveless sheath with slit",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "midi"
+        }
+      ],
+      "features": ["sleeveless", "slit"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/73",
+      "file": "women-outfit/women (73).jpg",
+      "tier": "B",
+      "view": "photo",
+      "description": "sweetheart bishop sleeve midi",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "midi"
+        }
+      ],
+      "features": ["sweetheart", "bishop_sleeve", "a_line"],
+      "designs": 1
+    },
+    {
+      "id": "women-outfit/74",
+      "file": "women-outfit/women (74).jpg",
+      "tier": "A",
+      "view": "photo",
+      "description": "square neck strappy sheath, slit",
+      "audience": "women",
+      "garments": [
+        {
+          "family": "dress",
+          "name": "midi"
+        }
+      ],
+      "features": ["square_neck", "sleeveless", "slit"],
+      "designs": 1
+    },
+    {
+      "id": "man-sketch/1",
+      "file": "man-sketch/man (1).jpg",
+      "tier": "I",
+      "view": "fig",
+      "description": "draped wrap kurta + trousers",
+      "audience": "men",
+      "garments": [
+        {
+          "family": "kurta"
+        },
+        {
+          "family": "trousers"
+        }
+      ],
+      "features": ["drape", "asymmetric", "mandarin_collar", "embroidery"],
+      "designs": 1
+    },
+    {
+      "id": "man-sketch/2",
+      "file": "man-sketch/man (2).jpg",
+      "tier": "A",
+      "view": "fig",
+      "description": "suit over tee",
+      "audience": "men",
+      "garments": [
+        {
+          "family": "jacket",
+          "name": "blazer"
+        },
+        {
+          "family": "t_shirt"
+        },
+        {
+          "family": "trousers"
+        }
+      ],
+      "features": ["notched_lapel"],
+      "designs": 1
+    },
+    {
+      "id": "man-sketch/3",
+      "file": "man-sketch/man (3).jpg",
+      "tier": "A",
+      "view": "fig",
+      "description": "sweatshirt + shorts + shirt",
+      "audience": "men",
+      "garments": [
+        {
+          "family": "sweatshirt"
+        },
+        {
+          "family": "shirt"
+        },
+        {
+          "family": "shorts"
+        }
+      ],
+      "features": ["shorts_len"],
+      "designs": 1
+    },
+    {
+      "id": "man-sketch/4",
+      "file": "man-sketch/man (4).jpg",
+      "tier": "S",
+      "view": "fig",
+      "description": "main suit look + 6 small looks",
+      "audience": "men",
+      "garments": [
+        {
+          "family": "jacket",
+          "name": "blazer"
+        },
+        {
+          "family": "trousers"
+        }
+      ],
+      "features": ["notched_lapel", "belt"],
+      "designs": 7
+    },
+    {
+      "id": "man-sketch/5",
+      "file": "man-sketch/man (5).jpg",
+      "tier": "I",
+      "view": "fig",
+      "description": "asymmetric kurta + dhoti",
+      "audience": "men",
+      "garments": [
+        {
+          "family": "kurta"
+        },
+        {
+          "family": "trousers",
+          "name": "dhoti"
+        }
+      ],
+      "features": ["asymmetric", "mandarin_collar", "harem", "embroidery"],
+      "designs": 1
+    },
+    {
+      "id": "man-sketch/6",
+      "file": "man-sketch/man (6).jpg",
+      "tier": "I",
+      "view": "flat",
+      "description": "nehru/bandhgala + kurta + churidar",
+      "audience": "men",
+      "garments": [
+        {
+          "family": "waistcoat",
+          "name": "nehru"
+        },
+        {
+          "family": "kurta"
+        },
+        {
+          "family": "trousers",
+          "name": "churidar"
+        }
+      ],
+      "features": ["mandarin_collar"],
+      "designs": 1
+    },
+    {
+      "id": "man-sketch/7",
+      "file": "man-sketch/man (7).jpg",
+      "tier": "A",
+      "view": "fig",
+      "description": "shirt + wide pleated trousers",
+      "audience": "men",
+      "garments": [
+        {
+          "family": "shirt"
+        },
+        {
+          "family": "trousers"
+        }
+      ],
+      "features": ["shirt_collar", "pleats", "wide_leg"],
+      "designs": 1
+    },
+    {
+      "id": "man-sketch/8",
+      "file": "man-sketch/man (8).jpg",
+      "tier": "A",
+      "view": "fig",
+      "description": "suit, wide trousers, layered shirt",
+      "audience": "men",
+      "garments": [
+        {
+          "family": "jacket",
+          "name": "blazer"
+        },
+        {
+          "family": "shirt"
+        },
+        {
+          "family": "trousers"
+        }
+      ],
+      "features": ["notched_lapel", "wide_leg"],
+      "designs": 1
+    },
+    {
+      "id": "man-sketch/9",
+      "file": "man-sketch/man (9).jpg",
+      "tier": "A",
+      "view": "fig",
+      "description": "shirt + sweater vest (rough sketch)",
+      "audience": "men",
+      "garments": [
+        {
+          "family": "shirt"
+        },
+        {
+          "family": "waistcoat",
+          "name": "sweater vest"
+        },
+        {
+          "family": "trousers"
+        }
+      ],
+      "features": ["v_neck", "knit"],
+      "designs": 1
+    },
+    {
+      "id": "man-sketch/10",
+      "file": "man-sketch/man (10).jpg",
+      "tier": "C",
+      "view": "fig",
+      "description": "ruffle shirt + trousers with cape-skirt panel",
+      "audience": "men",
+      "garments": [
+        {
+          "family": "shirt"
+        },
+        {
+          "family": "trousers"
+        },
+        {
+          "family": "cape"
+        }
+      ],
+      "features": ["ruffles", "bishop_sleeve", "cape", "belt"],
+      "designs": 1
+    },
+    {
+      "id": "man-sketch/11",
+      "file": "man-sketch/man (11).jpg",
+      "tier": "A",
+      "view": "fig",
+      "description": "knit polo + pleated trousers",
+      "audience": "men",
+      "garments": [
+        {
+          "family": "polo"
+        },
+        {
+          "family": "trousers"
+        }
+      ],
+      "features": ["pleats", "knit"],
+      "designs": 1
+    },
+    {
+      "id": "man-sketch/12",
+      "file": "man-sketch/man (12).jpg",
+      "tier": "I",
+      "view": "fig",
+      "description": "asymmetric sherwani",
+      "audience": "men",
+      "garments": [
+        {
+          "family": "sherwani"
+        }
+      ],
+      "features": ["asymmetric", "mandarin_collar", "embroidery"],
+      "designs": 1
+    },
+    {
+      "id": "man-sketch/13",
+      "file": "man-sketch/man (13).jpg",
+      "tier": "I",
+      "view": "flat",
+      "description": "sherwani (technical flat)",
+      "audience": "men",
+      "garments": [
+        {
+          "family": "sherwani"
+        }
+      ],
+      "features": ["mandarin_collar", "embroidery"],
+      "designs": 1
+    },
+    {
+      "id": "man-sketch/14",
+      "file": "man-sketch/man (14).jpg",
+      "tier": "I",
+      "view": "form",
+      "description": "asymmetric draped sherwani",
+      "audience": "men",
+      "garments": [
+        {
+          "family": "sherwani"
+        }
+      ],
+      "features": ["asymmetric", "drape", "mandarin_collar", "embroidery"],
+      "designs": 1
+    },
+    {
+      "id": "man-sketch/15",
+      "file": "man-sketch/man (15).jpg",
+      "tier": "B",
+      "view": "fig",
+      "description": "shawl-collar suit + turtleneck",
+      "audience": "men",
+      "garments": [
+        {
+          "family": "jacket",
+          "name": "blazer"
+        },
+        {
+          "family": "top",
+          "name": "turtleneck"
+        },
+        {
+          "family": "trousers"
+        }
+      ],
+      "features": ["shawl_collar", "high_neck"],
+      "designs": 1
+    },
+    {
+      "id": "man-sketch/16",
+      "file": "man-sketch/man (16).jpg",
+      "tier": "B",
+      "view": "flat",
+      "description": "utility vest + cargo trousers",
+      "audience": "men",
+      "garments": [
+        {
+          "family": "waistcoat",
+          "name": "utility vest"
+        },
+        {
+          "family": "trousers"
+        }
+      ],
+      "features": ["cargo", "shirt_collar"],
+      "designs": 1
+    },
+    {
+      "id": "man-sketch/17",
+      "file": "man-sketch/man (17).jpg",
+      "tier": "B",
+      "view": "fig",
+      "description": "sleeveless kurta + drawstring trousers with trim",
+      "audience": "men",
+      "garments": [
+        {
+          "family": "kurta",
+          "name": "sleeveless"
+        },
+        {
+          "family": "trousers"
+        }
+      ],
+      "features": ["sleeveless", "embroidery"],
+      "designs": 1
+    },
+    {
+      "id": "man-sketch/18",
+      "file": "man-sketch/man (18).jpg",
+      "tier": "A",
+      "view": "fig",
+      "description": "oversized shirt + wide trousers",
+      "audience": "men",
+      "garments": [
+        {
+          "family": "shirt"
+        },
+        {
+          "family": "trousers"
+        }
+      ],
+      "features": ["shirt_collar", "wide_leg"],
+      "designs": 1
+    },
+    {
+      "id": "man-sketch/19",
+      "file": "man-sketch/man (19).jpg",
+      "tier": "A",
+      "view": "fig",
+      "description": "tee + shorts",
+      "audience": "men",
+      "garments": [
+        {
+          "family": "t_shirt"
+        },
+        {
+          "family": "shorts"
+        }
+      ],
+      "features": ["shorts_len"],
+      "designs": 1
+    },
+    {
+      "id": "man-sketch/20",
+      "file": "man-sketch/man (20).jpg",
+      "tier": "A",
+      "view": "lay",
+      "description": "tee over long sleeve + shorts",
+      "audience": "men",
+      "garments": [
+        {
+          "family": "t_shirt"
+        },
+        {
+          "family": "shorts"
+        }
+      ],
+      "features": ["shorts_len"],
+      "designs": 1
+    },
+    {
+      "id": "man-sketch/21",
+      "file": "man-sketch/man (21).jpg",
+      "tier": "A",
+      "view": "fig",
+      "description": "hooded jacket (rough sketch)",
+      "audience": "men",
+      "garments": [
+        {
+          "family": "hoodie"
+        }
+      ],
+      "features": ["hood"],
+      "designs": 1
+    },
+    {
+      "id": "man-sketch/22",
+      "file": "man-sketch/man (22).jpg",
+      "tier": "A",
+      "view": "fig",
+      "description": "shirt + trousers",
+      "audience": "men",
+      "garments": [
+        {
+          "family": "shirt"
+        },
+        {
+          "family": "trousers"
+        }
+      ],
+      "features": ["shirt_collar"],
+      "designs": 1
+    },
+    {
+      "id": "man-sketch/23",
+      "file": "man-sketch/man (23).jpg",
+      "tier": "S",
+      "view": "chibi",
+      "description": "sheet: sweater, coat, hoodie, dungarees — adults drawn as chibi",
+      "audience": "men",
+      "garments": [
+        {
+          "family": "sweatshirt"
+        },
+        {
+          "family": "trousers"
+        }
+      ],
+      "features": ["knit", "hood"],
+      "designs": 6
+    },
+    {
+      "id": "man-sketch/24",
+      "file": "man-sketch/man (24).jpg",
+      "tier": "B",
+      "view": "fig",
+      "description": "shawl wrap cardigan + trousers",
+      "audience": "men",
+      "garments": [
+        {
+          "family": "jacket",
+          "name": "shawl cardigan"
+        },
+        {
+          "family": "trousers"
+        }
+      ],
+      "features": ["shawl_collar", "knit", "wrap"],
+      "designs": 1
+    },
+    {
+      "id": "man-sketch/25",
+      "file": "man-sketch/man (25).jpg",
+      "tier": "B",
+      "view": "fig",
+      "description": "layered coat + sweater + trousers; swatches + callout notes",
+      "audience": "men",
+      "garments": [
+        {
+          "family": "coat"
+        },
+        {
+          "family": "top",
+          "name": "sweater"
+        },
+        {
+          "family": "trousers"
+        }
+      ],
+      "features": ["knit", "long_sleeve"],
+      "designs": 1
+    },
+    {
+      "id": "man-sketch/26",
+      "file": "man-sketch/man (26).jpg",
+      "tier": "C",
+      "view": "form",
+      "description": "cropped mandarin jacket + wrap trousers; back view + detail callouts",
+      "audience": "men",
+      "garments": [
+        {
+          "family": "jacket"
+        },
+        {
+          "family": "trousers"
+        }
+      ],
+      "features": ["mandarin_collar", "wrap", "wide_leg"],
+      "designs": 1
+    },
+    {
+      "id": "man-sketch/27",
+      "file": "man-sketch/man (27).jpg",
+      "tier": "I",
+      "view": "flat",
+      "description": "achkan / sherwani flat",
+      "audience": "men",
+      "garments": [
+        {
+          "family": "sherwani"
+        }
+      ],
+      "features": ["mandarin_collar", "embroidery"],
+      "designs": 1
+    },
+    {
+      "id": "man-sketch/28",
+      "file": "man-sketch/man (28).jpg",
+      "tier": "C",
+      "view": "fig",
+      "description": "shirt + corset + draped trousers",
+      "audience": "men",
+      "garments": [
+        {
+          "family": "shirt"
+        },
+        {
+          "family": "trousers"
+        }
+      ],
+      "features": ["corset", "drape", "bishop_sleeve"],
+      "designs": 1
+    },
+    {
+      "id": "man-sketch/29",
+      "file": "man-sketch/man (29).jpg",
+      "tier": "A",
+      "view": "fig",
+      "description": "two shirts + wide trousers",
+      "audience": "men",
+      "garments": [
+        {
+          "family": "shirt"
+        },
+        {
+          "family": "trousers"
+        }
+      ],
+      "features": ["shirt_collar", "wide_leg"],
+      "designs": 1
+    },
+    {
+      "id": "man-sketch/30",
+      "file": "man-sketch/man (30).jpg",
+      "tier": "B",
+      "view": "flat",
+      "description": "waistcoat",
+      "audience": "men",
+      "garments": [
+        {
+          "family": "waistcoat"
+        }
+      ],
+      "features": ["v_neck"],
+      "designs": 1
+    },
+    {
+      "id": "man-sketch/31",
+      "file": "man-sketch/man (31).jpg",
+      "tier": "B",
+      "view": "fig",
+      "description": "three-piece suit",
+      "audience": "men",
+      "garments": [
+        {
+          "family": "jacket",
+          "name": "blazer"
+        },
+        {
+          "family": "waistcoat"
+        },
+        {
+          "family": "trousers"
+        }
+      ],
+      "features": ["notched_lapel"],
+      "designs": 1
+    },
+    {
+      "id": "man-sketch/32",
+      "file": "man-sketch/man (32).jpg",
+      "tier": "S",
+      "view": "fig",
+      "description": "military coat, harness, waistcoats (33 is the same file)",
+      "audience": "men",
+      "garments": [
+        {
+          "family": "coat"
+        },
+        {
+          "family": "shirt"
+        },
+        {
+          "family": "waistcoat"
+        },
+        {
+          "family": "trousers"
+        }
+      ],
+      "features": ["belt"],
+      "designs": 6
+    },
+    {
+      "id": "man-sketch/33",
+      "file": "man-sketch/man (33).jpg",
+      "tier": "S",
+      "view": "fig",
+      "description": "duplicate of 32",
+      "audience": "men",
+      "garments": [
+        {
+          "family": "coat"
+        },
+        {
+          "family": "shirt"
+        },
+        {
+          "family": "waistcoat"
+        },
+        {
+          "family": "trousers"
+        }
+      ],
+      "features": ["belt"],
+      "designs": 6
+    },
+    {
+      "id": "man-sketch/34",
+      "file": "man-sketch/man (34).jpg",
+      "tier": "A",
+      "view": "fig",
+      "description": "shirt + jeans",
+      "audience": "men",
+      "garments": [
+        {
+          "family": "shirt"
+        },
+        {
+          "family": "jeans"
+        }
+      ],
+      "features": ["shirt_collar", "belt"],
+      "designs": 1
+    },
+    {
+      "id": "man-sketch/35",
+      "file": "man-sketch/man (35).jpg",
+      "tier": "B",
+      "view": "fig",
+      "description": "long coat + turtleneck + trousers",
+      "audience": "men",
+      "garments": [
+        {
+          "family": "coat"
+        },
+        {
+          "family": "top",
+          "name": "turtleneck"
+        },
+        {
+          "family": "trousers"
+        }
+      ],
+      "features": ["high_neck", "notched_lapel"],
+      "designs": 1
+    },
+    {
+      "id": "man-sketch/36",
+      "file": "man-sketch/man (36).jpg",
+      "tier": "A",
+      "view": "fig",
+      "description": "linen blazer + camp shirt + cropped trousers; handwritten notes",
+      "audience": "men",
+      "garments": [
+        {
+          "family": "jacket",
+          "name": "blazer"
+        },
+        {
+          "family": "shirt"
+        },
+        {
+          "family": "trousers"
+        }
+      ],
+      "features": ["notched_lapel", "shirt_collar"],
+      "designs": 1
+    },
+    {
+      "id": "man-sketch/37",
+      "file": "man-sketch/man (37).jpg",
+      "tier": "A",
+      "view": "fig",
+      "description": "shirt + trousers",
+      "audience": "men",
+      "garments": [
+        {
+          "family": "shirt"
+        },
+        {
+          "family": "trousers"
+        }
+      ],
+      "features": ["shirt_collar"],
+      "designs": 1
+    },
+    {
+      "id": "man-sketch/38",
+      "file": "man-sketch/man (38).jpg",
+      "tier": "B",
+      "view": "form",
+      "description": "double-breasted suit",
+      "audience": "men",
+      "garments": [
+        {
+          "family": "jacket",
+          "name": "blazer"
+        },
+        {
+          "family": "trousers"
+        }
+      ],
+      "features": ["double_breasted", "peak_lapel"],
+      "designs": 1
+    },
+    {
+      "id": "man-sketch/39",
+      "file": "man-sketch/man (39).jpg",
+      "tier": "A",
+      "view": "fig",
+      "description": "blazer close-up",
+      "audience": "men",
+      "garments": [
+        {
+          "family": "jacket",
+          "name": "blazer"
+        }
+      ],
+      "features": ["notched_lapel"],
+      "designs": 1
+    },
+    {
+      "id": "man-sketch/40",
+      "file": "man-sketch/man (40).jpg",
+      "tier": "B",
+      "view": "fig",
+      "description": "utility jacket + wide trousers",
+      "audience": "men",
+      "garments": [
+        {
+          "family": "jacket",
+          "name": "utility jacket"
+        },
+        {
+          "family": "trousers"
+        }
+      ],
+      "features": ["wide_leg", "shirt_collar"],
+      "designs": 1
+    },
+    {
+      "id": "man-sketch/41",
+      "file": "man-sketch/man (41).jpg",
+      "tier": "C",
+      "view": "fig",
+      "description": "lace-sleeve shirt + corset belt + harem trousers",
+      "audience": "men",
+      "garments": [
+        {
+          "family": "shirt"
+        },
+        {
+          "family": "trousers"
+        }
+      ],
+      "features": ["v_neck", "corset", "harem", "ruffles"],
+      "designs": 1
+    },
+    {
+      "id": "man-sketch/42",
+      "file": "man-sketch/man (42).jpg",
+      "tier": "B",
+      "view": "fig",
+      "description": "double-breasted waistcoat, peak-lapel suit, wide trousers",
+      "audience": "men",
+      "garments": [
+        {
+          "family": "jacket",
+          "name": "blazer"
+        },
+        {
+          "family": "waistcoat"
+        },
+        {
+          "family": "trousers"
+        }
+      ],
+      "features": ["peak_lapel", "double_breasted", "wide_leg"],
+      "designs": 1
+    },
+    {
+      "id": "man-sketch/43",
+      "file": "man-sketch/man (43).jpg",
+      "tier": "A",
+      "view": "fig",
+      "description": "short sleeve shirt + tie",
+      "audience": "men",
+      "garments": [
+        {
+          "family": "shirt"
+        }
+      ],
+      "features": ["shirt_collar"],
+      "designs": 1
+    },
+    {
+      "id": "man-sketch/44",
+      "file": "man-sketch/man (44).jpg",
+      "tier": "A",
+      "view": "fig",
+      "description": "kids tank + shorts",
+      "audience": "boys",
+      "garments": [
+        {
+          "family": "tank_top"
+        },
+        {
+          "family": "shorts"
+        }
+      ],
+      "features": ["sleeveless", "shorts_len"],
+      "designs": 1
+    },
+    {
+      "id": "man-sketch/45",
+      "file": "man-sketch/man (45).jpg",
+      "tier": "B",
+      "view": "fig",
+      "description": "waistcoat + shirt + wide trousers",
+      "audience": "men",
+      "garments": [
+        {
+          "family": "waistcoat"
+        },
+        {
+          "family": "shirt"
+        },
+        {
+          "family": "trousers"
+        }
+      ],
+      "features": ["wide_leg"],
+      "designs": 1
+    },
+    {
+      "id": "man-sketch/46",
+      "file": "man-sketch/man (46).jpg",
+      "tier": "C",
+      "view": "fig",
+      "description": "asymmetric cut-out jacket + trousers with appliqué",
+      "audience": "men",
+      "garments": [
+        {
+          "family": "jacket"
+        },
+        {
+          "family": "trousers"
+        }
+      ],
+      "features": ["asymmetric", "cutout", "sculptural"],
+      "designs": 1
+    },
+    {
+      "id": "man-sketch/47",
+      "file": "man-sketch/man (47).jpg",
+      "tier": "C",
+      "view": "fig",
+      "description": "asymmetric wrap-collar jacket + cargo trousers",
+      "audience": "men",
+      "garments": [
+        {
+          "family": "jacket"
+        },
+        {
+          "family": "trousers"
+        }
+      ],
+      "features": ["asymmetric", "cargo", "wrap"],
+      "designs": 1
+    },
+    {
+      "id": "man-sketch/48",
+      "file": "man-sketch/man (48).jpg",
+      "tier": "S",
+      "view": "chibi",
+      "description": "three looks: tee + shorts, hoodie + joggers — adults drawn as chibi",
+      "audience": "men",
+      "garments": [
+        {
+          "family": "t_shirt"
+        },
+        {
+          "family": "shorts"
+        }
+      ],
+      "features": ["shorts_len", "hood"],
+      "designs": 3
+    },
+    {
+      "id": "man-sketch/49",
+      "file": "man-sketch/man (49).jpg",
+      "tier": "A",
+      "view": "fig",
+      "description": "kids shirt + braces + trousers",
+      "audience": "boys",
+      "garments": [
+        {
+          "family": "shirt"
+        },
+        {
+          "family": "trousers"
+        }
+      ],
+      "features": ["braces"],
+      "designs": 1
+    },
+    {
+      "id": "man-sketch/50",
+      "file": "man-sketch/man (50).jpg",
+      "tier": "S",
+      "view": "fig",
+      "description": "three suits",
+      "audience": "men",
+      "garments": [
+        {
+          "family": "jacket",
+          "name": "blazer"
+        },
+        {
+          "family": "trousers"
+        }
+      ],
+      "features": ["notched_lapel"],
+      "designs": 3
+    },
+    {
+      "id": "man-sketch/51",
+      "file": "man-sketch/man (51).jpg",
+      "tier": "A",
+      "view": "fig",
+      "description": "blazer close-up",
+      "audience": "men",
+      "garments": [
+        {
+          "family": "jacket",
+          "name": "blazer"
+        }
+      ],
+      "features": ["notched_lapel"],
+      "designs": 1
+    },
+    {
+      "id": "man-sketch/52",
+      "file": "man-sketch/man (52).jpg",
+      "tier": "D",
+      "view": "form",
+      "description": "fantasy cape top + harem trousers",
+      "audience": "men",
+      "garments": [
+        {
+          "family": "top"
+        },
+        {
+          "family": "trousers"
+        },
+        {
+          "family": "cape"
+        }
+      ],
+      "features": ["cape", "harem", "sculptural", "embroidery"],
+      "designs": 1
+    },
+    {
+      "id": "man-sketch/53",
+      "file": "man-sketch/man (53).jpg",
+      "tier": "S",
+      "view": "chibi",
+      "description": "sweaters + dungarees",
+      "audience": "men",
+      "garments": [
+        {
+          "family": "sweatshirt"
+        },
+        {
+          "family": "trousers"
+        }
+      ],
+      "features": ["knit", "braces"],
+      "designs": 3
+    },
+    {
+      "id": "man-outfit/1",
+      "file": "man-outfit/man-outfit (1).jpg",
+      "tier": "B",
+      "view": "photo",
+      "description": "double-breasted pinstripe suit",
+      "audience": "men",
+      "garments": [
+        {
+          "family": "jacket",
+          "name": "blazer"
+        },
+        {
+          "family": "shirt"
+        },
+        {
+          "family": "trousers"
+        }
+      ],
+      "features": ["double_breasted", "peak_lapel"],
+      "designs": 1
+    },
+    {
+      "id": "man-outfit/2",
+      "file": "man-outfit/man-outfit (2).jpg",
+      "tier": "C",
+      "view": "photo",
+      "description": "sleeveless long belted coat, structured shoulders",
+      "audience": "men",
+      "garments": [
+        {
+          "family": "coat"
+        }
+      ],
+      "features": ["sleeveless", "belt", "sculptural"],
+      "designs": 1
+    },
+    {
+      "id": "man-outfit/3",
+      "file": "man-outfit/man-outfit (3).jpg",
+      "tier": "A",
+      "view": "photo",
+      "description": "suit",
+      "audience": "men",
+      "garments": [
+        {
+          "family": "jacket",
+          "name": "blazer"
+        },
+        {
+          "family": "shirt"
+        },
+        {
+          "family": "trousers"
+        }
+      ],
+      "features": ["notched_lapel", "pleats"],
+      "designs": 1
+    },
+    {
+      "id": "man-outfit/4",
+      "file": "man-outfit/man-outfit (4).jpg",
+      "tier": "C",
+      "view": "form",
+      "description": "military jacket with asymmetric drape cape",
+      "audience": "men",
+      "garments": [
+        {
+          "family": "jacket"
+        },
+        {
+          "family": "cape"
+        },
+        {
+          "family": "trousers"
+        }
+      ],
+      "features": ["mandarin_collar", "cape", "asymmetric", "embroidery"],
+      "designs": 1
+    },
+    {
+      "id": "man-outfit/5",
+      "file": "man-outfit/man-outfit (5).jpg",
+      "tier": "I",
+      "view": "photo",
+      "description": "bandhgala jacket + kurta + trousers",
+      "audience": "men",
+      "garments": [
+        {
+          "family": "jacket",
+          "name": "bandhgala"
+        },
+        {
+          "family": "kurta"
+        },
+        {
+          "family": "trousers"
+        }
+      ],
+      "features": ["mandarin_collar", "embroidery"],
+      "designs": 1
+    },
+    {
+      "id": "man-outfit/6",
+      "file": "man-outfit/man-outfit (6).jpg",
+      "tier": "B",
+      "view": "form",
+      "description": "sweater vest + shirt + trousers",
+      "audience": "men",
+      "garments": [
+        {
+          "family": "waistcoat",
+          "name": "sweater vest"
+        },
+        {
+          "family": "shirt"
+        },
+        {
+          "family": "trousers"
+        }
+      ],
+      "features": ["v_neck", "knit"],
+      "designs": 1
+    },
+    {
+      "id": "man-outfit/7",
+      "file": "man-outfit/man-outfit (7).jpg",
+      "tier": "A",
+      "view": "lay",
+      "description": "jacket + trousers",
+      "audience": "men",
+      "garments": [
+        {
+          "family": "jacket"
+        },
+        {
+          "family": "trousers"
+        }
+      ],
+      "features": ["shirt_collar"],
+      "designs": 1
+    },
+    {
+      "id": "man-outfit/8",
+      "file": "man-outfit/man-outfit (8).jpg",
+      "tier": "C",
+      "view": "form",
+      "description": "asymmetric jacket with drape panels + wide trousers; back view",
+      "audience": "men",
+      "garments": [
+        {
+          "family": "jacket"
+        },
+        {
+          "family": "trousers"
+        }
+      ],
+      "features": ["asymmetric", "drape", "wide_leg", "embroidery"],
+      "designs": 1
+    },
+    {
+      "id": "man-outfit/9",
+      "file": "man-outfit/man-outfit (9).jpg",
+      "tier": "A",
+      "view": "lay",
+      "description": "tee + jeans",
+      "audience": "men",
+      "garments": [
+        {
+          "family": "t_shirt"
+        },
+        {
+          "family": "jeans"
+        }
+      ],
+      "features": ["wide_leg"],
+      "designs": 1
+    },
+    {
+      "id": "man-outfit/10",
+      "file": "man-outfit/man-outfit (10).jpg",
+      "tier": "A",
+      "view": "photo",
+      "description": "kids overshirt + cargo joggers",
+      "audience": "boys",
+      "garments": [
+        {
+          "family": "shirt_jacket"
+        },
+        {
+          "family": "t_shirt"
+        },
+        {
+          "family": "joggers"
+        }
+      ],
+      "features": ["cargo"],
+      "designs": 1
+    },
+    {
+      "id": "man-outfit/11",
+      "file": "man-outfit/man-outfit (11).jpg",
+      "tier": "A",
+      "view": "lay",
+      "description": "shirt + jeans",
+      "audience": "men",
+      "garments": [
+        {
+          "family": "shirt"
+        },
+        {
+          "family": "jeans"
+        }
+      ],
+      "features": ["shirt_collar"],
+      "designs": 1
+    },
+    {
+      "id": "man-outfit/12",
+      "file": "man-outfit/man-outfit (12).jpg",
+      "tier": "A",
+      "view": "photo",
+      "description": "shirt + trousers; front + back",
+      "audience": "men",
+      "garments": [
+        {
+          "family": "shirt"
+        },
+        {
+          "family": "trousers"
+        }
+      ],
+      "features": ["shirt_collar", "wide_leg"],
+      "designs": 1
+    },
+    {
+      "id": "man-outfit/13",
+      "file": "man-outfit/man-outfit (13).jpg",
+      "tier": "B",
+      "view": "form",
+      "description": "sweater vest + trousers",
+      "audience": "men",
+      "garments": [
+        {
+          "family": "waistcoat",
+          "name": "sweater vest"
+        },
+        {
+          "family": "shirt"
+        },
+        {
+          "family": "trousers"
+        }
+      ],
+      "features": ["v_neck", "knit"],
+      "designs": 1
+    },
+    {
+      "id": "man-outfit/14",
+      "file": "man-outfit/man-outfit (14).jpg",
+      "tier": "B",
+      "view": "lay",
+      "description": "long coat + suit",
+      "audience": "men",
+      "garments": [
+        {
+          "family": "coat"
+        },
+        {
+          "family": "jacket",
+          "name": "blazer"
+        },
+        {
+          "family": "trousers"
+        }
+      ],
+      "features": ["notched_lapel"],
+      "designs": 1
+    },
+    {
+      "id": "man-outfit/15",
+      "file": "man-outfit/man-outfit (15).jpg",
+      "tier": "B",
+      "view": "photo",
+      "description": "shirt with straps + double-waistband trousers",
+      "audience": "men",
+      "garments": [
+        {
+          "family": "shirt"
+        },
+        {
+          "family": "trousers"
+        }
+      ],
+      "features": ["notched_lapel", "pleats"],
+      "designs": 1
+    },
+    {
+      "id": "man-outfit/16",
+      "file": "man-outfit/man-outfit (16).jpg",
+      "tier": "B",
+      "view": "form",
+      "description": "waistcoat + trousers",
+      "audience": "men",
+      "garments": [
+        {
+          "family": "waistcoat"
+        },
+        {
+          "family": "shirt"
+        },
+        {
+          "family": "trousers"
+        }
+      ],
+      "features": ["v_neck"],
+      "designs": 1
+    },
+    {
+      "id": "man-outfit/17",
+      "file": "man-outfit/man-outfit (17).jpg",
+      "tier": "C",
+      "view": "form",
+      "description": "asymmetric military coat + cape",
+      "audience": "men",
+      "garments": [
+        {
+          "family": "jacket"
+        },
+        {
+          "family": "cape"
+        },
+        {
+          "family": "trousers"
+        }
+      ],
+      "features": ["mandarin_collar", "cape", "asymmetric", "embroidery"],
+      "designs": 1
+    },
+    {
+      "id": "man-outfit/18",
+      "file": "man-outfit/man-outfit (18).jpg",
+      "tier": "B",
+      "view": "photo",
+      "description": "suit with waistcoat",
+      "audience": "men",
+      "garments": [
+        {
+          "family": "jacket",
+          "name": "blazer"
+        },
+        {
+          "family": "waistcoat"
+        },
+        {
+          "family": "trousers"
+        }
+      ],
+      "features": ["notched_lapel"],
+      "designs": 1
+    },
+    {
+      "id": "man-outfit/19",
+      "file": "man-outfit/man-outfit (19).jpg",
+      "tier": "A",
+      "view": "photo",
+      "description": "shirt + trousers",
+      "audience": "men",
+      "garments": [
+        {
+          "family": "shirt"
+        },
+        {
+          "family": "trousers"
+        }
+      ],
+      "features": ["shirt_collar", "pleats", "embroidery"],
+      "designs": 1
+    }
+  ]
+}

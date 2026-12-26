@@ -1,3 +1,4 @@
+import { modelFingerprint } from '@ai-designer/garment-model';
 import { type INestApplication } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -20,7 +21,13 @@ describe('health endpoints (integration)', () => {
     const res = await fetch(`${baseUrl}/v1/health`, { headers: { 'X-Request-Id': requestId } });
     expect(res.status).toBe(200);
     expect(res.headers.get('x-request-id')).toBe(requestId);
-    expect(await res.json()).toMatchObject({ status: 'ok', service: 'api' });
+    expect(await res.json()).toMatchObject({
+      status: 'ok',
+      service: 'api',
+      // ADR-081: the editor compares this with its own build.
+      model: modelFingerprint(),
+      startedAt: expect.any(String),
+    });
   });
 
   it('generates a request id when none is supplied', async () => {

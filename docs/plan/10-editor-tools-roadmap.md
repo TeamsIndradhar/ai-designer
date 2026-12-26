@@ -95,20 +95,39 @@ match (any tool, side panel included).
 
 For textile users who do not edit curves: the editor knows the garment.
 
-| Tool                        | What it does                                                                                               | Status               |
-| --------------------------- | ---------------------------------------------------------------------------------------------------------- | -------------------- |
-| Garment tabs                | One tab per garment of a set (shirt, blazer, trousers) plus All garments                                   | done (ADR-073)       |
-| Part library                | Hover names the part (collar, sleeve…); click shows its styles as drafted thumbnails; pick redrafts        | done (ADR-073)       |
-| Right-click menu            | Actions for the point, dart, seam, piece or empty canvas under the cursor                                  | done (ADR-073)       |
-| Print on A4                 | Real size tiled on A4/Letter with an assembly map, sheet labels and a test square                          | done (ADR-073)       |
-| Start from garment blocks   | New design without a sketch: pick garments or a set, audience, size                                        | done (ADR-073)       |
-| Prompt edits on a selection | Select a part, describe the change; AI proposes, the user applies (explicit action, metered)               | later                |
-| Live line sketch            | Garment flat drawn from the patterns, updated live (`11-pattern-flats.md`); tops, dresses, skirts, jackets | partly (ADR-074/075) |
-| Organisation part library   | Save an edited part (e.g. a house collar) and reuse it in other designs                                    | later                |
-| Tool polishing              | Ongoing: fewer clicks, clearer hints, better defaults                                                      | ongoing              |
+| Tool                              | What it does                                                                                                                 | Status                                                   |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| Garment tabs                      | One tab per garment of a set (shirt, blazer, trousers) plus All garments                                                     | done (ADR-073)                                           |
+| Part library                      | Hover names the part (collar, sleeve…); click shows its styles as drafted thumbnails; pick redrafts                          | done (ADR-073)                                           |
+| Library tab + page                | Every part of the garment and its styles in the left panel and the Library page; each style says what else it changes        | done (ADR-077)                                           |
+| Flat ↔ editor selection           | The selected piece's part lights up in the flat; clicking the flat selects the piece and opens its styles                    | done (ADR-077)                                           |
+| Right-click menu                  | Actions for the point, dart, seam, piece or empty canvas under the cursor                                                    | done (ADR-073)                                           |
+| Print on A4                       | Real size tiled on A4/Letter with an assembly map, sheet labels and a test square                                            | done (ADR-073)                                           |
+| Start from garment blocks         | New design without a sketch: pick garments or a set, audience, size                                                          | done (ADR-073)                                           |
+| Prompt edits on a selection       | Select a part, describe the change; AI proposes, the user applies (explicit action, metered)                                 | later                                                    |
+| Live line sketch                  | Garment flat drawn from the patterns, updated live (`11-pattern-flats.md`); every garment family                             | done in the editor (ADR-074–076); Looks / tech pack next |
+| Organisation part library         | Save an edited part or garment (only me / everyone), find it, reuse it; AI patterns saved automatically                      | done (ADR-078)                                           |
+| Colours, prints, fabrics + wizard | Colour / print / fabric per part (flat, tech pack, model look); step-by-step design wizard from New design and in the editor | done (ADR-079)                                           |
+| Tool polishing                    | Ongoing: fewer clicks, clearer hints, better defaults                                                                        | ongoing                                                  |
 
 Next candidates: live line sketch (pattern flats), organisation part library, graded exports, more
 garments.
+
+## Phase 7 — Sketch & AI (shipped ADR-082)
+
+Designers mark what they want on the pattern; the software turns the marks and words into the AI request.
+
+| Tool                             | What it does                                                                                                              | Status                                             |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| Pencil (freehand)                | Free line with a tip size (mm) and an ink colour                                                                          | done (ADR-082)                                     |
+| Point to point / curve           | Straight segments or a smooth curve through clicks; snaps to corners and notches, Shift = 45°, lengths                    | done (ADR-082)                                     |
+| Point pencil + point editing     | Numbered points, fitted shape (corners, lines, arcs, centripetal curves; V / U / S / arc), editable points on point marks | done (ADR-095; click scheme + suggestions ADR-099) |
+| Area                             | Lasso an area: change, remove, add or fill (colour); remove/add across an outline can apply at once                       | done (ADR-082)                                     |
+| Note + words on every mark       | Plain-language notes; the software builds the prompt                                                                      | done (ADR-082)                                     |
+| Apply changes with AI            | Explicit, metered job; proposal previewed, accepted or discarded; one undo step                                           | done (ADR-082)                                     |
+| Apply as drawn (no AI)           | Follows the drawn lines and areas geometrically                                                                           | done (ADR-082)                                     |
+| Trims on seams and marks         | Lace, piping, binding, braid, ribbon, ruffle, fringe, tassels, pom-poms, sequins along a seam or mark                     | done (ADR-083)                                     |
+| Trim library & self-fabric trims | Save trims with supplier and price, pick them again; ruffles, binding, piping cut from the fabric as strips               | done (ADR-084)                                     |
 
 ## Why this order
 

@@ -24,6 +24,7 @@ import {
   readDrawing,
   reshapePiece,
   splitPiece,
+  type RecordableEdit,
   uniqueName,
 } from '@ai-designer/pattern-model';
 import { CheckIcon, SparklesIcon, XIcon } from 'lucide-react';
@@ -55,6 +56,8 @@ export interface PieceChange {
   label: string;
   /** Piece to select afterwards. */
   select?: string;
+  /** G5 part 3: what a construction tool did, so it can be kept as a recipe step. */
+  edit?: RecordableEdit;
 }
 
 const edgeName = (n: string) => EDGE_LABELS[n]?.toLowerCase() ?? n.replaceAll('_', ' ');
@@ -125,11 +128,18 @@ export function applySuggestion(
         newPieceId: newId(),
       });
       if (!res) return null;
+      const name = uniqueName(res.added.name, ctx.pieces);
       return {
-        upsert: [res.kept, { ...res.added, name: uniqueName(res.added.name, ctx.pieces) }],
+        upsert: [res.kept, { ...res.added, name }],
         remove: [],
         label: `Cut ${base.name} into two pieces`,
         select: res.added.pieceId,
+        edit: {
+          op: 'style_line',
+          pieceId: base.pieceId,
+          stroke: strokePoints(local),
+          name,
+        },
       };
     }
     case 'cut-away':
@@ -140,6 +150,7 @@ export function applySuggestion(
         upsert: [res.piece],
         remove: [],
         label: `${s.action === 'add' ? 'Add to' : 'Cut away part of'} ${base.name}`,
+        edit: { op: 'reshape', pieceId: base.pieceId, stroke: strokePoints(local) },
       };
     }
     case 'parallel-line':
@@ -205,6 +216,10 @@ export function applySuggestion(
   }
   return null;
 }
+
+/** A drawn stroke as points (piece coordinates), for recording it as a recipe step. */
+const strokePoints = (nodes: readonly Node[]): Pt[] =>
+  flattenOpen(nodes).map((q) => ({ x: Math.round(q.x * 10) / 10, y: Math.round(q.y * 10) / 10 }));
 
 // ── smart snapping for the pen and the cut line ─────────────────────────────
 
@@ -489,6 +504,13 @@ export function useDrawTools(a: DrawToolsArgs) {
       remove: [res.removedId],
       label: `Join ${gone.name} to ${keep.name}`,
       select: keep.pieceId,
+      edit: {
+        op: 'join',
+        pieceId: A.pieceId,
+        withPieceId: B.pieceId,
+        seam: c.edgeA,
+        withSeam: c.edgeB,
+      },
     });
     setJoin(null);
   };

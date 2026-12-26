@@ -1,4 +1,5 @@
 import { livenessSchema, readinessSchema } from '@ai-designer/contracts';
+import { modelFingerprint } from '@ai-designer/garment-model';
 import { Controller, Get, HttpStatus, Res } from '@nestjs/common';
 import type { Response } from 'express';
 
@@ -13,7 +14,11 @@ export interface LivenessResponse {
   service: 'api';
   version: string;
   time: string;
+  startedAt: string;
+  model: string;
 }
+
+const STARTED_AT = new Date().toISOString();
 
 @Controller('health')
 @Public()
@@ -32,6 +37,8 @@ export class HealthController {
       service: 'api',
       version: this.config.env.APP_VERSION,
       time: new Date().toISOString(),
+      startedAt: STARTED_AT,
+      model: modelFingerprint(),
     };
   }
 

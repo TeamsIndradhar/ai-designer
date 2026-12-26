@@ -36,6 +36,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { ACTIVE_CLASS } from '@/lib/ui-choice';
 import { cn } from '@/lib/utils';
 
 import { selectModeFor } from '../canvas/hit-test';
@@ -300,7 +301,7 @@ function TreeRow({
       tabIndex={focused ? 0 : -1}
       className={cn(
         'group flex h-7 cursor-default items-center gap-1 pr-1 outline-none hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring',
-        selected && 'bg-accent text-accent-foreground',
+        selected && ACTIVE_CLASS,
         !c.visible && 'text-muted-foreground',
       )}
       style={{ paddingLeft: 4 + (row.depth - 1) * 14 }}

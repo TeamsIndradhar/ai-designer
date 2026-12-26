@@ -2,6 +2,7 @@ import { errorEnvelopeSchema } from '@ai-designer/contracts';
 import type { z } from 'zod';
 
 import { ApiError } from './errors';
+import { watchServer } from './server-status';
 
 export interface ApiRequestOptions<S extends z.ZodType | undefined> {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -83,6 +84,7 @@ async function apiRequestOnce<S extends z.ZodType | undefined = undefined>(
     });
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') throw err;
+    void watchServer();
     throw new ApiError('DEPENDENCY_UNAVAILABLE', 'Cannot reach the server', 0, requestId);
   }
 
@@ -103,6 +105,8 @@ async function apiRequestOnce<S extends z.ZodType | undefined = undefined>(
       const { code, message, details, requestId: rid } = envelope.data.error;
       throw new ApiError(code, message, response.status, rid, details);
     }
+    // The API always answers with its envelope: anything else came from the proxy, so nobody was there.
+    if (response.status >= 500) void watchServer();
     const code =
       response.status >= 500
         ? 'INTERNAL_ERROR'

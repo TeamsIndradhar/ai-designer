@@ -1,4 +1,10 @@
 import {
+  BrushIcon,
+  EraserIcon,
+  LassoIcon,
+  RibbonIcon,
+  RouteIcon,
+  TypeIcon,
   CircleMinusIcon,
   CirclePlusIcon,
   AlignJustifyIcon,
@@ -8,7 +14,6 @@ import {
   CrosshairIcon,
   CornerDownRightIcon,
   FootprintsIcon,
-  EyeIcon,
   HammerIcon,
   LayersIcon,
   PanelLeftOpenIcon,
@@ -82,10 +87,19 @@ export type CadTool =
   | 'drill'
   | 'placement'
   | 'note'
-  | 'stitch';
+  | 'stitch'
+  | 'sketch'
+  | 'sketch-lines'
+  | 'sketch-curve'
+  | 'sketch-points'
+  | 'sketch-area'
+  | 'sketch-text'
+  | 'sketch-trim'
+  | 'sketch-erase';
 
 export type ToolCategory =
   | 'select'
+  | 'sketch'
   | 'draw'
   | 'match'
   | 'details'
@@ -94,8 +108,7 @@ export type ToolCategory =
   | 'size'
   | 'transform'
   | 'mark'
-  | 'arrange'
-  | 'view';
+  | 'arrange';
 
 export interface ToolDef {
   id: CadTool;
@@ -111,6 +124,79 @@ export interface ToolDef {
 }
 
 export const TOOLS: Record<CadTool, ToolDef> = {
+  // ── Sketch & AI (ADR-082): marks on the pattern that ask for a change ──
+  sketch: {
+    id: 'sketch',
+    label: 'Sketch pencil',
+    key: '',
+    icon: BrushIcon,
+    category: 'sketch',
+    edits: true,
+    hint: 'Draw freely on the pattern — the new collar, a deeper neckline. Marks change nothing until you apply them (Sketch tab: with AI, or as drawn).',
+  },
+  'sketch-lines': {
+    id: 'sketch-lines',
+    label: 'Point to point',
+    key: '',
+    icon: RouteIcon,
+    category: 'sketch',
+    edits: true,
+    hint: 'Click points joined by straight lines (Shift: 45° steps; snaps to corners). Enter or double-click finishes; click the first point to close; Backspace removes the last. Drag a point later to move it.',
+  },
+  'sketch-points': {
+    id: 'sketch-points',
+    label: 'Point pencil',
+    key: '',
+    icon: WaypointsIcon,
+    category: 'sketch',
+    edits: true,
+    hint: 'Click the points the line must pass through (numbered, no lines yet); double-click finishes and the curve is drawn through them. Right-click removes the last point; double right-click deletes the shape. Afterwards: drag points to move them, click the line to add one, change their order in the card — suggestions to improve the shape appear in Messages.',
+  },
+  'sketch-curve': {
+    id: 'sketch-curve',
+    label: 'Curve through points',
+    key: '',
+    icon: SplineIcon,
+    category: 'sketch',
+    edits: true,
+    hint: 'Click points; a smooth curve runs through them. Enter or double-click finishes; click the first point to close.',
+  },
+  'sketch-area': {
+    id: 'sketch-area',
+    label: 'Select an area',
+    key: '',
+    icon: LassoIcon,
+    category: 'sketch',
+    edits: true,
+    hint: 'Draw round an area. Then remove it, add it, fill it with a colour, or describe the change for the AI.',
+  },
+  'sketch-text': {
+    id: 'sketch-text',
+    label: 'Note',
+    key: '',
+    icon: TypeIcon,
+    category: 'sketch',
+    edits: true,
+    hint: 'Click where it applies and write what you want in your own words ("rounder collar points, 1 cm shorter").',
+  },
+  'sketch-trim': {
+    id: 'sketch-trim',
+    label: 'Trim',
+    key: '',
+    icon: RibbonIcon,
+    category: 'sketch',
+    edits: true,
+    hint: 'Click a seam to run the trim along it, or click a mark to turn it into the trim. Choose lace, piping, ribbon, ruffle… above.',
+  },
+  'sketch-erase': {
+    id: 'sketch-erase',
+    label: 'Erase marks',
+    key: '',
+    icon: EraserIcon,
+    category: 'sketch',
+    edits: true,
+    hint: 'Click a mark to remove it.',
+  },
   select: {
     id: 'select',
     label: 'Select and move pieces',
@@ -118,7 +204,7 @@ export const TOOLS: Record<CadTool, ToolDef> = {
     icon: MousePointer2Icon,
     category: 'select',
     edits: false,
-    hint: 'Click a piece to select it, drag to move it (Shift: straight), arrows nudge 1 mm (Shift 10, Alt 0.1).',
+    hint: 'Click a piece to select it, drag to move it (Shift: straight), arrows nudge 1 mm (Shift 10, Alt 0.1). Zoom with + and −; 0 shows everything.',
   },
   pan: {
     id: 'pan',
@@ -417,8 +503,34 @@ export interface CategoryDef {
   tools: CadTool[];
 }
 
+/**
+ * Groups shown in the bar (ADR-129). The others are switched off there: their tools keep their keys,
+ * and the `moreTools` flag brings the “More tools” menu back.
+ */
+export const MAIN_CATEGORIES: readonly ToolCategory[] = ['select', 'sketch', 'points'];
+
 export const CATEGORIES: CategoryDef[] = [
-  { id: 'select', label: 'Select', icon: SquareMousePointerIcon, tools: ['select', 'pan'] },
+  {
+    id: 'select',
+    label: 'Arrow for piece selection',
+    icon: SquareMousePointerIcon,
+    tools: ['select', 'pan'],
+  },
+  {
+    id: 'sketch',
+    label: 'Edit tool',
+    icon: BrushIcon,
+    tools: [
+      'sketch',
+      'sketch-points',
+      'sketch-lines',
+      'sketch-curve',
+      'sketch-area',
+      'sketch-text',
+      'sketch-trim',
+      'sketch-erase',
+    ],
+  },
   {
     id: 'draw',
     label: 'Draw & cut',
@@ -451,7 +563,7 @@ export const CATEGORIES: CategoryDef[] = [
   },
   {
     id: 'size',
-    label: 'Size & shape',
+    label: 'Shape & Size',
     icon: ScalingIcon,
     tools: ['scale', 'lengthen', 'widen', 'fit'],
   },
@@ -463,7 +575,6 @@ export const CATEGORIES: CategoryDef[] = [
     tools: ['measure', 'seam', 'notch', 'grain'],
   },
   { id: 'arrange', label: 'Arrange', icon: LayoutGridIcon, tools: ['select'] },
-  { id: 'view', label: 'View & output', icon: EyeIcon, tools: ['select', 'pan'] },
 ];
 
 /** Tools that show the points of the selected piece. */

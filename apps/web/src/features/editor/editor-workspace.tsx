@@ -32,6 +32,7 @@ import { ValueStatusBadge } from '@/components/value-status-badge';
 import { PreferenceKeys, preferenceStorage } from '@/lib/local-preferences';
 import { formatCombo } from '@/lib/shortcuts';
 import { useShortcut } from '@/lib/shortcuts-provider';
+import { ACTIVE_CLASS } from '@/lib/ui-choice';
 import { useIsClient } from '@/lib/use-is-client';
 import { cn } from '@/lib/utils';
 
@@ -114,7 +115,7 @@ export function ToolButton({
           size="icon-sm"
           aria-label={label}
           {...(pressed === undefined ? {} : { 'aria-pressed': pressed })}
-          className={cn(pressed && 'bg-accent text-accent-foreground')}
+          className={cn(pressed && ACTIVE_CLASS)}
           disabled={disabled}
           onClick={onClick}
         >
@@ -132,9 +133,10 @@ export function ToolButton({
 /** What a page puts into the workspace regions; the layout (panels, sizes, shortcuts) is shared. */
 export interface WorkspaceSlots {
   header: ReactNode;
-  /** Tool buttons at the start of the toolbar. */
-  tools: ReactNode;
-  hierarchy: ReactNode;
+  /** Tool buttons at the start of the toolbar; null = no toolbar row (the pattern editor, ADR-127). */
+  tools: ReactNode | null;
+  /** Left panel; null = no left panel (the pattern editor has one sidebar, owner request S2). */
+  hierarchy: ReactNode | null;
   /** Replaces the left panel's "Hierarchy" title row (e.g. Parts / Library tabs, I18). */
   hierarchyHeader?: ReactNode;
   viewport: ReactNode;
@@ -146,11 +148,12 @@ export interface WorkspaceSlots {
    * or comparing revisions (I19). Header, toolbar and status bar stay.
    */
   takeover?: ReactNode;
-  operations: ReactNode;
-  validation: ReactNode;
+  /** Bottom panel; null = none, and the right sidebar always stays open (ADR-127). */
+  operations: ReactNode | null;
+  validation?: ReactNode;
   /** Shown next to the "Validation" tab label (finding count, I20). */
   validationBadge?: ReactNode;
-  jobs: ReactNode;
+  jobs?: ReactNode;
   statusBar?: ReactNode;
 }
 
@@ -174,7 +177,8 @@ function Workspace({
   const operations = useCollapsiblePanel();
   // Panel sizes are remembered per browser (FR-EDT-002/003); UI preference only.
   const mainLayout = useDefaultLayout({
-    id: `${PreferenceKeys.editorLayoutPrefix}.main`,
+    // Its own sizes without a left panel: a sidebar hidden earlier must not stay hidden.
+    id: `${PreferenceKeys.editorLayoutPrefix}.${hierarchyContent === null ? 'pattern' : 'main'}`,
     storage: preferenceStorage,
   });
   const centerLayout = useDefaultLayout({
@@ -206,41 +210,45 @@ function Workspace({
       <Region
         region="header"
         label="Editor header"
-        className="h-10 flex-row items-center gap-2 border-b bg-panel px-2"
+        className="@container/top h-10 flex-row items-center gap-2 border-b bg-panel px-2"
       >
         {header}
       </Region>
 
-      <Region
-        region="toolbar"
-        label="Toolbar"
-        className="h-9 flex-row items-center gap-0.5 border-b bg-panel px-2"
-      >
-        {tools}
-        <div className="ml-auto flex items-center gap-0.5">
-          <ToolButton
-            icon={PanelLeftIcon}
-            label="Hierarchy panel"
-            combo="alt+1"
-            pressed={!hierarchy.collapsed}
-            onClick={hierarchy.toggle}
-          />
-          <ToolButton
-            icon={PanelBottomIcon}
-            label="Operations panel"
-            combo="alt+3"
-            pressed={!operations.collapsed}
-            onClick={operations.toggle}
-          />
-          <ToolButton
-            icon={PanelRightIcon}
-            label="Properties panel"
-            combo="alt+2"
-            pressed={!properties.collapsed}
-            onClick={properties.toggle}
-          />
-        </div>
-      </Region>
+      {tools === null ? null : (
+        <Region
+          region="toolbar"
+          label="Toolbar"
+          className="h-9 flex-row items-center gap-0.5 border-b bg-panel px-2"
+        >
+          {tools}
+          <div className="ml-auto flex items-center gap-0.5">
+            {hierarchyContent === null ? null : (
+              <ToolButton
+                icon={PanelLeftIcon}
+                label="Hierarchy panel"
+                combo="alt+1"
+                pressed={!hierarchy.collapsed}
+                onClick={hierarchy.toggle}
+              />
+            )}
+            <ToolButton
+              icon={PanelBottomIcon}
+              label="Operations panel"
+              combo="alt+3"
+              pressed={!operations.collapsed}
+              onClick={operations.toggle}
+            />
+            <ToolButton
+              icon={PanelRightIcon}
+              label="Properties panel"
+              combo="alt+2"
+              pressed={!properties.collapsed}
+              onClick={properties.toggle}
+            />
+          </div>
+        </Region>
+      )}
 
       {takeover ? (
         <div className="flex min-h-0 flex-1 flex-col" data-testid="workspace-takeover">
@@ -255,69 +263,81 @@ function Workspace({
           className="min-h-0 flex-1"
           {...mainLayout}
         >
-          <ResizablePanel
-            id="hierarchy"
-            panelRef={hierarchy.ref}
-            onResize={hierarchy.onResize}
-            defaultSize="18"
-            minSize={180}
-            maxSize="35"
-            collapsible
-            className="bg-panel"
-          >
-            <Region region="hierarchy" label="Hierarchy">
-              {hierarchyHeader ?? <PanelTitle>Hierarchy</PanelTitle>}
-              <div className="min-h-0 flex-1 overflow-auto">{hierarchyContent}</div>
-            </Region>
-          </ResizablePanel>
-          <ResizableHandle aria-label="Resize hierarchy panel" />
-          <ResizablePanel id="center" minSize="30">
-            <ResizablePanelGroup id="editor-center" orientation="vertical" {...centerLayout}>
-              <ResizablePanel id="viewport" minSize="30">
-                <Region region="viewport" label="Viewport" className="bg-viewport">
-                  {viewport}
-                </Region>
-              </ResizablePanel>
-              <ResizableHandle aria-label="Resize operations panel" />
+          {hierarchyContent === null ? null : (
+            <>
               <ResizablePanel
-                id="operations"
-                panelRef={operations.ref}
-                onResize={operations.onResize}
-                defaultSize="24"
-                minSize={96}
-                maxSize="60"
+                id="hierarchy"
+                panelRef={hierarchy.ref}
+                onResize={hierarchy.onResize}
+                defaultSize="18"
+                minSize={180}
+                maxSize="35"
                 collapsible
                 className="bg-panel"
               >
-                <Region region="operations" label="Operations and status">
-                  <Tabs defaultValue="operations" className="h-full gap-0">
-                    <div className="flex h-8 shrink-0 items-center border-b px-2">
-                      <TabsList className="h-6">
-                        <TabsTrigger value="operations" className="text-xs">
-                          Operations
-                        </TabsTrigger>
-                        <TabsTrigger value="validation" className="text-xs">
-                          Validation
-                          {validationBadge}
-                        </TabsTrigger>
-                        <TabsTrigger value="jobs" className="text-xs">
-                          Jobs
-                        </TabsTrigger>
-                      </TabsList>
-                    </div>
-                    <TabsContent value="operations" className="min-h-0 overflow-auto">
-                      {operationsContent}
-                    </TabsContent>
-                    <TabsContent value="validation" className="min-h-0 overflow-auto">
-                      {validation}
-                    </TabsContent>
-                    <TabsContent value="jobs" className="min-h-0 overflow-auto">
-                      {jobs}
-                    </TabsContent>
-                  </Tabs>
+                <Region region="hierarchy" label="Hierarchy">
+                  {hierarchyHeader ?? <PanelTitle>Hierarchy</PanelTitle>}
+                  <div className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto">
+                    {hierarchyContent}
+                  </div>
                 </Region>
               </ResizablePanel>
-            </ResizablePanelGroup>
+              <ResizableHandle aria-label="Resize hierarchy panel" />
+            </>
+          )}
+          <ResizablePanel id="center" minSize="30">
+            {operationsContent === null ? (
+              <Region region="viewport" label="Viewport" className="bg-viewport">
+                {viewport}
+              </Region>
+            ) : (
+              <ResizablePanelGroup id="editor-center" orientation="vertical" {...centerLayout}>
+                <ResizablePanel id="viewport" minSize="30">
+                  <Region region="viewport" label="Viewport" className="bg-viewport">
+                    {viewport}
+                  </Region>
+                </ResizablePanel>
+                <ResizableHandle aria-label="Resize operations panel" />
+                <ResizablePanel
+                  id="operations"
+                  panelRef={operations.ref}
+                  onResize={operations.onResize}
+                  defaultSize="24"
+                  minSize={96}
+                  maxSize="60"
+                  collapsible
+                  className="bg-panel"
+                >
+                  <Region region="operations" label="Operations and status">
+                    <Tabs defaultValue="operations" className="h-full gap-0">
+                      <div className="flex h-8 shrink-0 items-center border-b px-2">
+                        <TabsList className="h-6">
+                          <TabsTrigger value="operations" className="text-xs">
+                            Operations
+                          </TabsTrigger>
+                          <TabsTrigger value="validation" className="text-xs">
+                            Validation
+                            {validationBadge}
+                          </TabsTrigger>
+                          <TabsTrigger value="jobs" className="text-xs">
+                            Jobs
+                          </TabsTrigger>
+                        </TabsList>
+                      </div>
+                      <TabsContent value="operations" className="min-h-0 overflow-auto">
+                        {operationsContent}
+                      </TabsContent>
+                      <TabsContent value="validation" className="min-h-0 overflow-auto">
+                        {validation}
+                      </TabsContent>
+                      <TabsContent value="jobs" className="min-h-0 overflow-auto">
+                        {jobs}
+                      </TabsContent>
+                    </Tabs>
+                  </Region>
+                </ResizablePanel>
+              </ResizablePanelGroup>
+            )}
           </ResizablePanel>
           <ResizableHandle aria-label="Resize properties panel" />
           <ResizablePanel
@@ -325,14 +345,16 @@ function Workspace({
             panelRef={properties.ref}
             onResize={properties.onResize}
             defaultSize="22"
-            minSize={220}
+            minSize={operationsContent === null ? 280 : 220}
             maxSize="40"
-            collapsible
+            collapsible={operationsContent !== null}
             className="bg-panel"
           >
             <Region region="properties" label="Properties">
               {propertiesHeader ?? <PanelTitle>Properties</PanelTitle>}
-              <div className="min-h-0 flex-1 overflow-auto">{propertiesContent}</div>
+              <div className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto">
+                {propertiesContent}
+              </div>
             </Region>
           </ResizablePanel>
         </ResizablePanelGroup>

@@ -1,4 +1,8 @@
 import type { AiTask, FakeResponder } from '@ai-designer/ai';
+import type { Markup, PatternPiece } from '@ai-designer/garment-model';
+import { followMarks } from '@ai-designer/pattern-model';
+
+import { patternEditData } from './pattern-edit.js';
 
 /**
  * Deterministic answers for the fake AI provider (tests and demos without keys). They follow the
@@ -395,6 +399,7 @@ export const fakeResponders: Partial<Record<AiTask, FakeResponder>> = {
   },
   sketch_classify: (req) => fakeClassify(req.prompt),
   fabric_suggest: (req) => fakeFabricSuggestions(req.prompt),
+  pattern_edit: (req) => fakePatternEdit(req.prompt),
   sketch_details: (req) => fakeDetails(req.prompt),
   component_detail: (req) => ({
     details: [...req.prompt.matchAll(/^- ([a-z0-9_]+): /gm)].map((m) => ({
@@ -406,6 +411,28 @@ export const fakeResponders: Partial<Record<AiTask, FakeResponder>> = {
       ],
       seamAllowanceMm: 10,
     })),
+  }),
+  // The demo knows nothing about the photo: it takes the middle as the flat area.
+  fabric_analysis: () => ({
+    photo: 'folded',
+    ignore: ['fold lines', 'soft shadow'],
+    flatArea: { x: 0.2, y: 0.2, w: 0.6, h: 0.6 },
+    flatAreaWidthCm: 20,
+    colors: ['navy', 'white'],
+    groundHex: '#1e3a8a',
+    layout: 'all_over',
+    print: 'small white motifs on a navy ground',
+    repeatWidthCm: 5,
+    repeatHeightCm: 5,
+    direction: 'motifs stand upright along the length',
+    border: '',
+    weave: 'plain weave',
+    surface: '',
+    sheen: 'matte',
+    weight: 'light',
+    drape: 'soft folds',
+    transparency: 'opaque',
+    likelyMaterial: 'cotton',
   }),
   techpack_text: () => ({
     description: 'Garment description drafted by the fake provider from the finalized design.',
@@ -447,7 +474,25 @@ function fakeClassify(prompt: string) {
     ageGroup: /girl|boy/.test(forWho) ? 'child' : /wom|\bm[ae]n\b/.test(forWho) ? 'adult' : age,
     ageYears: years,
   });
-  const base = { views: ['front'], confidence: 0.8, description: 'Fake reading for tests.' };
+  const base = {
+    views: ['front'],
+    confidence: 0.8,
+    description: 'Fake reading for tests.',
+    figure: /dress form|mannequin/.test(hint)
+      ? 'dress_form'
+      : /chibi|anime/.test(hint)
+        ? 'stylised'
+        : 'realistic',
+    designs: [] as { label: string; box: { x: number; y: number; w: number; h: number } }[],
+    textNotes: /note/.test(hint) ? ['Linen — unlined'] : [],
+  };
+  // G2: a design sheet (unless the image was already cut to one design).
+  if (/sheet|line-?up|collage/.test(hint) && !/cut from a design sheet/.test(prompt))
+    base.designs = [
+      { label: 'Strapless mini', box: { x: 0.02, y: 0.05, w: 0.3, h: 0.9 } },
+      { label: 'Halter midi', box: { x: 0.35, y: 0.05, w: 0.3, h: 0.9 } },
+      { label: 'One-shoulder gown', box: { x: 0.68, y: 0.05, w: 0.3, h: 0.9 } },
+    ];
   if (/set|co-?ord|shirt and shorts|half pant/.test(hint))
     return {
       ...base,
@@ -497,7 +542,7 @@ function fakeDetails(prompt: string) {
     {
       style: Record<string, unknown>;
       unsure?: string[];
-      details?: string[];
+      unsupported?: { feature: string; where: string; suggestion: string }[];
       proportions?: Record<string, number | null>;
     }
   > = {
@@ -586,7 +631,9 @@ function fakeDetails(prompt: string) {
         pockets: 'none',
       },
       unsure: ['closure'],
-      details: ['Bow at the back waist'],
+      unsupported: [
+        { feature: 'Bow at the back waist', where: 'centre back waist', suggestion: 'trim' },
+      ],
       proportions: { skirtToBodice: 1.5 },
     },
   };
@@ -597,7 +644,7 @@ function fakeDetails(prompt: string) {
         index: g.index,
         style: s.style,
         unsure: s.unsure ?? [],
-        details: s.details ?? [],
+        unsupported: s.unsupported ?? [],
         proportions: s.proportions ?? {},
       };
     }),
@@ -660,5 +707,94 @@ function fakeFabricSuggestions(prompt: string) {
         why: 'A light cotton is ideal for a summer shirt.',
       },
     ],
+  };
+}
+
+/**
+ * Fake "Apply changes" (ADR-082): does what the marks draw, without understanding the words — a
+ * line redraws the outline between its ends, an area marked remove / add cuts away / adds
+ * (`followMarks`). Enough to test the whole flow offline.
+ */
+/**
+ * Prompt mode (U5, ADR-118): "long / short sleeves" → a style change; anything else lengthens the
+ * first piece in scope by 20 mm at its lowest points.
+ */
+function fakePromptEdit(prompt: string) {
+  const ask = /The designer asks: “([\s\S]*?)”/.exec(prompt)?.[1]?.toLowerCase() ?? '';
+  const sleeve = /\b(long|short)[- ]sleeve/.exec(ask)?.[1];
+  if (sleeve)
+    return {
+      summary: `Changed the sleeves to ${sleeve}.`,
+      style: [{ garment: 'main', key: 'sleeve', value: sleeve }],
+      pieces: [],
+      warnings: [],
+    };
+  const data = patternEditData(prompt) as unknown as {
+    pieces: { pieceId: string; name: string; points: { x: number; y: number; edge: string }[] }[];
+  } | null;
+  const piece = data?.pieces[0];
+  if (!piece) return { summary: 'Nothing to change.', pieces: [], warnings: [] };
+  const low = Math.max(...piece.points.map((q) => q.y));
+  return {
+    summary: `Lengthened ${piece.name} by 20 mm.`,
+    pieces: [
+      {
+        pieceId: piece.pieceId,
+        points: piece.points.map((q) => ({ ...q, y: q.y > low - 1 ? q.y + 20 : q.y })),
+        why: 'longer, as asked',
+      },
+    ],
+    warnings: [],
+  };
+}
+
+function fakePatternEdit(prompt: string) {
+  if (prompt.includes('The designer asks:')) return fakePromptEdit(prompt);
+  const data = patternEditData(prompt);
+  if (!data) return { summary: 'Nothing to change.', pieces: [], warnings: [] };
+  const pieces = data.pieces.map(
+    (p) =>
+      ({
+        pieceId: p.pieceId,
+        componentId: 'cmp_fake',
+        name: p.name,
+        path: p.points.map((q) => ({
+          x: q.x,
+          y: q.y,
+          in: null,
+          out: null,
+          smooth: false,
+          seg: q.edge,
+        })),
+        outline: p.points.map((q) => ({ x: q.x, y: q.y })),
+        edges: [],
+        notches: [],
+        seamAllowanceMm: 10,
+        cutQuantity: 1,
+        grainline: null,
+        foldLine: null,
+        source: 'generated',
+      }) as unknown as PatternPiece,
+  );
+  const marks = data.marks.map((m) => ({
+    ...m,
+    id: `mk_fake${String(m.mark).padStart(6, '0')}`,
+    widthMm: 1.5,
+    color: '#e11d48',
+  })) as unknown as Markup[];
+  const out = followMarks(pieces, marks);
+  return {
+    summary: out.pieces.length
+      ? `Changed ${out.pieces.map((p) => p.name).join(', ')} as drawn.`
+      : 'The marks did not change a piece outline.',
+    pieces: out.pieces.map((p) => ({
+      pieceId: p.pieceId,
+      points: (p.path ?? []).map((n) => ({ x: n.x, y: n.y, edge: n.seg })),
+      why: 'as drawn',
+    })),
+    warnings: out.skipped.map((s) => {
+      const n = marks.findIndex((m) => m.id === s.id) + 1;
+      return `Mark ${n}: ${s.reason}.`;
+    }),
   };
 }

@@ -56,8 +56,11 @@ export function NewDesignDialog({
   projectId,
   open,
   onOpenChange,
+  blank,
 }: {
   projectId: string;
+  /** Blank canvas (ADR-129): only the name is asked, and the editor opens empty. */
+  blank?: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
@@ -67,7 +70,8 @@ export function NewDesignDialog({
   const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: EMPTY });
   const key = useRef(newIdempotencyKey());
   const create = useMutation({
-    mutationFn: (v: Values) => designsApi.create(active.id, projectId, v, key.current),
+    mutationFn: (v: Values) =>
+      designsApi.create(active.id, projectId, blank ? { ...v, template: 'blank' } : v, key.current),
     onSuccess: async (design) => {
       toast.success(`Created ${design.displayId}`);
       key.current = newIdempotencyKey();
@@ -76,7 +80,7 @@ export function NewDesignDialog({
       await queryClient.invalidateQueries({
         queryKey: queryKeys.org(active.id).project(projectId),
       });
-      router.push(`/designs/${design.id}`);
+      router.push(blank ? `/projects/${projectId}/designs/${design.id}` : `/designs/${design.id}`);
     },
   });
   const err = form.formState.errors;
@@ -84,10 +88,11 @@ export function NewDesignDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>New design</DialogTitle>
+          <DialogTitle>{blank ? 'Blank canvas' : 'New design'}</DialogTitle>
           <DialogDescription>
-            A template gives you the usual parts with suggested options to review — nothing is
-            confirmed until you say so. The first revision (R001) is saved automatically.
+            {blank
+              ? 'Give it a name; the editor opens empty.'
+              : 'A template gives you the usual parts with suggested options to review — nothing is confirmed until you say so. The first revision (R001) is saved automatically.'}
           </DialogDescription>
         </DialogHeader>
         <form
@@ -98,26 +103,28 @@ export function NewDesignDialog({
           <FormField label="Name" error={err.name?.message}>
             <Input autoFocus {...form.register('name')} />
           </FormField>
-          <FormField label="Start from">
-            <Controller
-              control={form.control}
-              name="template"
-              render={({ field }) => (
-                <SimpleSelect
-                  aria-label="Start from"
-                  value={field.value}
-                  onValueChange={field.onChange}
-                  options={TEMPLATES}
-                />
-              )}
-            />
-          </FormField>
+          {blank ? null : (
+            <FormField label="Start from">
+              <Controller
+                control={form.control}
+                name="template"
+                render={({ field }) => (
+                  <SimpleSelect
+                    aria-label="Start from"
+                    value={field.value}
+                    onValueChange={field.onChange}
+                    options={TEMPLATES}
+                  />
+                )}
+              />
+            </FormField>
+          )}
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
             <Button type="submit" disabled={create.isPending}>
-              Create design
+              {blank ? 'Open blank canvas' : 'Create design'}
             </Button>
           </DialogFooter>
         </form>

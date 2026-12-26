@@ -109,7 +109,7 @@ Dev-only job viewer listing jobs with live SSE status (for manual testing). Real
 
 ## 12. Completion record
 
-- Completed on:
-- Sessions used:
-- Deviations from plan:
-- Follow-ups added to backlog:
+- Completed on: 2026-11-20
+- Sessions used: 2 (plus the ADR-088 session that built heartbeat, Stop, progress and the AI call record)
+- Deviations from plan: built on the existing `jobs`/`job_attempts` tables (ADR-023) — columns added: `cancel_requested_at`, `progress`, `subject_type`, `subject_id`, `design_id`; statuses `queued, running, succeeded, failed, cancelled, outcome_unknown` (no `preparing`, `cancel_requested` is the `cancel_requested_at` column, no `awaiting_review` until I25); one queue for all job kinds; events are `job.queued` / `job.finished` + Redis pub/sub for live changes (no separate `ai.job.*` events); SSE routes are organization-scoped (`/orgs/:org/jobs/:id/events`, `/designs/:id/job-events`, `/job-events`); re-authorization checks active membership (not the full permission); the dev job viewer is Settings → AI activity; `Candidate` deferred to I25. ADR-088, ADR-089, ADR-090.
+- Follow-ups added to backlog: full permission re-check at execution start; provider reconciliation of unknown outcomes (I22/I24); per-provider concurrency limits (I22).

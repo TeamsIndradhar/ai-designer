@@ -58,7 +58,9 @@ export const TASK_OPERATION: Record<AiTask, AiOperation> = {
   image_look_view: 'image_generation',
   image_line_sketch: 'image_generation',
   image_fabric_design: 'image_generation',
+  image_prompt_design: 'image_generation',
   fabric_suggest: 'image_analysis',
+  pattern_edit: 'pattern_interpretation',
 };
 
 export interface DiscoveredModel {
@@ -350,7 +352,19 @@ export type ModelPreferences = Partial<Record<AiOperation, ModelPreference>>;
 
 export interface ModelHealth {
   /** Recent successes and failures per `provider:model` (e.g. last 24 h of usage records). */
-  [key: string]: { ok: number; failed: number; lastError?: string | null };
+  [key: string]: {
+    ok: number;
+    failed: number;
+    lastError?: string | null;
+    /** The vendor said the model is retired or not available for this key (ADR-088): skipped. */
+    unavailable?: boolean;
+  };
+}
+
+/** "gemini-3.8-flash" → 3.8; 0 when the id has no version. */
+function versionOf(id: string): number {
+  const m = /-(\d+(?:\.\d+)?)-/.exec(`${id}-`);
+  return m ? Number(m[1]) : 0;
 }
 
 /**
@@ -359,14 +373,16 @@ export interface ModelHealth {
  */
 const RANK: Record<AiProviderName, RegExp[]> = {
   gemini: [
-    /^gemini-2\.5-flash$/,
-    /^gemini-2\.5-pro$/,
-    /^gemini-2\.5-flash-image$/,
+    // Newest generation first (ADR-088: the 2.5 family is retired for new keys); within a family
+    // the higher version wins (`versionOf`).
+    /^gemini-\d+(\.\d+)?-flash$/,
     /^gemini-flash-latest$/,
-    /^gemini-2\.0-flash$/,
-    /^gemini-2\.5-flash-lite$/,
-    /^gemini-3.*-flash/,
-    /^gemini-3.*-pro/,
+    /^gemini-\d+(\.\d+)?-pro$/,
+    /^gemini-\d+(\.\d+)?-flash-image$/,
+    /^gemini-\d+(\.\d+)?-flash-lite$/,
+    /^gemini-flash-lite-latest$/,
+    /^gemini-\d+(\.\d+)?-flash-preview/,
+    /^gemini-\d+(\.\d+)?-pro-preview/,
     /image-preview$/,
     /^gemini-/,
   ],
@@ -386,7 +402,7 @@ const RANK: Record<AiProviderName, RegExp[]> = {
 function rankScore(m: DiscoveredModel, health: ModelHealth): number {
   const list = RANK[m.provider];
   const idx = list.findIndex((r) => r.test(m.id));
-  let score = 1000 - (idx < 0 ? 500 : idx * 10);
+  let score = 1000 - (idx < 0 ? 500 : idx * 10) + Math.min(versionOf(m.id), 9.9) / 2;
   if (m.stage === 'preview') score -= 40;
   if (m.stage === 'experimental') score -= 80;
   const h = health[`${m.provider}:${m.id}`];
@@ -410,7 +426,9 @@ export function modelChain(input: {
   max?: number;
 }): ModelRef[] {
   const health = input.health ?? {};
-  const compatible = input.catalog.filter((m) => supports(m, input.operation));
+  const compatible = input.catalog.filter(
+    (m) => supports(m, input.operation) && !health[`${m.provider}:${m.id}`]?.unavailable,
+  );
   const pref = input.preference && input.preference !== 'auto' ? input.preference : null;
   const firstProvider = pref?.provider ?? input.provider ?? compatible[0]?.provider;
   const sorted = [...compatible].sort((a, b) => {

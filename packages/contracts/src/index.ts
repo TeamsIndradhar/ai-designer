@@ -21,3 +21,4 @@ export * from './artifacts/index.js';
 export * from './operations/index.js';
 export * from './validation/index.js';
 export * from './studio/index.js';
+export * from './library-items/index.js';

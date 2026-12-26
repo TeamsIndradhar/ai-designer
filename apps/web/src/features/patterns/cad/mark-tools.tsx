@@ -21,7 +21,7 @@ import {
   pointInPolygon,
   removeMarking,
 } from '@ai-designer/pattern-model';
-import { type ReactNode, useEffect, useMemo, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 
 import { type Unit } from '../options';
 
@@ -93,6 +93,12 @@ export function useMarkTools(a: MarkToolsArgs) {
   const { tool, pieces, offset, zoom } = a;
   const active = MARK_TOOLS.has(tool) && a.editable;
   const [target, setTarget] = useState<Target | null>(null);
+  const noteInput = useRef<HTMLInputElement>(null);
+  const noteShown = tool === 'note' && !!target && target.mark === null;
+  // Focus without scrolling the canvas under the rulers (autoFocus does).
+  useEffect(() => {
+    if (noteShown) noteInput.current?.focus({ preventScroll: true });
+  }, [noteShown]);
   const [choice, setChoice] = useState(0);
   const [count, setCount] = useState<number | null>(null);
   const [size, setSize] = useState<number | null>(null);
@@ -579,7 +585,7 @@ export function useMarkTools(a: MarkToolsArgs) {
             }}
           >
             <input
-              autoFocus
+              ref={noteInput}
               className="h-6 min-w-0 flex-1 rounded border px-1"
               placeholder="Your note…"
               value={text}

@@ -45,8 +45,18 @@ const BODIES: Record<string, unknown> = {
     patternSpec: { family: 'top', audience: 'men', size: 'L' },
   },
   'POST /v1/orgs/:orgId/analyses/:analysisId/fabric-choice': { suggestion: 0 },
+  'POST /v1/orgs/:orgId/analyses/:analysisId/prompt-change': { prompt: 'Probe' },
   'POST /v1/orgs/:orgId/designs/:designId/techpacks': {},
   'POST /v1/orgs/:orgId/designs/:designId/looks': {},
+  'POST /v1/orgs/:orgId/designs/:designId/pattern-edits': { markupIds: ['mk_probe000001'] },
+  'POST /v1/orgs/:orgId/pattern-edits/:editId/decision': { decision: 'applied' },
+  'POST /v1/orgs/:orgId/pattern-library': {
+    kind: 'garment',
+    name: 'Probe',
+    payload: { patternSpec: { family: 'top' }, patternPieces: [{}] },
+  },
+  'POST /v1/orgs/:orgId/pattern-library/similar': { patternSpec: { family: 'top' } },
+  'PATCH /v1/orgs/:orgId/pattern-library/:itemId': { name: 'Hijacked' },
   'POST /v1/orgs/:orgId/size-charts': {
     name: 'Probe chart',
     audience: 'boys',
@@ -57,6 +67,8 @@ const BODIES: Record<string, unknown> = {
     audience: 'boys',
     sizes: [{ label: 'S', body: { height: 1160 } }],
   },
+  'POST /v1/orgs/:orgId/library-items': { kind: 'fabric', name: 'Probe fabric' },
+  'PATCH /v1/orgs/:orgId/library-items/:itemId': { name: 'Hijacked' },
   'PUT /v1/orgs/:orgId/ai/providers/key': { provider: 'gemini', apiKey: 'AIza-isolation-probe' },
   'POST /v1/orgs/:orgId/ai/providers/key/remove': { provider: 'gemini' },
   'POST /v1/orgs/:orgId/ai/providers/refresh': { provider: 'gemini' },
@@ -124,7 +136,12 @@ describe('cross-tenant isolation', () => {
   const analysisIds = new Map<string, string>();
   const techPackIds = new Map<string, string>();
   const lookIds = new Map<string, string>();
+  const editIds = new Map<string, string>();
   const chartIds = new Map<string, string>();
+  const jobIds = new Map<string, string>();
+  const messageIds = new Map<string, string>();
+  const savePointIds = new Map<string, string>();
+  const itemIds = new Map<string, string>();
 
   const paramsFor = (t: TenantFixture) => ({
     orgId: t.orgId,
@@ -141,7 +158,12 @@ describe('cross-tenant isolation', () => {
     analysisId: analysisIds.get(t.orgId) ?? '',
     techPackId: techPackIds.get(t.orgId) ?? '',
     lookId: lookIds.get(t.orgId) ?? '',
+    editId: editIds.get(t.orgId) ?? '',
     chartId: chartIds.get(t.orgId) ?? '',
+    jobId: jobIds.get(t.orgId) ?? '',
+    messageId: messageIds.get(t.orgId) ?? '',
+    savePointId: savePointIds.get(t.orgId) ?? '',
+    itemId: itemIds.get(t.orgId) ?? '',
   });
 
   /** AI studio rows are inserted directly (creating them needs processed images / the worker). */
@@ -188,6 +210,65 @@ describe('cross-tenant isolation', () => {
       },
     });
     lookIds.set(t.orgId, lookId);
+    // A sketch-to-pattern change (ADR-082).
+    const editId = newId();
+    await prisma.patternEdit.create({
+      data: {
+        id: editId,
+        organizationId: t.orgId,
+        designId: design.id,
+        displayId: `PED-${editId.slice(-6)}`,
+        baseVersion: 1,
+        status: 'succeeded',
+        provider: 'fake',
+      },
+    });
+    editIds.set(t.orgId, editId);
+    // Its durable job (ADR-089): access follows the pattern change.
+    const jobId = newId();
+    await prisma.job.create({
+      data: {
+        id: jobId,
+        organizationId: t.orgId,
+        displayId: `JOB-${jobId.slice(-6)}`,
+        kind: 'pattern.edit',
+        status: 'succeeded',
+        subjectType: 'pattern_edit',
+        subjectId: editId,
+        designId: design.id,
+      },
+    });
+    jobIds.set(t.orgId, jobId);
+    // An editor message (owner request R3).
+    const messageId = newId();
+    await prisma.editorMessage.create({
+      data: {
+        id: messageId,
+        organizationId: t.orgId,
+        designId: design.id,
+        kind: 'info',
+        topic: 'note',
+        text: 'A note',
+        state: 'open',
+      },
+    });
+    messageIds.set(t.orgId, messageId);
+    // A save point (owner request R2).
+    const savePointId = newId();
+    await prisma.workingCopyCheckpoint.create({
+      data: {
+        id: savePointId,
+        organizationId: t.orgId,
+        designId: design.id,
+        name: 'A save point',
+        reason: 'manual',
+        state: {},
+        schemaVersion: '1',
+        semanticHash: 'x',
+        workingCopyVersion: 1,
+      },
+    });
+    savePointIds.set(t.orgId, savePointId);
     const chartId = newId();
     await prisma.sizeChart.create({
       data: {
@@ -198,6 +279,29 @@ describe('cross-tenant isolation', () => {
       },
     });
     chartIds.set(t.orgId, chartId);
+    // A shared pattern library item (ADR-078).
+    const itemId = newId();
+    await prisma.patternLibraryItem.create({
+      data: {
+        id: itemId,
+        organizationId: t.orgId,
+        displayId: `PLB-${itemId.slice(-6)}`,
+        kind: 'garment',
+        ownerScope: 'organization',
+        name: 'Probe',
+        family: 'top',
+        audience: 'men',
+        searchText: 'probe',
+        source: 'saved',
+        contentHash: itemId,
+        payload: {},
+      },
+    });
+    // A fabric library entry under the same id (`:itemId` of both routes, ADR-125).
+    await prisma.libraryItem.create({
+      data: { id: itemId, organizationId: t.orgId, kind: 'fabric', name: 'Probe' },
+    });
+    itemIds.set(t.orgId, itemId);
   }
 
   async function startArtifact(t: TenantFixture): Promise<void> {
@@ -301,7 +405,7 @@ describe('cross-tenant isolation', () => {
   it("mixing ids (own org, other tenant's member/invitation/asset/project/design/revision) is also 404", async () => {
     const failures = await checkTenantIsolation({
       routes: routes.filter((r) =>
-        /:membershipId|:invitationId|:assetId|:projectId|:designId|:revisionId|:artifactId|:artifactRevisionId|:operationId|:runId|:analysisId|:techPackId|:lookId|:chartId/.test(
+        /:membershipId|:invitationId|:assetId|:projectId|:designId|:revisionId|:artifactId|:artifactRevisionId|:operationId|:runId|:analysisId|:techPackId|:lookId|:editId|:chartId|:jobId|:messageId|:savePointId/.test(
           r.path,
         ),
       ),

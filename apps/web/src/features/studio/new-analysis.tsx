@@ -1,28 +1,35 @@
 'use client';
 
-import type { Asset } from '@ai-designer/contracts';
+import type { Asset, LibraryItemKind } from '@ai-designer/contracts';
 import type { PatternAudience } from '@ai-designer/garment-model';
 import { sizesFor } from '@ai-designer/pattern-model';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { ArrowLeftIcon, SparklesIcon, Trash2Icon } from 'lucide-react';
+import { ArrowLeftIcon, ImagesIcon, SparklesIcon, Trash2Icon } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { PageHeader } from '@/components/shell/page-header';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { SimpleSelect } from '@/components/ui/select';
+import { assetsApi } from '@/features/assets/api';
 import { AssetThumbnail } from '@/features/assets/asset-thumbnail';
 import { UploadDropzone } from '@/features/assets/upload-dropzone';
 import { newIdempotencyKey } from '@/features/designs/api';
 import { NewDesignDialog } from '@/features/designs/new-design-dialog';
+import { nameFromFile, useSaveToLibrary } from '@/features/media-library/api';
+import { LibraryPickerDialog } from '@/features/media-library/library-picker';
 import { useOrganization } from '@/features/organizations/organization-provider';
+import { GARMENT_TYPE_OPTIONS } from '@/features/patterns/options';
 import { queryKeys } from '@/lib/query/keys';
+import { choice } from '@/lib/ui-choice';
 import { cn } from '@/lib/utils';
 
 import { studioApi } from './api';
-import { BlockStart } from './block-start';
+import { LibraryStart } from './library-start';
+import { PromptStart } from './prompt-start';
+import { SizeStep, useSizeChoice } from './size-choice';
 
 type Role = 'auto' | 'sketch' | 'reference' | 'pattern' | 'fabric';
 
@@ -49,47 +56,38 @@ const START_MODES = [
     key: 'sketch',
     title: 'From a sketch',
     text: 'Upload a drawing of the garment. AI reads the style; we draft the flat patterns with real dimensions.',
-    ready: true,
   },
   {
     key: 'photo',
     title: 'From a garment photo',
     text: 'A photo or design — worn by a model or on its own. AI turns it into a line sketch first.',
-    ready: true,
   },
   {
     key: 'fabric',
     title: 'From a fabric',
     text: 'Upload a fabric. AI suggests garments that suit it, then designs and sketches the one you pick.',
-    ready: true,
   },
   {
-    key: 'blocks',
-    title: 'From garment blocks',
-    text: 'No sketch, no AI: pick the garment (or a set like a three-piece suit), wearer and size. Standard blocks to edit.',
-    ready: true,
+    key: 'library',
+    title: 'From saved pattern library',
+    text: 'See the finished outfit of a saved garment and start from its exact patterns. No AI call.',
   },
   {
-    key: 'pattern',
-    title: 'From pattern pieces',
-    text: 'Scans or photos of a paper pattern.',
-    ready: false,
+    key: 'prompt',
+    title: 'From a prompt',
+    text: 'Describe the garment, then keep changing it with more prompts until it is right.',
   },
-  { key: 'blank', title: 'Blank or template', text: 'Start without images.', ready: true },
+  {
+    key: 'blank',
+    title: 'From blank canvas',
+    text: 'Start with an empty canvas.',
+  },
 ] as const;
 
 const SKETCH_GARMENTS = [
   { value: 'auto', label: 'Let AI decide' },
-  { value: 'dress', label: 'Dress' },
-  { value: 'top', label: 'Top / shirt / T-shirt' },
-  { value: 'skirt', label: 'Skirt' },
-  { value: 'trousers', label: 'Trousers' },
-  { value: 'shorts', label: 'Shorts / half pants' },
-  { value: 'shirt and shorts set', label: 'Set: top + bottom (co-ord)' },
-  { value: 'jumpsuit', label: 'Jumpsuit / romper' },
-  { value: 'dungarees', label: 'Dungarees' },
-  { value: 'jacket', label: 'Jacket / blazer' },
-  { value: 'hoodie', label: 'Hoodie / sweatshirt' },
+  { value: 'set: top and bottom', label: 'Set: top + bottom (co-ord)' },
+  ...GARMENT_TYPE_OPTIONS,
 ];
 const SKETCH_AUDIENCES = [
   { value: 'auto', label: 'Let AI decide' },
@@ -100,6 +98,14 @@ const SKETCH_AUDIENCES = [
 ];
 
 type StartMode = 'sketch' | 'photo' | 'fabric';
+
+/** Where the uploads of a start are kept, and picked from (ADR-125). */
+const LIBRARY: Record<StartMode, { kind: LibraryItemKind; name: string; pick: LibraryItemKind[] }> =
+  {
+    sketch: { kind: 'sketch', name: 'photo library', pick: ['sketch', 'garment_photo'] },
+    photo: { kind: 'garment_photo', name: 'garment photo library', pick: ['garment_photo'] },
+    fabric: { kind: 'fabric', name: 'fabric library', pick: ['fabric'] },
+  };
 
 /** What each starting point asks for (ADR-058, ADR-066). */
 const MODE_TEXT: Record<
@@ -114,27 +120,27 @@ const MODE_TEXT: Record<
   }
 > = {
   sketch: {
-    upload: '1. Your sketch',
+    upload: 'Step 3 — Your sketch',
     hint: 'PNG, JPEG or WebP · the front view, plus up to 3 more views',
     max: 4,
     first: 'Main sketch',
-    button: 'Read the sketch',
+    button: 'Next: Read the sketch',
     role: 'sketch',
   },
   photo: {
-    upload: '1. Your garment photo or design',
+    upload: 'Step 3 — Your garment photo or design',
     hint: 'PNG, JPEG or WebP · a model wearing it, a product photo or a design; up to 3 more views',
     max: 4,
     first: 'Main photo',
-    button: 'Make the line sketch and read it',
+    button: 'Next: Make the line sketch',
     role: 'reference',
   },
   fabric: {
-    upload: '1. Your fabric',
+    upload: 'Step 3 — Your fabric',
     hint: 'PNG, JPEG or WebP · a flat, well-lit photo of the fabric; up to 2 more photos',
     max: 3,
     first: 'Fabric',
-    button: 'Suggest garments',
+    button: 'Next: Suggest garments',
     role: 'fabric',
   },
 };
@@ -152,12 +158,44 @@ export function NewAnalysisPage({ projectId }: { projectId: string }) {
   const text = MODE_TEXT[mode];
   const [sketches, setSketches] = useState<Asset[]>([]);
   const [garment, setGarment] = useState('auto');
-  const [audience, setAudience] = useState('auto');
-  const [size, setSize] = useState('auto');
+  // V7 (ADR-120): the wearer and size come from step 1 (the AI reads the rest).
+  const sizeChoice = useSizeChoice((s) => s.choice);
+  const [audience, setAudience] = useState<string>(sizeChoice.audience);
+  const [size, setSize] = useState(sizeChoice.sizeSystem === 'intl' ? sizeChoice.size : 'auto');
+  useEffect(() => {
+    setAudience(sizeChoice.audience);
+    setSize(sizeChoice.sizeSystem === 'intl' ? sizeChoice.size : 'auto');
+  }, [sizeChoice]);
+  // ADR-129: keep an upload in the library? Asked for each upload and saved only on Yes; library
+  // picks are not asked.
+  const [keep, setKeep] = useState<Record<string, 'saved' | 'no' | 'library'>>({});
+  const [picking, setPicking] = useState(false);
+  const saveToLibrary = useSaveToLibrary();
+  const canSave = can('artifact.create');
+  const saveUpload = (a: Asset) => {
+    setKeep((k) => ({ ...k, [a.id]: 'saved' }));
+    return saveToLibrary.mutateAsync(
+      {
+        kind: LIBRARY[mode].kind,
+        name: nameFromFile(a.fileName, text.first),
+        assetId: a.id,
+        ...(mode === 'fabric' ? { data: { type: 'fabric', assetIds: [a.id] } } : {}),
+      },
+      { onError: () => setKeep(({ [a.id]: _failed, ...rest }) => rest) },
+    );
+  };
+  const addFromLibrary = async (assetId: string | null) => {
+    setPicking(false);
+    if (!assetId || sketches.some((a) => a.id === assetId)) return;
+    const asset = await assetsApi.get(active.id, assetId);
+    setKeep((k) => ({ ...k, [assetId]: 'library' }));
+    setSketches((list) => [...list, asset]);
+  };
   const [notes, setNotes] = useState('');
   const [provider, setProvider] = useState('');
   const [blankOpen, setBlankOpen] = useState(false);
-  const [blocks, setBlocks] = useState(false);
+  const [alt, setAlt] = useState<null | 'library' | 'prompt'>(null);
+  const other = alt !== null;
   const key = useRef(newIdempotencyKey());
 
   const status = useQuery({
@@ -195,7 +233,7 @@ export function NewAnalysisPage({ projectId }: { projectId: string }) {
     <div className="flex flex-col">
       <PageHeader
         title="New design"
-        description="Choose how to start: from a sketch, photo or fabric (AI reads the garment), or straight from garment blocks without AI. Either way you get flat patterns with real dimensions to edit."
+        description="Choose the body measurement, then how to start: a sketch, a photo, a fabric, a saved pattern, a prompt or a blank canvas. Every way ends in flat patterns with real dimensions to edit."
         actions={
           <Button variant="ghost" size="sm" asChild>
             <Link href={`/projects/${projectId}`}>
@@ -205,47 +243,45 @@ export function NewAnalysisPage({ projectId }: { projectId: string }) {
         }
       />
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 p-6">
+        <SizeStep projectId={projectId} />
+        <h2 className="-mb-3 text-sm font-semibold">Step 2 — How do you want to start?</h2>
         <section
           aria-label="How do you want to start?"
-          className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6"
+          className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"
           data-testid="start-modes"
         >
           {START_MODES.map((m) => (
             <button
               key={m.key}
               type="button"
-              disabled={!m.ready}
               onClick={() => {
                 if (m.key === 'blank') return setBlankOpen(true);
-                if (m.key === 'blocks') return setBlocks(true);
-                setBlocks(false);
-                if (m.key === 'sketch' || m.key === 'photo' || m.key === 'fabric') {
-                  if (m.key !== mode) setSketches([]);
-                  setMode(m.key);
-                }
+                if (m.key === 'library' || m.key === 'prompt') return setAlt(m.key);
+                setAlt(null);
+                if (m.key !== mode) setSketches([]);
+                setMode(m.key);
               }}
-              aria-pressed={blocks ? m.key === 'blocks' : m.key === mode}
+              aria-pressed={other ? m.key === alt : m.key === mode}
               className={cn(
                 'flex flex-col gap-1 rounded-lg border p-3 text-left',
-                (blocks ? m.key === 'blocks' : m.key === mode) &&
-                  'border-primary ring-2 ring-primary/30',
-                !m.ready && 'cursor-not-allowed opacity-50',
+                (other ? m.key === alt : m.key === mode) && 'border-primary ring-2 ring-primary/30',
               )}
               data-testid={`start-${m.key}`}
             >
               <span className="text-sm font-semibold">{m.title}</span>
               <span className="text-[12px] text-muted-foreground">{m.text}</span>
-              {!m.ready ? <span className="text-[11px] font-medium">Coming soon</span> : null}
             </button>
           ))}
         </section>
-        {blocks ? <BlockStart projectId={projectId} /> : null}
-        <div className={cn('grid gap-6 lg:grid-cols-[1fr_320px]', blocks && 'hidden')}>
+        {alt === 'library' ? <LibraryStart projectId={projectId} /> : null}
+        {alt === 'prompt' ? <PromptStart projectId={projectId} /> : null}
+        <div className={cn('grid gap-6 lg:grid-cols-[1fr_320px]', other && 'hidden')}>
           <section className="flex flex-col gap-4" aria-label="Upload">
             <h2 className="text-sm font-semibold">{text.upload}</h2>
             <UploadDropzone
               orgId={active.id}
               assetType="source_image"
+              projectId={projectId}
               hint={text.hint}
               disabled={sketches.length >= text.max}
               onSettled={(asset) => {
@@ -255,12 +291,23 @@ export function NewAnalysisPage({ projectId }: { projectId: string }) {
                 );
               }}
             />
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="self-start"
+              disabled={sketches.length >= text.max}
+              onClick={() => setPicking(true)}
+              data-testid="pick-from-library"
+            >
+              <ImagesIcon /> Choose from your {LIBRARY[mode].name}
+            </Button>
             {sketches.length ? (
               <ul className="grid gap-3 sm:grid-cols-2" aria-label="Uploads">
                 {sketches.map((a, i) => (
                   <li
                     key={a.id}
-                    className="flex items-center gap-3 rounded-lg border p-2"
+                    className="flex flex-wrap items-center gap-3 rounded-lg border p-2"
                     data-testid="analysis-input"
                   >
                     <AssetThumbnail orgId={active.id} asset={a} className="size-16" />
@@ -284,6 +331,42 @@ export function NewAnalysisPage({ projectId }: { projectId: string }) {
                     >
                       <Trash2Icon />
                     </Button>
+                    {canSave && keep[a.id] !== 'library' ? (
+                      <div
+                        className="flex w-full flex-wrap items-center gap-1.5 border-t pt-2 text-[12px] whitespace-nowrap"
+                        role="group"
+                        aria-label={`Do you want to save it in the ${LIBRARY[mode].name}?`}
+                        data-testid="save-to-library"
+                      >
+                        <span className="w-full whitespace-normal">
+                          {keep[a.id] === 'saved'
+                            ? `Saved in the ${LIBRARY[mode].name}`
+                            : `Do you want to save it in the ${LIBRARY[mode].name}?`}
+                        </span>
+                        {keep[a.id] === 'saved' ? null : (
+                          <>
+                            <button
+                              type="button"
+                              aria-pressed={false}
+                              className={cn('h-7 rounded-md px-3', choice(false))}
+                              onClick={() => void saveUpload(a).catch(() => undefined)}
+                              data-testid="save-to-library-yes"
+                            >
+                              Yes
+                            </button>
+                            <button
+                              type="button"
+                              aria-pressed={keep[a.id] === 'no'}
+                              className={cn('h-7 rounded-md px-3', choice(keep[a.id] === 'no'))}
+                              onClick={() => setKeep((k) => ({ ...k, [a.id]: 'no' }))}
+                              data-testid="save-to-library-no"
+                            >
+                              No
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    ) : null}
                   </li>
                 ))}
               </ul>
@@ -291,7 +374,7 @@ export function NewAnalysisPage({ projectId }: { projectId: string }) {
           </section>
           <section className="flex flex-col gap-4" aria-label="About the garment">
             <h2 className="text-sm font-semibold">
-              {mode === 'fabric' ? '2. Who is it for?' : '2. A little context (optional)'}
+              {mode === 'fabric' ? 'Who is it for?' : 'A little context (optional)'}
             </h2>
             {mode === 'fabric' ? (
               <div
@@ -362,7 +445,7 @@ export function NewAnalysisPage({ projectId }: { projectId: string }) {
               </div>
             </div>
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="notes">Notes</Label>
+              <Label htmlFor="notes">Custom prompt</Label>
               <textarea
                 id="notes"
                 value={notes}
@@ -371,10 +454,14 @@ export function NewAnalysisPage({ projectId }: { projectId: string }) {
                 placeholder={
                   mode === 'fabric'
                     ? 'e.g. summer party, school uniform, relaxed fit'
-                    : 'e.g. back zip, lined bodice, knee length'
+                    : 'e.g. make it knee length with a back zip and a lined bodice'
                 }
+                aria-describedby="notes-help"
                 className="rounded-md border bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
               />
+              <p id="notes-help" className="text-[12px] text-muted-foreground">
+                Instructions for the AI, in your own words. They win over what the image shows.
+              </p>
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="provider">AI provider</Label>
@@ -415,7 +502,17 @@ export function NewAnalysisPage({ projectId }: { projectId: string }) {
           </section>
         </div>
       </div>
-      <NewDesignDialog projectId={projectId} open={blankOpen} onOpenChange={setBlankOpen} />
+      {picking ? (
+        <LibraryPickerDialog
+          title={`Your ${LIBRARY[mode].name}`}
+          description="Pick a saved picture to start from."
+          kinds={LIBRARY[mode].pick}
+          empty="Nothing saved yet — upload a picture and keep it for next time."
+          onPick={(i) => void addFromLibrary(i.assetId)}
+          onClose={() => setPicking(false)}
+        />
+      ) : null}
+      <NewDesignDialog blank projectId={projectId} open={blankOpen} onOpenChange={setBlankOpen} />
     </div>
   );
 }

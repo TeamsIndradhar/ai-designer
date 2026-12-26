@@ -30,12 +30,15 @@ const phaseText: Record<UploadItem['phase'], string> = {
 export function UploadDropzone({
   orgId,
   assetType,
+  projectId,
   hint,
   disabled,
   onSettled,
 }: {
   orgId: string;
   assetType: AssetType;
+  /** The project the files belong to (its Sources tab lists them). */
+  projectId?: string;
   hint?: string;
   disabled?: boolean;
   onSettled?: (asset: Asset) => void;
@@ -45,6 +48,7 @@ export function UploadDropzone({
   const [over, setOver] = useState(false);
   const { items, upload, clearFinished } = useUpload(orgId, {
     assetType,
+    ...(projectId ? { projectId } : {}),
     ...(onSettled ? { onSettled } : {}),
   });
 
@@ -141,6 +145,12 @@ export function UploadDropzone({
                     {phaseText[item.phase]}
                     {item.error ? ` — ${item.error}` : null}
                   </span>
+                  {item.slow && item.phase === 'processing' ? (
+                    <span className="text-xs text-status-needs-review" data-testid="upload-slow">
+                      This is taking longer than usual. If it doesn’t finish, the background worker
+                      may not be running — restart it (pnpm dev).
+                    </span>
+                  ) : null}
                 </div>
               </li>
             ))}

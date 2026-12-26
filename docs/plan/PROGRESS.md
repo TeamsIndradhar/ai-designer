@@ -6,10 +6,10 @@
 
 | Field                 | Value                                                                                                |
 | --------------------- | ---------------------------------------------------------------------------------------------------- |
-| **Current iteration** | **I21 — Generation job management & progress (SSE)** (next)                                          |
-| Status                | `todo`                                                                                               |
+| **Current iteration** | **Owner requests round 8 T1–T3** ([`20-owner-requests-r8.md`](20-owner-requests-r8.md))              |
+| Status                | T1–T3 built (ADR-130); next: owner's review; I22 paused                                              |
 | Branch                | `main`                                                                                               |
-| Last updated          | 2026-11-02 (AI studio demo track, ADR-056)                                                           |
+| Last updated          | 2026-12-25 (owner requests round 8)                                                                  |
 | Blockers              | None. Owner input welcome on ADR-008, ADR-009, ADR-010, ADR-011; please confirm ADR-021 (SeaweedFS). |
 
 ## Status legend
@@ -18,57 +18,57 @@
 
 ## Iteration status
 
-| ID  | Iteration                                             | Phase | Status | Started    | Done       | Sessions | Notes                                                   |
-| --- | ----------------------------------------------------- | ----- | ------ | ---------- | ---------- | -------- | ------------------------------------------------------- |
-| I01 | Monorepo bootstrap & tooling                          | 0     | done   | 2026-10-22 | 2026-10-22 | 1        | Toolchain pinned (ADR-022)                              |
-| I02 | Local infrastructure & backend base                   | 0     | done   | 2026-10-22 | 2026-10-22 | 1        | SeaweedFS (ADR-021); AC1 needs owner check on Windows   |
-| I03 | Platform primitives                                   | 0     | done   | 2026-10-22 | 2026-10-22 | 1        | ADR-038 packages/db, ADR-039                            |
-| I04 | Web app shell & design system                         | 0     | done   | 2026-10-22 | 2026-10-22 | 1        | → M1 reached; ADR-040                                   |
-| I05 | Accounts & authentication                             | 1     | done   | 2026-10-22 | 2026-10-22 | 1        | Better Auth (ADR-006); see identity.md                  |
-| I06 | Organizations, memberships & invitations              | 1     | done   | 2026-10-22 | 2026-10-23 | 1        | ADR-017 accepted (default), ADR-041                     |
-| I07 | Authorization engine & tenant isolation               | 1     | done   | 2026-10-23 | 2026-10-23 | 1        | ADR-042; docs/architecture/authorization.md             |
-| I08 | MFA, step-up, sessions & security audit               | 1     | done   | 2026-10-23 | 2026-10-23 | 1        | → M2 reached; ADR-043                                   |
-| I09 | Asset & storage service                               | 2     | done   | 2026-10-23 | 2026-10-26 | 1        | ADR-044; docs/architecture/assets.md                    |
-| I10 | Projects & lifecycle core                             | 2     | done   | 2026-10-26 | 2026-10-26 | 1        | ADR-045; docs/architecture/projects.md                  |
-| I11 | Canonical garment model package                       | 2     | done   | 2026-10-26 | 2026-10-26 | 1        | ADR-046; ADR-008 default applied (owner to confirm)     |
-| I12 | Designs, working copies & immutable revisions         | 2     | done   | 2026-10-26 | 2026-10-26 | 1        | ADR-047; docs/architecture/designs.md                   |
-| I13 | Artifact registry & built-in library                  | 2     | done   | 2026-10-26 | 2026-10-26 | 1        | ADR-048; docs/architecture/artifacts.md                 |
-| I14 | Design operation router (deterministic)               | 3     | done   | 2026-10-26 | 2026-10-26 | 1        | ADR-049; docs/architecture/operations.md                |
-| I15 | Editor shell, editor-core & autosave                  | 3     | done   | 2026-10-27 | 2026-10-27 | 1        | ADR-015 (default), ADR-050; docs/architecture/editor.md |
-| I16 | Parametric 2D garment renderer (SVG)                  | 3     | done   | 2026-10-27 | 2026-10-27 | 1        | ADR-024, ADR-051; packages/garment-render/README.md     |
-| I17 | Hierarchy, selection & contextual properties          | 3     | done   | 2026-10-27 | 2026-10-27 | 1        | ADR-052; docs/architecture/editor.md                    |
-| I18 | Artifact browser & structured attachment              | 3     | done   | 2026-10-27 | 2026-10-27 | 1        | ADR-053; docs/architecture/editor.md, artifacts.md      |
-| I19 | Revision history, commit & comparison UI              | 3     | done   | 2026-10-27 | 2026-10-27 | 1        | ADR-054; docs/architecture/editor.md                    |
-| I20 | Design validation engine & findings UI                | 3     | done   | 2026-10-27 | 2026-10-27 | 1        | → M3 reached; ADR-055; docs/architecture/validation.md  |
-| I21 | Generation job management & progress (SSE)            | 4     | todo   |            |            |          |                                                         |
-| I22 | AI provider registry, credentials & adapters          | 4     | todo   |            |            |          | Decide ADR-009                                          |
-| I23 | Prompt & request compilation, routing                 | 4     | todo   |            |            |          |                                                         |
-| I24 | Usage metering & entitlement preflight                | 4     | todo   |            |            |          | Default ADR-011                                         |
-| I25 | AI generation in the editor                           | 4     | todo   |            |            |          |                                                         |
-| I26 | Design initiation from sketch/photo/fabric            | 4     | todo   |            |            |          |                                                         |
-| I27 | Region tools, annotations & targeted edits            | 4     | todo   |            |            |          | → M4                                                    |
-| I28 | Review & approval workflow                            | 5     | todo   |            |            |          |                                                         |
-| I29 | Notifications                                         | 5     | todo   |            |            |          | → M5                                                    |
-| I30 | Plans, subscriptions, entitlements & budgets          | 6     | todo   |            |            |          | Confirm ADR-011                                         |
-| I31 | Pricing, charges & invoices                           | 6     | todo   |            |            |          |                                                         |
-| I32 | Payment integration & subscription lifecycle          | 6     | todo   |            |            |          | Decide ADR-010                                          |
-| I33 | Customer-provided API credentials (BYOK)              | 6     | todo   |            |            |          |                                                         |
-| I34 | Reconciliation & financial operations                 | 6     | todo   |            |            |          | → M6                                                    |
-| I35 | Server render pipeline, manifests, cache & exports    | 7     | todo   |            |            |          |                                                         |
-| I36 | Interactive 3D viewer                                 | 7     | todo   |            |            |          |                                                         |
-| I37 | 2D/3D component linking & material sync               | 7     | todo   |            |            |          | → M7                                                    |
-| I38 | Production specification core & BOM                   | 8     | todo   |            |            |          |                                                         |
-| I39 | Measurements, POMs, tolerances & grading              | 8     | todo   |            |            |          |                                                         |
-| I40 | Construction, colorways, artwork, labels & quality    | 8     | todo   |            |            |          |                                                         |
-| I41 | Specification validation & production readiness       | 8     | todo   |            |            |          |                                                         |
-| I42 | Tech pack export                                      | 8     | todo   |            |            |          |                                                         |
-| I43 | Spec review, release, change impact & supplier access | 8     | todo   |            |            |          |                                                         |
-| I44 | AI-assisted specification drafting                    | 8     | todo   |            |            |          | → M8                                                    |
-| I45 | Platform administration console                       | 9     | todo   |            |            |          |                                                         |
-| I46 | Observability & audit tooling                         | 9     | todo   |            |            |          |                                                         |
-| I47 | Security hardening, API tokens, export & deletion     | 9     | todo   |            |            |          |                                                         |
-| I48 | Production deployment, backups & runbooks             | 9     | todo   |            |            |          |                                                         |
-| I49 | Release hardening                                     | 9     | todo   |            |            |          | → M9                                                    |
+| ID  | Iteration                                             | Phase | Status      | Started    | Done       | Sessions | Notes                                                   |
+| --- | ----------------------------------------------------- | ----- | ----------- | ---------- | ---------- | -------- | ------------------------------------------------------- |
+| I01 | Monorepo bootstrap & tooling                          | 0     | done        | 2026-10-22 | 2026-10-22 | 1        | Toolchain pinned (ADR-022)                              |
+| I02 | Local infrastructure & backend base                   | 0     | done        | 2026-10-22 | 2026-10-22 | 1        | SeaweedFS (ADR-021); AC1 needs owner check on Windows   |
+| I03 | Platform primitives                                   | 0     | done        | 2026-10-22 | 2026-10-22 | 1        | ADR-038 packages/db, ADR-039                            |
+| I04 | Web app shell & design system                         | 0     | done        | 2026-10-22 | 2026-10-22 | 1        | → M1 reached; ADR-040                                   |
+| I05 | Accounts & authentication                             | 1     | done        | 2026-10-22 | 2026-10-22 | 1        | Better Auth (ADR-006); see identity.md                  |
+| I06 | Organizations, memberships & invitations              | 1     | done        | 2026-10-22 | 2026-10-23 | 1        | ADR-017 accepted (default), ADR-041                     |
+| I07 | Authorization engine & tenant isolation               | 1     | done        | 2026-10-23 | 2026-10-23 | 1        | ADR-042; docs/architecture/authorization.md             |
+| I08 | MFA, step-up, sessions & security audit               | 1     | done        | 2026-10-23 | 2026-10-23 | 1        | → M2 reached; ADR-043                                   |
+| I09 | Asset & storage service                               | 2     | done        | 2026-10-23 | 2026-10-26 | 1        | ADR-044; docs/architecture/assets.md                    |
+| I10 | Projects & lifecycle core                             | 2     | done        | 2026-10-26 | 2026-10-26 | 1        | ADR-045; docs/architecture/projects.md                  |
+| I11 | Canonical garment model package                       | 2     | done        | 2026-10-26 | 2026-10-26 | 1        | ADR-046; ADR-008 default applied (owner to confirm)     |
+| I12 | Designs, working copies & immutable revisions         | 2     | done        | 2026-10-26 | 2026-10-26 | 1        | ADR-047; docs/architecture/designs.md                   |
+| I13 | Artifact registry & built-in library                  | 2     | done        | 2026-10-26 | 2026-10-26 | 1        | ADR-048; docs/architecture/artifacts.md                 |
+| I14 | Design operation router (deterministic)               | 3     | done        | 2026-10-26 | 2026-10-26 | 1        | ADR-049; docs/architecture/operations.md                |
+| I15 | Editor shell, editor-core & autosave                  | 3     | done        | 2026-10-27 | 2026-10-27 | 1        | ADR-015 (default), ADR-050; docs/architecture/editor.md |
+| I16 | Parametric 2D garment renderer (SVG)                  | 3     | done        | 2026-10-27 | 2026-10-27 | 1        | ADR-024, ADR-051; packages/garment-render/README.md     |
+| I17 | Hierarchy, selection & contextual properties          | 3     | done        | 2026-10-27 | 2026-10-27 | 1        | ADR-052; docs/architecture/editor.md                    |
+| I18 | Artifact browser & structured attachment              | 3     | done        | 2026-10-27 | 2026-10-27 | 1        | ADR-053; docs/architecture/editor.md, artifacts.md      |
+| I19 | Revision history, commit & comparison UI              | 3     | done        | 2026-10-27 | 2026-10-27 | 1        | ADR-054; docs/architecture/editor.md                    |
+| I20 | Design validation engine & findings UI                | 3     | done        | 2026-10-27 | 2026-10-27 | 1        | → M3 reached; ADR-055; docs/architecture/validation.md  |
+| I21 | Generation job management & progress (SSE)            | 4     | in_progress | 2026-11-20 |            | 1        | ADR-088/089; part 2: outcome_unknown, retry categories  |
+| I22 | AI provider registry, credentials & adapters          | 4     | todo        |            |            |          | Decide ADR-009                                          |
+| I23 | Prompt & request compilation, routing                 | 4     | todo        |            |            |          |                                                         |
+| I24 | Usage metering & entitlement preflight                | 4     | todo        |            |            |          | Default ADR-011                                         |
+| I25 | AI generation in the editor                           | 4     | todo        |            |            |          |                                                         |
+| I26 | Design initiation from sketch/photo/fabric            | 4     | todo        |            |            |          |                                                         |
+| I27 | Region tools, annotations & targeted edits            | 4     | todo        |            |            |          | → M4                                                    |
+| I28 | Review & approval workflow                            | 5     | todo        |            |            |          |                                                         |
+| I29 | Notifications                                         | 5     | todo        |            |            |          | → M5                                                    |
+| I30 | Plans, subscriptions, entitlements & budgets          | 6     | todo        |            |            |          | Confirm ADR-011                                         |
+| I31 | Pricing, charges & invoices                           | 6     | todo        |            |            |          |                                                         |
+| I32 | Payment integration & subscription lifecycle          | 6     | todo        |            |            |          | Decide ADR-010                                          |
+| I33 | Customer-provided API credentials (BYOK)              | 6     | todo        |            |            |          |                                                         |
+| I34 | Reconciliation & financial operations                 | 6     | todo        |            |            |          | → M6                                                    |
+| I35 | Server render pipeline, manifests, cache & exports    | 7     | todo        |            |            |          |                                                         |
+| I36 | Interactive 3D viewer                                 | 7     | todo        |            |            |          |                                                         |
+| I37 | 2D/3D component linking & material sync               | 7     | todo        |            |            |          | → M7                                                    |
+| I38 | Production specification core & BOM                   | 8     | todo        |            |            |          |                                                         |
+| I39 | Measurements, POMs, tolerances & grading              | 8     | todo        |            |            |          |                                                         |
+| I40 | Construction, colorways, artwork, labels & quality    | 8     | todo        |            |            |          |                                                         |
+| I41 | Specification validation & production readiness       | 8     | todo        |            |            |          |                                                         |
+| I42 | Tech pack export                                      | 8     | todo        |            |            |          |                                                         |
+| I43 | Spec review, release, change impact & supplier access | 8     | todo        |            |            |          |                                                         |
+| I44 | AI-assisted specification drafting                    | 8     | todo        |            |            |          | → M8                                                    |
+| I45 | Platform administration console                       | 9     | todo        |            |            |          |                                                         |
+| I46 | Observability & audit tooling                         | 9     | todo        |            |            |          |                                                         |
+| I47 | Security hardening, API tokens, export & deletion     | 9     | todo        |            |            |          |                                                         |
+| I48 | Production deployment, backups & runbooks             | 9     | todo        |            |            |          |                                                         |
+| I49 | Release hardening                                     | 9     | todo        |            |            |          | → M9                                                    |
 
 ## Milestones
 
@@ -134,6 +134,388 @@ _(date — iteration — what changed — why — ADR link)_
 ## Session log
 
 _Newest first. One entry per session. Keep entries short but sufficient for another machine to resume._
+
+### 2026-12-25 — Owner requests round 8 T1–T3 (ADR-130) — DONE
+
+- What, why and the rules: doc 20. No migration.
+- Checks: lint, typecheck and unit tests green except `sketch-eval` (sample images not in the cloud copy); AI studio integration tests; browser specs `ai-studio`, `materials-look`, `trims`, `design-wizard`, `library` with the offline demo AI. `trims.spec.ts` was failing since ADR-129 (it never pressed Edit) and is repaired. **Not tried with a real AI provider.**
+- **Owner actions:** stop `pnpm dev`, `pnpm build`, `pnpm dev`; make a tech pack with "Draw a new picture in any case"; commit (`feat(T1-T3): …`).
+
+### 2026-12-24 — Owner requests round 7 Z1–Z12 (ADR-129) — DONE
+
+- What, where and the rules: doc 19. Found on the way: unticking a tech pack size had no effect, because every size with a quantity was added back (`quick-generate.ts`).
+- New: `POST analyses/:id/prompt-change`, `promptOutput`, `projectId` on uploads, `features/home`, `features/library/outfit.tsx`, `reference-notes.tsx`, `sizes-picker.tsx`. No migration.
+- Checks: lint, typecheck and unit tests green except `sketch-eval` (sample images not in the cloud copy); all browser specs pass with the offline demo AI (new `owner-round-7.spec.ts`; the other specs switch `moreTools` on); API integration green except `route-declarations` (message and save-point routes without a tenant test, open since round 5). Not tried with a real AI provider.
+- **Owner actions:** stop `pnpm dev`, `pnpm build`, `pnpm dev`; look it over; commit (`feat(Z1-Z12): …`). Try the prompt loop with the real provider (each change is one AI image).
+- **Open:** Next.js 16.4.2 has a known security vulnerability (the first `next build` stops with it): plan the upgrade.
+
+### 2026-12-18 (night) — Fabric add: "Request body too large" (ADR-122) — DONE
+
+- Cause: API on express's default 100 kB JSON limit; putting a fabric on parts sends the whole pattern. Now 8 MB (`apps/api/src/http-app.ts`). 600 kB passes, 9 MB → 413. API lint + 102 unit tests pass.
+- Owner: rebuild and restart the API (`pnpm build`, restart `pnpm dev`), commit.
+
+### 2026-12-18 (late) — Top bar groups + fabric add error (ADR-121) — DONE
+
+- W1: Points & curves and View & output on the top bar; Shape & Size into More tools. W2: fabric add error — not reproducible on fresh designs; owner's API log shows the failure was the browser-side check (no save sent). `cleaned()` now drops refused stored fields before `set_materials`; the error names the field. Details: doc 16 "Follow-up".
+- Checks: web tsc + eslint clean, web vitest 98 pass (new `cleaned.test.ts`), fabric add re-checked in the browser (garment + piece, with picture, 3-garment set).
+- Owner: `pnpm db:migrate` (the `pattern_edits.piece_ids` migration was missing earlier today), `pnpm build`, restart `pnpm dev`, commit. If the fabric error still shows, send the text from the Messages panel — it now names the field.
+
+### 2026-12-18 (evening) — Owner requests round 4 V1–V9 (ADR-119, ADR-120) — DONE
+
+- V1 button gaps, V2 dialogs (ADR-119); V3 print copies, V4 renames, V5 Edit tools by name, V6 materials per piece, V7 size first (New design step 1; Sizes/Style tabs → Global configuration sections), V8 tech pack choice + set-up + Materials and costs, V9 simple top strip (ADR-120).
+- Checked on screen in the cloud workspace (app running against local Postgres/Redis/moto); found and fixed: copies hidden under neighbours (layout now leaves room).
+- E2E specs updated for renames, not run (need the worker). Verify green except sketch-eval (images).
+- **Owner actions:** `pnpm build`, restart `pnpm dev`, commit; Arrange → Tidy by part on older designs.
+
+### 2026-12-18 — Owner requests round 3 U1–U5 (ADR-114–118) — DONE
+
+- U1 blue buttons (`lib/ui-choice.ts`, `Button` variants, hand-made chips via `choice()`); U2 sidebar follows the selection (`pattern-right-panel.tsx`, `piece-panels.tsx`, new Changes tab); U3 mirror images and fold halves on the canvas (`pattern-model/src/cad/copies.ts`, `PieceCopyOutline`, View → Show every piece to cut); U4 size table pop-up and Create custom sizes (`features/sizes/size-table*.ts(x)`, editor Sizes tab + Settings); U5 prompt bar (`ai-prompt-bar.tsx`, Ctrl/⌘-click multi-select, `pattern.edit` in words with `pieceIds`, style changes or outlines, `design-ai` `patternPromptPrompt` / `checkStyleChanges`).
+- Migration `20261218090000_pattern_edit_prompt` (column `pattern_edits.piece_ids`). OpenAPI regenerated.
+- Verify green except `sketch-eval` (sample images not in the cloud copy). Not checked in a browser.
+- **Owner actions:** `pnpm db:migrate`, `pnpm build`, restart `pnpm dev`; commit (`feat(U1–U5): …`).
+- **Next:** the owner's renaming round and flow review; follow-ups in doc 15 handoff.
+
+### 2026-12-13 — G6 part 2: ruching and sculptural trims (ADR-113) — G SERIES BUILT
+
+- Layer kind `drape` (base lengthened / widened by the gather ratio, gathered back, darts → gathers, base = foundation); `style.ornaments` (bow, rosette, flower, petals: approximate pieces + `<kind> [<id>]` mark); both `needs_review` (`DraftPiece.status`).
+- Flats: fold lines across a ruched piece; bow / rosette / flower / petal symbols at their marks.
+- Reading: ruching, bow, flowers, rosette answers → drape layer / ornaments; scorecard predicates. Web: drape in the Layers form, Bows and flowers form; `bodyPieces` helper.
+- Tests: pattern-model 348 (3 new), design-ai 70; all 65 lint/typecheck/test tasks green. Flats checked by eye.
+- **Next:** the owner's evaluation runs (whole set, tiers C / D / I) choose the next round.
+
+### 2026-12-13 — G6 part 1: layers — underskirt, overskirt, cape (ADR-112)
+
+- Spec `style.layers` (garment-model `schema/layers.ts`); engine `blocks/layers.ts` drafts each layer from the shell's waist, skirt length and neckline, own part and fabric role, before the recipe.
+- Flats: overskirt hung from the waist over the shell (circle drawn as worn, open front parting), cape round the neckline drawn last; underskirt hidden.
+- Reading: overskirt / underskirt / cape answers → layers; scorecard predicates. Web: Layers form per garment.
+- Tests: pattern-model 345 (5 layer tests), design-ai 69; all 65 lint/typecheck/test tasks green. Flats checked by eye.
+- **Next:** G6 part 2 — ruching / draped bodices, sculptural trims.
+
+### 2026-12-13 — G5 part 3: recording hand edits as recipe steps (ADR-111) — G5 BUILT
+
+- `blocks/record.ts`: `RecordableEdit`, `anchorFor` (seam fraction within 3 mm, else landmark + offset), `cannotRecord`, `recordStep` (adds the step to the piece's garment recipe, refuses one that does not replay).
+- Web: cut / reshape / join (draw tools) and dart move / fullness / extension (construct tools) attach the edit; `useChangePieces` offers it; `RecordStepBar` keeps it and redrafts the changed pieces from the recipe (one undo step).
+- Scorecard: AI-proposed steps per sample and in total (applied / proposed).
+- Tests: pattern-model 340 (4 recording tests), design-ai 67; all 65 lint/typecheck/test tasks green.
+- **Next:** G6 — layers, overlays and drapes (ADR first; doc 14 handoff).
+
+### 2026-12-13 — G5 part 2: recipe panels, joins, AI-proposed steps (ADR-110)
+
+- `add_panel` (ruffle / cascade / godet along an anchored line; placement marking on the base; panel piece `<piece>~<id>`; flats draw it on the base) and `join` (editor join; joined piece removed).
+- Reading: pass 2 may propose `steps` (prompt lists the ops, anchors, landmarks, pieces and seams); `aiSteps` validates, renumbers `ai1…`, forces `source: ai` / `status: proposed`, adds them to the recipe with a note. Scorecard counts unfold / cascade / ruffle steps.
+- Web: Recipe list labels the new steps.
+- Tests: pattern-model 336 (3 new recipe tests), design-ai 66; all 65 lint/typecheck/test tasks green. Flats checked by eye.
+- **Next:** G5 part 3 — recording editor hand edits as recipe steps; C-tier evaluation (owner runs).
+
+### 2026-12-13 — G5 part 1: style recipes — design and engine (ADR-109)
+
+- ADR-109 amends ADR-102 with the design: `style.recipe` steps (style_line, move_dart, add_fullness, unfold, reshape, extension), anchors (seam fraction from the top / centre end, landmarks, offset), status proposed / accepted, applied inside `draftGarment` with the editor's construction code so every redraft, size, grading field, per-size BOM, flat and check replays them; a failing step is skipped with a note.
+- Engine `blocks/recipe.ts`; recipe parts get template `<piece>~<id>` + `partOf` (flats and checks group by `partOf`; flats chain a seam split across parts); a part off a fold is cut as a pair; seam intakes shared between split parts; `foldFor` tolerates a centre edge running past the fold line.
+- Web: Recipe list per garment in the Style tab (accept, reorder, remove).
+- Tests: pattern-model 333 (9 recipe tests), all 65 lint/typecheck/test tasks green. Flats checked by eye.
+- **Next:** G5 part 2 — add_panel / join, recording hand edits as steps, AI-proposed steps, C-tier eval.
+
+### 2026-12-13 — G4 part 2: Indian bottoms, sherwani, dupatta and saree (ADR-108) — G4 BUILT
+
+- Legs churidar, salwar, sharara, gharara (+ gathered flare at the knee), dhoti; inseams matched for deep crotch drops. Jacket kinds sherwani (side slits), bandhgala, nehru. Spec `textiles` (dupatta / saree) → bill of materials; editor form; reading turns dupatta / saree into textiles and drafts a saree's choli + petticoat.
+- Fixed: a kurta's `lengthMm` is measured from the neck point.
+- Tests: pattern-model 324 (9 matrix cases, 7 G4 part 2 tests), design-ai 65; all 65 lint/typecheck/test tasks green. Flats checked by eye.
+- **Next:** G5 — style recipes (write the ADR first; doc 14 handoff).
+
+### 2026-12-12 — G4 part 1: kurta, anarkali, choli, kali skirts, Indian sizes (ADR-107)
+
+- Owner said "next" without naming an Indian size chart source: applied the documented default — Indian sizes `in` built as **provisional** (bust / chest from the label, the rest from the body chart), labelled so in the editor.
+- Spec: `topType` kurta / choli, skirt `kali`, necklines `round_slit` / `v_placket`, closures `front_hooks` / `back_hooks`, optional `kalis`, `hemWidthMm`, `canCan`, `backStyle`, `cups`; `indianDefaults()`.
+- Engine: kurta via the dress drafts (one piece or anarkali), side slits both seams, half placket; kali skirt (cone-slice kalis, ghera, can-can, side opening); choli (under-bust length, darts from the hem, hooks, deep U / tie back with dori, cups); seam checks for kalis; flats draw kalis as worn and waistbands across every piece; `cutQuantity` ≤ 48.
+- Reading: types kurta / anarkali / choli / lehenga with aliases and cues; scorecard predicates. BOM: hooks and eyes, latkans, bust cups. Web: new options, count steps, India (provisional) sizes. OpenAPI regenerated (size standard enum).
+- Tests: pattern-model 299 (10 matrix cases, 9 G4 tests), design-ai 62; all 65 lint/typecheck/test tasks green. Flats checked by eye.
+- **Next:** G4 part 2 — bottoms, sherwani / bandhgala / nehru, dupatta and saree (doc 14 handoff).
+
+### 2026-12-12 — G3 part 2: princess, corset, one-shoulder, cowl, raglan, kimono (ADR-106) — G3 BUILT
+
+- Spec: optional `bodiceSeams`, `sleeveCut`, `shoulderSide`; necklines `one_shoulder`, `cowl`; closure `lacing`.
+- Engine: `princess.ts` (split along the seam, close the bust dart by turning the upper side panel), corset (boning channels, lining, lace-up back + modesty panel, close ease), `geom.unfoldShape` + one-shoulder top line, cowl drape piece + drape lines, kimono sleeves (front / back balanced), raglan (wedge moved onto the sleeve cap, shoulder dart); empire / dropped / basque with side panels; seam checks for side panels, princess, kimono, raglan neck; flats place side panels on the princess seam, one-shoulder joins measured from the centre, cowl drape lines.
+- Reading: questions and cues for shaping, sleeve cut, one-shoulder side, cowl, lacing; scorecard options for corset, princess, one-shoulder, cowl, lace-up, raglan, kimono.
+- Web: editor options Shaping, Sleeve cut, Covered shoulder, Lace-up back, new necklines.
+- Tests: pattern-model 270 (10 more matrix cases, 7 new G3 part 2 tests), design-ai 59; all 65 lint/typecheck/test tasks green. Flats checked by eye.
+- **Next:** G4 — Indian ethnic families; ask the owner for the Indian size chart source first (doc 14 handoff).
+
+### 2026-12-12 — G3 part 1: Western dresses and gowns (ADR-105) — PART 1 BUILT
+
+- G3 split in two (ADR-105): part 1 now, part 2 (princess / corset, one-shoulder, cowl, raglan / kimono) next.
+- Spec: necklines sweetheart, strapless, off_shoulder, halter, high_neck, plunge, keyhole; skirts gored, trumpet, mermaid, ball_gown; sleeves bell, flutter, cape; optional `straps`, `waistPosition`, `hemLine`, `train`, `slit`, `slitHeightMm`.
+- Engine: `geom.clipBelow` / `lineThrough` (top lines), top facings, straps / halter ties, off-shoulder sleeves cut along the top line (`cutCapForTopLine`), high-neck band; `gown.ts` (empire / dropped / basque, high-low + trains with smooth profiles, slits, `reshapeEdge`); six-gore skirts + tulle petticoat + horsehair braid (`skirt.ts`); new seam checks (gores, top facing), skirt waists sum the gores; flats: dress straps, side gores placed on the centre gore's seam (rigid + fading bend), keyhole / slit lines.
+- BOM: notions from labelled lines (horsehair braid, elastic, boning) per size.
+- Reading: checklist cues and answers for all of the above; strapless / sweetheart / halter drop sleeves; scorecard options for 20 features.
+- Web: editor options (Neckline values, Straps, Waist position, gown skirts, Hem line, Train, Slit, sleeve styles).
+- Tests: pattern-model 243 (new `gown.test.ts` + 8 matrix cases through seam checks and flats), design-ai 58 (new `techpack-bom.test.ts`); all lint/typecheck/test tasks green. Flats checked by eye.
+- **Next:** G3 part 2 (doc 14 handoff). Start phrase: **"Continue designer garments"**.
+
+### 2026-12-12 — G7 men's tailoring (ADR-104) — G7 BUILT
+
+- Spec (`garment-model`): jacket kinds `waistcoat`, `overcoat`; optional `lapel` (notched/peak/shawl), `breasted` (single/double), `backBelt`, `sideAdjusters`; values `two_piece` sleeve, `harem` / `extra_wide` leg, `welt` pockets, `pointed` hem.
+- Engine (`pattern-model`): waistcoat (deep V, points, lining back, lined armholes, back belt), overcoat (below knee, +140 mm ease), hip welt pockets, double-breasted fronts (75 mm overlap, two button columns, wider facing), peak and shawl lapels (width square to the roll line), two-piece sleeve (top + under, seam checks), harem legs + ankle bands, extra-wide legs, side adjusters. Flats: welts drawn, under sleeve counted in the sleeve width, harem hem gathered, waistcoat back drawn. Part library options and labels.
+- Reading (`design-ai`): types `waistcoat`, `overcoat`, `harem_pants` + aliases (gilet, trench, peacoat, tuxedo…); `coat` drafts an overcoat; checklist questions and cues; scorecard options for peak / shawl / double-breasted / harem / extra-wide.
+- Web: editor options (Lapel, Fastening, Back belt, Side adjusters, new values), blocks Waistcoat + Overcoat + set "Suit with waistcoat", sketch hints Waistcoat / Coat.
+- Tests: pattern-model 211 (new `tailoring.test.ts` + 5 matrix cases through seam checks and flats), design-ai 53; all 65 lint/typecheck/test tasks green. Flats checked by eye (waistcoat, peak / double-breasted / shawl blazers, overcoat, harem, extra wide).
+- **Next:** G3 — Western dress & gown vocabulary (doc 14). Start phrase: **"Continue designer garments"**.
+
+### 2026-12-12 — G2 reading designer inputs (ADR-103) — G2 BUILT
+
+- Committed the pending G1 work in the owner's folder first (`feat(G1): …`).
+- `design-ai/src/sketch.ts`: pass 1 adds `figure`, `designs[]` (with boxes), `textNotes[]`; prompts ignore accessories, use back views / callouts as extra views, judge age from proportions only on realistic figures and photos; new `classifySketch` (pass 1 alone), `isDesignSheet`, `SketchSheet`; `readSketch` takes `classification` (skip pass 1) and `design` (crop of a sheet). Pass 2 returns `unsupported[] { feature, where, suggestion }` (suggestions = G5 recipe steps, layer, trim, artwork, by hand); old free-text `details` still parse.
+- `specFromSketch`: adult (with a note) for croquis / dress forms / flats / stylised figures unless the user chose girls or boys or the type is child-only.
+- Worker (`ai-studio.ts`, sketch mode): a sheet stops after pass 1 (`mode: 'sketch_sheet'`); after the choice the box is cut from the full-resolution upload (`cropDesign`, `designCropRect`), stored, and read. API: `POST /orgs/:orgId/analyses/:id/design-choice` (contracts `chooseSketchDesignRequestSchema`); OpenAPI regenerated.
+- Web: `sketch-sheet.tsx` (sheet with numbered boxes + list, "Read this design", retry after a failure); review page shows "Not in the pattern yet" with where + how, text read from the sketch, "Drawn as", the chosen design and its crop.
+- Evaluation: scorecard adds "Sheet / single right".
+- Tests: design-ai 50 (7 new for G2), worker crop rectangle 2; lint + typecheck + tests green (run with `--concurrency=1`).
+- **Owner actions:** `pnpm install` not needed (no new packages). `pnpm dev`, upload a design sheet as a sketch, pick a design; upload a dress-form sketch. Then `pnpm eval:sketches --yes --tier S` (and the baseline if not done yet) and paste the scorecards into doc 14 "Results".
+- **Next:** G7 — men's tailoring gaps (doc 14). Start phrase: **"Continue designer garments"**.
+
+### 2026-12-12 — Owner: designer garments plan (doc 14) and G1 test set + evaluation (ADR-101) — G1 BUILT
+
+- Owner added 198 sample images (`samples/women-sketch`, `women-outfit`, `man-sketch`, `man-outfit`) and removed `samples/sketches/01-*`. Reviewed every image: `samples/CATALOG.md` (tiers A 41 · B 43 · I 35 · C 45 · D 22 · S 12).
+- Plan `docs/plan/14-designer-garments.md` (G1–G7) accepted by the owner ("yes to all"): order G1 → G2 → G7 → G3 → G4 → G5 → G6; Indian size charts needed; tier D approximate + toile; recipes direction ADR-102.
+- G1: `samples/expected.json`; `packages/design-ai/src/sketch-eval.ts` + tests (5); `pnpm eval:sketches` (`packages/design-ai/scripts/eval-sketches.mjs`); `.gitignore` keeps only run summaries. `pnpm verify` green (65 tasks).
+- Built in the cloud workspace (remote-session protocol) and copied back as source files only.
+- **Owner action:** run the baseline `pnpm eval:sketches --yes` (about 396 Gemini calls; try `--limit 10` first) and paste the scorecard into doc 14 "Results". Free check: `pnpm eval:sketches --provider fake --limit 5`.
+- **Next:** G2 — design sheets (pick one design), figure type (dress form / croquis / chibi → no age from head ratio), back views and notes, ignore accessories, structured `unsupported[]`. Step-by-step notes: doc 14 "Handoff for the next session". Start phrase: **"Continue designer garments"**.
+- Work above is **not committed yet** (remote session cannot run git); commit it first if the owner has not.
+
+### 2026-11-28 — Owner: size chart garment values for every body row; tech pack with / without cost — DONE
+
+- Size chart: each body measurement now has its garment value per size (body + the draft's ease for bust / waist / hip; the other points follow the body the pattern is drafted on; height none) when no finished measurement matches (`techpack-sizes.ts` `body[].garment`).
+- `createTechPackRequest.costing` (default true) → worker `withCosting`: Generate menu and Configuration have “with cost” / “without cost”; the options dialog has an “Include the costing” tick. Without cost the costing section is left out.
+- No migration. **Owner actions:** `pnpm build`, restart `pnpm dev`.
+
+### 2026-11-28 — Owner: configuration for all materials and generation, Generated tab, costing fix — DONE
+
+- Configuration tab: picture pickers for fabrics / buttons / zip; every other material (labels, thread, interfacing, trims…) ticked in or out of the garment (`materialChoice.extras`, used by the BOM and costing); look style (model / line sketch), views and AI provider; tech pack sizes, cover and cutting layouts (`lookStyle`, `lookViews`, `provider`, `techpackSizes`, `cover`, `cuttingLayout`, all optional). One-click look / tech pack / body measurements / garment details (Generate menu, Configuration buttons) use them; the “with options” dialogs and the top-bar Preview look open preset with them.
+- Generated tab: all looks (pictures, every version) and all tech packs, body measurements and garment details documents (links, PDFs).
+- Costing: the unit cost adds up the known costs (a priced material without a quantity — e.g. buttons not marked on the pattern — no longer blanks every amount); materials left out are listed.
+- No migration. Owner request: no new tests this round. **Owner actions:** `pnpm build`, restart `pnpm dev`.
+
+### 2026-11-27 — Owner requests S1–S6: UI/UX and workflow refinements (ADR-100) — DONE
+
+- Owner: toolbar (AI Pencil · Markings · Shape & Size + More tools), one right sidebar with wrapping tabs and Measure = Piece + Measure, piece actions (measurements / library, no pop-ups), material add flow (picture + parts), Configuration tab (fabrics per part, zip length, specifications, production per size; one-click look and tech pack; looks on the canvas), tech pack (company logo + name on page 1, size chart from page 2 with garment per size + base body, BOM of used materials without prices, costing). Answers in doc 13.
+- Built (ADR-100): web `cad-chrome.tsx` (MoreTools), `library-store.ts` (`usePatternSideTab`), `pattern-right-panel.tsx` (chips, SelectedPieceActions), `pattern-workspace.tsx` (`PatternSidePanel({tab})`, `useFitIssueCount`, LookCard aside), `configuration-panel.tsx`, `studio/quick-generate.ts`, `looks/look-card.tsx`, `materials-panel.tsx` (NewMaterialCard), org settings LogoForm; `PatternCad.onOpenStyles`; garment-model `materialChoice` + `zipLengthCm`/`notes`/`production`; contracts org `logoAssetId`; API org update + logo reference; DB migration `20261127120000_organization_logo`; worker company on page 1; design-ai `usedMaterials`, `costing`, `sizeChartRows`, page-1 cover + Costing section.
+- Tests: design-ai S6 tests (used materials, costing, size chart rows, company / specs / costing HTML); API integration (logo: ready image of the org, 404 / 400, delete blocked while in use, cleared); e2e `openCategory` helper (More tools), specs updated for the sidebar and Library tab, materials-look extended (new material card, canvas look, Configuration, one-click tech pack with company, size chart, costing).
+- **Migration:** `pnpm db:migrate` (organization logo). **Owner actions:** `pnpm build`, `pnpm db:migrate`, restart `pnpm dev`.
+- **Next step:** R4 part 2 when the owner sends it; otherwise I22.
+
+### 2026-11-24 — Owner: swap the point pencil buttons (ADR-099 amended) — DONE
+
+- Owner: the right-click functions should be on the left click and vice versa; everything else works.
+- Changed: click adds a point, double-click completes the curve, click on the picked shape's line adds a point; right-click removes the last added point (300 ms wait), double right-click clears / deletes the shape. Tool hint, card help, ADR-099, doc 12, how-it-works updated; e2e `point-pencil.spec.ts` swapped (waits for the save before undo checks).
+- **Owner actions:** `pnpm build` (or just restart `pnpm dev`).
+
+### 2026-11-24 — Owner request R6b: point pencil right-click scheme and shape suggestions (ADR-099) — DONE
+
+- Owner: "Point Pencil Tool – Required Updates" (points only while selecting; double right-click draws the curve; suggestions in Messages; re-order / move / add after; right-click add, double right-click finish, left-click remove last, double left-click delete).
+- Built (ADR-099): `pattern-model` `point-suggest.ts` (`pointSuggestions`, `untangle`, `firstCrossing`); `sketch-tools.tsx` Point pencil right-click / left-click scheme, points-only preview, insert on the picked shape's line, Earlier / Later / Reverse in the card; `pattern-cad.tsx` routes the context menu and double-click position; `editor/messages/point-suggestions.tsx` (question per mark, Apply, stale when the shape changed); tool hint and card help updated.
+- Tests: `point-suggest.test.ts` (8); e2e `point-pencil.spec.ts` rewritten for the new mouse (points only, left-click removes, double right-click curve, drag + undo, corner / reading, re-order, add on the line + remove, Alt-click, double-click delete + undo, order suggestion applied from Messages, V); sketch, garment-editor, linked-editing, draw-tools specs pass; `pnpm verify` green.
+- No migration. **Owner actions:** `pnpm build`, restart `pnpm dev`.
+- **Next step:** R4 part 2 when the owner sends it; otherwise I22.
+
+### 2026-11-24 — Owner report: sketch upload spins forever — investigated, upload message improved
+
+- Owner: uploading a sketch at the start shows a spinner that never ends. R4 part 2 skipped for now (owner's choice).
+- Cause (from the owner's `logs/`): the upload itself succeeds (POST/PUT 201/200); the page then waits for the worker to check the file (`quarantined` → `ready`, job `asset.process`), but no worker log since 2026-11-23 06:11 — the worker was not running on the owner's machine. The same code starts the worker fine in the cloud sandbox; full e2e 57/57 (incl. ai-starts, assets, sketch, materials-look).
+- Fix (web `use-upload.ts`, `upload-dropzone.tsx`): after 20 s of “Checking file…” the item says the background worker may not be running; after 90 s it stops waiting and shows “uploaded but not checked yet — restart the worker (pnpm dev)”. Unit test `use-upload.test.ts`.
+- **Owner action:** check the `pnpm dev` terminal for `@ai-designer/worker` errors; restart `pnpm dev`. `pnpm build` for the web change.
+- **Next step:** R4 part 2 when the owner sends it; otherwise I22.
+
+### 2026-11-23 — Owner request R7: Generate menu and the build-only tech pack (ADR-098) — DONE
+
+- Owner: "next" → R7.
+- Built (ADR-098): request `kind` / `extraSizes` / `cuttingLayout` / `toBeSpecified` / `cover`; API sizing from the design's own standard; cover = the tech pack's look; worker `buildOnly` (no AI for the tech pack and body measurements); design-ai `techpack-v2.ts` + `techpack-html-v2.ts`; web Generate menu and dialog (read-only standard, extra sizes, cover, missing materials add / skip); materials, look choices and trims count as garment changes (semantic hash + diff).
+- Tests: design-ai `techpack-v2.test.ts`; garment-model diff test; API integration (kind, design sizing, 400 on another size, options, look PATCH 409/403); e2e: materials-look extended (tech pack with the look cover, BOM pictures, care label to be specified, layouts per fabric, 5–7 pages, body measurements and garment details documents); ai-studio, sizes and trims specs moved to the Generate menu.
+- No migration. **Owner actions:** `pnpm build`, restart `pnpm dev`.
+- **Next step:** R4 part 2 when the owner sends the rest of the message; otherwise back to I22.
+
+### 2026-11-23 — Owner request R5: materials and the preview look (ADR-097) — DONE
+
+- Owner: "next" → R5.
+- Built (ADR-097): `materials` + `materialChoice` in the design state, op `set_materials`, `materialId` on part surfaces, material pictures pinned in revisions; Materials tab; Preview look steps Model / Fabrics (one or per part group) / Closures (buttons, zip when present) written into the design before the commit; prompt with the model and closure pictures; `design_looks.used_in_tech_pack` + PATCH route, “in the tech pack” / “Use in the tech pack” in the Looks panel.
+- Tests: design-operations `set_materials`; design-ai prompt with model and closures; web look-setup helpers; e2e `materials-look.spec.ts` (materials with picture, model suggested, fabric per part, buttons asked because the pattern has buttons, prompt carries model / closures / fabrics, choices kept, look used in the tech pack).
+- Migration `20261123180000_look_used_in_tech_pack`. **Owner actions:** `pnpm db:migrate`, `pnpm build`, restart `pnpm dev`.
+- **Next step:** R7 — Generate menu and the build-only tech pack (cover = the tech pack's look).
+
+### 2026-11-23 — Owner request R4 part 1: piece measurements (ADR-096) — DONE
+
+- Owner: "next" → R4 (part 1 only — the message was cut off, Q1).
+- Built (ADR-096): pattern-model `measure.ts` (measurePiece, setMeasurement, setCurveDepth, setCornerAngle, setMeasurementKeeping with locks); right panel **Measure** tab with grouped values (Overall, Edges, Corners, Construction, Matching), typed changes as one undo step, padlocks, canvas highlight on hover.
+- Tests: pattern-model `measure.test.ts`; e2e `measurements.spec.ts` (front edges / depth / corners / matching listed, hover highlight, locked armhole kept while the side seam grows, back asked about in Messages, locked hem refuses a width change, depth change + undo).
+- No migration. **Owner actions:** `pnpm build`, restart `pnpm dev`. **Owner:** please send the rest of the R4 message ("Second would be again currently when we select…").
+- **Next step:** R5 — preview look and materials.
+
+### 2026-11-23 — Owner request R6: Point pencil (ADR-095) — DONE
+
+- Owner: "next" → R6 (after committing R2).
+- Built (ADR-095): pattern-model `point-fit.ts` (corner reading, straight / arc / centripetal Catmull-Rom runs, shape names); `Markup.anchors / corners / fit`; Point pencil tool with numbered points and direction arrow; point editing (drag, double-click to add, Alt-click to remove, corner / smooth, reading switch) for Point pencil, Point to point and Curve marks.
+- Tests: pattern-model `point-fit.test.ts` (5-click scoop → smooth U without kinks through every point, 3-click V, collinear, arc, S, reading switch, closed); e2e `point-pencil.spec.ts` (numbers + arrow, U, drag point 3 + undo/redo, corner/smooth, reading switch, Alt-click remove, V, Point to point drag + double-click add).
+- No migration (optional fields). **Owner actions:** `pnpm build`, restart `pnpm dev`.
+- **Next step:** R4 part 1 — rich piece measurements (Q1: build part 1 only).
+
+### 2026-11-23 — Owner request R2: save points (ADR-094) — DONE
+
+- Owner: "next" → R2.
+- Built (ADR-094): `working_copy_checkpoints` + `SavePointsService` / routes (list, make, get, rename, delete); restore as one `replace_state` operation with an automatic save point first (also before a revision restore); operation `meta { label, groupId }` → `design_operations.client_meta`; `GET …/operations/undo-history` + editor-core `rebuildCommandStack`; web: Ctrl+S = save point, Save point button (optional name), History → Save points (Restore, Compare, Rename, Delete, Automatic), automatic save points before AI sketch changes, every 10 min of edits, on tab hide; undo rebuilt after a reload with a note in Messages.
+- Tests: editor-core rebuild tests; web compare/name tests, shortcuts test; API integration `save-points.int.test.ts` (idempotent make, auto dedupe, restore + undo, NO_CHANGES, undo-history labels, rename/delete, revision restore keeps a save point) + tenant isolation fixture; e2e `save-points.spec.ts` (Ctrl+S, reload → undo/redo, compare, restore, undo the restore, restore the automatic one, rename, delete). verify green, e2e 54 passed.
+- Migration `20261123150000_save_points`. **Owner actions:** `pnpm db:migrate`, `pnpm build`, restart `pnpm dev`.
+- **Next step:** R6 — point pencil.
+
+### 2026-11-23 — Owner request R3: Messages panel (ADR-093) — DONE
+
+- Owner: "next" → R3.
+- Built (ADR-093): `editor_messages` table + `editor-messages` API module (list, create idempotent with `replaces`, answer/dismiss, `/history` for undo/redo); editor store `lastChangeKey` + `historyEvent` (local change ids ↔ undo steps); web `features/editor/messages/` (store, provider, panel, follow-up questions); **Messages** tab with open-count badge in the pattern editor; the seam/relativity note moved from the canvas into the panel; editor notes and sketch results logged there.
+- Tests: API integration `editor-messages.int.test.ts` + tenant isolation fixture; web unit `messages-store.test.ts`, store test for undo causes; e2e linked-editing (badge, answer, undo reopens, redo, reload keeps it answered), pairs, sketch (note withdrawn by undo).
+- Migration `20261123120000_editor_messages`. **Owner actions:** `pnpm db:migrate`, `pnpm build`, restart `pnpm dev`.
+- **Next step:** R2 — Ctrl+S save points.
+
+### 2026-11-23 — Owner request R1: pattern overview on A4 (ADR-092) — DONE
+
+- Owner: "next" → R1.
+- Built (ADR-092): `overviewPlan` / `overviewSheetSvg` / `overviewPrintHtml` in pattern-model (one round scale, fewest readable sheets ≤ 3, names, cut, size, seam lengths ≥ 7 pt, grain, fold, notches, trims, scale bar); editor **Pattern overview (A4)…** dialog (garment / all, A4 / Letter, cutting line on/off); tech pack pattern pages = the overview at true scale (≤ 2 pages) + a Cutting list section.
+- Tests: pattern-model `overview.test.ts` (≤ 3 sheets, boxes apart and on the sheet, text ≥ 7 pt, fewer sheets → smaller scale, one page per sheet); design-ai sketch test (overview in the tech pack); e2e garment-editor (dialog summary, printed document with cut and sizes), trims (trim and sizes on the tech pack overview), ai-studio (headings). verify green, e2e 53 passed.
+- No migration. **Owner actions:** `pnpm build`, restart `pnpm dev`. Existing tech packs keep their old pattern sheet; generate again for the new pages.
+- **Next step:** R3 — Messages panel (then R2 save points).
+
+### 2026-11-23 — Owner requests R9, R8, R10 (ADR-091) — DONE
+
+- Owner: "Start" → build in the §2 order of `12-owner-requests-r1.md`.
+- Built (ADR-091): feature flags (`apps/web/src/lib/flags.ts`, e2e `enableFlags`); R8 Garment flat hidden in the editor (`garmentFlat`); R9 "Actual Size Print"; R10 the review page's piece drawing replaced by a summary (`studioComponents`), `layoutCanvas` rewritten (garment bands, big → small rows, screen-shaped, wide gaps), readable first view (Fit still shows all), level of detail for dimensions in the editor, "Tidy layout".
+- Tests: pattern-model `layout.test.ts` (no overlaps, garment bands, big first, screen-shaped, stored positions kept); e2e: garment-editor checks no piece overlaps; specs that use the flat or the review preview turn the flags on; specs that clicked on pieces after a fit zoom in first (the layout has more room). verify green, e2e 53 passed.
+- Cloud workspace was rebuilt from the owner's folder (`logs/claude-sync.tgz`, git-ignored); the I21 work the owner had not committed yet is the baseline.
+- No migration. **Owner actions:** `pnpm build`, restart `pnpm dev`. Existing designs keep their piece positions — use Arrange → **Tidy layout** to apply the new layout.
+- **Next step:** R1 — Pattern overview print on A4 (1–3 sheets, dimensions), then the tech pack uses the same layout.
+
+### 2026-11-23 — Owner requests R1–R10: requirements written (no code)
+
+- Owner paused the iteration plan (I22 next) for ten changes and asked to turn them into requirements first: A4 pattern overview print + sizes in the tech pack (R1), Ctrl+S save points (R2), Messages panel instead of pop-ups (R3), rich piece measurements (R4), rebuilt preview look with fabrics per part, closures and a Materials section (R5), point pencil with fitted shape and point editing (R6), Generate menu + build-only tech pack (R7), hide Garment flat (R8), rename to "Actual Size Print" (R9), hide the component view after generating + readable piece layout (R10).
+- Written: `docs/plan/12-owner-requests-r1.md` — each item with today's state, numbered requirements, acceptance, size; build order (R9, R8, R10, R1, R3, R2, R6, R4, R5, R7); open questions Q1–Q6 with defaults (Q1: R4's message was cut off after its first point).
+- **Next step:** owner answers Q1–Q6 (or accepts the defaults), then build in the §2 order, one ADR per item (ADR-091 onwards). I22 resumes after R1–R10.
+
+### 2026-11-20 — I21 part 2: unknown outcomes, retry by error kind, Try again (ADR-090) — DONE
+
+- Owner: "next" → I21 part 2.
+- Built (ADR-090): job status `outcome_unknown`; the sweeper ends an abandoned job that had already called the AI `outcome_unknown` (attempt `outcome_unknown`, calls in flight `unknown`, feature record failed with advice) instead of re-running it — a person decides (JOB-010); a timed-out call is recorded `unknown` (may have run and been charged); `aiErrorPolicy` in contracts (category, retry, advice per error kind); the processor treats AI errors no retry can fix as final; Try again on a failed or stopped sketch change (same marks and words); advice under failed analyses, tech packs and looks; AI activity shows "result unknown".
+- Tests: contracts `ai-errors.test.ts`; worker int (abandoned job with an AI call → outcome_unknown, not re-queued); e2e sketch (Stop → Try again → Stop).
+- No migration. **Owner actions:** `pnpm build`, restart `pnpm dev`.
+- **Next step:** I22 — AI providers (much of it exists from the demo track, ADR-056/057/088: read the I22 file and list what is left).
+
+### 2026-11-20 — I21 part 1: jobs overview, live job events, re-authorization (ADR-089) — DONE
+
+- Owner: "continue to next" → I21. ADR-088 already built heartbeat, Stop, progress and the call record; this session adds what I21 still lacked.
+- Built (ADR-089): `jobs.subject_type/subject_id/design_id` (+ backfill) set by every AI feature; `JobSubjectRegistry` (feature registers its resource type and Stop) and `job` resource resolver (access follows the feature record); `jobs` module: `GET /orgs/:org/jobs` (organization.update), `GET /designs/:id/jobs` (design.view), `GET /jobs/:id`, `/jobs/:id/activity`, `POST /jobs/:id/cancel` (job.cancel); SSE `GET /jobs/:id/events`, `/designs/:id/job-events`, `/job-events` (Redis pub/sub `aid:job-events:{org}` fed by the worker after each change; snapshot on connect, `retry:` first so proxies pass the headers, keep-alive every 15 s); worker re-authorizes at start (requester must still be an active member, else `cancelled` / `AUTHORIZATION_REVOKED`); sweeper ends the feature record of an abandoned job out of attempts; web: the AI run box listens to its job's events (polling drops to 10 s fallback, owners 4 s), Settings → AI activity page (live list, progress, Stop, calls).
+- Tests: worker int (re-authorization, published events); pattern-edits int (job summary, activity, design/org lists, generic Stop through the feature, SSE snapshot + change); e2e sketch (box is live, AI activity page live with stopped and done runs).
+- Deviations from I21: no separate `ai.job.*` events (job.finished + pub/sub), no `outcome_unknown` job state or per-category retry table yet, no `Candidate` table (I25), the dev job viewer is the AI activity page; re-authorization checks membership, not the full permission.
+- Migration `20261120190000_job_subjects`. **Owner actions:** `pnpm db:migrate`, `pnpm build`, restart `pnpm dev`.
+- **Next step:** I21 part 2 — `outcome_unknown` for timed-out calls that may have run (no blind resubmission), retry per error category, sweeper: abandoned AI jobs with recorded calls → outcome_unknown instead of a silent re-run.
+
+### 2026-11-20 — AI runs: diagnosis, Stop, progress, AI call view (ADR-088) — DONE
+
+- Owner report: "Apply changes with AI" loading ~30 min. Diagnosis from `logs/worker` (JOB-000041): gemini-2.5-flash / -pro / -flash-lite now `model_unavailable` ("no longer available to new users"); `gemini-flash-latest` timed out 3 × 3 times at 180 s (adapter retries × router busy rounds) = 27 min; no heartbeat during the call → sweeper recovered and re-queued it every minute.
+- Built (ADR-088): `timeout` / `cancelled` error kinds, no retry on timeout, abort signal through Gemini/OpenAI/fake; successor model from the vendor message; retired models skipped (health `unavailable`); newer Gemini ranking and defaults; processor heartbeat every 15 s, Stop via `jobs.cancel_requested_at`, `jobs.progress`; `ai_calls` table with picture copies; activity + stop routes for pattern edits, analyses, looks, tech packs; `ai-run.tsx` (progress bar, step n of m, time so far, call in flight with its limit, Stop, calls with system/prompt/pictures/answer) in the sketch panel, analysis page, tech pack page and looks panel; failed/stopped sketch changes can be dismissed (was a 409).
+- Tests: ai `abort.test.ts`; worker `durable-job.int.test.ts`; pattern-edits integration (stop queued/running, activity, dismiss); e2e sketch spec (slow run → progress, prompt, picture, Stop, dismiss; calls shown next to the proposal). verify green, integration 146 + worker 14, e2e 53 passed.
+- Migration `20261120160000_ai_calls`. **Owner actions:** `pnpm db:migrate`, `pnpm build`, restart `pnpm dev` (only one worker — two were running on 2026-11-20). In `.env` replace the retired `gemini-2.5-flash` (`GEMINI_TEXT_MODEL`, `GEMINI_FALLBACK_TEXT_MODELS`) with a current model, e.g. `gemini-3.8-flash` (the successor Google named); the router also skips retired models by itself.
+
+### 2026-11-20 — Linked editing completed (ADR-087) — DONE
+
+- Owner chose "finish linked editing".
+- Built (ADR-087): split for body pairs (shirt fronts…) with per-side flat drawing and markings; `markAcross` + "Same on" buttons on marks (Apply as drawn and AI both see them); `shapeBandToSeam` and shaped-cuff follow-ups for bent seams; flat cuffs along the drawn hem.
+- Tests: pattern-model `linked.test.ts` (split front on the flat, shaped cuff + flat, mark copy); e2e `pairs.spec.ts` (shaped cuff offer, same-on mark); verify green, e2e 53 passed.
+- No migration. **Owner actions:** `pnpm build`, restart `pnpm dev`.
+
+### 2026-11-20 — Pairs, symmetry and relativity (ADR-086) — DONE
+
+- Owner asked: pencil changes on one sleeve for both or one; matching pieces take the same change; joined pieces follow (V sleeve hem → cuff); trims on several matching seams; flat and tech pack follow.
+- Built (ADR-086): `pairInfo`, `splitPair` (optional `side` on pieces), `partnersOf`, `areaAcross` / `areaEditOn`, `followUps` / `applyFollowUps` (relation kept, ≥ 2 mm moves too), sleeve hem ↔ cuff seam check; area card scope (both / left / right) and "same change on"; relativity card listing every joined piece (no ping-pong, content-based change detection); "same trim on" card after a seam trim; flat sleeves with their real hem and as two sides when split; seam checks count one side of a split pair.
+- Tests: pattern-model `linked.test.ts` (pair info, split + flat, V hem on flat + band follows, same change on partner); e2e `pairs.spec.ts`; linked-editing and sketch specs still green; verify green, integration 146, e2e 53 passed.
+- No migration. **Owner actions:** `pnpm build`, restart `pnpm dev`.
+- Next candidates: split for shirt fronts and other paired pieces (flat bodies per side); "same change" for Apply as drawn and the AI proposal; cuff shape following a shaped hem (not only its length).
+
+### 2026-11-20 — End-to-end flow + compact tech pack (ADR-085) — DONE
+
+- Owner asked: pencil edits and trims must reach the flat, looks and tech pack; tech pack with few pages (overview, one look page on model / mannequin / both, size chart + body, bill of materials per size); production pages compacted (owner choice).
+- Checked: looks and tech packs commit the working copy first and read that revision; the flat draws trims live; the tech pack images now come from the pattern sheet + coloured flat with trims (no original sketch), like the look preview.
+- Built (ADR-085): new page layout; `images` option + dialog choice; `lookPrompt` mannequin style and presets; `gradeDesign` + `bomBySize` (fabric per size from each size's layout, trims per size with cost, buttons, zips, labels); grouped trims on the overview page; size chart on one page.
+- Tests: design-ai per-size BOM + layout, sketch tech pack test updated; e2e `trims.spec.ts` (pencil edit + trim → flat → tech pack with look on model and mannequin, BOM per size), `ai-studio.spec.ts` and `sizes.spec.ts` updated; verify green, integration 146, e2e 52 passed.
+- No migration. **Owner actions:** `pnpm build`, restart `pnpm dev`.
+
+### 2026-11-20 — Trims cut from fabric, trim library, prices (ADR-084) — DONE
+
+- Owner chose "trim follow-ups".
+- Built (ADR-084): `source` (bought / cut from fabric) with strips for ruffles, binding, piping (`trimStripPieces`) in the cutting list, layout and pattern sheet; trims drawn on the tech pack pattern sheet; supplier, article and price per metre on trims; trim library on the artifact registry (`definition.trim`, list field `trim`, tag `trim`), Save to library and a library pick in the Trim tool; bill of materials with costs and a total; Library page Trims tab.
+- Tests: pattern-model `trim.test.ts` (sources, strips, sheet, uses), design-ai `techpack-trims.test.ts` (strips, prices), API integration (trim library entries); e2e `trims.spec.ts` (ADR-084 test); verify green, integration 146, e2e 51 passed.
+- No migration (artifact definitions are JSON). **Owner actions:** `pnpm build`, restart `pnpm dev`.
+- Next candidates: trim cost in a costing section of the tech pack; revise a library trim from the editor; trims in the size grading (lengths per size).
+
+### 2026-11-19 — Trims on the pattern (ADR-083) — DONE
+
+- Owner chose: full flow (pattern, flat, looks, tech pack) and all four trim families.
+- Built (ADR-083): `trims` on the design state + `set_trims` op; trim catalog (17 kinds) in garment-model; `trimDecor` / `trimLine` / `trimUses` / `describeTrims` and `flatTrims` (piece → flat maps) in pattern-model; Trim tool (click a seam or a mark), Trims list in the Sketch tab, trims on the editor flat; tech pack flats, bill of materials (metres + 5 %) and a sewing step; look prompts and pattern description.
+- Fixed: an acknowledged change that removed the last mark or trim left it on screen (`applyEntityPatch` now replaces the design-level fields).
+- Tests: pattern-model `trim.test.ts`, design-ai `techpack-trims.test.ts`, design-operations (set_trims, root patch); e2e `trims.spec.ts`; verify green, integration 145, e2e 50 passed.
+- No migration. **Owner actions:** `pnpm build`, restart `pnpm dev`.
+- Next candidates: trims on the pattern sheet and cutting list, trim library entries with supplier and price, gathered-ruffle strip pieces generated from the trim.
+
+### 2026-11-19 — Sketch & AI pencil (ADR-082) — DONE
+
+- Built (ADR-082): `markups` on the design state + `set_markups` op; Sketch & AI tools (pencil with tip size, point to point, curve, area remove/add/fill, note, eraser); Sketch tab; Apply as drawn (`followMarks`); Apply changes with AI (`pattern_edits`, job `pattern.edit`, preview → accept/discard, one undo step).
+- Tests: garment-model/design-operations/pattern-model/design-ai unit tests; integration `pattern-edits.int.test.ts` + tenant isolation (145 passed); e2e `sketch.spec.ts` (fake AI) and the full suite.
+- **Owner actions:** `pnpm db:migrate` (migration `20261119152807_pattern_edits`), then restart `pnpm dev`.
+- Next: trims/lace on selected areas (choose a trim, attach along a mark).
+
+### 2026-11-17 — Colours still reverted: stale API process, version-skew guard — DONE
+
+- Report: colour applies, then disappears after 3–4 s with "would not change anything".
+- Cause (reproduced): the owner's API process dates from 2026-11-16 14:28 UTC (no restart in its logs since), i.e. from before colours existed; its pattern-spec schema dropped `surface`. An old process holding port 4000 survives restarts of `pnpm dev`.
+- Built (ADR-081): loose `patternSpecSchema` (unknown fields kept); `modelFingerprint()` + `/v1/health` `model`/`startedAt`; editor banner when the API's schema differs; clearer refusal message; dev runner warns when port 4000 is taken.
+- Tests: garment-model `fingerprint.test.ts`; health integration checks the fingerprint; e2e `design-wizard.spec.ts` checks no warning and colours survive the save; verified the banner + message against a deliberately stale API. Integration 144 passed; verify green; e2e all passed.
+- **Owner actions:** stop every `pnpm dev`; on Windows `netstat -ano | findstr :4000` and `taskkill /PID <pid> /T /F` for anything left; `pnpm build`; `pnpm db:migrate`; `pnpm dev`.
+
+### 2026-11-17 — Flow check: colour bug, dress forms + saved sizes, fabric starts, UI detailing — DONE
+
+- Request: fix colours being undone ("would not change anything"); check the whole flow (starts → editor → tech pack) and fix mismatches; custom sizes and dress forms saved for reuse; tech pack and looks must use part colours and attached fabrics; no horizontal scroll from side panels; remove Checks from the right panel; other detailing.
+- Root cause of the colour bug: the API process predated the package rebuild and kept the old pattern-spec schema in memory. Fixed for good with `apps/api/scripts/dev.mjs` (restarts the API when `packages/*/dist` changes).
+- Built (ADR-080): dress forms (`size_charts.kind/notes`, migration `20261116180315_dress_forms`; Settings → Sizes & dress forms; pick _Dress form · name_ in Sizes); Sizes → **Save as…** (dress form / chart / size in a chart, use now); fabric starts make the design of the fabric (`withFabricSurface`); right panel without Changes/Checks; side panels no longer scroll sideways; editor crash on the Sketch tab for designs without sources fixed; blank design → editor wizard works; look job logs its references.
+- Checked end to end: sketch / photo / fabric / blocks / library / wizard / blank starts → editor → colours → look on a model → tech pack (coloured flats, contrast fabric in the BOM, fabric pictures as references).
+- Tests: integration 144 passed (dress forms, fabric start surface); e2e: sizes (dress forms), design-wizard (blank design), ai-starts (fabric surface), ai-studio updated; verify green; e2e all passed (two halves).
+- **Owner actions:** run `pnpm db:migrate` (new migration), then restart `pnpm dev` once (from then on the API restarts itself after package rebuilds).
+- **Next step:** Looks line sketch = exact flat without AI; dimension callouts on the tech pack flats; generators call `similar` before the AI.
+
+### 2026-11-16 — Colours, prints and fabrics per part + design wizard — DONE
+
+- Request: beyond styles, give parts (sleeves, collar…) colours, prints (colour patterns on the cloth) and an attached fabric, used by the tech pack and the "on a model" images; a wizard to build a garment from scratch (who → top/bottom… → components → colours) from the blank start and inside the editor.
+- Built (ADR-079): `patternSpec.surface` (garment-model `schema/surface.ts`; optional, older hashes unchanged); pattern-model `blocks/surface.ts` (`withSurface`, `describeSurface`, `PALETTE`, `colorName`) and `flat/paint.ts` (`flatPainter`, real-scale print tiles) + `flatSvg({ paint })`; colour/print library facets; fabric pictures pinned in `extractRefs`; design-ai `techpack-surface.ts` (`patternFlatViews`, `surfaceLines`), colours in `patternDescription`, BOM (contrast parts), `imagePrompt` fabric refs, `lookPrompt` colours; worker: coloured flats as tech pack drawings + AI reference, `loadFabrics`, model looks with coloured flat + fabrics; web: `SurfaceEditor` (Library tab: whole garment + per-part _Colour & print_), painted flat panel, `DesignWizard` (New design → Design wizard; editor header Wizard button).
+- Tests: pattern-model `paint.test.ts` (7), design-ai `techpack-surface.test.ts` (4), api `change-summary.test.ts` (fabric pin); integration 143 passed; e2e `design-wizard.spec.ts` (new); verify green; e2e all passed (two halves).
+- **Owner actions:** none (no migration); restart `pnpm dev` (packages rebuilt).
+- **Next step:** Looks line sketch = exact flat without AI; dimension callouts on the tech pack flats; generators call `similar` before the AI.
+
+### 2026-11-16 — Pattern library: private / shared, auto-saved AI patterns, search, reuse — DONE
+
+- Request: let the team save parts and garments privately or for the organization; save every AI-generated pattern by default; organize them so they can be searched and reused (later: generators reuse similar designs instead of calling the AI).
+- Built (ADR-078): module `pattern-library` + table `pattern_library_items` (migration `20261116144439_pattern_library`); contracts `studio/library.ts`; pattern-model `library-items.ts` (`libraryFacets`, `facetSimilarity`, `libraryPayload`, `libraryPreview`, `applyLibraryItem`); auto-save in `createPatternDesign`; `block-designs` takes `libraryItemId`; web: Library tab saved garments/parts + Save dialogs, Library page → Saved patterns, New design → From the library.
+- Tests: pattern-model `library-items.test.ts` (5); integration `pattern-library.int.test.ts`, ai-studio (auto-save), tenant isolation; full integration 143 passed; e2e `pattern-library.spec.ts`, `library.spec.ts` updated; verify green; e2e all passed (two halves; `flats.spec.ts` once flaky, passed on rerun).
+- **Owner actions:** run `pnpm db:migrate` (new migration), then restart `pnpm dev`.
+- **Next step:** generators call `similar` before the AI and offer the saved pattern (reuse); flats session 4 (Looks line sketch, tech pack flats page).
+
+### 2026-11-16 — Part library everywhere, part dependencies, flat ↔ editor — DONE
+
+- Request: library in the editor's left panel and an updated Library page; parts depend on each other (a collar changes the front); clicking the flat highlights/selects the part in the editor and back.
+- Built (ADR-077): `libraryParts`/`partEffects` (pattern-model); Pieces · Library tabs in the pattern editor; flat highlight + click-to-select-and-open-styles; Library page = garment parts catalogue (old artifacts UI removed, owner decision; `features/library/library-page.tsx` deleted).
+- Tests: part-library unit tests (5); e2e `library.spec.ts` rewritten, `flats.spec.ts` extended (flat click, Library tab, add a collar); verify green; e2e all passed (two halves).
+- **Owner actions:** none (no migration). Restart `pnpm dev`. `apps/web/src/features/library/library-page.tsx` was deleted.
+- **Next step:** flats session 4 (Looks line sketch = exact flat, tech pack flats page); organisation part library (save an edited part and reuse it).
+
+### 2026-11-16 — Pattern flats session 3: trousers, shorts, jumpsuits, dungarees — DONE
+
+- Request: “next”.
+- Built (ADR-076): `flat/legs.ts` (seat + straight legs, exact leg opening, piece→flat warp); fly, waistband button/eyelets/belt loops/elastic, back patch/welt/cargo pockets (+flap), front patch and bib pockets, dungaree bib and straps, wrap ties. Drafting: placement marks for front patch pockets (trousers, skirts) and the bib pocket.
+- Tests: `flat.test.ts` (30) — the matrix now requires every visible piece drawn; verify green; e2e all passed (two halves: 25 + 19).
+- **Owner actions:** none. Restart `pnpm dev`.
+- **Next step:** flats session 4 — Looks line sketch = exact flat (no AI), tech pack flats page with dimensions, flat as the guide image for the model look.
 
 ### 2026-11-16 — Pattern flats session 2: collars, hoods, lapels, plackets — DONE
 

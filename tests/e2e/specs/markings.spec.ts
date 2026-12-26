@@ -1,7 +1,12 @@
 import { expect, test } from '@playwright/test';
 
 import { createVerifiedAccount, resetRateLimits } from '../support/accounts.js';
-import { createOrganizationInOnboarding, submitSignIn } from '../support/ui.js';
+import {
+  createOrganizationInOnboarding,
+  submitSignIn,
+  zoomFit,
+  openCategory,
+} from '../support/ui.js';
 
 /**
  * Markings tools (ADR-071): buttons spaced on the centre front (with a button stand added when
@@ -29,6 +34,7 @@ test('pattern editor markings: buttons, drill holes, label, note, topstitch (ADR
   await submitSignIn(page, email);
   await createOrganizationInOnboarding(page);
   await page.getByRole('link', { name: 'Projects' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
   await page.getByRole('button', { name: 'New project' }).first().click();
   await page.getByRole('dialog', { name: 'New project' }).getByLabel('Name').fill('Marks');
   await page.getByRole('button', { name: 'Create project' }).click();
@@ -56,7 +62,7 @@ test('pattern editor markings: buttons, drill holes, label, note, topstitch (ADR
       .first()
       .boundingBox())!;
   const zoomOn = async (name: string) => {
-    await page.getByTestId('zoom-fit').click();
+    await zoomFit(page);
     const b = await box(name);
     await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
     for (let i = 0; i < 3; i++) {
@@ -71,7 +77,7 @@ test('pattern editor markings: buttons, drill holes, label, note, topstitch (ADR
   const card = page.getByTestId('mark-suggestions');
   const ops = page.getByText(/^(Place|Add|Topstitch)/);
 
-  await page.getByTestId('category-details').click();
+  await openCategory(page, 'details');
   for (const t of ['buttons', 'drill', 'placement', 'note', 'stitch'])
     await expect(page.getByTestId(`tool-${t}`)).toBeVisible();
 
@@ -109,6 +115,7 @@ test('pattern editor markings: buttons, drill holes, label, note, topstitch (ADR
 
   // Placement: on the back yoke (it has the back neckline) the brand label is suggested first.
   await page.getByTestId('tool-placement').click();
+  await zoomOn('Back yoke');
   at = await inside('Back yoke', 0.5, 0.6);
   await page.mouse.click(at.x, at.y);
   await expect(card.getByTestId('draw-suggestion').first()).toContainText(
@@ -119,6 +126,7 @@ test('pattern editor markings: buttons, drill holes, label, note, topstitch (ADR
 
   // A note.
   await page.getByTestId('tool-note').click();
+  await zoomOn('Back');
   at = await inside('Back', 0.4, 0.75);
   await page.mouse.click(at.x, at.y);
   await card.getByTestId('note-text').fill('Fully lined');

@@ -1,3 +1,4 @@
+import { type JobChangedMessage, jobEventsChannel } from '@ai-designer/contracts';
 import { createPrismaClient, type PrismaClient } from '@ai-designer/db';
 import { createScanner, S3ObjectStorage } from '@ai-designer/media';
 import type { Worker } from 'bullmq';
@@ -69,6 +70,10 @@ export async function startWorker(
     }),
     workerId: env.WORKER_ID,
     logger,
+    // Live job events for the editor (ADR-089): ids only, published after each committed change.
+    publish: async (msg: JobChangedMessage) => {
+      await connection.publish(jobEventsChannel(msg.organizationId), JSON.stringify(msg));
+    },
   };
   const workers = [
     createSystemWorker(
@@ -98,6 +103,7 @@ export async function startWorker(
       staleAfterMs: env.JOB_STALE_AFTER_MS,
     },
     logger,
+    deps.publish,
   );
   if (options.loops !== false) {
     dispatcher.start();

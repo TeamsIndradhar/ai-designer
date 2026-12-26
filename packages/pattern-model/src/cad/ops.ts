@@ -382,7 +382,7 @@ export function splitPiece(
     replaces: undefined,
     canvas: { x: r2(canvas.x + dir.x * gap), y: r2(canvas.y + dir.y * gap) },
   };
-  const from = piece.draft?.template ?? piece.partOf;
+  const from = piece.partOf ?? piece.draft?.template;
   if (from) added.partOf = from;
   else delete added.partOf;
   if (!kept.markings) delete kept.markings;
@@ -416,9 +416,10 @@ function foldFor(piece: Piece, flat: Pt[]) {
   for (const p of flat) {
     const t = dot(sub(p, f.from), d);
     const off = Math.abs((p.x - f.from.x) * d.y - (p.y - f.from.y) * d.x);
-    if (off < 0.6 && t > -0.5 && t < L + 0.5) {
-      lo = Math.min(lo, t);
-      hi = Math.max(hi, t);
+    // (The outline's centre edge can run a little past the fold line's ends.)
+    if (off < 0.6 && t > -15 && t < L + 15) {
+      lo = Math.min(lo, Math.max(0, t));
+      hi = Math.max(hi, Math.min(L, t));
     }
   }
   if (!(hi - lo > 5)) return null;

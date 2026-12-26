@@ -192,6 +192,35 @@ describe('artifact registry (integration)', () => {
     ).toBe(403);
   });
 
+  it('trim library entries carry their trim, supplier and price (ADR-084)', async () => {
+    const trim = {
+      kind: 'lace_edging',
+      widthMm: 30,
+      color: '#f5f0e6',
+      supplier: 'Lace & Co',
+      article: 'CL-30',
+      pricePerMetre: 2.4,
+      currency: 'EUR',
+    };
+    const a = await create(designer, {
+      name: 'Ivory Cluny lace',
+      tags: ['trim'],
+      definition: { compatibleTargetTypes: ['hem'], placementModes: ['follow_boundary'], trim },
+    });
+    expect(a.trim).toEqual(trim);
+    const found = await list(designer, '&tag=trim');
+    expect(found.map((x) => x.id)).toContain(a.id);
+    expect(found.find((x) => x.id === a.id)?.trim?.supplier).toBe('Lace & Co');
+    // Other artifacts have none; a bad trim is refused.
+    expect((await create(designer)).trim).toBeNull();
+    const bad = await designer.post(`${org()}/artifacts`, {
+      category: 'trim',
+      name: 'Broken',
+      definition: { compatibleTargetTypes: ['hem'], trim: { ...trim, widthMm: -1 } },
+    });
+    expect(bad.status).toBe(422);
+  });
+
   it('revisions are immutable, linked to their parent, and validated (AC1, AC4)', async () => {
     const a = await create(designer);
     const r1 = a.currentRevisionId!;

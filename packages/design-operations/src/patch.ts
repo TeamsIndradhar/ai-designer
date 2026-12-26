@@ -14,7 +14,10 @@ import {
 export interface EntityPatch {
   components: Record<string, DesignComponent | null>;
   relationships: Record<string, DesignRelationship | null>;
-  /** Present only when design-level fields changed (garment type/category, metadata…). */
+  /**
+   * Present only when design-level fields changed (garment type/category, metadata…): the whole
+   * design-level part of the new state (fields it lacks were removed).
+   */
   root?: Partial<Omit<GarmentDesignState, 'components' | 'relationships'>>;
 }
 
@@ -83,7 +86,13 @@ export function applyEntityPatch(
   const haveR = new Set(state.relationships.map((r) => r.relationshipId));
   for (const [id, r] of Object.entries(patch.relationships))
     if (r && !haveR.has(id)) relationships.push(r);
-  return { ...state, ...(patch.root ?? {}), components, relationships } as GarmentDesignState;
+  // A root patch is the whole design-level part of the new state: replace it, so a field the
+  // change removed (the last mark or trim cleared) is removed here too.
+  return (
+    patch.root
+      ? { ...patch.root, components, relationships }
+      : { ...state, components, relationships }
+  ) as GarmentDesignState;
 }
 
 /** Canonical hash input per changed entity (used to detect later edits before a revert). */

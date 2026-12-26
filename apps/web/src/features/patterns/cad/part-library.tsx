@@ -2,6 +2,8 @@
 
 import type { PatternPiece, PatternSpec } from '@ai-designer/garment-model';
 import {
+  effectsLabel,
+  partEffects,
   type PartInfo,
   partInfo,
   partPreview,
@@ -11,6 +13,7 @@ import {
 import { CheckIcon, LibraryIcon, XIcon } from 'lucide-react';
 import { type ReactNode, useMemo, useState } from 'react';
 
+import { choice } from '@/lib/ui-choice';
 import { cn } from '@/lib/utils';
 
 /**
@@ -171,10 +174,7 @@ export function usePartLibrary(a: PartLibraryArgs) {
                   setGroup(i);
                   setHot(null);
                 }}
-                className={cn(
-                  'rounded-md px-2 py-0.5',
-                  i === group ? 'bg-primary text-primary-foreground' : 'hover:bg-accent',
-                )}
+                className={cn('rounded-md px-2 py-0.5', choice(i === group))}
                 data-testid={`part-group-${x.key}`}
               >
                 {x.label}
@@ -212,9 +212,11 @@ export function usePartLibrary(a: PartLibraryArgs) {
             );
           })}
         </div>
-        <p className="px-1 text-[11px] text-muted-foreground">
-          Hover to preview on the pattern · click to use it (the garment is redrafted; seams stay
-          matched).
+        <p className="px-1 text-[11px] text-muted-foreground" data-testid="part-effects">
+          {hot !== null && spec
+            ? effectsLabel(partEffects(spec, target.part, g.key, g.options[hot]!.value) ?? []) ||
+              'Changes only this part.'
+            : 'Hover to preview on the pattern · click to use it (the garment is redrafted; seams stay matched).'}
         </p>
       </div>
     ) : null;
@@ -223,7 +225,7 @@ export function usePartLibrary(a: PartLibraryArgs) {
 }
 
 /** Small drawing of a part's drafted pieces. */
-function Thumb({ outlines }: { outlines: Outline }) {
+export function Thumb({ outlines }: { outlines: Outline }) {
   if (!outlines.length)
     return (
       <div className="flex h-14 w-full items-center justify-center text-[10px] text-muted-foreground">

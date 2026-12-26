@@ -159,7 +159,7 @@ export function ProjectsDashboard() {
             onValueChange={setSort}
             options={SORT_OPTIONS}
           />
-          <div className="flex rounded-md border" role="group" aria-label="Layout">
+          <div className="flex gap-1 rounded-md border p-0.5" role="group" aria-label="Layout">
             <Button
               size="icon"
               variant={view === 'grid' ? 'secondary' : 'ghost'}

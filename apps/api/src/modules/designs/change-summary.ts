@@ -6,6 +6,8 @@ import {
   type GarmentDesignState,
   type PropertyChange,
   runDesignValidation,
+  surfaceAssetIds,
+  materialAssetIds,
 } from '@ai-designer/garment-model';
 
 /** Upper bound on auto-generated lines kept in a revision summary (the full diff is stored too). */
@@ -83,6 +85,8 @@ export function summarizeDiff(
   if (pat.added.length) lines.push(`Added pattern pieces: ${pat.added.join(', ')}`);
   if (pat.removed.length) lines.push(`Removed pattern pieces: ${pat.removed.join(', ')}`);
   if (pat.changed.length) lines.push(`Pattern pieces changed: ${pat.changed.join(', ')}`);
+  if (diff.materials?.materialsChanged) lines.push('Materials changed');
+  if (diff.materials?.trimsChanged) lines.push('Trims changed');
   const rel = diff.relationships;
   if (rel.added.length) lines.push(`Added ${plural(rel.added.length, 'relationship')}`);
   if (rel.removed.length) lines.push(`Removed ${plural(rel.removed.length, 'relationship')}`);
@@ -145,6 +149,10 @@ export function extractRefs(state: GarmentDesignState): {
       if (end.entityType === 'asset') assets.add(end.entityId);
     }
   }
+  // Fabric / print pictures of the colours (ADR-079) are pinned like source images.
+  for (const id of surfaceAssetIds(state.patternSpec?.surface)) assets.add(id);
+  // Pictures of the materials (R5).
+  for (const id of materialAssetIds(state.materials)) assets.add(id);
   const sort = (s: Set<string>) => [...s].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   return { artifactRevisionRefs: sort(artifacts), sourceAssetRefs: sort(assets) };
 }
