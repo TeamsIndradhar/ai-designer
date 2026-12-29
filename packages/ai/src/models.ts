@@ -61,6 +61,7 @@ export const TASK_OPERATION: Record<AiTask, AiOperation> = {
   image_prompt_design: 'image_generation',
   fabric_suggest: 'image_analysis',
   pattern_edit: 'pattern_interpretation',
+  design_chat: 'image_analysis',
 };
 
 export interface DiscoveredModel {

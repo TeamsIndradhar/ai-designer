@@ -48,19 +48,18 @@ test('from a prompt: change the picture until it is right, then go on from it', 
   const design = page.getByTestId('prompt-design');
   await expect(design.getByTestId('prompt-picture')).toBeVisible({ timeout: 60_000 });
   // One change, then another made from the first version instead of the second.
-  await page.getByLabel('What should change?').fill('Make it red');
+  await page.getByTestId('prompt-message-input').fill('Make it red');
   await page.getByTestId('prompt-change-go').click();
   await expect(design.getByTestId('prompt-version')).toHaveCount(2, { timeout: 60_000 });
   await design.getByTestId('prompt-version').first().click();
-  await page.getByLabel('What should change?').fill('Add pockets');
+  await page.getByTestId('prompt-message-input').fill('Add pockets');
   await page.getByTestId('prompt-output-sketch').click();
   await page.getByTestId('prompt-change-go').click();
   await expect(design.getByTestId('prompt-version')).toHaveCount(3, { timeout: 60_000 });
-  const prompts = page.getByRole('list', { name: 'Prompts of this version' });
-  await expect(prompts.getByRole('listitem')).toHaveText([
-    'A knee-length wrap dress',
-    'Add pockets',
-  ]);
+  // The whole conversation stays, with the picture each message led to (ADR-132).
+  await expect(page.getByTestId('prompt-message')).toHaveCount(3);
+  await expect(page.getByTestId('prompt-message').last()).toContainText('Add pockets');
+  await expect(page.getByTestId('prompt-message').last()).toContainText('Version 3');
   await page.screenshot({ path: 'test-results/shots/prompt-loop.png' });
   // A sketch goes on in the sketch flow; an image in the garment photo flow.
   await expect(page.getByTestId('prompt-use')).toHaveText(/Use this sketch/);

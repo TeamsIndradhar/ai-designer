@@ -6,10 +6,10 @@
 
 | Field                 | Value                                                                                                |
 | --------------------- | ---------------------------------------------------------------------------------------------------- |
-| **Current iteration** | **Owner requests round 9 Q1–Q10** ([`21-owner-requests-r9.md`](21-owner-requests-r9.md))             |
-| Status                | Q1–Q10 built (ADR-131); next: owner's review; I22 paused                                             |
+| **Current iteration** | **Owner requests round 10 P1–P5** ([`22-owner-requests-r10.md`](22-owner-requests-r10.md))           |
+| Status                | P1–P5 built (ADR-132); next: owner's review; I22 paused                                              |
 | Branch                | `main`                                                                                               |
-| Last updated          | 2026-12-28 (owner requests round 9)                                                                  |
+| Last updated          | 2026-12-29 (owner requests round 10)                                                                 |
 | Blockers              | None. Owner input welcome on ADR-008, ADR-009, ADR-010, ADR-011; please confirm ADR-021 (SeaweedFS). |
 
 ## Status legend
@@ -134,6 +134,12 @@ _(date — iteration — what changed — why — ADR link)_
 ## Session log
 
 _Newest first. One entry per session. Keep entries short but sufficient for another machine to resume._
+
+### 2026-12-29 — Owner requests round 10 (P1–P5) — DONE
+
+- Built: the wearer follows the prompt; conversation beside the pictures of a prompt start; piece measurements for the whole garment; tech pack menu order and AI model; red cross. Rules in `22-owner-requests-r10.md`, ADR-132.
+- **Owner actions (Windows):** none new after round 9 (`pnpm install`, `pnpm db:migrate`).
+- **Next step:** the owner's review.
 
 ### 2026-12-28 — Owner requests round 9 (Q1–Q10) — DONE
 

@@ -329,8 +329,8 @@ then follows every size and style change. A step that would not replay is refuse
 ## The sidebar (one, on the right — owner request S2, ADR-100)
 
 > **Since 2026-12-28 (ADR-131):** two buttons on top. **Highlight pattern pieces** lists the pieces;
-> **Highlight whole garment** lights all of them and turns the tabs to the garment (Measurement then shows
-> its size and body measurements). The prompt box above the canvas opens a **conversation** with the AI:
+> **Highlight whole garment** lights all of them and turns the tabs to the garment (Measurement then lists
+> every piece with its size and edges, to read). The prompt box above the canvas opens a **conversation** with the AI:
 > ask, get an answer in words, a proposed change to accept or discard, or a picture. Earlier
 > conversations are under the clock icon. The top bar: Preview look, Final commit, Production order,
 > Product costing, BoM and costing, Generate tech pack, Print actual size, Print view (A4), History.

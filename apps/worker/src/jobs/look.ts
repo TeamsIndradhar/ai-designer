@@ -1,4 +1,4 @@
-import type { AiImageInput } from '@ai-designer/ai';
+import type { AiImageInput, ModelRef } from '@ai-designer/ai';
 import {
   LOOK_VIEW_TITLES,
   type LookStyle,
@@ -66,6 +66,8 @@ export async function drawLook(
   ctx: JobHandlerContext,
   lookId: string,
   onStep?: (label: string) => Promise<void>,
+  /** The image model picked for the tech pack (ADR-132). */
+  imageModel?: ModelRef | null,
 ): Promise<Record<string, unknown>> {
   const prisma = deps.assets.prisma;
   const row = await prisma.designLook.findUnique({ where: { id: lookId } });
@@ -120,6 +122,7 @@ export async function drawLook(
     const provider = await studioProvider(deps, row.organizationId, row.provider, {
       ...aiRun(deps, ctx, row.organizationId, { type: 'design_look', id: row.id }),
       stage,
+      prefer: imageModel ? { operation: 'image_generation', ref: imageModel } : null,
     });
 
     // The pattern sheet is the source of the shape (names, cut, sizes printed on each piece);

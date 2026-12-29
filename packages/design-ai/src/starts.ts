@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import { customPrompt } from './custom-prompt.js';
 import { SKETCH_GARMENT_TYPES } from './sketch.js';
+import { type Wearer, WEARER_MODEL } from './wearer.js';
 
 /**
  * The other two ways to start a design (ADR-066). Both end in a black-and-white line sketch, which is
@@ -51,6 +52,21 @@ export interface PromptVersion {
   assetId: string;
   /** The version it changes; null for the first one. */
   from: number | null;
+  /** The change as the AI understood it from the conversation, when that says more (ADR-132). */
+  change?: string;
+  /** Who wears it, when the conversation changed that (ADR-132). */
+  audience?: string | null;
+}
+
+/** One message of the conversation and its answer (ADR-132). */
+export interface PromptTurn {
+  prompt: string;
+  /** The AI's words; null when it only drew. */
+  reply: string | null;
+  /** The picture it was answered with; null for words only. */
+  version: number | null;
+  /** The picture it was about. */
+  from: number | null;
 }
 
 /** The analysis result while the user is still prompting; nothing is read or drafted yet. */
@@ -58,12 +74,26 @@ export interface PromptDesign {
   mode: 'prompt_design';
   output: PromptOutput;
   versions: PromptVersion[];
+  /** The whole conversation, oldest first; absent on designs made before ADR-132. */
+  chat?: PromptTurn[];
   /** What is being drawn now (kept when it fails, so it can be tried again). */
-  pending?: { prompt: string; output: PromptOutput; from: number | null } | null;
+  pending?: {
+    prompt: string;
+    output: PromptOutput;
+    from: number | null;
+    audience?: string | null;
+  } | null;
 }
 
-const PICTURE_STYLE =
-  'Make it a realistic product photo: the garment worn by one adult model or a child model to suit the wearer, standing, front view, the whole garment visible from neckline to hem, plain light background, even studio light. Seams, closures, pockets and other details clearly visible. NO text, NO logos, one figure only.';
+/** The conversation; older designs have one message per picture. */
+export const promptChat = (d: Pick<PromptDesign, 'chat' | 'versions'>): PromptTurn[] =>
+  d.chat ?? d.versions.map((v, i) => ({ prompt: v.prompt, reply: null, version: i, from: v.from }));
+
+const personFor = (audience: string | null | undefined) =>
+  WEARER_MODEL[audience as Wearer] ?? 'one person of the kind the garment is made for';
+
+const pictureStyle = (audience: string | null | undefined) =>
+  `Make it a realistic product photo: the garment worn by ${personFor(audience)}, standing, front view, the whole garment visible from neckline to hem, plain light background, even studio light. Seams, closures, pockets and other details clearly visible. NO text, NO logos, one figure only.`;
 
 /** The prompts that led to a version, oldest first. */
 export function promptTrail(versions: readonly PromptVersion[], at: number): string[] {
@@ -71,7 +101,7 @@ export function promptTrail(versions: readonly PromptVersion[], at: number): str
   const seen = new Set<number>();
   for (let i: number | null = at; i !== null && versions[i] && !seen.has(i);) {
     seen.add(i);
-    out.unshift(versions[i]!.prompt);
+    out.unshift(versions[i]!.change ?? versions[i]!.prompt);
     i = versions[i]!.from;
   }
   return out;
@@ -101,7 +131,7 @@ export function promptDesignPrompt(input: {
   garmentHint?: string | null;
   audience?: string | null;
 }): string {
-  const style = input.output === 'sketch' ? LINE_STYLE : PICTURE_STYLE;
+  const style = input.output === 'sketch' ? LINE_STYLE : pictureStyle(input.audience);
   if (!input.trail.length && input.output === 'sketch')
     return promptToSketchPrompt({ ...input, description: input.prompt });
   return [

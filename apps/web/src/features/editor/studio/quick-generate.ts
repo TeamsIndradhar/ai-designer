@@ -33,14 +33,14 @@ const modelRef = (value: string) => {
   return { provider: value.slice(0, at) as Provider, model: value.slice(at + 1) };
 };
 
-/** The connected models that can write the tech pack's text, and the one used by default (ADR-128). */
-export function useTextModels() {
+/** The connected models that can do something, and the one used by default (ADR-128, ADR-132). */
+export function useModelsFor(operation: 'techpack_documentation' | 'image_generation') {
   const { active } = useOrganization();
   const settings = useQuery({
     queryKey: queryKeys.org(active.id).aiSettings(),
     queryFn: ({ signal }) => aiSettingsApi.get(active.id, signal),
   });
-  const op = settings.data?.operations.find((o) => o.operation === 'techpack_documentation');
+  const op = settings.data?.operations.find((o) => o.operation === operation);
   const names = new Map(
     (settings.data?.providers ?? []).flatMap((p) =>
       p.models.map((m) => [`${p.provider}:${m.id}`, m.displayName] as const),
@@ -146,6 +146,8 @@ export function useQuickTechPack() {
       bodyMeasurements?: boolean;
       /** Draw a new picture for the cover even when a finished one could be used. */
       newPicture?: boolean;
+      /** The image model for the cover, `provider:model`; null = the organization's default. */
+      imageModel?: string | null;
     }) => {
       if (!(await commitFirst('Patterns for the tech pack')))
         throw new Error('Commit the patterns first.');
@@ -179,6 +181,7 @@ export function useQuickTechPack() {
           toBeSpecified: missing,
           cover: cfg?.cover === 'flat' ? 'flat' : 'look',
           drawLook: opts.newPicture ? 'always' : 'if_needed',
+          ...(opts.imageModel ? { imageModel: modelRef(opts.imageModel) } : {}),
         },
         key.current,
       );

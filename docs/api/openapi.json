@@ -26507,6 +26507,28 @@
                       "always"
                     ]
                   },
+                  "imageModel": {
+                    "type": "object",
+                    "properties": {
+                      "provider": {
+                        "type": "string",
+                        "enum": [
+                          "gemini",
+                          "openai",
+                          "fake"
+                        ]
+                      },
+                      "model": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      }
+                    },
+                    "required": [
+                      "provider",
+                      "model"
+                    ]
+                  },
                   "provider": {
                     "type": "string",
                     "enum": [

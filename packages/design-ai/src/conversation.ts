@@ -7,6 +7,7 @@ import {
 } from '@ai-designer/garment-model';
 import { z } from 'zod';
 
+import { wearer } from './look.js';
 import {
   patternEditResultSchema,
   type PatternEditProposal,
@@ -261,7 +262,7 @@ export function conversationPicturePrompt(
       : null,
     picture.kind === 'sketch'
       ? 'Draw it as a clean technical line drawing: black outlines on white, no colour, no person.'
-      : 'Make it a realistic picture with a plain light background and even light.',
+      : `Make it a realistic picture with a plain light background and even light. Unless the description says otherwise, the garment is worn by ${wearer(state)}.`,
     'No text and no logos in the picture.',
   ]
     .filter(Boolean)

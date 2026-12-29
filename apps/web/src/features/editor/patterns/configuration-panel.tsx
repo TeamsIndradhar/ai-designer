@@ -422,21 +422,21 @@ export function ConfigurationPanel() {
           variant="outline"
           className="h-8"
           disabled={generating}
-          onClick={() => techPack.mutate({ withCost: true })}
-          data-testid="quick-techpack"
+          onClick={() => techPack.mutate({ withCost: false })}
+          data-testid="quick-techpack-nocost"
         >
-          <FileTextIcon /> Generate tech pack with cost
+          <FileTextIcon />{' '}
+          {techPack.isPending ? 'Building the tech pack…' : 'Generate tech pack without cost'}
         </Button>
         <Button
           size="sm"
           variant="outline"
           className="h-8"
           disabled={generating}
-          onClick={() => techPack.mutate({ withCost: false })}
-          data-testid="quick-techpack-nocost"
+          onClick={() => techPack.mutate({ withCost: true })}
+          data-testid="quick-techpack"
         >
-          <FileTextIcon />{' '}
-          {techPack.isPending ? 'Building the tech pack…' : 'Generate tech pack without cost'}
+          <FileTextIcon /> Generate tech pack with cost
         </Button>
         {error ? (
           <p role="alert" className="text-destructive">

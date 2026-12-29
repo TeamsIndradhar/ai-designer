@@ -120,13 +120,29 @@ test('a conversation with the AI: words, a change, a picture, and its history', 
 
 test('BoM and costing, final commit, highlights, tech pack parts and rows', async ({ page }) => {
   test.setTimeout(300_000);
+  // The demo has no list of models to pick from, so its own one is offered here.
+  await page.route('**/ai/settings', async (route) => {
+    const res = await route.fetch();
+    const body = (await res.json()) as {
+      operations: { operation: string; compatible: unknown[] }[];
+    };
+    for (const o of body.operations)
+      if (o.operation === 'image_generation')
+        o.compatible = [{ provider: 'fake', model: 'fake-image' }];
+    await route.fulfill({ response: res, json: body });
+  });
   const { projectId } = await openShirt(page, 'Bala Bom', 'Boms');
 
   // Two buttons: the pieces, or the whole garment.
   await expect(sideTab(page, 'pieces')).toHaveText('Highlight pattern pieces');
   await page.getByTestId('highlight-whole').click();
   await expect(page.getByTestId('highlight-whole')).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByTestId('side-sizes')).toBeVisible();
+  // The pattern pieces' own measurements, to read; no body measurements and nothing to configure (ADR-132).
+  const measures = page.getByTestId('garment-measurements');
+  await expect(measures.getByTestId('garment-measure-piece')).toHaveCount(3);
+  await expect(measures).toContainText(/Armhole/i);
+  await expect(measures.locator('input, select, [role=combobox]')).toHaveCount(0);
+  await expect(page.getByTestId('side-sizes')).toHaveCount(0);
   await expect(page.getByTestId('side-piece-name')).toHaveText('the whole garment');
   await shot(page, 'whole-garment');
   await sideTab(page, 'pieces').click();
@@ -184,12 +200,38 @@ test('BoM and costing, final commit, highlights, tech pack parts and rows', asyn
 
   // Tech pack with body measurements: two columns under each size.
   await page.getByTestId('generate-menu').click();
+  await expect(page.getByRole('menuitem')).toHaveText([
+    'Generate tech pack without cost',
+    'Generate tech pack with cost',
+    'Generate tech pack with body measurements',
+    'Garment details & sewing instructions',
+  ]);
   await page.getByTestId('menu-quick-body').click();
   const setup = page.getByTestId('techpack-setup');
+  // The AI model is chosen here (ADR-132); the flat needs none.
+  await setup.getByTestId('tp-image-model').click();
+  await expect(page.getByRole('option').first()).toContainText('Default model');
+  await page.getByRole('option').nth(1).click();
+  await expect(setup.getByTestId('tp-new-picture')).toBeChecked();
+  await shot(page, 'techpack-model');
+  const cross = setup.getByRole('button', { name: 'Close' });
+  await cross.hover();
+  await page.waitForTimeout(300);
+  await shot(page, 'red-cross');
   await setup.getByTestId('config-cover-flat').click();
-  await setup.getByTestId('techpack-setup-generate').click();
+  await expect(setup.getByTestId('tp-image-model')).toBeDisabled();
+  await setup.getByTestId('config-cover-model').click();
+  const [asked] = await Promise.all([
+    page.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith('/techpacks')),
+    setup.getByTestId('techpack-setup-generate').click(),
+  ]);
+  expect(asked.postDataJSON()).toMatchObject({
+    imageModel: { provider: 'fake', model: 'fake-image' },
+    bodyMeasurements: true,
+  });
   await expect(page.getByTestId('techpack-document')).toBeVisible({ timeout: 120_000 });
   const doc = page.frameLocator('[data-testid="techpack-document"]');
+  await expect(doc.locator('.cover2 [data-cover="look"] img')).toBeAttached();
   await expect(doc.locator('[data-compare] thead tr').first().locator('th')).toHaveText([
     'Measurement (cm)',
     '± mm',

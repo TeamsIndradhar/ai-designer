@@ -25,4 +25,6 @@ export * from './techpack-surface.js';
 export * from './fabric.js';
 export * from './pattern-edit.js';
 export * from './conversation.js';
+export * from './wearer.js';
+export * from './design-chat.js';
 export * from './sketch-eval.js';

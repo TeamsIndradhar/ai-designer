@@ -48,7 +48,7 @@ export function DialogContent({
       >
         {children}
         {showCloseButton ? (
-          <DialogPrimitive.Close className="absolute top-3 right-3 rounded-sm opacity-70 hover:opacity-100 focus-visible:outline-2 focus-visible:outline-ring [&_svg]:size-4">
+          <DialogPrimitive.Close className="absolute top-2 right-2 rounded-sm p-1 opacity-70 transition-colors hover:bg-destructive hover:text-white hover:opacity-100 focus-visible:bg-destructive focus-visible:text-white focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-ring active:bg-destructive active:text-white [&_svg]:size-4">
             <XIcon />
             <span className="sr-only">Close</span>
           </DialogPrimitive.Close>

@@ -201,6 +201,10 @@ export const createTechPackRequestSchema = z.object({
    * new fabric) when no finished look shows this design as it is now; `always` draws a new one.
    */
   drawLook: z.enum(['never', 'if_needed', 'always']).default('never'),
+  /** The image model that draws the cover (ADR-132): it always draws a new picture. */
+  imageModel: z
+    .object({ provider: aiProviderNameSchema, model: z.string().trim().min(1).max(200) })
+    .optional(),
   provider: aiProviderNameSchema.optional(),
   /** Generate the mannequin and model images (more AI calls). Superseded by `images`. */
   modelImages: z.boolean().default(true),

@@ -45,6 +45,14 @@ export const useSizeChoice = create<{ choice: SizeChoice; set: (c: SizeChoice) =
   }),
 );
 
+/**
+ * Whether the wearer was chosen in step 1 of the design being started, or is only what the step shows
+ * from last time (ADR-132): a prompt that names nobody follows a choice, not a leftover.
+ */
+export const useStepWearer = create<{ chosen: boolean; setChosen: (v: boolean) => void }>()(
+  (set) => ({ chosen: false, setChosen: (chosen) => set({ chosen }) }),
+);
+
 /** "UK 12" / "My house sizes M". */
 export function sizeChoiceLabel(c: SizeChoice): string {
   const std =
@@ -110,6 +118,8 @@ const asCustom = (c: SizeChart): CustomSizeChart => ({
 export function SizeStep({ projectId }: { projectId: string }) {
   const { active } = useOrganization();
   const { choice, set } = useSizeChoice();
+  const setWearerChosen = useStepWearer((s) => s.setChosen);
+  useEffect(() => setWearerChosen(false), [projectId, setWearerChosen]);
   const charts = useQuery({
     queryKey: queryKeys.org(active.id).sizeCharts(),
     queryFn: ({ signal }) => sizeChartsApi.list(active.id, signal),
@@ -156,14 +166,15 @@ export function SizeStep({ projectId }: { projectId: string }) {
             key={a.value}
             type="button"
             aria-pressed={choice.audience === a.value}
-            onClick={() =>
+            onClick={() => {
+              setWearerChosen(true);
               pick({
                 audience: a.value,
                 ...(choice.sizeSystem === 'custom'
                   ? { sizeSystem: 'intl', customChart: null }
                   : {}),
-              })
-            }
+              });
+            }}
             className={cn(
               'h-8 rounded-md px-3 text-[12px]',
               choiceClass(choice.audience === a.value),

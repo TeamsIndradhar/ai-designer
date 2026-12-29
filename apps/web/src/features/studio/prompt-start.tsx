@@ -1,5 +1,7 @@
 'use client';
 
+import { resolveWearer, type Wearer, type WearerChoice } from '@ai-designer/design-ai';
+import { sizesFor } from '@ai-designer/pattern-model';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { SparklesIcon } from 'lucide-react';
 import { useRouter } from 'next/navigation';
@@ -17,7 +19,21 @@ import { cn } from '@/lib/utils';
 
 import { studioApi } from './api';
 import { WizardStart } from './design-wizard';
-import { useSizeChoice } from './size-choice';
+import { useSizeChoice, useStepWearer } from './size-choice';
+
+const WEARERS: { value: Wearer; label: string }[] = [
+  { value: 'women', label: 'Woman' },
+  { value: 'men', label: 'Man' },
+  { value: 'girls', label: 'Girl' },
+  { value: 'boys', label: 'Boy' },
+];
+const WHY: Record<WearerChoice['why'], string> = {
+  picked: '',
+  said: 'from your prompt',
+  step: 'from step 1',
+  garment: 'usual for this garment',
+  preset: 'from step 1; say who it is for, or pick here',
+};
 
 /**
  * From a prompt (ADR-124, ADR-129): the garment described in words is drawn as a picture or a line
@@ -32,6 +48,17 @@ export function PromptStart({ projectId }: { projectId: string }) {
   const [output, setOutput] = useState<'image' | 'sketch'>('image');
   const [garment, setGarment] = useState('auto');
   const [provider, setProvider] = useState('');
+  // ADR-132: the prompt says who wears it; step 1 only counts when the words leave it open.
+  const [picked, setPicked] = useState<Wearer | null>(null);
+  const stepChosen = useStepWearer((s) => s.chosen);
+  const wearer = resolveWearer({
+    prompt,
+    garmentHint: garment === 'auto' ? null : garment,
+    picked,
+    step: size.audience,
+    stepChosen,
+  });
+  const wearerLabel = WEARERS.find((w) => w.value === wearer.wearer)!.label;
   const key = useRef(newIdempotencyKey());
   const status = useQuery({
     queryKey: queryKeys.org(active.id).aiStatus(),
@@ -49,8 +76,10 @@ export function PromptStart({ projectId }: { projectId: string }) {
           promptOutput: output,
           inputs: [],
           notes: prompt.trim(),
-          audience: size.audience,
-          ...(size.sizeSystem === 'intl' ? { size: size.size } : {}),
+          audience: wearer.wearer,
+          ...(size.sizeSystem === 'intl' && sizesFor(wearer.wearer).includes(size.size)
+            ? { size: size.size }
+            : {}),
           ...(garment !== 'auto' ? { garmentHint: garment } : {}),
           ...(chosen ? { provider: chosen as 'gemini' | 'openai' | 'fake' } : {}),
         },
@@ -86,7 +115,7 @@ export function PromptStart({ projectId }: { projectId: string }) {
           </p>
         </div>
         <PromptOutputPicker value={output} onChange={setOutput} />
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-3 sm:grid-cols-3">
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="prompt-garment">Garment</Label>
             <SimpleSelect
@@ -95,6 +124,27 @@ export function PromptStart({ projectId }: { projectId: string }) {
               onValueChange={setGarment}
               options={[{ value: 'auto', label: 'As described' }, ...GARMENT_TYPE_OPTIONS]}
             />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="prompt-wearer">Worn by</Label>
+            <SimpleSelect
+              id="prompt-wearer"
+              value={picked ?? 'auto'}
+              onValueChange={(v) => setPicked(v === 'auto' ? null : (v as Wearer))}
+              options={[
+                { value: 'auto', label: prompt.trim() ? `Automatic: ${wearerLabel}` : 'Automatic' },
+                ...WEARERS,
+              ]}
+              data-testid="prompt-wearer"
+            />
+            {!picked && prompt.trim() ? (
+              <p className="text-[12px] text-muted-foreground" data-testid="prompt-wearer-why">
+                {wearerLabel}, {WHY[wearer.why]}
+                {wearer.wearer !== size.audience
+                  ? `. The patterns are drafted for ${wearer.wearer}, not for ${size.audience} as in step 1.`
+                  : ''}
+              </p>
+            ) : null}
           </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="prompt-provider">AI provider</Label>

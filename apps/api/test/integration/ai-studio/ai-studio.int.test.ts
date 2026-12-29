@@ -613,6 +613,7 @@ describe('AI studio: analyzer and tech packs (integration)', () => {
       status: 'queued',
       result: {
         versions,
+        chat: [{ prompt: 'A red wrap dress', reply: null, version: 0, from: null }],
         pending: { prompt: 'Longer sleeves', output: 'sketch', from: 0 },
       },
     });
@@ -620,6 +621,11 @@ describe('AI studio: analyzer and tech packs (integration)', () => {
     // A failed change keeps the versions and can be asked again.
     await prisma.designAnalysis.update({ where: { id: a.id }, data: { status: 'failed' } });
     expect((await change({ prompt: 'Again' })).status).toBe(201);
+    // ADR-132: naming another wearer changes who the picture is for.
+    await prisma.designAnalysis.update({ where: { id: a.id }, data: { status: 'succeeded' } });
+    expect(
+      await json<Analysis>(await change({ prompt: 'Put it on a man instead of a woman' })),
+    ).toMatchObject({ result: { pending: { audience: 'men' } } });
   });
 
   it('from a photo and from a fabric (ADR-066): modes, suggestions, choosing one', async () => {

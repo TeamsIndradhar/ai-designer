@@ -400,6 +400,17 @@ export const fakeResponders: Partial<Record<AiTask, FakeResponder>> = {
   sketch_classify: (req) => fakeClassify(req.prompt),
   fabric_suggest: (req) => fakeFabricSuggestions(req.prompt),
   pattern_edit: (req) => fakePatternEdit(req.prompt),
+  // A question gets words; anything else is a change to draw.
+  design_chat: (req) => {
+    const ask = /The designer writes now: “([\s\S]*?)”/.exec(req.prompt)?.[1] ?? '';
+    const question = /\?\s*$/.test(ask);
+    return {
+      reply: question ? `Demo answer to: ${ask}` : `Here it is: ${ask}`,
+      draw: !question,
+      change: question ? '' : ask,
+      wearer: null,
+    };
+  },
   sketch_details: (req) => fakeDetails(req.prompt),
   component_detail: (req) => ({
     details: [...req.prompt.matchAll(/^- ([a-z0-9_]+): /gm)].map((m) => ({

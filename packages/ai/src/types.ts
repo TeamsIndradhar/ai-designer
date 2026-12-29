@@ -33,7 +33,9 @@ export type AiTask =
   /** Fabric reading and garment suggestions (ADR-066). */
   | 'fabric_suggest'
   /** Sketch markups on pattern pieces → changed pieces (ADR-082). */
-  | 'pattern_edit';
+  | 'pattern_edit'
+  /** Talking about the pictures of a prompt start: answer, or have it changed (ADR-132). */
+  | 'design_chat';
 
 export interface AiImageInput {
   /** image/png · image/jpeg · image/webp */

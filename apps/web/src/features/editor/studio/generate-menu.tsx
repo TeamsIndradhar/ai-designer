@@ -46,7 +46,7 @@ import { BomCostingDialog } from './bom-costing';
 import { CostPreview, MaterialLines } from './cost-lines';
 import { NO_CHOICE, useOrderDraft } from './order-draft';
 import { ProductionOrderFields } from './production-order';
-import { useGarmentDetails, useQuickTechPack, useTextModels } from './quick-generate';
+import { useGarmentDetails, useModelsFor, useQuickTechPack } from './quick-generate';
 import { SizesPicker } from './sizes-picker';
 
 /**
@@ -65,16 +65,16 @@ const VARIANTS: readonly {
   testId: string;
 }[] = [
   {
-    id: 'cost',
-    label: 'Generate tech pack with cost',
-    icon: FileTextIcon,
-    testId: 'menu-quick-techpack',
-  },
-  {
     id: 'nocost',
     label: 'Generate tech pack without cost',
     icon: FileTextIcon,
     testId: 'menu-quick-techpack-nocost',
+  },
+  {
+    id: 'cost',
+    label: 'Generate tech pack with cost',
+    icon: FileTextIcon,
+    testId: 'menu-quick-techpack',
   },
   {
     id: 'body',
@@ -248,7 +248,7 @@ function ProductionOrderDialog({
             {VARIANTS.map((v) => (
               <Button
                 key={v.id}
-                variant={v.id === 'cost' ? 'default' : 'outline'}
+                variant={v === VARIANTS[0] ? 'default' : 'outline'}
                 className="justify-start"
                 onClick={() => onNext(v.id)}
                 data-testid={`order-then-${v.id}`}
@@ -373,6 +373,8 @@ function TechPackDialog({ variant, onClose }: { variant: Variant; onClose: () =>
   const [editing, setEditing] = useState(false);
   const generate = useQuickTechPack();
   const [newPicture, setNewPicture] = useState(false);
+  const models = useModelsFor('image_generation');
+  const [model, setModel] = useState('');
   const flat = display.materialChoice?.cover === 'flat';
   const missing = useMemo(() => neededMaterials(display).filter((n) => !n.found), [display]);
   return (
@@ -394,17 +396,42 @@ function TechPackDialog({ variant, onClose }: { variant: Variant; onClose: () =>
           {/* ADR-130: the one part of the tech pack an AI makes. */}
           <div className="flex flex-col gap-1.5" data-testid="tp-cover">
             <CoverPicture disabled={!canEdit} />
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="tp-model" className="text-[12px]">
+                AI model
+              </Label>
+              <SimpleSelect
+                id="tp-model"
+                value={model || 'default'}
+                onValueChange={(v) => setModel(v === 'default' ? '' : v)}
+                disabled={flat}
+                options={[
+                  {
+                    value: 'default',
+                    label: `Default model${models.default ? ` (${models.default})` : ''}`,
+                  },
+                  ...models.options,
+                ]}
+                data-testid="tp-image-model"
+              />
+              {flat ? (
+                <p className="text-[11px] text-muted-foreground">
+                  The pattern flat is drawn without AI, so no model is needed.
+                </p>
+              ) : null}
+            </div>
             {flat ? null : (
               <>
                 <p className="text-[11px] text-muted-foreground">
-                  A finished picture is used when it still shows this design. If there is none, a
-                  new one is drawn now (one AI image; a fabric used for the first time is read as
-                  well).
+                  {model
+                    ? 'A new picture is drawn with this model (one AI image; a fabric used for the first time is read as well).'
+                    : 'A finished picture is used when it still shows this design. If there is none, a new one is drawn now (one AI image; a fabric used for the first time is read as well).'}
                 </p>
                 <label className="flex items-center gap-1.5">
                   <input
                     type="checkbox"
-                    checked={newPicture}
+                    checked={newPicture || !!model}
+                    disabled={!!model}
                     onChange={(e) => setNewPicture(e.target.checked)}
                     data-testid="tp-new-picture"
                   />
@@ -472,6 +499,7 @@ function TechPackDialog({ variant, onClose }: { variant: Variant; onClose: () =>
                 withCost,
                 bodyMeasurements: withBody,
                 newPicture: newPicture && !flat,
+                imageModel: flat ? null : model || null,
               });
             }}
             data-testid="techpack-setup-generate"
@@ -487,7 +515,7 @@ function TechPackDialog({ variant, onClose }: { variant: Variant; onClose: () =>
 /** Garment details & sewing instructions: only the model that writes them is asked. */
 function GarmentDetailsDialog({ onClose }: { onClose: () => void }) {
   const generate = useGarmentDetails();
-  const models = useTextModels();
+  const models = useModelsFor('techpack_documentation');
   const [model, setModel] = useState('');
   return (
     <Dialog open onOpenChange={(o) => (o ? undefined : onClose())}>

@@ -169,8 +169,8 @@ test('materials and the preview look: model, fabrics per part, buttons (ADR-097)
   await expect(missing).not.toContainText('Main label');
   await page.getByTestId('generate-menu').click();
   await expect(page.getByRole('menuitem')).toHaveText([
-    'Generate tech pack with cost',
     'Generate tech pack without cost',
+    'Generate tech pack with cost',
     'Generate tech pack with body measurements',
     'Garment details & sewing instructions',
   ]);

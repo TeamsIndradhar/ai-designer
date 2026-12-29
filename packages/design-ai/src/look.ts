@@ -58,7 +58,7 @@ const MODEL_AUDIENCE: Record<string, string> = {
   boy: 'boys',
 };
 
-function wearer(state: GarmentDesignState): string {
+export function wearer(state: GarmentDesignState): string {
   const spec = state.patternSpec as { audience?: string; size?: string } | undefined;
   const chosen = state.materialChoice?.model ? MODEL_AUDIENCE[state.materialChoice.model] : null;
   const who = WEARER[chosen ?? spec?.audience ?? ''] ?? 'a fashion model';

@@ -308,13 +308,20 @@ export class LooksService implements OnModuleInit {
   }
 
   /** What drawing the cover's look needs: checked before the tech pack is accepted (ADR-130). */
-  async preflightTechPackLook(ctx: AuthzContext, state: GarmentDesignState, otherCalls: number) {
+  async preflightTechPackLook(
+    ctx: AuthzContext,
+    state: GarmentDesignState,
+    otherCalls: number,
+    /** The image model the user picked (ADR-132). */
+    model?: { provider: 'gemini' | 'openai' | 'fake'; model: string },
+  ) {
     const style = lookStyleOf(state);
     return this.ai.preflight(
       ctx,
-      lookProviderOf(state),
+      model?.provider ?? lookProviderOf(state),
       otherCalls + 1 + (style === 'model' ? fabricUses(withCurrentMaterials(state)).length : 0),
       ['image_generation'],
+      model,
     );
   }
 

@@ -75,6 +75,7 @@ import {
   ViewOptions,
 } from './cad-chrome';
 import { ConversationPanel } from './conversation-panel';
+import { GarmentMeasurements } from './garment-measurements';
 import { usePartFocus, usePatternSideTab } from './library-store';
 import { MATERIAL_ICONS } from './material-icon';
 import { pieceNeeds } from './material-status';
@@ -679,8 +680,7 @@ export function PatternSidePanel({ tab: asked }: { tab: 'measure' | 'sizes' | 's
   const state = useEditor((s) => s.display);
   const canEdit = useEditor((s) => s.meta.capabilities.canEdit);
   const { selected, unit, setTool, whole } = usePatternUi();
-  // The whole garment's measurements are its size and the body it is drafted for (ADR-131).
-  const tab = asked === 'measure' && whole && !selected ? 'sizes' : asked;
+  const tab = asked;
   const redraft = useRedraft();
   const spec = state.patternSpec!;
   const pieces = useMemo(() => state.patternPieces ?? [], [state.patternPieces]);
@@ -741,10 +741,12 @@ export function PatternSidePanel({ tab: asked }: { tab: 'measure' | 'sizes' | 's
               </div>
             </section>
           </div>
+        ) : whole ? (
+          <GarmentMeasurements unit={unit} />
         ) : (
           <p className="text-[12px] text-muted-foreground">
             Click a piece on the canvas, or pick one in “Highlight pattern pieces”, to see its
-            measurements. “Highlight whole garment” shows the garment’s size and measurements.
+            measurements. “Highlight whole garment” shows the measurements of every piece.
           </p>
         )
       ) : tab === 'sizes' ? (

@@ -145,7 +145,7 @@ export class TechPacksService implements OnModuleInit {
           : await this.ai.preflight(ctx, body.provider, 0, []);
     const look =
       kind === 'techpack' && body.cover === 'look'
-        ? body.drawLook === 'always'
+        ? body.drawLook === 'always' || body.imageModel
           ? null
           : await this.looks.techPackLook(ctx, designId, state, {
               anyLook: body.drawLook === 'never',
@@ -158,7 +158,7 @@ export class TechPacksService implements OnModuleInit {
     if (
       kind === 'techpack' &&
       body.cover === 'look' &&
-      body.drawLook !== 'never' &&
+      (body.drawLook !== 'never' || body.imageModel) &&
       !look &&
       state.patternPieces?.length
     )
@@ -167,11 +167,14 @@ export class TechPacksService implements OnModuleInit {
           ctx,
           state,
           body.sewingInstructions ? 1 : 0,
+          body.imageModel,
         );
       } catch (e) {
         if (
           !(e instanceof AppError) ||
-          !['UNSUPPORTED_CAPABILITY', 'QUOTA_EXCEEDED'].includes(e.code)
+          !['UNSUPPORTED_CAPABILITY', 'QUOTA_EXCEEDED'].includes(e.code) ||
+          // A model picked by hand that cannot be used is said at once, not on the cover.
+          (body.imageModel && e.code === 'UNSUPPORTED_CAPABILITY')
         )
           throw e;
         coverNote = `The picture could not be drawn: ${e.message}`;
@@ -229,6 +232,7 @@ export class TechPacksService implements OnModuleInit {
                     : drawn
                       ? { lookId: drawn.id, lookDisplayId: drawn.displayId, assetId: null }
                       : null,
+                  ...(drawn && body.imageModel ? { imageModel: body.imageModel } : {}),
                   ...(coverNote ? { coverNote } : {}),
                   designerName: designer,
                 }

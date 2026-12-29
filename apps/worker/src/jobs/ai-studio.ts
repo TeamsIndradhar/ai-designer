@@ -62,6 +62,8 @@ import {
   type FabricSuggestions,
   photoToSketchPrompt,
   type PromptDesign,
+  designChat,
+  promptChat,
   promptDesignPrompt,
   promptToSketchPrompt,
   promptTrail,
@@ -678,17 +680,57 @@ export function designAnalysisHandler(deps: AiStudioDeps): JobHandler {
         const ask = promptDesign.pending;
         if (!ask) throw new Error('Nothing was asked for');
         const before = ask.from === null ? null : (promptDesign.versions[ask.from] ?? null);
-        await steps.next(before ? 'Changing the picture as you asked' : 'Drawing your design');
+        await steps.next(before ? 'Reading your message' : 'Drawing your design');
         const reference = before ? await loadImage(deps, row.organizationId, before.assetId) : null;
         if (before && !reference) throw new Error('The picture to change is not available');
+        // ADR-132: a message is answered in words first; a question gets no new picture. When no text
+        // model answers, the words are taken as the change, as before.
+        const chat = promptChat(promptDesign);
+        const answer = before
+          ? await designChat(
+              {
+                chat,
+                message: ask.prompt,
+                version: ask.from! + 1,
+                audience: ask.audience ?? row.audience,
+                garmentHint: row.garmentHint,
+              },
+              { ...reference!.image, label: `version ${ask.from! + 1}` },
+              { provider },
+            ).catch((err: unknown) => {
+              if (ctx.signal.aborted) throw err;
+              ctx.logger.warn({ err, analysisId: row.id }, 'design chat failed; drawing the words');
+              return null;
+            })
+          : null;
+        const said = {
+          prompt: ask.prompt,
+          reply: answer?.reply.trim() || null,
+          from: ask.from,
+        };
+        if (answer && !answer.draw) {
+          await finishSketch(
+            {
+              mode: 'prompt_design',
+              output: promptDesign.output,
+              versions: promptDesign.versions,
+              chat: [...chat, { ...said, version: null }],
+            },
+            {},
+          );
+          return { versions: promptDesign.versions.length, from: 'prompt' };
+        }
+        const change = answer?.change || ask.prompt;
+        const audience = answer?.wearer ?? ask.audience ?? row.audience;
+        if (before) await stage('Drawing the change');
         const drawn = await provider.generateImage({
           task: ask.output === 'sketch' ? 'image_line_sketch' : 'image_prompt_design',
           prompt: promptDesignPrompt({
             output: ask.output,
             trail: ask.from === null ? [] : promptTrail(promptDesign.versions, ask.from),
-            prompt: ask.prompt,
+            prompt: change,
             garmentHint: row.garmentHint,
-            audience: row.audience,
+            audience,
           }),
           referenceImages: reference
             ? [{ ...reference.image, label: 'the picture to change' }]
@@ -705,8 +747,16 @@ export function designAnalysisHandler(deps: AiStudioDeps): JobHandler {
             output: ask.output,
             versions: [
               ...promptDesign.versions,
-              { prompt: ask.prompt, output: ask.output, assetId, from: ask.from },
+              {
+                prompt: ask.prompt,
+                output: ask.output,
+                assetId,
+                from: ask.from,
+                ...(change !== ask.prompt ? { change } : {}),
+                ...(audience ? { audience } : {}),
+              },
             ],
+            chat: [...chat, { ...said, version: promptDesign.versions.length }],
           },
           {},
         );
@@ -1019,6 +1069,8 @@ interface TechPackOptions {
   /** Also the sewing instructions, by this model or the default (ADR-128). */
   sewingInstructions?: boolean;
   model?: ModelRef;
+  /** The image model that draws the cover (ADR-132). */
+  imageModel?: ModelRef;
   toBeSpecified?: string[];
   /** The look on the cover; without a picture yet (`assetId` null) this job draws it (ADR-130). */
   cover?: {
@@ -1593,11 +1645,12 @@ async function coverLook(
   row: { organizationId: string },
   cover: NonNullable<TechPackOptions['cover']>,
   steps: ReturnType<typeof stepper>,
+  imageModel: ModelRef | null,
 ): Promise<{ assetId: string | null; lookDisplayId: string; note: string | null }> {
   if (cover.assetId)
     return { assetId: cover.assetId, lookDisplayId: cover.lookDisplayId, note: cover.note ?? null };
   steps.total += 2;
-  await drawLook(deps, ctx, cover.lookId, (label) => steps.next(label));
+  await drawLook(deps, ctx, cover.lookId, (label) => steps.next(label), imageModel);
   if (ctx.signal.aborted) throw new Error('stopped');
   const look = await deps.assets.prisma.designLook.findFirst({
     where: { id: cover.lookId, organizationId: row.organizationId },
@@ -1688,7 +1741,9 @@ async function buildOnly(
     }
   } else await steps.next('Collecting the materials');
   // The cover's picture first (ADR-130): it reads the fabrics, which the flats then use too.
-  const cover = options.cover ? await coverLook(deps, ctx, row, options.cover, steps) : null;
+  const cover = options.cover
+    ? await coverLook(deps, ctx, row, options.cover, steps, options.imageModel ?? null)
+    : null;
   const fabrics = patternFirst
     ? await loadFabrics(deps, row.organizationId, state, { logger: ctx.logger })
     : NO_FABRICS;

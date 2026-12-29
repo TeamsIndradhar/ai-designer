@@ -204,6 +204,7 @@ function Conversation({ designId }: { designId: string }) {
           variant="ghost"
           aria-label="Close the conversation"
           title="Close"
+          className="hover:bg-destructive hover:text-white"
           onClick={() => setOpen(false)}
           data-testid="ai-conversation-close"
         >

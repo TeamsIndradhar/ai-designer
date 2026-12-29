@@ -24,6 +24,8 @@ import {
   type SketchAnalysis,
   type SketchSheet,
   type SourceImage,
+  promptChat,
+  wearerSaid,
 } from '@ai-designer/design-ai';
 import {
   patternSpecSchema,
@@ -766,10 +768,14 @@ export class AnalysisService implements OnModuleInit {
       throw new AppError('VALIDATION_FAILED', 'Choose one of the pictures', {
         issues: [{ path: 'from', message: 'No such picture', code: 'out_of_range' }],
       });
-    if (result.versions.length >= 100)
+    if (result.versions.length >= 100 || promptChat(result).length >= 300)
       throw new AppError('INVALID_STATE_TRANSITION', 'Start a new design to keep going');
     await this.projects.requireWorkable(ctx.organizationId, row.projectId);
-    const provider = await this.ai.preflight(ctx, row.provider as never, 1, ['image_generation']);
+    // The answer in words, then the picture when one is wanted (ADR-132).
+    const provider = await this.ai.preflight(ctx, row.provider as never, 2, ['image_generation']);
+    const before = from === null ? null : result.versions[from]!;
+    const audience =
+      wearerSaid(body.prompt, row.garmentHint) ?? before?.audience ?? row.audience ?? null;
     const updated = await this.prisma.$transaction(async (tx) => {
       const job = await this.jobs.create(
         {
@@ -804,7 +810,8 @@ export class AnalysisService implements OnModuleInit {
             mode: 'prompt_design',
             output: result.output,
             versions: result.versions,
-            pending: { prompt: body.prompt, output: body.output ?? result.output, from },
+            chat: promptChat(result),
+            pending: { prompt: body.prompt, output: body.output ?? result.output, from, audience },
           } satisfies PromptDesign as unknown as Prisma.InputJsonValue,
         },
       });
