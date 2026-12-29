@@ -1,13 +1,15 @@
 import {
   aiActivitySchema,
+  conversationListResponseSchema,
   createPatternEditRequestSchema,
   decidePatternEditRequestSchema,
   designParamsSchema,
+  patternEditListQuerySchema,
   patternEditListResponseSchema,
   patternEditParamsSchema,
   patternEditSchema,
 } from '@ai-designer/contracts';
-import { Body, Controller, Get, HttpCode, Param, Post, Req } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Post, Query, Req } from '@nestjs/common';
 import type { Request } from 'express';
 import type { z } from 'zod';
 
@@ -55,14 +57,33 @@ export class DesignPatternEditsController {
   @Get()
   @RequirePermission('design.view', { resource: DESIGN })
   @Endpoint({
-    summary: 'Sketch-to-pattern changes of a design (newest first)',
+    summary:
+      'Sketch-to-pattern changes of a design, or the messages of one conversation (newest first)',
     tags: ['ai-studio'],
     params: designParamsSchema,
+    query: patternEditListQuerySchema,
     response: patternEditListResponseSchema,
     errors: ['NOT_FOUND', 'PERMISSION_DENIED'],
   })
-  list(@Req() req: Request, @Param('designId') designId: string) {
-    return this.edits.list(authzContext(req), designId);
+  list(
+    @Req() req: Request,
+    @Param('designId') designId: string,
+    @Query() query: z.output<typeof patternEditListQuerySchema>,
+  ) {
+    return this.edits.list(authzContext(req), designId, query.conversationId);
+  }
+
+  @Get('conversations')
+  @RequirePermission('design.view', { resource: DESIGN })
+  @Endpoint({
+    summary: 'Conversations with the AI about a design (the one written in last first)',
+    tags: ['ai-studio'],
+    params: designParamsSchema,
+    response: conversationListResponseSchema,
+    errors: ['NOT_FOUND', 'PERMISSION_DENIED'],
+  })
+  conversations(@Req() req: Request, @Param('designId') designId: string) {
+    return this.edits.conversations(authzContext(req), designId);
   }
 }
 

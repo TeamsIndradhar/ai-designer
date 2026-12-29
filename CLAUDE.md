@@ -26,6 +26,7 @@ Stack: TypeScript · pnpm + Turborepo · Next.js (web) · NestJS modular monolit
   - `18-owner-requests-r6.md` — **owner requests Y1–Y6 (2026-12-22): material quantities, cost preview, named costs, tech pack model choice, piece card, reference viewer (ADR-128).**
   - `19-owner-requests-r7.md` — **owner requests Z1–Z12 (2026-12-24): navigation, start steps, prompt loop, one sidebar, Product costing, tech pack sizes (ADR-129).**
   - `20-owner-requests-r8.md` — **owner requests T1–T3 (2026-12-25): the tech pack draws its picture, fabric photos are read instead of repeated, garment details apart (ADR-130).**
+  - `21-owner-requests-r9.md` — **owner requests Q1–Q10 (2026-12-28): AI conversation, BoM and costing with verified quantities, project details at the final commit, body against pattern, printing parts (ADR-131).**
   - `01-architecture.md`, `02-conventions.md`, `03-domain-model.md`, `05-decisions.md` — rules you must follow.
 - `docs/plan/claude-commands/` — source of the `/next-iteration`, `/finish-iteration`, `/handoff` slash commands (copy into `.claude/commands/`; I01 does this).
 - Code layout (as it gets created): `apps/web`, `apps/api`, `apps/worker`, `packages/*` (`contracts`, `db`, `logger`, `config`, …), `infra/*`, `tests/*`.

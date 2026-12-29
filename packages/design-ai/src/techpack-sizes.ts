@@ -7,6 +7,7 @@ import {
 import {
   BODY_LABELS,
   draftPattern,
+  gradeDesign,
   measurementsForSpec,
   patternDesignState,
   resolve,
@@ -15,7 +16,7 @@ import {
   specMeasurements,
 } from '@ai-designer/pattern-model';
 
-import { patternSection } from './techpack-pattern.js';
+import { measuredOnPieces, patternSection } from './techpack-pattern.js';
 
 /**
  * The tech pack size chart (ADR-067): every point of measure of the finished garment and every
@@ -40,6 +41,11 @@ export interface SizeChartSection {
   pom: { label: string; values: (number | null)[] }[];
   /** Body measurements the sizes stand for, mm per size. */
   body: { label: string; values: number[]; garment?: (number | null)[] }[];
+  /**
+   * Body measurements read off the pieces of each size, by label (ADR-131). Absent on tech packs made
+   * before; a body measurement that no piece shows is left out.
+   */
+  onPieces?: Record<string, (number | null)[]>;
   notes: string[];
 }
 
@@ -119,6 +125,27 @@ export function sizeChartSection(
     };
   });
 
+  // The pieces as they are cut in each size: the drawn ones, and graded from them.
+  const read = sizes.map((s) => {
+    try {
+      const pieces = state.patternPieces ?? [];
+      return measuredOnPieces(
+        spec,
+        s === sizing.baseSize
+          ? pieces
+          : gradeDesign(pieces, state.trims, spec, specForSize(base, s)).pieces,
+      );
+    } catch {
+      return {};
+    }
+  });
+  const onPieces = Object.fromEntries(
+    [...new Set(read.flatMap((r) => Object.keys(r)))].map((label) => [
+      label,
+      read.map((r) => r[label] ?? null),
+    ]),
+  );
+
   const edited = (state.patternPieces ?? []).filter((p) => p.source === 'user').map((p) => p.name);
   const standard =
     sizing.system === 'custom'
@@ -130,6 +157,7 @@ export function sizeChartSection(
     sizes,
     pom,
     body,
+    onPieces,
     notes: [
       `Finished garment measurements include ease. The patterns are drawn in the base size (${sizing.baseSize}).`,
       sizes.length > 1

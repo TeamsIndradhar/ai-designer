@@ -315,9 +315,9 @@ function EditorHeader() {
 }
 
 /**
- * The pattern editor's one top bar (owner's order of 2026-12-24, ADR-129): back, the name, undo / redo;
- * then preview look, final commit, generate tech pack, the prints, production order, product
- * costing, history.
+ * The pattern editor's one top bar (owner's order of 2026-12-28, ADR-131): back, the name, undo / redo;
+ * then preview look, final commit, production order, product costing, BoM and costing, generate tech
+ * pack, the prints, history.
  */
 function PatternHeader() {
   const meta = useEditor((s) => s.meta);
@@ -347,7 +347,11 @@ function PatternHeader() {
       <SaveStatusConnected />
       <div className="ml-auto flex items-center gap-1.5">
         <LookButton />
-        <CommitButton />
+        <CommitButton {...(work.show ? { onNext: work.show } : {})} />
+        <Separator orientation="vertical" className="mx-0.5 h-5" />
+        {work.order}
+        {work.costing}
+        {work.bom}
         {work.generate}
         <Separator orientation="vertical" className="mx-0.5 h-5" />
         {print(
@@ -362,9 +366,6 @@ function PatternHeader() {
           'All pieces scaled down on 1–3 A4 sheets, with their sizes and seam lengths',
           'print-overview',
         )}
-        <Separator orientation="vertical" className="mx-0.5 h-5" />
-        {work.order}
-        {work.costing}
         <HistoryButton />
         {work.dialogs}
       </div>

@@ -22,6 +22,17 @@ import { ReferenceImages } from './reference-images';
  */
 const NONE: never[] = [];
 
+/** Pictures kept with a note saved from the AI conversation (ADR-131). */
+function picturesOf(payload: unknown): { assetId: string; title: string }[] {
+  const list = (payload as { pictures?: unknown } | null)?.pictures;
+  return Array.isArray(list)
+    ? list.filter(
+        (p): p is { assetId: string; title: string } =>
+          typeof (p as { assetId?: unknown } | null)?.assetId === 'string',
+      )
+    : [];
+}
+
 export function ReferenceNotes() {
   const items = useMessages((s) => s.items);
   const post = useMessages((s) => s.post);
@@ -104,6 +115,16 @@ export function ReferenceNotes() {
                   />
                   <span className="flex min-w-0 flex-1 flex-col gap-1">
                     <span className="break-words whitespace-pre-wrap">{n.text}</span>
+                    {picturesOf(n.payload).length ? (
+                      <ReferenceImages
+                        images={picturesOf(n.payload).map((p) => ({
+                          assetId: p.assetId,
+                          label: p.title,
+                          role: 'drawn by the AI',
+                        }))}
+                        className="grid-cols-3"
+                      />
+                    ) : null}
                     <span className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
                       {about ? (
                         <button

@@ -748,7 +748,40 @@ function fakePromptEdit(prompt: string) {
   };
 }
 
+/** The demo's side of a conversation (ADR-131): a change, a picture, or an answer from the data. */
+function fakeConversation(prompt: string) {
+  const ask = /The designer writes now: “([\s\S]*?)”/.exec(prompt)?.[1] ?? '';
+  const turns = (prompt.match(/^Designer: /gm) ?? []).length;
+  const none = { summary: '', style: [], pieces: [], warnings: [], picture: null };
+  if (/\b(draw|picture|image|show me|sketch)\b/i.test(ask))
+    return {
+      ...none,
+      reply: 'Here is a picture of it.',
+      picture: {
+        title: ask.slice(0, 60),
+        prompt: ask,
+        kind: /sketch/i.test(ask) ? 'sketch' : 'photo',
+        changesLast: turns > 0,
+      },
+    };
+  const data = patternEditData(prompt) as unknown as {
+    pieces: { pieceId: string; name: string }[];
+    garmentMeasurements?: { name: string; mm: number }[];
+  } | null;
+  if (/\?\s*$|^(what|how|which|why|is|are|can|does)\b/i.test(ask)) {
+    const m = data?.garmentMeasurements?.[0];
+    return {
+      ...none,
+      reply: `Demo answer ${turns + 1}: ${m ? `${m.name} is ${(m.mm / 10).toFixed(1)} cm.` : 'no measurements yet.'}`,
+      aboutPieces: data?.pieces.slice(0, 1).map((p) => p.pieceId) ?? [],
+    };
+  }
+  const change = fakePromptEdit(`The designer asks: “${ask}”\n${prompt}`);
+  return { ...none, ...change, reply: `${change.summary} Accept it to apply it.` };
+}
+
 function fakePatternEdit(prompt: string) {
+  if (prompt.includes('The designer writes now:')) return fakeConversation(prompt);
   if (prompt.includes('The designer asks:')) return fakePromptEdit(prompt);
   const data = patternEditData(prompt);
   if (!data) return { summary: 'Nothing to change.', pieces: [], warnings: [] };

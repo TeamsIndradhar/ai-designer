@@ -1,4 +1,5 @@
 import {
+  conversationListResponseSchema,
   type CreatePatternEditRequest,
   createPatternEditRequestSchema,
   patternEditListResponseSchema,
@@ -24,6 +25,17 @@ export const patternEditsApi = {
       schema: patternEditListResponseSchema,
       ...withSignal(signal),
     }),
+  /** The messages of one conversation, newest first (ADR-131). */
+  conversation: (orgId: string, designId: string, id: string, signal?: AbortSignal) =>
+    apiRequest(
+      `${org(orgId)}/designs/${encodeURIComponent(designId)}/pattern-edits?conversationId=${encodeURIComponent(id)}`,
+      { schema: patternEditListResponseSchema, ...withSignal(signal) },
+    ),
+  conversations: (orgId: string, designId: string, signal?: AbortSignal) =>
+    apiRequest(
+      `${org(orgId)}/designs/${encodeURIComponent(designId)}/pattern-edits/conversations`,
+      { schema: conversationListResponseSchema, ...withSignal(signal) },
+    ),
   decide: (orgId: string, editId: string, decision: 'applied' | 'discarded') =>
     apiRequest(`${org(orgId)}/pattern-edits/${encodeURIComponent(editId)}/decision`, {
       method: 'POST',

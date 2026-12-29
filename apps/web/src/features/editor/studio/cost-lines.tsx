@@ -12,6 +12,7 @@ import {
   neededMaterials,
   productionBom,
   usedMaterials,
+  verifiedName,
 } from '@ai-designer/design-ai';
 import {
   DEFAULT_CURRENCY,
@@ -170,9 +171,14 @@ export function MaterialLines({
                       </span>
                     </td>
                     <td className="py-1.5 pr-2">
-                      {m.type === 'fabric' ? (
-                        <span className="block" title="From the cutting layout">
-                          {amount(qty, 'm')}
+                      {m.type === 'fabric' || row?.verified ? (
+                        <span
+                          className="block"
+                          title={
+                            row?.verified ? 'Changed in BoM and costing' : 'From the cutting layout'
+                          }
+                        >
+                          {amount(qty, unit)}
                         </span>
                       ) : (
                         <span className="flex items-center gap-1">
@@ -208,7 +214,11 @@ export function MaterialLines({
                             : 'text-[10px] text-muted-foreground'
                         }
                       >
-                        {laid && src !== 'entered' ? 'from the layout' : SOURCE[src]}
+                        {row?.verified
+                          ? verifiedName(state).toLowerCase()
+                          : laid && src !== 'entered'
+                            ? 'from the layout'
+                            : SOURCE[src]}
                       </span>
                     </td>
                     {withCost ? (

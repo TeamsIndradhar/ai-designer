@@ -213,7 +213,7 @@ test('AI studio: sketch → patterns → pattern editor → tech pack (ADR-058)'
   await expect(frame.getByRole('heading', { name: /^Size chart — / })).toBeVisible();
   await expect(frame.getByText('Body (cm)')).toHaveCount(0);
   await expect(
-    frame.getByRole('heading', { name: 'Bill of materials — single piece' }),
+    frame.getByRole('heading', { name: 'Bill of materials (BoM) — single piece' }),
   ).toBeVisible();
   await expect(
     frame

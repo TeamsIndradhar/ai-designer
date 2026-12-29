@@ -1,6 +1,6 @@
 'use client';
 
-import { ScissorsIcon, XIcon } from 'lucide-react';
+import { XIcon } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 
 import { choice } from '@/lib/ui-choice';
@@ -10,6 +10,7 @@ import { GeneratedPanel } from '../looks/generated-panel';
 import { LooksPanel } from '../looks/looks-panel';
 import { MessagesPanel, useOpenMessageCount } from '../messages/messages-panel';
 
+import { usePromptScope } from './ai-prompt-bar';
 import { ConfigurationPanel } from './configuration-panel';
 import { type PatternSideTab, usePatternSideTab } from './library-store';
 import { MaterialsPanel } from './materials-panel';
@@ -21,8 +22,8 @@ import { ReferenceNotes } from './reference-notes';
 import { SketchPanel } from './sketch-panel';
 
 /**
- * The pattern editor's sidebar (ADR-129): one set of tabs. “Highlight patterns for editing” lists the
- * pieces; picking one (there or on the canvas) turns the tabs below to that piece, and with nothing
+ * The pattern editor's sidebar (ADR-129): one set of tabs. “Highlight pattern pieces” lists the
+ * pieces, “Highlight whole garment” lights all of them (ADR-131); picking one (there or on the canvas) turns the tabs below to that piece, and with nothing
  * picked they are about the whole garment. The garment's own settings are apart, at the bottom.
  */
 export const usePatternRightTab = usePatternSideTab;
@@ -32,7 +33,7 @@ interface Tab {
   label: string;
 }
 /** Owner's names and order (2026-12-24). */
-const PIECES: Tab = { id: 'pieces', label: 'Highlight patterns for editing' };
+const PIECES: Tab = { id: 'pieces', label: 'Highlight pattern pieces' };
 const WORK_TABS: readonly Tab[] = [
   { id: 'measure', label: 'Measurement' },
   { id: 'fit', label: 'Fit defects' },
@@ -52,6 +53,7 @@ const has = (tabs: readonly Tab[], id: PatternSideTab) => tabs.some((t) => t.id 
 
 /** Picking a piece opens its measurements, unless a tab that can show the piece is already open. */
 function useFollowSelection() {
+  const { whole } = usePatternUi();
   const pieceId = useSelectedPiece()?.pieceId ?? null;
   const before = useRef(pieceId);
   useEffect(() => {
@@ -59,8 +61,8 @@ function useFollowSelection() {
     before.current = pieceId;
     const { tab, setTab } = usePatternSideTab.getState();
     if (pieceId && !has(WORK_TABS, tab)) setTab('measure');
-    if (!pieceId && tab === 'measure') setTab('pieces');
-  }, [pieceId]);
+    if (!pieceId && !whole && tab === 'measure') setTab('pieces');
+  }, [pieceId, whole]);
 }
 
 export function PatternRightTabs() {
@@ -68,8 +70,15 @@ export function PatternRightTabs() {
   const messages = useOpenMessageCount();
   const fit = useFitIssueCount();
   const piece = useSelectedPiece();
-  const { setSelected } = usePatternUi();
+  const { whole, setWhole } = usePatternUi();
   const { tab: open, setTab } = usePatternSideTab();
+  /** Every piece lit; the tabs below then work on the garment as one. */
+  const highlightWhole = () => {
+    usePromptScope.getState().clear();
+    setWhole(!whole);
+    if (!whole && open === 'pieces') setTab('measure');
+    if (whole && open === 'measure') setTab('pieces');
+  };
   const button = (t: Tab, wide = false) => {
     const on = open === t.id || (t.id === 'looks' && open === 'generated');
     const badge = { messages, fit }[t.id as 'messages' | 'fit'];
@@ -81,7 +90,10 @@ export function PatternRightTabs() {
         aria-selected={on}
         aria-controls="pattern-right-panel"
         tabIndex={on ? 0 : -1}
-        onClick={() => setTab(t.id)}
+        onClick={() => {
+          if (t.id === 'pieces' && whole) setWhole(false);
+          setTab(t.id);
+        }}
         onKeyDown={(e) => {
           if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
           const all = [
@@ -96,12 +108,11 @@ export function PatternRightTabs() {
         }}
         className={cn(
           'flex items-center rounded border px-2 font-semibold whitespace-nowrap',
-          wide ? 'h-8 w-full justify-center gap-1.5 text-[12px]' : 'h-6 text-[11px]',
+          wide ? 'h-8 min-w-0 flex-1 justify-center gap-1.5 text-[11px]' : 'h-6 text-[11px]',
           choice(on),
         )}
         data-testid={`tab-${t.id}`}
       >
-        {wide ? <ScissorsIcon className="size-3.5" aria-hidden /> : null}
         {t.label}
         {badge ? (
           <span
@@ -122,7 +133,21 @@ export function PatternRightTabs() {
       data-testid="side-tabs"
     >
       <div className="flex flex-col gap-2 p-2">
-        {button(PIECES, true)}
+        <div className="flex gap-1.5" role="presentation">
+          {button(PIECES, true)}
+          <button
+            type="button"
+            aria-pressed={whole}
+            onClick={highlightWhole}
+            className={cn(
+              'flex h-8 min-w-0 flex-1 items-center justify-center gap-1.5 rounded border px-2 text-[11px] font-semibold whitespace-nowrap',
+              choice(whole),
+            )}
+            data-testid="highlight-whole"
+          >
+            Highlight whole garment
+          </button>
+        </div>
         <div
           className="flex h-6 items-center gap-1.5 rounded bg-primary/5 px-2 text-[11px]"
           role="presentation"
@@ -135,7 +160,7 @@ export function PatternRightTabs() {
             <button
               type="button"
               className="ml-auto flex shrink-0 items-center gap-0.5 rounded px-1 text-muted-foreground hover:bg-accent hover:text-foreground"
-              onClick={() => setSelected(null)}
+              onClick={highlightWhole}
               data-testid="side-whole-garment"
             >
               <XIcon className="size-3" aria-hidden /> Whole garment

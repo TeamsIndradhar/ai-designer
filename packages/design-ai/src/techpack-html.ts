@@ -171,7 +171,7 @@ export function techPackHtml(
   if (bs)
     sections.push(
       section(
-        bs.sizes.length > 1 ? 'Bill of materials — per size' : 'Bill of materials',
+        bs.sizes.length > 1 ? 'Bill of materials (BoM) — per size' : 'Bill of materials (BoM)',
         `<table class="data grade bom"><thead><tr><th>Item</th><th>Placement</th>${bs.sizes.map((s) => `<th class="r${s === bs.baseSize ? ' base' : ''}">${esc(s)}</th>`).join('')}<th>Notes</th></tr></thead><tbody>${bs.rows
           .map(
             (b) =>
@@ -184,7 +184,7 @@ export function techPackHtml(
   else
     sections.push(
       section(
-        'Bill of materials',
+        'Bill of materials (BoM)',
         `<table class="data"><thead><tr><th>Item</th><th>Type</th><th>Placement</th><th>Quantity</th><th>Notes</th></tr></thead><tbody>${doc.bom
           .map(
             (b) =>

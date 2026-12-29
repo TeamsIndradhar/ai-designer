@@ -1053,6 +1053,10 @@ model PatternEdit {
   markups        Json         @default("[]")
   /// Owner request U5 (ADR-118): pieces a plain-words request is about (empty = whole garment).
   pieceIds       String[]     @default([]) @map("piece_ids")
+  /// ADR-131: the conversation this message belongs to (null: marks, or a single request).
+  conversationId String?      @map("conversation_id") @db.Uuid
+  /// { text, pieceIds, pictures: [{ assetId, title }], pictureError }: the AI's answer in words
+  answer         Json?
   /// { summary, pieces: [{ pieceId, name, path, why, areaChangeMm2 }], warnings, markupIds }
   proposal       Json?
   /// applied | discarded (null while undecided)
@@ -1069,6 +1073,7 @@ model PatternEdit {
   @@unique([organizationId, displayId])
   @@index([organizationId, designId, createdAt])
   @@index([designId])
+  @@index([designId, conversationId, createdAt])
   @@map("pattern_edits")
 }
 

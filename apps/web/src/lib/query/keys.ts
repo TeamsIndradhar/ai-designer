@@ -69,6 +69,9 @@ export const queryKeys = {
       /** Save points (R2, ADR-094). */
       savePoints: (designId: string) => [...all, 'design', designId, 'save-points'] as const,
       patternEdits: (designId: string) => [...all, 'design', designId, 'pattern-edits'] as const,
+      /** Conversations with the AI about a design (ADR-131); with an id, one's messages. */
+      conversations: (designId: string, id?: string) =>
+        [...all, 'design', designId, 'conversations', ...(id ? [id] : [])] as const,
       /** Progress and calls of one AI run (ADR-088). */
       aiActivity: (kind: string, id: string) => [...all, 'ai-activity', kind, id] as const,
       compare: (designId: string, from: string, to: string) =>

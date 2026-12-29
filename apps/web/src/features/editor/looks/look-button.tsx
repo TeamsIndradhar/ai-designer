@@ -74,7 +74,7 @@ export function LookButton() {
         title="Preview look: the garment on a model or as a line sketch"
         data-testid="look-button"
       >
-        <ShirtIcon aria-hidden /> <TopLabel>Preview look</TopLabel>
+        <ShirtIcon aria-hidden /> <TopLabel main>Preview look</TopLabel>
       </Button>
       {open ? <LookDialog onClose={() => setOpen(false)} /> : null}
     </>

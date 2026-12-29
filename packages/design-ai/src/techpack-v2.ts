@@ -1,5 +1,6 @@
 import {
   DEFAULT_CURRENCY,
+  DEFAULT_VERIFIED_NAME,
   type GarmentDesignState,
   type Material,
   type PatternPiece,
@@ -20,6 +21,7 @@ import {
   trimUses,
 } from '@ai-designer/pattern-model';
 
+import { type BomBySize, trimKey as trimBomKey } from './techpack-bom.js';
 import type { TechPackSizing } from './techpack-sizes.js';
 import { buildTechPack, type TechPackDocument, type TechPackInput } from './techpack.js';
 
@@ -87,6 +89,8 @@ export function pieceMaterialId(state: GarmentDesignState, piece: PatternPiece):
 
 /** A bought trim on the pattern (lace, piping…): metres per size and its price (ADR-128). */
 export interface TrimCost {
+  /** Where its verified amount is kept (ADR-131). */
+  key?: string;
   name: string;
   metres: (number | null)[];
   price: number | null;
@@ -109,6 +113,8 @@ export interface FabricMarker {
   efficiency: number;
   /** Metres per size (+5 %), in the order of `sizes`; null where a size could not be graded. */
   metres: (number | null)[];
+  /** The metres a person verified instead (ADR-131). */
+  verified?: (number | null)[];
   /** Base-size layout. */
   svg: string;
 }
@@ -199,6 +205,7 @@ export function fabricMarkers(
       u.currency,
     ].join('|');
   const trims = (uses[sizes.indexOf(baseSize)] ?? []).map((u): TrimCost => ({
+    key: trimBomKey(u),
     name: u.name ? `${u.label} — ${u.name}` : u.label,
     metres: uses.map((list) => {
       const v = list?.find((x) => trimKey(x) === trimKey(u));
@@ -224,6 +231,79 @@ export interface MaterialBomRow {
   notes: string;
   /** The notes without the single garment's layout figures, for the production list. */
   buyNotes?: string;
+  /** Where a verified amount is kept; absent when the row cannot have one (ADR-131). */
+  key?: string;
+  unit?: string;
+  /** What the system worked out for each size, whether or not `perSize` was verified. */
+  system?: (number | null)[];
+  /** A person verified the amount shown in `perSize`. */
+  verified?: boolean;
+  /** Quality or remark entered with the verified amount. */
+  remark?: string;
+}
+
+/** "1.25 m", "8", "2 pair", "—". */
+export const amountText = (q: number | null | undefined, unit: string): string =>
+  q === null || q === undefined
+    ? '—'
+    : unit === 'm'
+      ? `${q.toFixed(2)} m`
+      : unit === 'pair'
+        ? `${q} pair`
+        : String(q);
+
+/** The row with what a person verified for it (ADR-131). */
+function withVerified(
+  state: GarmentDesignState,
+  sizes: readonly string[],
+  row: MaterialBomRow & { key: string; unit: string; system: (number | null)[] },
+): MaterialBomRow {
+  const amounts = verifiedQuantities(state, row.key, sizes, row.unit, row.system);
+  const remark = state.materialChoice?.bom?.rows?.[row.key]?.note?.trim();
+  return {
+    ...row,
+    ...(amounts ? { verified: true, perSize: amounts.map((q) => amountText(q, row.unit)) } : {}),
+    ...(remark ? { remark } : {}),
+  };
+}
+
+/**
+ * The trims, notions and textiles the pattern itself asks for (lace, elastic, hooks…), as rows of
+ * the bill of materials. Buttons, zips and labels come from the materials instead.
+ */
+export function patternBomRows(
+  state: GarmentDesignState,
+  bySize: BomBySize | null | undefined,
+): MaterialBomRow[] {
+  return (bySize?.rows ?? [])
+    .filter(
+      (r) => r.type === 'trim' && !/^(buttons?|zip|thread)\b|label|estimated cost/i.test(r.item),
+    )
+    .map((r) => {
+      const row: MaterialBomRow = {
+        materialId: null,
+        type: 'trim',
+        name: r.item,
+        pictureAssetId: null,
+        placement: r.placement,
+        perSize: r.perSize,
+        supplier: '',
+        price: '',
+        status: 'specified',
+        // Prices belong to the costing only.
+        notes: r.notes.replace(/ [A-Z]{3} [\d.]+\/m\./, ''),
+      };
+      const parsed = r.perSize.map(parseQty);
+      const unit = parsed.find((q) => q)?.unit;
+      // Strips cut from the garment's own fabric have no amount of their own.
+      if (!unit) return row;
+      return withVerified(state, bySize!.sizes, {
+        ...row,
+        key: r.key ?? `item:${r.item}`,
+        unit,
+        system: parsed.map((q) => q?.n ?? null),
+      });
+    });
 }
 
 /** "Front (6), Sleeve (2)": the parts a material was put on (ADR-125), with typed quantities. */
@@ -310,8 +390,61 @@ function closureId(
   return (all.find((m) => m.id === chosen) ?? all[0])?.id ?? null;
 }
 
-/** The quantity of a material in every size: fabric and interfacing from the layouts. */
+/** The verified column's name (ADR-131). */
+export const verifiedName = (state: Pick<GarmentDesignState, 'materialChoice'>): string =>
+  state.materialChoice?.bom?.columnName?.trim() || DEFAULT_VERIFIED_NAME;
+
+const sizeOf = (state: GarmentDesignState) =>
+  state.patternSpec ? patternSpecSchema.parse(state.patternSpec).size : '—';
+
+/**
+ * The amounts a person verified for a row, one per size; null when the row has none (ADR-131). A
+ * size without its own amount follows the base size (else the first size entered): metres in the
+ * proportion the system found between the two sizes, counted things the same number.
+ */
+export function verifiedQuantities(
+  state: GarmentDesignState,
+  key: string,
+  sizes: readonly string[],
+  unit: string,
+  system: readonly (number | null)[],
+): (number | null)[] | null {
+  const typed = state.materialChoice?.bom?.rows?.[key]?.perSize;
+  if (!typed) return null;
+  const base = sizeOf(state);
+  const ref =
+    typed[base] !== undefined && sizes.includes(base)
+      ? base
+      : sizes.find((s) => typed[s] !== undefined);
+  if (ref === undefined) return null;
+  const from = system[sizes.indexOf(ref)];
+  return sizes.map((s, i) => {
+    const own = typed[s];
+    if (own !== undefined) return own;
+    const here = system[i];
+    return unit === 'm' && from && here !== null && here !== undefined
+      ? round2((here * typed[ref]!) / from)
+      : typed[ref]!;
+  });
+}
+
+/** Whether a person entered an amount for the row. */
+const isVerified = (state: GarmentDesignState, key: string) =>
+  Object.keys(state.materialChoice?.bom?.rows?.[key]?.perSize ?? {}).length > 0;
+
+/** What the garment needs of a material in every size: verified, else worked out by the system. */
 function quantities(state: GarmentDesignState, m: Material, layouts: Layouts): (number | null)[] {
+  const system = systemQuantities(state, m, layouts);
+  const sizes = layouts.sizes.length ? layouts.sizes : [sizeOf(state)];
+  return verifiedQuantities(state, m.id, sizes, materialUnit(m.type), system) ?? system;
+}
+
+/** The quantity of a material in every size: fabric and interfacing from the layouts. */
+function systemQuantities(
+  state: GarmentDesignState,
+  m: Material,
+  layouts: Layouts,
+): (number | null)[] {
   const n = Math.max(1, layouts.sizes.length);
   const metres = (key: string) => {
     const x = layouts.markers.find((l) => l.key === key);
@@ -437,6 +570,10 @@ export function chosenSizes(
 export interface CostingRow {
   /** The design's material; null for a trim drawn on the pattern. */
   materialId?: string | null;
+  /** The row of the bill of materials it prices (ADR-131). */
+  key?: string;
+  /** The quantity was verified by a person (ADR-131). */
+  verified?: boolean;
   name: string;
   type: Material['type'];
   /** What one unit is (m, piece). */
@@ -517,6 +654,8 @@ export function costing(state: GarmentDesignState, layouts: Layouts): Costing {
     const rate = foreign(m) ? null : m.price;
     return {
       materialId: m.id,
+      key: m.id,
+      ...(isVerified(state, m.id) ? { verified: true } : {}),
       name: m.name,
       type: m.type,
       unit: PER[m.type] ?? 'pc',
@@ -527,14 +666,17 @@ export function costing(state: GarmentDesignState, layouts: Layouts): Costing {
   });
   for (const t of trims) {
     const rate = foreign(t) ? null : t.price;
+    const qty = (t.key ? verifiedQuantities(state, t.key, sizes, 'm', t.metres) : null) ?? t.metres;
     rows.push({
       materialId: null,
+      ...(t.key ? { key: t.key } : {}),
+      ...(t.key && isVerified(state, t.key) ? { verified: true } : {}),
       name: t.name,
       type: 'trim',
       unit: 'm',
-      qty: t.metres,
+      qty,
       rate,
-      cost: t.metres.map((q) => (q !== null && rate !== null ? round2(q * rate) : null)),
+      cost: qty.map((q) => (q !== null && rate !== null ? round2(q * rate) : null)),
     });
   }
   const making = MAKING.flatMap(([k, label]) => {
@@ -606,6 +748,8 @@ export interface ProductionBomRow {
   unit: string;
   /** Quantity for all garments of each size (null: not known from the pattern). */
   perSize: (number | null)[];
+  /** The amount per garment was verified by a person (ADR-131). */
+  verified?: boolean;
   /** All sizes, before wastage. */
   needed: number | null;
   /** With wastage, rounded up to what can be bought. */
@@ -664,10 +808,11 @@ export function productionBom(
     return {
       type: r.type,
       name: r.name,
-      details: r.buyNotes ?? r.notes,
+      details: [r.buyNotes ?? r.notes, r.remark].filter(Boolean).join(' · '),
       supplier: r.supplier,
       unit,
       perSize,
+      ...(r.verified ? { verified: true } : {}),
       needed,
       // Fabric and trims to the next 10 cm, counted items to the next whole one.
       toBuy:
@@ -724,9 +869,8 @@ export function materialsBom(
   const rows: MaterialBomRow[] = usedMaterials(state).map((m) => {
     const layout = layouts.markers.find((x) => x.key === m.id);
     const used = m.type === 'fabric' ? piecesOf(m.id) : [];
-    const perSize = quantities(state, m, layouts).map((q) =>
-      q === null ? '—' : materialUnit(m.type) === 'm' ? `${q.toFixed(2)} m` : String(q),
-    );
+    const unit = materialUnit(m.type);
+    const system = systemQuantities(state, m, layouts);
     const placement =
       m.type === 'fabric'
         ? used.length
@@ -754,13 +898,16 @@ export function materialsBom(
         : null,
       m.colorName,
     ].filter(Boolean);
-    return {
+    return withVerified(state, sizes, {
+      key: m.id,
+      unit,
+      system,
       materialId: m.id,
       type: m.type,
       name: m.name,
       pictureAssetId: m.assetIds[0] ?? null,
       placement,
-      perSize,
+      perSize: system.map((q) => amountText(q, unit)),
       supplier: [m.supplier, m.article].filter(Boolean).join(', '),
       price:
         m.price !== null
@@ -777,7 +924,7 @@ export function materialsBom(
         .filter(Boolean)
         .join(' · '),
       buyNotes: [...what, m.note].filter(Boolean).join(' · '),
-    };
+    });
   });
   // Layouts of pieces with no material chosen (main fabric, lining, interfacing): their metres.
   const known = new Set((state.materials ?? []).map((m) => m.id));
@@ -786,37 +933,56 @@ export function materialsBom(
     (l) => !known.has(l.key) && !(l.key === 'interfacing' && cutsInterfacing),
   );
   for (const l of unchosen)
-    rows.push({
-      materialId: null,
-      type: l.key === 'interfacing' ? 'interfacing' : 'fabric',
-      name: l.name,
-      pictureAssetId: null,
-      placement: `${l.pieceCount} pieces — see cutting layout`,
-      perSize: l.metres.map((x) => (x === null ? '—' : `${x.toFixed(2)} m`)),
-      supplier: '',
-      price: '',
-      status: 'to_be_specified',
-      notes: `Fabric to be chosen · at ${l.fabricWidthMm / 10} cm width.`,
-    });
+    rows.push(
+      withVerified(state, sizes, {
+        key: `role:${l.key}`,
+        unit: 'm',
+        system: l.metres,
+        materialId: null,
+        type: l.key === 'interfacing' ? 'interfacing' : 'fabric',
+        name: l.name,
+        pictureAssetId: null,
+        placement: `${l.pieceCount} pieces — see cutting layout`,
+        perSize: l.metres.map((x) => (x === null ? '—' : `${x.toFixed(2)} m`)),
+        supplier: '',
+        price: '',
+        status: 'to_be_specified',
+        notes: `Fabric to be chosen · at ${l.fabricWidthMm / 10} cm width.`,
+      }),
+    );
   const needed = neededMaterials(state);
   for (const key of toBeSpecified) {
     const n = needed.find((x) => x.key === key);
     if (!n || n.found) continue;
     // The main fabric already has its row from the layout.
     if (key === 'main_fabric' && unchosen.some((l) => l.key === 'main')) continue;
-    rows.push({
-      materialId: null,
-      type: n.type,
-      name: n.label,
-      pictureAssetId: null,
-      placement: '—',
-      perSize: sizes.map(() => '—'),
-      supplier: '',
-      price: '',
-      status: 'to_be_specified',
-      notes: 'To be specified before production.',
-      buyNotes: '',
-    });
+    rows.push(
+      withVerified(state, sizes, {
+        key: `need:${n.key}`,
+        unit: materialUnit(n.type),
+        // Buttons and zips are marked on the pattern even before one is chosen.
+        system: sizes.map(
+          () => (n.type === 'button' ? buttons.length : n.type === 'zip' ? zips.length : 0) || null,
+        ),
+        materialId: null,
+        type: n.type,
+        name: n.label,
+        pictureAssetId: null,
+        placement: '—',
+        perSize: sizes.map(() =>
+          n.type === 'button' && buttons.length
+            ? String(buttons.length)
+            : n.type === 'zip' && zips.length
+              ? String(zips.length)
+              : '—',
+        ),
+        supplier: '',
+        price: '',
+        status: 'to_be_specified',
+        notes: 'To be specified before production.',
+        buyNotes: '',
+      }),
+    );
   }
   return { sizes, rows: groupMaterials(rows) };
 }
@@ -885,22 +1051,7 @@ export function buildDocumentV2(input: TechPackInput, opts: TechPackV2Options): 
     opts.toBeSpecified ?? [],
   );
   // Trims on the pattern (lace, piping…) with their metres per size and prices (ADR-084/085).
-  // (Buttons, zips and labels come from the materials instead.)
-  for (const r of base.bomBySize?.rows ?? [])
-    if (r.type === 'trim' && !/^(buttons?|zip|thread)\b|label|estimated cost/i.test(r.item))
-      bom.rows.push({
-        materialId: null,
-        type: 'trim',
-        name: r.item,
-        pictureAssetId: null,
-        placement: r.placement,
-        perSize: r.perSize,
-        supplier: '',
-        price: '',
-        status: 'specified',
-        // Prices belong to the costing only.
-        notes: r.notes.replace(/ [A-Z]{3} [\d.]+\/m\./, ''),
-      });
+  bom.rows.push(...patternBomRows(state, base.bomBySize));
   bom.rows = groupMaterials(bom.rows);
   return {
     ...base,
@@ -920,11 +1071,28 @@ export function buildDocumentV2(input: TechPackInput, opts: TechPackV2Options): 
         return { ...p, fabric: id ? (names.get(id) ?? 'Main fabric') : undefined };
       }),
     },
-    materialsBom: bom,
+    materialsBom: {
+      ...bom,
+      verified: {
+        name: verifiedName(state),
+        by: state.materialChoice?.bom?.verifiedBy?.trim() || null,
+      },
+    },
     productionBom: productionBom(state, bom),
     bodyMeasurements: opts.bodyMeasurements === true,
     sewingInstructions: opts.sewingInstructions === true,
-    fabricMarkers: layouts,
+    fabricMarkers: {
+      ...layouts,
+      markers: layouts.markers.map((m) => {
+        const key = names.has(m.key)
+          ? m.key
+          : m.key === 'interfacing' && firstInterfacing(state)
+            ? firstInterfacing(state)!.id
+            : `role:${m.key}`;
+        const verified = verifiedQuantities(state, key, layouts.sizes, 'm', m.metres);
+        return verified ? { ...m, verified } : m;
+      }),
+    },
     ...(opts.withCosting !== false
       ? {
           costing: costing(

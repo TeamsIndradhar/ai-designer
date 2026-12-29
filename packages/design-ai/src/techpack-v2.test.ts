@@ -6,7 +6,12 @@ import {
 import { draftPattern, patternDesignState, withSurface } from '@ai-designer/pattern-model';
 import { describe, expect, it } from 'vitest';
 
-import { bodyMeasurementsHtml, documentHtml, sizeChartRows } from './techpack-html-v2.js';
+import {
+  bodyMeasurementsHtml,
+  comparisonRows,
+  documentHtml,
+  sizeChartRows,
+} from './techpack-html-v2.js';
 import {
   buildDocumentV2,
   chosenSizes,
@@ -15,6 +20,7 @@ import {
   materialQuantity,
   neededMaterials,
   usedMaterials,
+  verifiedQuantities,
 } from './techpack-v2.js';
 
 const header = {
@@ -278,6 +284,116 @@ describe('tech pack refinements (owner request S6)', () => {
     ]);
   });
 
+  it('compares body and pattern under every size (ADR-131)', () => {
+    const rows = comparisonRows({
+      standard: 'EU',
+      baseSize: 'M',
+      sizes: ['M', 'L'],
+      pom: [
+        { label: 'Bust / chest (finished)', values: [1040, 1080] },
+        { label: 'Centre back length', values: [700, 710] },
+      ],
+      body: [{ label: 'Bust / chest', values: [920, 960] }],
+      notes: [],
+    });
+    expect(rows).toEqual([
+      { label: 'Bust / chest', body: [920, 960], pattern: [1040, 1080], measured: false },
+      { label: 'Centre back length', body: [null, null], pattern: [700, 710], measured: true },
+    ]);
+  });
+
+  it('shows a garment value only where the pieces have one (ADR-131)', () => {
+    const doc = buildDocumentV2(
+      { ...input(shirt()), sizing: { system: 'intl', baseSize: 'M', sizes: ['M', 'L'] } as never },
+      { kind: 'techpack', bodyMeasurements: true },
+    );
+    const rows = new Map(comparisonRows(doc.sizing!).map((r) => [r.label, r]));
+    const sleeve = rows.get('Sleeve length (cap to hem)')!;
+    // The sleeve as drawn, not the arm's own length repeated.
+    expect(rows.get('Arm length (shoulder to wrist)')).toMatchObject({
+      pattern: sleeve.pattern,
+      measured: true,
+    });
+    expect(rows.get('Bust / chest')!.pattern[0]).toBeGreaterThan(
+      rows.get('Bust / chest')!.body[0]!,
+    );
+    expect(rows.get('Neck')!.pattern[0]).toBeGreaterThan(300);
+    expect(rows.get('Nape to waist')!.pattern).toEqual([null, null]);
+  });
+
+  it('uses a verified quantity in the BoM, the order, the costing and the tech pack (ADR-131)', () => {
+    const s = shirt();
+    const fabric = s.materials.find((m) => m.name === 'Striped poplin')!;
+    const sizing = { system: 'intl', baseSize: 'M', sizes: ['S', 'M', 'L'] } as never;
+    const make = (bom?: unknown) =>
+      buildDocumentV2(
+        {
+          ...input({
+            ...s,
+            materials: s.materials.map((m) => (m === fabric ? { ...m, price: 100 } : m)),
+            materialChoice: materialChoiceSchema.parse({ production: { M: 10 }, bom }),
+          }),
+          sizing,
+        },
+        { kind: 'techpack' },
+      );
+    const row = (d: ReturnType<typeof make>) =>
+      d.materialsBom!.rows.find((r) => r.materialId === fabric.id)!;
+    const before = make();
+    expect(row(before).verified).toBeUndefined();
+    const system = row(before).system as number[];
+    const m = system[1]!;
+    const after = make({
+      columnName: 'Master Ji',
+      verifiedBy: 'Ramesh',
+      rows: { [fabric.id]: { perSize: { M: m * 2 }, note: 'Pre-shrunk' } },
+    });
+    // The system's own figures stay beside it; the other sizes keep their proportion.
+    expect(row(after).system).toEqual(system);
+    expect(row(after).perSize[1]).toBe(`${(m * 2).toFixed(2)} m`);
+    expect(Number.parseFloat(row(after).perSize[2]!)).toBeCloseTo(system[2]! * 2, 1);
+    expect(after.productionBom!.rows.find((r) => r.name === fabric.name)!.needed).toBeCloseTo(
+      m * 20,
+      1,
+    );
+    expect(after.costing!.rows.find((r) => r.materialId === fabric.id)!.cost[1]).toBeCloseTo(
+      m * 200,
+      1,
+    );
+    // The patterns are not touched.
+    expect(after.patterns).toEqual(before.patterns);
+    const html = documentHtml(
+      after,
+      () => null,
+      () => null,
+    );
+    for (const text of ['System generated', 'Master Ji', 'Verified by Ramesh', 'Pre-shrunk'])
+      expect(html).toContain(text);
+    expect(
+      documentHtml(
+        before,
+        () => null,
+        () => null,
+      ),
+    ).not.toContain('System generated');
+  });
+
+  it('a size with its own verified amount keeps it; counted things repeat (ADR-131)', () => {
+    const st = {
+      ...shirt(),
+      materialChoice: materialChoiceSchema.parse({
+        bom: {
+          rows: { a: { perSize: { M: 3.5, L: 4 } }, b: { perSize: { M: 8 } }, c: { perSize: {} } },
+        },
+      }),
+    };
+    const sizes = ['S', 'M', 'L'];
+    expect(verifiedQuantities(st, 'a', sizes, 'm', [2.7, 3, 3.3])).toEqual([3.15, 3.5, 4]);
+    expect(verifiedQuantities(st, 'b', sizes, 'pc', [6, 6, 7])).toEqual([8, 8, 8]);
+    expect(verifiedQuantities(st, 'c', sizes, 'm', [1, 1, 1])).toBeNull();
+    expect(verifiedQuantities(st, 'none', sizes, 'm', [1, 1, 1])).toBeNull();
+  });
+
   it('lists the same kind of material together, each kind under its heading (ADR-129)', () => {
     const s = shirt();
     const button = s.materials.find((m) => m.type === 'button')!;
@@ -390,11 +506,11 @@ describe('tech pack refinements (owner request S6)', () => {
       () => null,
     );
     for (const text of [
-      'Bill of materials — single piece',
-      'Bill of materials — production',
+      'Bill of materials (BoM) — single piece',
+      'Bill of materials (BoM) — production',
       'Costing — single piece',
       'Costing — production',
-      'Body measurements —',
+      'Body and pattern measurements —',
       'PO-7',
       '15 January 2027',
     ])

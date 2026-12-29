@@ -4,7 +4,7 @@ import { isEditable, type Project } from '@ai-designer/contracts';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { useForm } from 'react-hook-form';
+import { type UseFormReturn, useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 import { z } from 'zod';
 
@@ -17,7 +17,7 @@ import { queryKeys } from '@/lib/query/keys';
 
 import { projectsApi } from './api';
 
-const schema = z.object({
+export const projectDetailsSchema = z.object({
   name: z.string().trim().min(1, 'Give the project a name').max(120, 'At most 120 characters'),
   description: z.string().trim().max(2000, 'At most 2000 characters'),
   productCategory: z.string().trim().max(80),
@@ -27,9 +27,9 @@ const schema = z.object({
   styleNumber: z.string().trim().max(80),
   tags: z.string().max(800),
 });
-type Values = z.infer<typeof schema>;
+export type ProjectDetails = z.infer<typeof projectDetailsSchema>;
 
-const toValues = (p: Project): Values => ({
+export const toProjectDetails = (p: Project): ProjectDetails => ({
   name: p.name,
   description: p.description ?? '',
   productCategory: p.productCategory ?? '',
@@ -45,29 +45,75 @@ const toTags = (value: string) =>
     .map((t) => t.trim())
     .filter(Boolean);
 
+/** The request that saves them, with the version the user saw (API-003). */
+export const projectDetailsUpdate = (v: ProjectDetails, expectedVersion: number) => ({
+  expectedVersion,
+  name: v.name,
+  description: v.description,
+  productCategory: v.productCategory,
+  season: v.season,
+  brand: v.brand,
+  targetMarket: v.targetMarket,
+  styleNumber: v.styleNumber,
+  tags: toTags(v.tags),
+});
+
+/** The fields, also shown in the editor's Final commit window (ADR-131). */
+export function ProjectDetailsFields({
+  form,
+  disabled,
+}: {
+  form: UseFormReturn<ProjectDetails>;
+  disabled: boolean;
+}) {
+  const err = form.formState.errors;
+  return (
+    <fieldset disabled={disabled} className="flex flex-col gap-3">
+      <FormField label="Name" error={err.name?.message}>
+        <Input {...form.register('name')} />
+      </FormField>
+      <FormField label="Description" error={err.description?.message}>
+        <Input {...form.register('description')} />
+      </FormField>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <FormField label="Product category" error={err.productCategory?.message}>
+          <Input {...form.register('productCategory')} />
+        </FormField>
+        <FormField label="Season" error={err.season?.message}>
+          <Input {...form.register('season')} />
+        </FormField>
+        <FormField label="Brand" error={err.brand?.message}>
+          <Input {...form.register('brand')} />
+        </FormField>
+        <FormField label="Target market" error={err.targetMarket?.message}>
+          <Input {...form.register('targetMarket')} />
+        </FormField>
+        <FormField label="Style number" error={err.styleNumber?.message}>
+          <Input {...form.register('styleNumber')} />
+        </FormField>
+        <FormField label="Tags" hint="Separate with commas" error={err.tags?.message}>
+          <Input {...form.register('tags')} />
+        </FormField>
+      </div>
+    </fieldset>
+  );
+}
+
 /** Project details; saves with the version the user saw and explains conflicts (API-003). */
 export function MetadataForm({ project }: { project: Project }) {
   const { active, can } = useOrganization();
   const queryClient = useQueryClient();
   const [conflict, setConflict] = useState(false);
   const readOnly = !can('project.edit') || !isEditable(project.status);
-  const form = useForm<Values>({ resolver: zodResolver(schema), values: toValues(project) });
-  const err = form.formState.errors;
+  const form = useForm<ProjectDetails>({
+    resolver: zodResolver(projectDetailsSchema),
+    values: toProjectDetails(project),
+  });
 
   const save = useMutation({
     meta: { silent: true },
-    mutationFn: (v: Values) =>
-      projectsApi.update(active.id, project.id, {
-        expectedVersion: project.version,
-        name: v.name,
-        description: v.description,
-        productCategory: v.productCategory,
-        season: v.season,
-        brand: v.brand,
-        targetMarket: v.targetMarket,
-        styleNumber: v.styleNumber,
-        tags: toTags(v.tags),
-      }),
+    mutationFn: (v: ProjectDetails) =>
+      projectsApi.update(active.id, project.id, projectDetailsUpdate(v, project.version)),
     onSuccess: async () => {
       setConflict(false);
       toast.success('Project saved');
@@ -88,7 +134,7 @@ export function MetadataForm({ project }: { project: Project }) {
   });
   const reload = async () => {
     await queryClient.invalidateQueries({ queryKey: queryKeys.org(active.id).project(project.id) });
-    form.reset(toValues(project));
+    form.reset(toProjectDetails(project));
     setConflict(false);
   };
 
@@ -120,34 +166,7 @@ export function MetadataForm({ project }: { project: Project }) {
           </Button>
         </div>
       ) : null}
-      <fieldset disabled={readOnly} className="flex flex-col gap-3">
-        <FormField label="Name" error={err.name?.message}>
-          <Input {...form.register('name')} />
-        </FormField>
-        <FormField label="Description" error={err.description?.message}>
-          <Input {...form.register('description')} />
-        </FormField>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <FormField label="Product category" error={err.productCategory?.message}>
-            <Input {...form.register('productCategory')} />
-          </FormField>
-          <FormField label="Season" error={err.season?.message}>
-            <Input {...form.register('season')} />
-          </FormField>
-          <FormField label="Brand" error={err.brand?.message}>
-            <Input {...form.register('brand')} />
-          </FormField>
-          <FormField label="Target market" error={err.targetMarket?.message}>
-            <Input {...form.register('targetMarket')} />
-          </FormField>
-          <FormField label="Style number" error={err.styleNumber?.message}>
-            <Input {...form.register('styleNumber')} />
-          </FormField>
-          <FormField label="Tags" hint="Separate with commas" error={err.tags?.message}>
-            <Input {...form.register('tags')} />
-          </FormField>
-        </div>
-      </fieldset>
+      <ProjectDetailsFields form={form} disabled={readOnly} />
       {!readOnly ? (
         <Button
           type="submit"

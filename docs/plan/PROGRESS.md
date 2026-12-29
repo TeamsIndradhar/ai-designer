@@ -6,10 +6,10 @@
 
 | Field                 | Value                                                                                                |
 | --------------------- | ---------------------------------------------------------------------------------------------------- |
-| **Current iteration** | **Owner requests round 8 T1–T3** ([`20-owner-requests-r8.md`](20-owner-requests-r8.md))              |
-| Status                | T1–T3 built (ADR-130); next: owner's review; I22 paused                                              |
+| **Current iteration** | **Owner requests round 9 Q1–Q10** ([`21-owner-requests-r9.md`](21-owner-requests-r9.md))             |
+| Status                | Q1–Q10 built (ADR-131); next: owner's review; I22 paused                                             |
 | Branch                | `main`                                                                                               |
-| Last updated          | 2026-12-25 (owner requests round 8)                                                                  |
+| Last updated          | 2026-12-28 (owner requests round 9)                                                                  |
 | Blockers              | None. Owner input welcome on ADR-008, ADR-009, ADR-010, ADR-011; please confirm ADR-021 (SeaweedFS). |
 
 ## Status legend
@@ -134,6 +134,12 @@ _(date — iteration — what changed — why — ADR link)_
 ## Session log
 
 _Newest first. One entry per session. Keep entries short but sufficient for another machine to resume._
+
+### 2026-12-28 — Owner requests round 9 (Q1–Q10) — DONE
+
+- Built: conversation with the AI beside the canvas (words, proposed changes, pictures, links to pieces, history); BoM and costing with verified quantities; project details and next steps in Final commit; the two highlight buttons; Body and Pattern under every size; printing parts of a tech pack; rows that open; top bar order; "Bill of materials (BoM)". Rules in `21-owner-requests-r9.md`, ADR-131.
+- **Owner actions (Windows):** `pnpm install` (adds `pdf-lib`), `pnpm db:migrate` (conversations), `pnpm dev`.
+- **Next step:** the owner's review.
 
 ### 2026-12-25 — Owner requests round 8 T1–T3 (ADR-130) — DONE
 

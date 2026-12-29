@@ -111,8 +111,8 @@ export function MaterialsPanel({ only }: { only: 'fabric' | 'materials' }) {
     >
       <p className="text-[11px] text-muted-foreground">
         {only === 'fabric'
-          ? 'The fabrics of the whole garment. The preview, the cutting layout and the bill of materials use them.'
-          : 'Everything besides fabric: buttons, zips, labels, thread, trims. Listed in the bill of materials.'}
+          ? 'The fabrics of the whole garment. The preview, the cutting layout and the bill of materials (BoM) use them.'
+          : 'Everything besides fabric: buttons, zips, labels, thread, trims. Listed in the bill of materials (BoM).'}
       </p>
       {missing.length ? (
         <ul

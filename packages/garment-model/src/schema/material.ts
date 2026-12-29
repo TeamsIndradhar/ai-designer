@@ -118,6 +118,34 @@ export type ProductionOrder = z.infer<typeof productionOrderSchema>;
 /** The currency used when none is set (owner request, 2026-12-22). */
 export const DEFAULT_CURRENCY = 'INR';
 
+/** The verified column's name when the designer gave it none (ADR-131). */
+export const DEFAULT_VERIFIED_NAME = 'Verified by master';
+
+/**
+ * Quantities checked by a person (ADR-131). The system works out what one garment needs from the
+ * patterns; a master who knows better enters the real amount here. The patterns and the
+ * measurements never change; the bill of materials, the order, the costing and the tech pack use the
+ * verified amount wherever there is one. Rows are keyed as the bill of materials keys them (a material
+ * id, `role:lining`, `trim:…`).
+ */
+export const verifiedBomSchema = z.object({
+  /** The column's name, chosen by the designer. */
+  columnName: z.string().trim().max(40).nullable().optional(),
+  verifiedBy: z.string().trim().max(80).nullable().optional(),
+  rows: z
+    .record(
+      z.string().max(300),
+      z.object({
+        /** Size → amount for one garment; sizes left out follow the ones entered. */
+        perSize: z.record(z.string().max(20), z.number().min(0).max(100_000)).default({}),
+        /** Quality or any remark. */
+        note: z.string().trim().max(200).nullable().optional(),
+      }),
+    )
+    .default({}),
+});
+export type VerifiedBom = z.infer<typeof verifiedBomSchema>;
+
 export const materialChoiceSchema = z.object({
   model: z.enum(LookModels).nullable().default(null),
   buttons: z.string().max(40).nullable().default(null),
@@ -139,6 +167,8 @@ export const materialChoiceSchema = z.object({
   cuttingLayout: z.boolean().nullable().optional(),
   /** The production order (ADR-126). */
   order: productionOrderSchema.nullable().optional(),
+  /** Quantities verified by a person (ADR-131). */
+  bom: verifiedBomSchema.nullable().optional(),
 });
 export type MaterialChoice = z.infer<typeof materialChoiceSchema>;
 

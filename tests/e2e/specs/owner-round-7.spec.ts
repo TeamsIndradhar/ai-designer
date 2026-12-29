@@ -133,26 +133,27 @@ test('start, editor and tech pack as asked on 2026-12-24', async ({ page }) => {
     'DXF',
     'Hide sketch',
   ]);
-  // The top bar, in the owner's order.
+  // The top bar, in the owner's order (ADR-131).
   const top = await page
     .getByRole('region', { name: 'Editor header' })
     .getByRole('button')
     .evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')));
-  expect(top.slice(-8)).toEqual([
+  expect(top.slice(-9)).toEqual([
     'Preview look',
     'Final commit',
+    'Production order',
+    'Product costing',
+    'BoM and costing',
     'Generate tech pack',
     'Print actual size',
     'Print view (A4)',
-    'Production order',
-    'Product costing',
     'History',
   ]);
   await page.screenshot({ path: 'test-results/shots/editor.png' });
 
   // One set of tabs; a piece from the list turns them to that piece.
   await expect(page.getByTestId('side-tabs').getByRole('tab')).toHaveText([
-    'Highlight patterns for editing',
+    'Highlight pattern pieces',
     'Measurement',
     /^Fit defects/,
     'Edit tool',

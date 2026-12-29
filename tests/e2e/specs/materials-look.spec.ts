@@ -239,7 +239,7 @@ test('materials and the preview look: model, fabrics per part, buttons (ADR-097)
   const doc = page.frameLocator('[data-testid="techpack-document"]');
   // Cover with the same look image; the garment size chart only; BOM with pictures.
   await expect(doc.locator('.cover2 [data-cover="look"] img')).toBeAttached();
-  await expect(doc.getByText('Body (cm)')).toBeVisible();
+  await expect(doc.locator('[data-compare]').first()).toBeVisible();
   await expect(doc.getByRole('heading', { name: /^Costing/ })).toHaveCount(0);
   await expect(doc.locator('[data-sewing]')).toHaveCount(0);
   await expect(doc.locator('[data-bom="production"]')).toContainText('90');

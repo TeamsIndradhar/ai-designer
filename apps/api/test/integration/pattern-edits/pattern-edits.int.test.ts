@@ -1,6 +1,7 @@
 import { FakeProvider } from '@ai-designer/ai';
 import type {
   AiActivity,
+  ConversationSummary,
   Design,
   JobSummary,
   PatternEdit,
@@ -309,5 +310,74 @@ describe('pattern edits (integration)', () => {
     });
     expect(await until(/Saving the proposal/)).toBe(true);
     await reader.cancel();
+  });
+
+  it('keeps conversations with the AI apart, in order, for the design’s people only (ADR-131)', async () => {
+    const org = `/v1/orgs/${t.orgId}`;
+    const designer = t.members.designer!.client;
+    const viewer = t.members.viewer!.client;
+    const prisma = app.get(PrismaService);
+    const project = await json<Project>(await designer.post(`${org}/projects`, { name: 'Talk' }));
+    const { design } = await json<{ design: Design }>(
+      await designer.post(`${org}/projects/${project.id}/block-designs`, {
+        name: 'Skirt',
+        patternSpec: { family: 'skirt', audience: 'women', size: 'M' },
+      }),
+    );
+    const base = `${org}/designs/${design.id}/pattern-edits`;
+    const say = (conversationId: string, note: string) =>
+      designer.post(base, { conversationId, note, provider: 'fake' });
+    const [one, two] = [newId(), newId()];
+
+    expect((await say(one, '')).status).toBe(400);
+    expect((await viewer.post(base, { conversationId: one, note: 'Hi' })).status).toBe(403);
+    const first = await json<PatternEdit>(await say(one, 'How long is it?'));
+    expect(first).toMatchObject({ conversationId: one, answer: null, proposal: null });
+    // One answer at a time in a conversation; another conversation is free.
+    expect((await say(one, 'And the hem?')).status).toBe(409);
+    expect((await say(two, 'Something else')).status).toBe(201);
+
+    const assetId = newId();
+    await prisma.patternEdit.update({
+      where: { id: first.id },
+      data: {
+        status: 'succeeded',
+        answer: {
+          text: '60 cm.',
+          pieceIds: [],
+          pictures: [{ assetId, title: 'It' }],
+          pictureError: null,
+        },
+      },
+    });
+    const answered = await json<PatternEdit>(await viewer.get(`${org}/pattern-edits/${first.id}`));
+    expect(answered.answer).toMatchObject({ text: '60 cm.', pictures: [{ assetId }] });
+    // Words only: there is nothing to apply.
+    expect(
+      (await designer.post(`${org}/pattern-edits/${first.id}/decision`, { decision: 'applied' }))
+        .status,
+    ).toBe(409);
+    expect((await say(one, 'And the hem?')).status).toBe(201);
+
+    const messages = await json<{ items: PatternEdit[] }>(
+      await viewer.get(`${base}?conversationId=${one}`),
+    );
+    expect(messages.items.map((m) => m.note)).toEqual(['And the hem?', 'How long is it?']);
+    // The marks' list does not mix with conversations.
+    expect((await json<{ items: PatternEdit[] }>(await viewer.get(base))).items).toEqual([]);
+    const list = await json<{ items: ConversationSummary[] }>(
+      await viewer.get(`${base}/conversations`),
+    );
+    expect(list.items).toMatchObject([
+      { id: one, title: 'How long is it?', messages: 2, pictures: [{ assetId }] },
+      { id: two, title: 'Something else', messages: 1, pictures: [] },
+    ]);
+    expect(
+      (
+        await other.owner.client.get(
+          `/v1/orgs/${t.orgId}/designs/${design.id}/pattern-edits/conversations`,
+        )
+      ).status,
+    ).toBe(404);
   });
 });

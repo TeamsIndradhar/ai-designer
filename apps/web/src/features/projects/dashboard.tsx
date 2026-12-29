@@ -249,9 +249,14 @@ export function ProjectsDashboard() {
             </TableHeader>
             <TableBody>
               {items.map((p) => (
-                <TableRow key={p.id} data-testid="project-row">
+                // The link covers its row (ADR-131): a click anywhere opens the project, and
+                // middle-click, Ctrl-click and the keyboard work as on any link.
+                <TableRow key={p.id} className="relative cursor-pointer" data-testid="project-row">
                   <TableCell className="font-medium">
-                    <Link href={`/projects/${p.id}`} className="hover:underline">
+                    <Link
+                      href={`/projects/${p.id}`}
+                      className="after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:rounded focus-visible:after:ring-2 focus-visible:after:ring-ring"
+                    >
                       {p.name}
                     </Link>
                   </TableCell>

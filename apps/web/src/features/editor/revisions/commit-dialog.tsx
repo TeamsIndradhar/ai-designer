@@ -1,8 +1,18 @@
 'use client';
 
+import { isEditable, type Project } from '@ai-designer/contracts';
+import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { GitCommitHorizontalIcon } from 'lucide-react';
+import {
+  CalculatorIcon,
+  CheckCircle2Icon,
+  ClipboardListIcon,
+  FileTextIcon,
+  GitCommitHorizontalIcon,
+  ReceiptTextIcon,
+} from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 
 import { FormField } from '@/components/forms/form-field';
@@ -16,6 +26,14 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { useOrganization } from '@/features/organizations/organization-provider';
+import { projectsApi } from '@/features/projects/api';
+import {
+  type ProjectDetails,
+  ProjectDetailsFields,
+  projectDetailsSchema,
+  projectDetailsUpdate,
+  toProjectDetails,
+} from '@/features/projects/metadata-form';
 import { toApiError } from '@/lib/api/errors';
 import { queryKeys } from '@/lib/query/keys';
 
@@ -27,14 +45,26 @@ import { useValidation } from '../validation/validation-context';
 import { shortLabel } from './history-panel';
 import { useRevisionsApi } from './use-revisions';
 
+/** Where the work goes after the final commit (ADR-131). */
+export type AfterCommit = 'order' | 'costing' | 'bom' | 'cost';
+const NEXT = [
+  { id: 'order', label: 'Production order', icon: ClipboardListIcon },
+  { id: 'costing', label: 'Product costing', icon: CalculatorIcon },
+  { id: 'bom', label: 'BoM and costing', icon: ReceiptTextIcon },
+  { id: 'cost', label: 'Generate tech pack', icon: FileTextIcon },
+] as const satisfies readonly { id: AfterCommit; label: string; icon: typeof FileTextIcon }[];
+
 /** Opens the commit dialog; shown in the header and the history panel. */
 export function CommitButton({
   size = 'sm',
   inBar = true,
+  onNext,
 }: {
   size?: 'sm' | 'default';
   /** In the top bar the words give way on narrow screens. */
   inBar?: boolean;
+  /** Offers the next steps once committed, and opens the one picked. */
+  onNext?: (step: AfterCommit) => void;
 }) {
   const canCommit = useEditor((s) => s.meta.capabilities.canCommit);
   const uncommitted = useEditor((s) => s.server.hasUncommittedChanges);
@@ -55,7 +85,9 @@ export function CommitButton({
         <GitCommitHorizontalIcon aria-hidden />{' '}
         {inBar ? <TopLabel main>Final commit</TopLabel> : 'Final commit'}
       </Button>
-      {open ? <CommitDialog onClose={() => setOpen(false)} /> : null}
+      {open ? (
+        <CommitDialog onClose={() => setOpen(false)} {...(onNext ? { onNext } : {})} />
+      ) : null}
     </>
   );
 }
@@ -63,10 +95,30 @@ export function CommitButton({
 /**
  * CommitRevision (FR-PRJ-021…026): saves pending changes, shows what changed since the latest
  * revision (generated from the structural diff) and the validation snapshot, then creates the next
- * immutable revision. One idempotency key per dialog, so a retried click commits once.
+ * immutable revision. One idempotency key per dialog, so a retried click commits once. The project's
+ * own details (name, style number, season…) can be completed in the same step (ADR-131).
  */
-function CommitDialog({ onClose }: { onClose: () => void }) {
-  const { active } = useOrganization();
+function CommitDialog({
+  onClose,
+  onNext,
+}: {
+  onClose: () => void;
+  onNext?: (step: AfterCommit) => void;
+}) {
+  const { active, can } = useOrganization();
+  const projectId = useEditor((s) => s.meta.project.id);
+  const project = useQuery({
+    queryKey: queryKeys.org(active.id).project(projectId),
+    queryFn: ({ signal }) => projectsApi.get(active.id, projectId, signal),
+  });
+  const details = useForm<ProjectDetails>({
+    resolver: zodResolver(projectDetailsSchema),
+    ...(project.data ? { values: toProjectDetails(project.data) } : {}),
+    resetOptions: { keepDirtyValues: true },
+  });
+  const mayEditProject = !!project.data && can('project.edit') && isEditable(project.data.status);
+  const detailsChanged = details.formState.isDirty;
+  const [committed, setCommitted] = useState<string | null>(null);
   const store = useEditorStore();
   const queryClient = useQueryClient();
   const api = useRevisionsApi();
@@ -92,16 +144,35 @@ function CommitDialog({ onClose }: { onClose: () => void }) {
     staleTime: 0,
   });
 
+  /** Saves the project's details when they were changed; the commit only follows when this worked. */
+  const saveDetails = async () => {
+    if (!mayEditProject || !detailsChanged) return;
+    const saved: Project = await projectsApi.update(
+      active.id,
+      projectId,
+      projectDetailsUpdate(details.getValues(), project.data!.version),
+    );
+    queryClient.setQueryData(queryKeys.org(active.id).project(projectId), saved);
+    details.reset(toProjectDetails(saved));
+    setDetailsSaved(true);
+    await queryClient.invalidateQueries({
+      queryKey: [...queryKeys.org(active.id).all, 'projects'],
+    });
+  };
+  const [detailsSaved, setDetailsSaved] = useState(false);
+
   const commit = useMutation({
-    mutationFn: (allowNoChanges: boolean) =>
-      api.commit(
+    mutationFn: async (allowNoChanges: boolean) => {
+      await saveDetails();
+      return api.commit(
         {
           expectedVersion: store.getState().server.version,
           ...(description.trim() ? { summary: description.trim() } : {}),
           allowNoChanges,
         },
         key,
-      ),
+      );
+    },
     onSuccess: async (res) => {
       toast.success(`Committed ${shortLabel(res.revision.displayId)}`, {
         description: 'The working copy now matches this revision.',
@@ -110,12 +181,18 @@ function CommitDialog({ onClose }: { onClose: () => void }) {
       await queryClient.invalidateQueries({
         queryKey: queryKeys.org(active.id).revisions(designId),
       });
-      onClose();
+      if (onNext) setCommitted(shortLabel(res.revision.displayId));
+      else onClose();
     },
     onError: (e) => {
       const err = toApiError(e);
-      if (err.code === 'NO_CHANGES')
+      // Someone else saved the project meanwhile: the latest version is loaded, the typed values stay.
+      if (err.code === 'CONCURRENT_MODIFICATION') void project.refetch();
+      if (err.code === 'NO_CHANGES') {
         setNoChanges({ metadataOnly: err.details?.metadataOnly === true });
+        // The project may have a new name even though there was nothing to commit.
+        void store.getState().reloadFromServer();
+      }
     },
   });
 
@@ -126,14 +203,54 @@ function CommitDialog({ onClose }: { onClose: () => void }) {
   const counts = validation.run?.counts ?? null;
   const error = commit.error ? toApiError(commit.error) : null;
 
+  if (committed && onNext)
+    return (
+      <Dialog open onOpenChange={(o) => !o && onClose()}>
+        <DialogContent className="sm:max-w-md" data-testid="commit-next">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <CheckCircle2Icon className="size-5 text-status-confirmed" aria-hidden />
+              {committed} committed
+            </DialogTitle>
+            <DialogDescription>The design is recorded. What next?</DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-2">
+            {NEXT.map((n) => (
+              <Button
+                key={n.id}
+                variant="outline"
+                className="justify-start"
+                onClick={() => {
+                  onClose();
+                  onNext(n.id);
+                }}
+                data-testid={`commit-then-${n.id}`}
+              >
+                <n.icon aria-hidden /> {n.label}
+              </Button>
+            ))}
+          </div>
+          <DialogFooter>
+            <Button variant="ghost" onClick={onClose}>
+              Back to the design
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    );
+
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-xl">
         <form
+          noValidate
           className="flex flex-col gap-4"
           onSubmit={(e) => {
             e.preventDefault();
-            commit.mutate(false);
+            void details.handleSubmit(
+              () => commit.mutate(false),
+              () => (mayEditProject ? undefined : commit.mutate(false)),
+            )();
           }}
         >
           <DialogHeader>
@@ -184,6 +301,27 @@ function CommitDialog({ onClose }: { onClose: () => void }) {
               className="w-full rounded-md border bg-transparent px-2 py-1.5 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ring"
             />
           </FormField>
+          <section
+            aria-label="Project details"
+            className="flex flex-col gap-3 border-t pt-3"
+            data-testid="commit-project"
+          >
+            <div>
+              <h3 className="text-[13px] font-semibold">Project details</h3>
+              <p className="text-[12px] text-muted-foreground">
+                {project.isError
+                  ? 'The project’s details could not be loaded; you can still commit.'
+                  : project.data && !mayEditProject
+                    ? 'You can view these details but not change them.'
+                    : 'Complete what the tech pack, the factory and your team need to know. Saved together with the revision.'}
+              </p>
+            </div>
+            {project.data ? (
+              <ProjectDetailsFields form={details} disabled={!mayEditProject} />
+            ) : project.isPending ? (
+              <p className="animate-pulse text-[12px] text-muted-foreground">Loading…</p>
+            ) : null}
+          </section>
           <p className="text-[12px] text-muted-foreground" data-testid="commit-validation">
             Design structure validation
             {counts
@@ -193,6 +331,7 @@ function CommitDialog({ onClose }: { onClose: () => void }) {
           </p>
           {noChanges ? (
             <div role="alert" className="rounded-md border p-2 text-[12px]">
+              {detailsSaved ? 'The project details are saved. ' : ''}
               Nothing about the garment changed since the latest revision.
               {noChanges.metadataOnly ? (
                 <Button
@@ -209,6 +348,7 @@ function CommitDialog({ onClose }: { onClose: () => void }) {
             </div>
           ) : error ? (
             <p role="alert" className="text-[12px] text-destructive">
+              {detailsSaved ? 'The project details are saved, but the commit failed: ' : ''}
               {error.message}
             </p>
           ) : null}
@@ -217,7 +357,11 @@ function CommitDialog({ onClose }: { onClose: () => void }) {
               Cancel
             </Button>
             <Button type="submit" disabled={!ready || unsaved || commit.isPending}>
-              {commit.isPending ? 'Committing…' : 'Commit revision'}
+              {commit.isPending
+                ? 'Committing…'
+                : mayEditProject && detailsChanged
+                  ? 'Save details and commit'
+                  : 'Commit revision'}
             </Button>
           </DialogFooter>
         </form>

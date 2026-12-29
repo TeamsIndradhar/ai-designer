@@ -1,10 +1,33 @@
 import type { AiImageInput } from '@ai-designer/ai';
-import { markedPieceSvg, patternDescription, proposePatternEdit } from '@ai-designer/design-ai';
-import { type Markup, markupSchema, readAnyVersion } from '@ai-designer/garment-model';
+import {
+  type ConversationReply,
+  type ConversationTurn,
+  conversationPicturePrompt,
+  converse,
+  markedPieceSvg,
+  patternDescription,
+  patternEditProposalSchema,
+  patternFlatViews,
+  proposePatternEdit,
+} from '@ai-designer/design-ai';
+import {
+  type GarmentDesignState,
+  type Markup,
+  markupSchema,
+  readAnyVersion,
+} from '@ai-designer/garment-model';
 import sharp from 'sharp';
 import { z } from 'zod';
 
-import { type AiStudioDeps, aiRun, errorOf, STOPPED, studioProvider } from './ai-studio.js';
+import {
+  type AiStudioDeps,
+  aiRun,
+  errorOf,
+  loadImage,
+  STOPPED,
+  storeImage,
+  studioProvider,
+} from './ai-studio.js';
 import type { JobHandler, JobHandlerContext } from './durable-job-processor.js';
 
 const payloadSchema = z.object({ editId: z.uuid() });
@@ -82,6 +105,10 @@ export function patternEditHandler(deps: AiStudioDeps): JobHandler {
         ...aiRun(deps, ctx, row.organizationId, { type: 'pattern_edit', id: row.id }),
         stage,
       });
+      if (row.conversationId) {
+        await answerMessage(deps, ctx, row, { state, images, provider, step });
+        return { answered: true };
+      }
       await step(3, 'Asking the AI to change the pattern');
       const proposal = await proposePatternEdit(
         {
@@ -123,4 +150,162 @@ export function patternEditHandler(deps: AiStudioDeps): JobHandler {
       return { failed: errorOf(err).kind ?? 'error' };
     }
   };
+}
+
+interface StoredAnswer {
+  text: string;
+  pieceIds: string[];
+  pictures: { assetId: string; title: string }[];
+  pictureError: string | null;
+}
+
+/** Earlier messages the AI is reminded of. */
+const MAX_TURNS = 20;
+
+/**
+ * One message of a conversation (ADR-131): the AI reads what was said before, answers in words and,
+ * when asked, proposes a pattern change or has one picture drawn. The words are kept even when the
+ * picture fails.
+ */
+async function answerMessage(
+  deps: AiStudioDeps,
+  ctx: JobHandlerContext,
+  row: {
+    id: string;
+    organizationId: string;
+    designId: string;
+    displayId: string;
+    conversationId: string | null;
+    note: string;
+    pieceIds: string[];
+    createdBy: string | null;
+    createdAt: Date;
+  },
+  run: {
+    state: GarmentDesignState;
+    images: AiImageInput[];
+    provider: Awaited<ReturnType<typeof studioProvider>>;
+    step: (n: number, text: string) => Promise<void>;
+  },
+): Promise<void> {
+  const { state, provider, step } = run;
+  const prisma = deps.assets.prisma;
+  const before = await prisma.patternEdit.findMany({
+    where: {
+      organizationId: row.organizationId,
+      designId: row.designId,
+      conversationId: row.conversationId,
+      status: 'succeeded',
+      createdAt: { lt: row.createdAt },
+    },
+    orderBy: { createdAt: 'desc' },
+    take: MAX_TURNS,
+  });
+  before.reverse();
+  const earlier = before.map((r): ConversationTurn => {
+    const answer = r.answer as unknown as StoredAnswer | null;
+    const proposal = r.proposal ? patternEditProposalSchema.safeParse(r.proposal) : null;
+    return {
+      note: r.note,
+      text: answer?.text ?? '',
+      proposal: proposal?.success ? proposal.data : null,
+      decision: (r.decision as ConversationTurn['decision']) ?? null,
+      pictures: answer?.pictures.map((p) => p.title) ?? [],
+    };
+  });
+  const lastPictureId = before
+    .flatMap((r) => (r.answer as unknown as StoredAnswer | null)?.pictures ?? [])
+    .at(-1)?.assetId;
+  const last = lastPictureId
+    ? await loadImage(deps, row.organizationId, lastPictureId).catch(() => null)
+    : null;
+  const lastImage = last ? { ...last.image, label: 'last picture' } : null;
+
+  await step(3, 'Writing the answer');
+  const reply = await converse(
+    {
+      state,
+      message: row.note,
+      pieceIds: row.pieceIds,
+      earlier,
+      canDraw: provider.capabilities.imageGeneration,
+    },
+    [...run.images, ...(lastImage ? [lastImage] : [])],
+    { provider },
+  );
+  const answer: StoredAnswer = {
+    text: reply.text,
+    pieceIds: reply.pieceIds,
+    pictures: [],
+    pictureError: null,
+  };
+  if (reply.picture) {
+    await step(4, 'Drawing the picture');
+    try {
+      const assetId = await drawPicture(deps, ctx, row, state, provider, reply.picture, lastImage);
+      answer.pictures.push({ assetId, title: reply.picture.title || 'Picture' });
+    } catch (err) {
+      if (ctx.signal.aborted) throw err;
+      ctx.logger.warn({ err, editId: row.id }, 'conversation picture failed');
+      answer.pictureError = errorOf(err).message;
+    }
+  }
+  await prisma.patternEdit.update({
+    where: { id: row.id },
+    data: {
+      status: 'succeeded',
+      stage: null,
+      answer: JSON.parse(JSON.stringify(answer)) as object,
+      ...(reply.proposal ? { proposal: JSON.parse(JSON.stringify(reply.proposal)) as object } : {}),
+      completedAt: new Date(),
+    },
+  });
+}
+
+async function drawPicture(
+  deps: AiStudioDeps,
+  ctx: JobHandlerContext,
+  row: {
+    id: string;
+    organizationId: string;
+    designId: string;
+    displayId: string;
+    createdBy: string | null;
+  },
+  state: GarmentDesignState,
+  provider: Awaited<ReturnType<typeof studioProvider>>,
+  picture: NonNullable<ConversationReply['picture']>,
+  last: AiImageInput | null,
+): Promise<string> {
+  const flatSvg = patternFlatViews(state)[0]?.svg;
+  const flatPng = flatSvg
+    ? await sharp(Buffer.from(flatSvg))
+        .resize({ width: 1024 })
+        .flatten({ background: '#ffffff' })
+        .png()
+        .toBuffer()
+        .catch(() => null)
+    : null;
+  const flat: AiImageInput | null = flatPng
+    ? { mediaType: 'image/png', data: new Uint8Array(flatPng), label: 'garment flat' }
+    : null;
+  const out = await provider.generateImage({
+    task: 'image_prompt_design',
+    prompt: conversationPicturePrompt(state, picture, { flat: !!flat, last: !!last }),
+    referenceImages: [flat, last].filter((x): x is AiImageInput => !!x),
+    aspect: 'portrait',
+  });
+  const design = await deps.assets.prisma.design.findFirst({
+    where: { id: row.designId },
+    select: { projectId: true },
+  });
+  return storeImage(deps, {
+    organizationId: row.organizationId,
+    projectId: design?.projectId ?? null,
+    buffer: await sharp(Buffer.from(out.image.data)).png().toBuffer(),
+    fileName: `${row.displayId}-conversation.png`,
+    assetType: 'generated_image',
+    provenance: { sourceType: 'ai_job', sourceEntityId: row.id, jobId: ctx.job.id },
+    createdBy: row.createdBy,
+  });
 }

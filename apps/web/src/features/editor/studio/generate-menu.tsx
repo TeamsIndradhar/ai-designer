@@ -2,13 +2,6 @@
 
 import { neededMaterials } from '@ai-designer/design-ai';
 import {
-  type GarmentDesignState,
-  type Material,
-  type MaterialChoice,
-  patternSpecSchema,
-} from '@ai-designer/garment-model';
-import { sizesFor } from '@ai-designer/pattern-model';
-import {
   CalculatorIcon,
   CheckCircle2Icon,
   CheckIcon,
@@ -16,6 +9,7 @@ import {
   ClipboardListIcon,
   FileTextIcon,
   PencilIcon,
+  ReceiptTextIcon,
   RulerIcon,
   ScissorsIcon,
   SparklesIcon,
@@ -46,13 +40,14 @@ import { cn } from '@/lib/utils';
 
 import { TopLabel } from '../components/top-label';
 import { CoverPicture, TechPackSettings } from '../patterns/configuration-panel';
-import { patchMaterial, useSetMaterials } from '../patterns/pattern-ui';
-import { useEditor, useEditorStore } from '../store-context';
+import { useEditor } from '../store-context';
 
-import { CostPreview, MaterialLines, useCostLayouts } from './cost-lines';
-import { orderTotal, type OrderValue, ProductionOrderFields } from './production-order';
+import { BomCostingDialog } from './bom-costing';
+import { CostPreview, MaterialLines } from './cost-lines';
+import { NO_CHOICE, useOrderDraft } from './order-draft';
+import { ProductionOrderFields } from './production-order';
 import { useGarmentDetails, useQuickTechPack, useTextModels } from './quick-generate';
-import { SizesPicker, sizesInUse } from './sizes-picker';
+import { SizesPicker } from './sizes-picker';
 
 /**
  * Generate tech pack, Production order and Product costing (ADR-126, ADR-129). The tech pack comes
@@ -60,16 +55,8 @@ import { SizesPicker, sizesInUse } from './sizes-picker';
  * in. The sizes chosen for the tech pack are the ones the order and the costing count. Garment
  * details and sewing instructions are printed on their own, never inside the tech pack (ADR-130).
  */
-const NO_CHOICE: MaterialChoice = {
-  model: null,
-  buttons: null,
-  zip: null,
-  zipLengthCm: null,
-  notes: null,
-  production: {},
-};
 
-type Variant = 'cost' | 'nocost' | 'body';
+export type Variant = 'cost' | 'nocost' | 'body';
 
 const VARIANTS: readonly {
   id: Variant;
@@ -97,20 +84,37 @@ const VARIANTS: readonly {
   },
 ];
 
+const TEST_IDS = {
+  order: 'production-order-button',
+  costing: 'product-costing-button',
+  bom: 'bom-costing-button',
+} as const;
+
+export type OrderWindow = Variant | 'order' | 'costing' | 'bom' | 'details';
+
 /**
- * The Generate tech pack, Production order and Product costing buttons of the top bar, each placed
- * on its own (owner's order, ADR-129), and the windows they open.
+ * The Production order, Product costing, BoM and costing, and Generate tech pack buttons of the top
+ * bar, each placed on its own (owner's order, ADR-131), and the windows they open.
  */
 export function useTechPackDialogs(): Record<
-  'generate' | 'order' | 'costing' | 'dialogs',
+  'generate' | 'order' | 'costing' | 'bom' | 'dialogs',
   ReactNode
-> {
+> & {
+  /** Opens one of the windows; null when the person may not use them. */
+  show: ((w: OrderWindow) => void) | null;
+} {
   const { can } = useOrganization();
   const canEdit = useEditor((s) => s.meta.capabilities.canEdit);
-  const [open, setOpen] = useState<Variant | 'order' | 'costing' | 'details' | null>(null);
+  const [open, setOpen] = useState<OrderWindow | null>(null);
   const close = () => setOpen(null);
-  if (!can('design.generate')) return { generate: null, order: null, costing: null, dialogs: null };
-  const button = (id: 'order' | 'costing', label: string, title: string, Icon: typeof RulerIcon) =>
+  if (!can('design.generate'))
+    return { generate: null, order: null, costing: null, bom: null, dialogs: null, show: null };
+  const button = (
+    id: keyof typeof TEST_IDS,
+    label: string,
+    title: string,
+    Icon: typeof RulerIcon,
+  ) =>
     canEdit ? (
       <Button
         size="sm"
@@ -119,7 +123,7 @@ export function useTechPackDialogs(): Record<
         onClick={() => setOpen(id)}
         aria-label={label}
         title={title}
-        data-testid={id === 'order' ? 'production-order-button' : 'product-costing-button'}
+        data-testid={TEST_IDS[id]}
       >
         <Icon aria-hidden /> <TopLabel main>{label}</TopLabel>
       </Button>
@@ -164,11 +168,20 @@ export function useTechPackDialogs(): Record<
       'Product costing: prices, making costs and margin',
       CalculatorIcon,
     ),
+    bom: button(
+      'bom',
+      'BoM and costing',
+      'Bill of materials (BoM) and costing: check the quantities the system worked out',
+      ReceiptTextIcon,
+    ),
+    show: canEdit ? setOpen : null,
     dialogs:
       open === 'order' ? (
         <ProductionOrderDialog onClose={close} onNext={setOpen} />
       ) : open === 'costing' ? (
         <ProductCostingDialog onClose={close} />
+      ) : open === 'bom' ? (
+        <BomCostingDialog onClose={close} onNext={setOpen} />
       ) : open === 'details' ? (
         <GarmentDetailsDialog onClose={close} />
       ) : open ? (
@@ -188,82 +201,13 @@ export function GenerateMenu() {
   );
 }
 
-/** The design's spec and the sizes of its standard. */
-function useSizes() {
-  const raw = useEditor((s) => s.display.patternSpec);
-  return useMemo(() => {
-    const spec = raw ? patternSpecSchema.parse(raw) : null;
-    return {
-      spec,
-      sizes: spec
-        ? [
-            ...sizesFor(
-              spec.audience,
-              spec.sizeSystem,
-              spec.sizeSystem === 'custom' ? (spec.customChart ?? null) : null,
-            ),
-          ]
-        : [],
-    };
-  }, [raw]);
-}
-
-type Draft = OrderValue & Pick<MaterialChoice, 'techpackSizes'>;
-
-/** The order, its sizes and the materials as they are typed; saved together, as one undo step. */
-function useOrderDraft() {
-  const store = useEditorStore();
-  const display = useEditor((s) => s.display);
-  const setMaterials = useSetMaterials();
-  const { spec, sizes } = useSizes();
-  const [value, setValue] = useState<Draft>(() => {
-    const cfg = store.getState().display.materialChoice;
-    return {
-      production: cfg?.production ?? {},
-      order: cfg?.order ?? {},
-      techpackSizes: cfg?.techpackSizes ?? null,
-    };
-  });
-  // Quantities and prices typed here are saved with the order (ADR-128).
-  const [materials, setList] = useState<Material[]>(() => store.getState().display.materials ?? []);
-  const draft = useMemo<GarmentDesignState>(
-    () => ({
-      ...display,
-      materials,
-      materialChoice: { ...NO_CHOICE, ...display.materialChoice, ...value },
-    }),
-    [display, materials, value],
-  );
-  const layouts = useCostLayouts(draft);
-  const used = spec ? sizesInUse({ ...NO_CHOICE, ...value }, sizes, spec.size) : [];
-  return {
-    spec,
-    sizes,
-    /** The sizes that count. */
-    used,
-    value,
-    setValue,
-    draft,
-    layouts,
-    total: orderTotal(value.production, used),
-    changeMaterial: (id: string, patch: Partial<Material>) =>
-      setList((all) => all.map((m) => (m.id === id ? patchMaterial(m, patch) : m))),
-    save: (label: string) =>
-      setMaterials(materials, label, {
-        ...NO_CHOICE,
-        ...store.getState().display.materialChoice,
-        ...value,
-      }),
-  };
-}
-
 /** Fill in the order and save it, then go on to the costing or the tech pack. */
 function ProductionOrderDialog({
   onClose,
   onNext,
 }: {
   onClose: () => void;
-  onNext: (v: Variant | 'costing') => void;
+  onNext: (v: OrderWindow) => void;
 }) {
   const d = useOrderDraft();
   const [saved, setSaved] = useState(false);
@@ -292,6 +236,14 @@ function ProductionOrderDialog({
               data-testid="order-then-costing"
             >
               <CalculatorIcon aria-hidden /> Product costing
+            </Button>
+            <Button
+              variant="outline"
+              className="justify-start"
+              onClick={() => onNext('bom')}
+              data-testid="order-then-bom"
+            >
+              <ReceiptTextIcon aria-hidden /> BoM and costing
             </Button>
             {VARIANTS.map((v) => (
               <Button
@@ -434,7 +386,8 @@ function TechPackDialog({ variant, onClose }: { variant: Variant; onClose: () =>
             {VARIANTS.find((v) => v.id === variant)!.label.replace('Generate t', 'T')}
           </DialogTitle>
           <DialogDescription>
-            Filled in from the design: Global configuration, Production order and Product costing.
+            Filled in from the design: Global configuration, Production order, Product costing, and
+            BoM and costing.
           </DialogDescription>
         </DialogHeader>
         <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pr-1 text-[12px]">

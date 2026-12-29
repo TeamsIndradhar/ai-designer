@@ -177,7 +177,12 @@ export interface TechPackDocument {
     note?: string;
     facts: { label: string; value: string }[];
   };
-  materialsBom?: { sizes: string[]; rows: MaterialBomRow[] };
+  materialsBom?: {
+    sizes: string[];
+    rows: MaterialBomRow[];
+    /** The name of the verified column and who verified it (ADR-131). */
+    verified?: { name: string; by: string | null };
+  };
   /** What to buy for the production order (ADR-126); its presence splits the bill of materials and costing. */
   productionBom?: ProductionBom;
   /** Also print the body measurements of every size (ADR-126). */

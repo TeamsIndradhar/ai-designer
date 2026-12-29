@@ -165,7 +165,7 @@ export const BASELINE_ROLES: Record<BaselineRoleKey, BaselineRoleDef> = {
   production_user: role(
     6,
     'Production / technical',
-    'Technical specifications, measurements, BOM, validation and production documents.',
+    'Technical specifications, measurements, bill of materials (BoM), validation and production documents.',
     [
       ...DESIGN_READ,
       'asset.upload',

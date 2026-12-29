@@ -33,7 +33,17 @@ export interface BomBySizeRow {
   perSize: string[];
   status: 'specified' | 'estimate' | 'missing';
   notes: string;
+  /** A bought trim of the pattern: the key its verified amount is kept under (ADR-131). */
+  key?: string;
 }
+
+/** What makes two trims the same row, and the key of a verified amount. */
+export const trimKey = (u: {
+  kind: string;
+  color: string;
+  widthMm: number;
+  name: string;
+}): string => `trim:${u.kind}|${u.color}|${Math.round(u.widthMm)}|${u.name}`;
 
 export interface BomBySize {
   sizes: string[];
@@ -175,6 +185,7 @@ export function bomBySize(
     }
     const who = [u.supplier, u.article].filter(Boolean).join(', ');
     rows.push({
+      key: trimKey(u),
       item,
       type: 'trim',
       placement: u.placements.join('; '),

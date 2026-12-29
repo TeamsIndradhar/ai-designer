@@ -90,9 +90,12 @@ export function DesignsTab({ projectId, editable }: { projectId: string; editabl
             </TableHeader>
             <TableBody>
               {designs.data.items.map((d) => (
-                <TableRow key={d.id} data-testid="design-row">
+                <TableRow key={d.id} className="relative cursor-pointer" data-testid="design-row">
                   <TableCell>
-                    <Link href={`/designs/${d.id}`} className="font-medium hover:underline">
+                    <Link
+                      href={`/designs/${d.id}`}
+                      className="font-medium after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:rounded focus-visible:after:ring-2 focus-visible:after:ring-ring"
+                    >
                       {d.name}
                     </Link>
                     <div className="text-[11px] text-muted-foreground">{d.displayId}</div>
@@ -109,7 +112,7 @@ export function DesignsTab({ projectId, editable }: { projectId: string; editabl
                   <TableCell>{d.status === 'DRAFT' ? 'Draft' : d.status}</TableCell>
                   <TableCell>{when(d.updatedAt)}</TableCell>
                   <TableCell className="text-right">
-                    <Button asChild size="sm" variant="ghost">
+                    <Button asChild size="sm" variant="ghost" className="relative z-10">
                       <Link
                         href={`/projects/${d.projectId}/designs/${d.id}`}
                         aria-label={`Open ${d.name} in the editor`}

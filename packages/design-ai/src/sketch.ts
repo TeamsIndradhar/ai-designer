@@ -1237,7 +1237,9 @@ export function specFromSketch(
     notes.push('Only a dupatta was read: a kurta is drafted to go with it — check the garment');
   }
   if (textiles.includes('dupatta'))
-    notes.push('Dupatta: listed in the bill of materials (bought or woven to size, no pattern)');
+    notes.push(
+      'Dupatta: listed in the bill of materials (BoM), bought or woven to size, no pattern',
+    );
   list.splice(4);
   list.forEach(({ g, i, style: extra }, j) => {
     const family = familyOf(g.type);

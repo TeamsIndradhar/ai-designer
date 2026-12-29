@@ -7,11 +7,12 @@ import {
   AlertTriangleIcon,
   ArrowLeftIcon,
   DownloadIcon,
+  ListChecksIcon,
   Loader2Icon,
   PrinterIcon,
 } from 'lucide-react';
 import Link from 'next/link';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 
 import { PageHeader } from '@/components/shell/page-header';
 import { ErrorState, LoadingState } from '@/components/states/states';
@@ -23,6 +24,7 @@ import { AiRunCalls, AiRunProgress } from '@/features/studio/ai-run';
 import { queryKeys } from '@/lib/query/keys';
 
 import { studioApi } from './api';
+import { PrintPartsDialog } from './print-parts-dialog';
 
 /**
  * A generated tech pack (Component 3, ADR-056): progress while the worker builds it, then the
@@ -47,13 +49,17 @@ export function TechPackPage({ techPackId }: { techPackId: string }) {
     enabled: !!designId,
   });
   // Same-origin, authorized stream → a real file download with a proper name in every browser.
+  const fetchPdf = async (assetId: string) => {
+    const res = await fetch(assetContentUrl(active.id, assetId, 'original'), {
+      credentials: 'include',
+    });
+    if (!res.ok) throw new Error(`The PDF could not be downloaded (${res.status})`);
+    return res.blob();
+  };
+  const [choosing, setChoosing] = useState(false);
   const download = useMutation({
     mutationFn: async (assetId: string) => {
-      const res = await fetch(assetContentUrl(active.id, assetId, 'original'), {
-        credentials: 'include',
-      });
-      if (!res.ok) throw new Error(`The PDF could not be downloaded (${res.status})`);
-      const blob = await res.blob();
+      const blob = await fetchPdf(assetId);
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -69,7 +75,7 @@ export function TechPackPage({ techPackId }: { techPackId: string }) {
     onSuccess: () => void techPack.refetch(),
   });
   /** Browser fallback: the complete document in a print window (Save as PDF). */
-  const printInBrowser = () => {
+  const printInBrowser = (html: string | null) => {
     if (!html) return;
     const w = window.open('', '_blank');
     if (!w) return;
@@ -119,10 +125,20 @@ export function TechPackPage({ techPackId }: { techPackId: string }) {
               <Button
                 size="sm"
                 variant="outline"
-                onClick={printInBrowser}
+                onClick={() => printInBrowser(html)}
                 data-testid="print-browser"
               >
                 <PrinterIcon /> Print / Save as PDF
+              </Button>
+            ) : null}
+            {tp.status === 'succeeded' && html ? (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setChoosing(true)}
+                data-testid="choose-pages"
+              >
+                <ListChecksIcon /> Choose what to print
               </Button>
             ) : null}
             {tp.pdfStatus === 'ready' && tp.pdfAssetId ? (
@@ -138,6 +154,19 @@ export function TechPackPage({ techPackId }: { techPackId: string }) {
           </>
         }
       />
+      {choosing && html ? (
+        <PrintPartsDialog
+          html={html}
+          pdf={
+            tp.pdfStatus === 'ready' && tp.pdfAssetId
+              ? async () => (await fetchPdf(tp.pdfAssetId!)).arrayBuffer()
+              : null
+          }
+          fileName={`${tp.displayId}-${tp.revisionLabel}`}
+          onPrint={printInBrowser}
+          onClose={() => setChoosing(false)}
+        />
+      ) : null}
       {tp.status === 'queued' || tp.status === 'running' ? (
         <div className="mx-auto flex max-w-xl flex-col items-center gap-3 p-10 text-center">
           <Loader2Icon className="size-8 animate-spin text-primary" aria-hidden />

@@ -170,7 +170,7 @@ describe('trims in the tech pack and looks (ADR-083)', () => {
       '1 × XL',
     ]);
     const html = techPackHtml(doc, () => null);
-    expect(html).toContain('Bill of materials — per size');
+    expect(html).toContain('Bill of materials (BoM) — per size');
     expect(html).toContain('<h3>Trims</h3>');
   });
 });

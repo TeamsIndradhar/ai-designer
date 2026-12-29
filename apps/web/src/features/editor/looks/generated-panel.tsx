@@ -9,6 +9,9 @@ import { useOrganization } from '@/features/organizations/organization-provider'
 import { studioApi } from '@/features/studio/api';
 import { queryKeys } from '@/lib/query/keys';
 
+import { useConversationUi } from '../patterns/conversation-store';
+import { patternEditsApi } from '../patterns/pattern-edits-api';
+import { ReferenceImages } from '../patterns/reference-images';
 import { useEditor } from '../store-context';
 
 /**
@@ -40,6 +43,11 @@ export function GeneratedPanel() {
     queryFn: ({ signal }) => studioApi.techPacks(active.id, designId, signal),
     refetchInterval: (q) => (q.state.data?.items.some((t) => busy(t.status)) ? 4000 : false),
   });
+  const talks = useQuery({
+    queryKey: queryKeys.org(active.id).conversations(designId),
+    queryFn: ({ signal }) => patternEditsApi.conversations(active.id, designId, signal),
+  });
+  const drawn = (talks.data?.items ?? []).filter((c) => c.pictures.length);
   const lookItems = looks.data?.items ?? [];
   const docItems = docs.data?.items ?? [];
   return (
@@ -95,6 +103,37 @@ export function GeneratedPanel() {
           <p className="text-muted-foreground">No looks yet.</p>
         )}
       </section>
+      {drawn.length ? (
+        <section className="flex flex-col gap-1.5" data-testid="generated-conversation">
+          <h3 className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
+            From the AI conversation · {drawn.reduce((n, c) => n + c.pictures.length, 0)}
+          </h3>
+          {drawn.map((c) => (
+            <div key={c.id} className="flex flex-col gap-1.5 rounded-md border p-2">
+              <button
+                type="button"
+                className="truncate text-left font-medium text-primary hover:underline"
+                title="Open the conversation"
+                onClick={() => {
+                  const ui = useConversationUi.getState();
+                  ui.choose(designId, c.id);
+                  ui.setOpen(true);
+                }}
+              >
+                {c.title}
+              </button>
+              <ReferenceImages
+                images={c.pictures.map((p) => ({
+                  assetId: p.assetId,
+                  label: p.title,
+                  role: 'drawn by the AI',
+                }))}
+                className="grid-cols-3"
+              />
+            </div>
+          ))}
+        </section>
+      ) : null}
       {KINDS.map(({ kind, title }) => {
         const items = docItems.filter((t) => (t.kind ?? 'techpack') === kind);
         return (

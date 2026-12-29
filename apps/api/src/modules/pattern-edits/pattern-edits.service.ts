@@ -1,5 +1,7 @@
 import {
   type AiActivity,
+  type ConversationSummary,
+  conversationAnswerSchema,
   type createPatternEditRequestSchema,
   DisplayIdPrefixes,
   JobKinds,
@@ -19,6 +21,7 @@ import { JobService } from '../../platform/jobs/job.service.js';
 import { PrismaService } from '../../platform/prisma/prisma.service.js';
 import { AiActivityService } from '../ai/ai-activity.service.js';
 import { AiUsageService } from '../ai/ai-usage.service.js';
+import { AssetReferenceRegistry } from '../assets/reference-registry.js';
 import { DesignsService } from '../designs/designs.service.js';
 import { WorkingCopyService } from '../designs/working-copy.service.js';
 
@@ -42,9 +45,20 @@ export class PatternEditsService implements OnModuleInit {
     private readonly ai: AiUsageService,
     private readonly activityOf: AiActivityService,
     private readonly jobSubjects: JobSubjectRegistry,
+    private readonly assetReferences: AssetReferenceRegistry,
   ) {}
 
   onModuleInit(): void {
+    this.assetReferences.register('AI conversations', async (asset) => {
+      const row = await this.prisma.patternEdit.findFirst({
+        where: {
+          organizationId: asset.organizationId,
+          answer: { path: ['pictures'], array_contains: [{ assetId: asset.id }] },
+        },
+        select: { displayId: true },
+      });
+      return row ? `shown in the AI conversation (${row.displayId})` : null;
+    });
     this.jobSubjects.register('pattern_edit', {
       resourceType: 'pattern_edit',
       stop: (ctx, id) => this.stop(ctx, id),
@@ -100,7 +114,27 @@ export class PatternEditsService implements OnModuleInit {
           issues: [{ path: 'pieceIds', message: 'Unknown piece', code: 'unknown_piece' }],
         },
       );
-    const provider = await this.ai.preflight(ctx, body.provider, 1, ['pattern_interpretation']);
+    if (body.conversationId) {
+      // One answer at a time, so each one knows the one before.
+      const busy = await this.prisma.patternEdit.findFirst({
+        where: {
+          organizationId: ctx.organizationId,
+          designId,
+          conversationId: body.conversationId,
+          status: { in: ['queued', 'running'] },
+        },
+        select: { id: true },
+      });
+      if (busy)
+        throw new AppError(
+          'INVALID_STATE_TRANSITION',
+          'The AI is still answering your last message',
+        );
+    }
+    // A message may be answered with a picture: a second call (ADR-131).
+    const provider = await this.ai.preflight(ctx, body.provider, body.conversationId ? 2 : 1, [
+      'pattern_interpretation',
+    ]);
     const id = await this.prisma.$transaction(async (tx) => {
       const id = newId();
       await tx.patternEdit.create({
@@ -116,6 +150,7 @@ export class PatternEditsService implements OnModuleInit {
           note: body.note,
           markups: JSON.parse(JSON.stringify(marks)) as Prisma.InputJsonValue,
           pieceIds,
+          conversationId: body.conversationId ?? null,
           createdBy: ctx.userId,
         },
       });
@@ -142,6 +177,7 @@ export class PatternEditsService implements OnModuleInit {
             marks: marks.length,
             pieces: pieceIds.length,
             prompt: !marks.length,
+            conversation: body.conversationId ?? null,
             baseVersion: version,
           },
         },
@@ -153,14 +189,62 @@ export class PatternEditsService implements OnModuleInit {
     return this.get(ctx, id);
   }
 
-  async list(ctx: AuthzContext, designId: string): Promise<{ items: PatternEdit[] }> {
+  /** The messages of one conversation, or the requests outside any (both newest first). */
+  async list(
+    ctx: AuthzContext,
+    designId: string,
+    conversationId?: string,
+  ): Promise<{ items: PatternEdit[] }> {
     await this.designs.get(ctx, designId);
     const rows = await this.prisma.patternEdit.findMany({
-      where: { organizationId: ctx.organizationId, designId },
+      where: {
+        organizationId: ctx.organizationId,
+        designId,
+        conversationId: conversationId ?? null,
+      },
       orderBy: { createdAt: 'desc' },
-      take: 50,
+      take: conversationId ? 200 : 50,
     });
     return { items: rows.map((r) => this.view(r)) };
+  }
+
+  /** The design's conversations with the AI, the one written in last first (ADR-131). */
+  async conversations(
+    ctx: AuthzContext,
+    designId: string,
+  ): Promise<{ items: ConversationSummary[] }> {
+    await this.designs.get(ctx, designId);
+    const rows = await this.prisma.patternEdit.findMany({
+      where: {
+        organizationId: ctx.organizationId,
+        designId,
+        conversationId: { not: null },
+      },
+      select: { conversationId: true, note: true, createdAt: true, answer: true },
+      orderBy: { createdAt: 'desc' },
+      take: 2000,
+    });
+    const byId = new Map<string, ConversationSummary>();
+    for (const r of rows) {
+      const id = r.conversationId!;
+      const answer = r.answer ? conversationAnswerSchema.safeParse(r.answer) : null;
+      const pictures = answer?.success ? answer.data.pictures : [];
+      const c = byId.get(id);
+      if (c) {
+        // Rows come newest first: the last one seen is the first message.
+        c.title = r.note.slice(0, 120);
+        c.messages += 1;
+        c.pictures.push(...pictures);
+      } else
+        byId.set(id, {
+          id,
+          title: r.note.slice(0, 120),
+          messages: 1,
+          pictures,
+          lastMessageAt: r.createdAt.toISOString(),
+        });
+    }
+    return { items: [...byId.values()] };
   }
 
   async get(ctx: AuthzContext, editId: string): Promise<PatternEdit> {
@@ -217,6 +301,8 @@ export class PatternEditsService implements OnModuleInit {
     const ended = row.status === 'failed' || row.status === 'cancelled';
     if (row.status !== 'succeeded' && !(ended && decision === 'discarded'))
       throw new AppError('INVALID_STATE_TRANSITION', 'The proposal is not ready');
+    if (decision === 'applied' && !row.proposal)
+      throw new AppError('INVALID_STATE_TRANSITION', 'This answer has no change to apply');
     if (row.decision)
       throw new AppError('INVALID_STATE_TRANSITION', `The proposal was already ${row.decision}`);
     await this.prisma.$transaction(async (tx) => {
@@ -246,6 +332,7 @@ export class PatternEditsService implements OnModuleInit {
 
   private view(row: Row): PatternEdit {
     const error = row.error as { message?: string; kind?: string } | null;
+    const answer = row.answer ? conversationAnswerSchema.safeParse(row.answer) : null;
     const proposal = row.proposal ? patternEditProposalSchema.safeParse(row.proposal) : null;
     return {
       id: row.id,
@@ -258,6 +345,8 @@ export class PatternEditsService implements OnModuleInit {
       note: row.note,
       markupIds: ((row.markups as { id: string }[] | null) ?? []).map((m) => m.id),
       pieceIds: row.pieceIds ?? [],
+      conversationId: row.conversationId,
+      answer: answer?.success ? answer.data : null,
       proposal: proposal?.success ? proposal.data : null,
       decision: (row.decision as PatternEdit['decision']) ?? null,
       error: error

@@ -71,6 +71,20 @@ costing; the base size is always in. While none are ticked, the sizes with a qua
 costs and margin. The tech pack window only shows these until **Edit** is pressed. The bill of materials
 and the costing list the same kind of material together: every fabric, then every button, and so on.
 
+### Verified quantities, body against pattern, printing a part (ADR-131)
+
+**BoM and costing** (top bar) lists every material with the quantity the system worked out. When the
+master knows better, the real amount goes in the column beside it; the patterns stay as they are. The
+order, the costing and the tech pack then use the verified amount, and the tech pack shows both. A size
+left empty follows the base size in proportion.
+
+A tech pack **with body measurements** has two columns under every size: Body and Pattern. A dash means
+no piece shows that measurement on its own; `*` marks bust, waist and hip, the width the pieces are
+drafted to.
+
+**Choose what to print** on the tech pack's page prints only some information (the bill of materials,
+the patterns…), or saves some pages of the PDF.
+
 ### The picture, the fabrics and the garment details (ADR-130)
 
 The window asks for the **picture on the cover**: on a model, a line sketch, or the pattern flat. A

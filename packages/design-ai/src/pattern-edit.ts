@@ -142,7 +142,7 @@ function thin(pts: readonly Pt[], max: number): Pt[] {
   return Array.from({ length: max }, (_, i) => pts[Math.floor(i * step)]!);
 }
 
-interface PieceData {
+export interface PieceData {
   pieceId: string;
   name: string;
   /** Path nodes (corner points of the seams), with the seam that starts there. */
@@ -151,7 +151,7 @@ interface PieceData {
   size: { widthMm: number; heightMm: number };
 }
 
-function pieceData(piece: PatternPiece): PieceData {
+export function pieceData(piece: PatternPiece): PieceData {
   const path = ensurePath(piece);
   const flat = flattenPath(path, piece.edges);
   const seams = flat.edges.map((e) => {

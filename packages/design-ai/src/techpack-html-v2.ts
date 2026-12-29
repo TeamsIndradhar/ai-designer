@@ -2,7 +2,13 @@ import type { Material } from '@ai-designer/garment-model';
 
 import { TECHPACK_CSS, techPackHtml } from './techpack-html.js';
 import type { SizeChartSection } from './techpack-sizes.js';
-import { type Costing, groupMaterials, MATERIAL_GROUP_TITLES, tolerance } from './techpack-v2.js';
+import {
+  amountText,
+  type Costing,
+  groupMaterials,
+  MATERIAL_GROUP_TITLES,
+  tolerance,
+} from './techpack-v2.js';
 import type { TechPackDocument, TechPackImage } from './techpack.js';
 
 /**
@@ -78,14 +84,21 @@ const CSS_V2 = `
   dl.order dt { font-size: 6.8pt; text-transform: uppercase; letter-spacing: .12em; color: var(--muted); }
   dl.order dd { margin: 0.5mm 0 0; font-weight: 600; }
   td.tol { color: var(--muted); }
+  table.compare th.pair { text-align: center; border-left: 1px solid var(--rule); }
+  table.compare .first { border-left: 1px solid var(--rule); }
+  .sys { color: var(--muted); }
   .fabric-block { page-break-inside: avoid; margin-bottom: 6mm; }
   .fabric-block figure.marker .svg svg { max-height: 85mm; }
 `;
 
+/** Girths the pieces are drafted to with ease, although no one piece shows them. */
+const GIRTHS = /^(bust \/ chest|waist|hip)$/i;
+
 /**
  * Size chart rows (S6): every body measurement with the matching finished garment measurement per
  * size (bust ↔ “Bust / chest (finished)”…) and the base size's body value; then the garment
- * measurements that have no body counterpart (lengths, openings).
+ * measurements that have no body counterpart (lengths, openings). A body measurement no piece shows
+ * has no garment value (ADR-131): before, the body's own was repeated there.
  */
 export function sizeChartRows(
   sz: SizeChartSection,
@@ -103,13 +116,77 @@ export function sizeChartRows(
     if (match) used.add(match.label);
     return {
       label: b.label,
-      garment: match ? match.values : (b.garment ?? sz.sizes.map(() => null)),
+      garment:
+        match?.values ??
+        sz.onPieces?.[b.label] ??
+        (sz.onPieces && !GIRTHS.test(b.label) ? null : b.garment) ??
+        sz.sizes.map(() => null),
       body: b.values[base] ?? null,
     };
   });
   for (const p of sz.pom)
     if (!used.has(p.label)) rows.push({ label: p.label, garment: p.values, body: null });
   return rows;
+}
+
+export interface ComparisonRow {
+  label: string;
+  /** Body measurement per size (null: a garment measure with no body counterpart). */
+  body: (number | null)[];
+  /** The same place on the pattern pieces per size. */
+  pattern: (number | null)[];
+  /** Read off the pieces; false when it is the width they are drafted to (body + ease). */
+  measured: boolean;
+}
+
+/**
+ * Body against pattern, size by size (ADR-131): the same rows as the size chart, with the body
+ * measurement of every size and not only of the base.
+ */
+export function comparisonRows(sz: SizeChartSection): ComparisonRow[] {
+  const bodies = new Map(sz.body.map((b) => [b.label, b.values]));
+  return sizeChartRows(sz).map((r) => ({
+    label: r.label,
+    body: r.body === null ? sz.sizes.map(() => null) : (bodies.get(r.label) ?? []),
+    pattern: r.garment,
+    // Lengths, hems and openings are measured on the pieces; girths are what they are drafted to.
+    measured: r.body === null ? !/\(finished\)/.test(r.label) : !!sz.onPieces?.[r.label],
+  }));
+}
+
+/** At most this many sizes side by side: two columns each on an A4 page. */
+const COMPARE_SIZES = 4;
+
+/** Under each size a Body and a Pattern column (ADR-131). */
+function comparisonHtml(sz: SizeChartSection): string {
+  const rows = comparisonRows(sz);
+  const base = sz.sizes.indexOf(sz.baseSize);
+  const groups: number[][] = [];
+  for (let i = 0; i < sz.sizes.length; i += COMPARE_SIZES)
+    groups.push(sz.sizes.map((_, k) => k).slice(i, i + COMPARE_SIZES));
+  const tables = groups.map(
+    (g) =>
+      `<table class="data grade compare" data-compare><thead><tr><th rowspan="2">Measurement (cm)</th><th class="r" rowspan="2">± mm</th>${g
+        .map(
+          (i) =>
+            `<th class="pair${sz.sizes[i] === sz.baseSize ? ' base' : ''}" colspan="2">${esc(sz.sizes[i])}</th>`,
+        )
+        .join('')}</tr><tr>${g
+        .map(() => '<th class="r body first">Body</th><th class="r">Pattern</th>')
+        .join('')}</tr></thead><tbody>${rows
+        .map(
+          (r) =>
+            `<tr><td>${esc(r.label)}${r.measured || r.pattern.every((v) => v === null) ? '' : ' *'}</td><td class="r tol">${r.pattern.some((v) => v !== null) ? tolerance(r.pattern[base] ?? r.pattern.find((v) => v !== null) ?? null) : ''}</td>${g
+              .map(
+                (i) =>
+                  `<td class="r body first">${cm(r.body[i])}</td><td class="r">${cm(r.pattern[i])}</td>`,
+              )
+              .join('')}</tr>`,
+        )
+        .join('')}</tbody></table>`,
+  );
+  return `${tables.join('')}
+    <p class="fine chart-notes">Body: the measurements of the person the size is made for. Pattern: the finished garment from the pattern pieces, without seam allowance; ± is its tolerance. The patterns are drawn in ${esc(sz.baseSize)}, the other sizes are graded from it. * The width the pieces are drafted to: body plus ease. —: no piece shows it on its own.</p>`;
 }
 
 function page(title: string, sections: string[]): string {
@@ -157,8 +234,11 @@ export function techPackV2Html(
     ${specsNote ? `<p class="specs"><strong>Specifications</strong>${esc(specsNote)}</p>` : ''}
   </section>`);
 
+  // ── with body measurements: body against pattern, size by size (ADR-131) ──
+  if (sz && doc.bodyMeasurements)
+    sections.push(section(`Body and pattern measurements — ${sz.standard}`, comparisonHtml(sz)));
   // ── size chart (S6): every body measurement, the garment per size, the base size's body ──
-  if (sz && (sz.pom.length || sz.body.length)) {
+  else if (sz && (sz.pom.length || sz.body.length)) {
     const base = sz.sizes.indexOf(sz.baseSize);
     const rows = sizeChartRows(sz);
     const head = `<thead><tr><th>Measurement (cm)</th><th class="r">± mm</th>${sz.sizes.map((s) => `<th class="r${s === sz.baseSize ? ' base' : ''}">${esc(s)}<br/><span class="muted">garment</span></th>`).join('')}<th class="r body">Body<br/><span class="muted">${esc(sz.baseSize)}</span></th></tr></thead>`;
@@ -171,13 +251,10 @@ export function techPackV2Html(
               `<tr><td>${esc(r.label)}</td><td class="r tol">${r.garment.some((v) => v !== null) ? tolerance(r.garment[base] ?? r.garment.find((v) => v !== null) ?? null) : ''}</td>${r.garment.map((v, i) => `<td class="r${sz.sizes[i] === sz.baseSize ? ' base' : ''}">${cm(v)}</td>`).join('')}<td class="r body">${cm(r.body)}</td></tr>`,
           )
           .join('')}</tbody></table>
-        <p class="fine chart-notes">Garment columns: finished garment measurements per size, measured flat, ease included. Body: the actual body measurements of the base size ${esc(sz.baseSize)} — the drawn pattern; other sizes are graded from it.</p>`,
+        <p class="fine chart-notes">Garment columns: finished garment measurements per size, measured flat, ease included; — where no piece shows it. Body: the actual body measurements of the base size ${esc(sz.baseSize)} — the drawn pattern; other sizes are graded from it.</p>`,
       ),
     );
   }
-
-  if (sz && doc.bodyMeasurements)
-    sections.push(section(`Body measurements — ${sz.standard}`, bodyTable(sz)));
 
   // ── bill of materials: one garment, then the production order (ADR-126) ──
   const bom = doc.materialsBom;
@@ -185,18 +262,22 @@ export function techPackV2Html(
   if (bom && buy) {
     const i = Math.max(0, bom.sizes.indexOf(sz?.baseSize ?? bom.sizes[0]!));
     const size = bom.sizes[i]!;
+    // Two quantity columns as soon as one amount was verified by a person (ADR-131).
+    const checked = bom.rows.some((r) => r.verified);
+    const checkedName = bom.verified?.name ?? 'Verified';
+    const by = checked && bom.verified?.by ? ` Verified by ${esc(bom.verified.by)}.` : '';
     sections.push(
       section(
-        'Bill of materials — single piece',
+        'Bill of materials (BoM) — single piece',
         bom.rows.length
           ? `<p class="muted">For one garment in the base size ${esc(size)}.</p>
-            <table class="data grade bom" data-bom="single"><thead><tr><th></th><th>Material</th><th>Placement</th><th class="r">Quantity</th></tr></thead><tbody>${groupedRows(
+            <table class="data grade bom" data-bom="single"><thead><tr><th></th><th>Material</th><th>Placement</th>${checked ? `<th class="r">System generated</th><th class="r body">${esc(checkedName)}</th>` : '<th class="r">Quantity</th>'}</tr></thead><tbody>${groupedRows(
               bom.rows,
-              4,
+              checked ? 5 : 4,
               (r) =>
-                `<tr data-status="${r.status}"><td class="pic">${img(r.pictureAssetId) || '<div class="nopic"></div>'}</td><td><strong>${esc(r.name)}</strong>${tbs(r.status)}<span class="type">${esc(r.type)}</span>${r.notes ? `<span class="muted"> ${esc(r.notes)}</span>` : ''}</td><td>${esc(r.placement)}</td><td class="r"><strong>${esc(r.perSize[i] ?? '—')}</strong></td></tr>`,
+                `<tr data-status="${r.status}"><td class="pic">${img(r.pictureAssetId) || '<div class="nopic"></div>'}</td><td><strong>${esc(r.name)}</strong>${tbs(r.status)}<span class="type">${esc(r.type)}</span>${r.notes ? `<span class="muted"> ${esc(r.notes)}</span>` : ''}${r.remark ? `<span class="muted"> · ${esc(r.remark)}</span>` : ''}</td><td>${esc(r.placement)}</td>${checked ? `<td class="r sys">${esc(r.verified ? amountText(r.system?.[i], r.unit ?? '') : (r.perSize[i] ?? '—'))}</td><td class="r body">${r.verified ? `<strong>${esc(r.perSize[i] ?? '—')}</strong>` : ''}</td>` : `<td class="r"><strong>${esc(r.perSize[i] ?? '—')}</strong></td>`}</tr>`,
             )}</tbody></table>
-            <p class="fine">Materials used in this garment only. Fabric quantity from the cutting layout + 5 % (planning estimate).</p>`
+            <p class="fine">Materials used in this garment only. Fabric quantity from the cutting layout + 5 % (planning estimate).${checked ? ` Where an amount was verified, it is the one the order and the costing use.${by}` : ''}</p>`
           : '<p class="muted">No materials yet — add them in the editor’s Fabric library and Material library tabs.</p>',
       ),
     );
@@ -207,16 +288,16 @@ export function techPackV2Html(
       : '';
     sections.push(
       section(
-        'Bill of materials — production',
+        'Bill of materials (BoM) — production',
         buy.garments
           ? `${facts}<table class="data grade" data-bom="order"><thead><tr><th>Garments to produce</th>${buy.sizes.map((s) => `<th class="r">${esc(s)}</th>`).join('')}<th class="r">Total</th></tr></thead><tbody><tr><td>Quantity</td>${buy.quantities.map((q) => `<td class="r">${q}</td>`).join('')}<td class="r"><strong>${buy.garments}</strong></td></tr></tbody></table>
             <table class="data grade bom" data-bom="production"><thead><tr><th>What to buy</th>${buy.sizes.map((s) => `<th class="r">${esc(s)}</th>`).join('')}<th class="r">Needed</th><th class="r body">To buy</th></tr></thead><tbody>${groupedRows(
               buy.rows,
               buy.sizes.length + 3,
               (r) =>
-                `<tr data-status="${r.status}"><td><strong>${esc(r.name)}</strong>${tbs(r.status)}<span class="type">${esc(r.type)}</span>${r.details ? `<span class="muted"> ${esc(r.details)}</span>` : ''}${r.supplier ? `<span class="muted"> · from ${esc(r.supplier)}</span>` : ''}</td>${r.perSize.map((q) => `<td class="r">${n(q, r.unit)}</td>`).join('')}<td class="r">${r.needed === null ? '—' : `${n(r.needed, r.unit)} ${esc(r.unit)}`}</td><td class="r body">${r.toBuy === null ? 'To be confirmed' : `${n(r.toBuy, r.unit)} ${esc(r.unit)}`}</td></tr>`,
+                `<tr data-status="${r.status}"><td><strong>${esc(r.name)}</strong>${tbs(r.status)}<span class="type">${esc(r.type)}${r.verified ? ' · verified quantity' : ''}</span>${r.details ? `<span class="muted"> ${esc(r.details)}</span>` : ''}${r.supplier ? `<span class="muted"> · from ${esc(r.supplier)}</span>` : ''}</td>${r.perSize.map((q) => `<td class="r">${n(q, r.unit)}</td>`).join('')}<td class="r">${r.needed === null ? '—' : `${n(r.needed, r.unit)} ${esc(r.unit)}`}</td><td class="r body">${r.toBuy === null ? 'To be confirmed' : `${n(r.toBuy, r.unit)} ${esc(r.unit)}`}</td></tr>`,
             )}</tbody></table>
-            <p class="fine">Needed = quantity per garment × garments of that size (fabric already includes 5 % for the layout). To buy${buy.wastagePct ? ` adds ${buy.wastagePct} % wastage and` : ''} is rounded up. “To be confirmed”: the pattern does not say how much is used.${buy.notCounted.length ? ` <strong>Not counted: ${buy.notCounted.map(esc).join(', ')}</strong> — ordered sizes that are not in this tech pack.` : ''}</p>`
+            <p class="fine">Needed = quantity per garment × garments of that size (fabric already includes 5 % for the layout, unless its quantity was verified). To buy${buy.wastagePct ? ` adds ${buy.wastagePct} % wastage and` : ''} is rounded up. “To be confirmed”: the pattern does not say how much is used.${buy.notCounted.length ? ` <strong>Not counted: ${buy.notCounted.map(esc).join(', ')}</strong> — ordered sizes that are not in this tech pack.` : ''}</p>`
           : `${facts}<p class="muted">No production quantities yet — fill in the Production order in the editor.</p>`,
       ),
     );
@@ -225,7 +306,7 @@ export function techPackV2Html(
   if (bom && !buy)
     sections.push(
       section(
-        'Bill of materials',
+        'Bill of materials (BoM)',
         bom.rows.length
           ? `<table class="data grade bom"><thead><tr><th></th><th>Material</th><th>Placement</th>${bom.sizes.map((s) => `<th class="r">${esc(s)}</th>`).join('')}</tr></thead><tbody>${bom.rows
               .map(
@@ -306,7 +387,7 @@ export function techPackV2Html(
             (m) => `<div class="fabric-block"><h3>Cutting layout — ${esc(m.name)}</h3>
           <div class="fabric-head">${img(m.pictureAssetId)}<div><strong>${esc(m.name)}</strong><br/><span class="muted">${m.fabricWidthMm / 10} cm wide · ${m.pieceCount} pieces · ${Math.round(m.efficiency * 100)} % used · base size, grain along the length</span></div></div>
           <figure class="wide bare marker"><div class="svg">${m.svg}</div></figure>
-          <table class="data grade"><thead><tr><th>Metres to buy (+5 %)</th>${fm.sizes.map((s) => `<th class="r">${esc(s)}</th>`).join('')}</tr></thead><tbody><tr><td>${esc(m.name)}</td>${m.metres.map((x) => `<td class="r">${x === null ? '—' : x.toFixed(2)}</td>`).join('')}</tr></tbody></table></div>`,
+          <table class="data grade"><thead><tr><th>Metres to buy (+5 %)</th>${fm.sizes.map((s) => `<th class="r">${esc(s)}</th>`).join('')}</tr></thead><tbody><tr><td>${esc(m.name)}</td>${m.metres.map((x) => `<td class="r">${x === null ? '—' : x.toFixed(2)}</td>`).join('')}</tr>${m.verified ? `<tr><td><strong>${esc(bom?.verified?.name ?? 'Verified')}</strong></td>${m.verified.map((x) => `<td class="r"><strong>${x === null ? '—' : x.toFixed(2)}</strong></td>`).join('')}</tr>` : ''}</tbody></table></div>`,
           )
           .join(''),
       ),
@@ -325,6 +406,7 @@ const moneyOf = (ct: Costing) => (n: number | null | undefined) =>
 
 const costingNotes = (ct: Costing) =>
   [
+    ct.rows.some((r) => r.verified) ? 'Verified quantities are used where there are any.' : '',
     ct.noRate.length ? `No rate or quantity yet (left out): ${ct.noRate.map(esc).join(', ')}.` : '',
     ct.otherCurrency?.length
       ? `Priced in another currency (left out): ${ct.otherCurrency.map(esc).join(', ')}.`

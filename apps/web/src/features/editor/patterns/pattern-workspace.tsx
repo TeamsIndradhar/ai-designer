@@ -74,6 +74,7 @@ import {
   useArrange,
   ViewOptions,
 } from './cad-chrome';
+import { ConversationPanel } from './conversation-panel';
 import { usePartFocus, usePatternSideTab } from './library-store';
 import { MATERIAL_ICONS } from './material-icon';
 import { pieceNeeds } from './material-status';
@@ -232,7 +233,11 @@ export function PatternViewport() {
   const cad = ui.cad;
   const garments = useGarmentPieces();
   const pieces = garments.pieces;
-  const alsoSelected = usePromptScope((s) => s.also);
+  const picked = usePromptScope((s) => s.also);
+  const alsoSelected = useMemo(
+    () => (ui.whole ? pieces.map((p) => p.pieceId) : picked),
+    [ui.whole, pieces, picked],
+  );
   useFollowUpQuestions(pieces, canEdit);
   useStartSize(canEdit);
   usePointShapeSuggestions(state.markups ?? NO_MARKUPS, canEdit);
@@ -430,6 +435,7 @@ export function PatternViewport() {
       {/* U5 (ADR-118): ask the AI in words; the selection is the scope. */}
       <AiPromptBar />
       <div className="flex min-h-0 flex-1">
+        <ConversationPanel />
         <ToolRail
           canEdit={canEdit}
           actions={
@@ -472,7 +478,10 @@ export function PatternViewport() {
               usePromptScope.getState().clear();
             }}
             alsoSelected={alsoSelected}
-            onToggleAlso={usePromptScope.getState().toggle}
+            onToggleAlso={(id) => {
+              if (ui.whole) ui.setWhole(false);
+              usePromptScope.getState().toggle(id);
+            }}
             nodes={nodes}
             onNodes={setNodes}
             onCommit={(p, label, group) => edit(p, label, group)}
@@ -666,10 +675,12 @@ const SHAPE_TOOLS: readonly { tool: CadTool; label: string }[] = [
   { tool: 'fit', label: 'Size by measurement' },
 ];
 
-export function PatternSidePanel({ tab }: { tab: 'measure' | 'sizes' | 'style' | 'fit' }) {
+export function PatternSidePanel({ tab: asked }: { tab: 'measure' | 'sizes' | 'style' | 'fit' }) {
   const state = useEditor((s) => s.display);
   const canEdit = useEditor((s) => s.meta.capabilities.canEdit);
-  const { selected, unit, setTool } = usePatternUi();
+  const { selected, unit, setTool, whole } = usePatternUi();
+  // The whole garment's measurements are its size and the body it is drafted for (ADR-131).
+  const tab = asked === 'measure' && whole && !selected ? 'sizes' : asked;
   const redraft = useRedraft();
   const spec = state.patternSpec!;
   const pieces = useMemo(() => state.patternPieces ?? [], [state.patternPieces]);
@@ -732,8 +743,8 @@ export function PatternSidePanel({ tab }: { tab: 'measure' | 'sizes' | 'style' |
           </div>
         ) : (
           <p className="text-[12px] text-muted-foreground">
-            Click a piece on the canvas, or pick one in “Highlight patterns for editing”, to see its
-            measurements.
+            Click a piece on the canvas, or pick one in “Highlight pattern pieces”, to see its
+            measurements. “Highlight whole garment” shows the garment’s size and measurements.
           </p>
         )
       ) : tab === 'sizes' ? (

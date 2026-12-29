@@ -2,6 +2,7 @@ import {
   type GarmentDesignState,
   garmentSpec,
   garmentsOf,
+  type PatternPiece,
   type PatternSpec,
   patternSpecSchema,
 } from '@ai-designer/garment-model';
@@ -133,6 +134,41 @@ const human = (v: unknown) =>
         ? v.join(', ').replaceAll('_', ' ')
         : 'none'
       : String(v).replaceAll('_', ' ');
+
+/**
+ * Where a body measurement can be read off the pieces themselves (ADR-131), by the body's label. Only
+ * what one piece or seam shows directly; the girths are the garment's finished measurements.
+ */
+export function measuredOnPieces(
+  spec: PatternSpec,
+  pieces: readonly PatternPiece[],
+): Record<string, number> {
+  const out: Record<string, number> = {};
+  const put = (label: string, v: number | null | undefined) => {
+    if (v && v > 0 && out[label] === undefined) out[label] = Math.round(v);
+  };
+  for (const g of garmentsOf(spec)) {
+    const pre = g.key === 'main' ? '' : `${g.key}.`;
+    const dims = (...templates: string[]) => {
+      const p = templates
+        .map((t) => pieces.find((x) => x.draft?.template === pre + t))
+        .find((x) => !!x);
+      return p ? pieceDimensions(p) : null;
+    };
+    const edge = (d: ReturnType<typeof dims>, name: string) =>
+      d?.edges.find((e) => e.name === name)?.length ?? null;
+    const front = dims('front', 'bodice_front');
+    const back = dims('back', 'bodice_back');
+    const neck = [edge(front, 'neck'), edge(back, 'neck')];
+    // Both halves: a fold piece is drawn as a half, a pair is cut twice.
+    if (neck[0] && neck[1]) put(BODY_LABELS.neck, 2 * (neck[0] + neck[1]));
+    put(BODY_LABELS.shoulder, edge(front, 'shoulder'));
+    const sleeve = dims('sleeve');
+    put(BODY_LABELS.arm_length, sleeve?.height);
+    put(BODY_LABELS.upper_arm, sleeve?.width);
+  }
+  return out;
+}
 
 export function patternSection(state: GarmentDesignState): PatternSection | null {
   const raw = state.patternSpec as PatternSpec | undefined;

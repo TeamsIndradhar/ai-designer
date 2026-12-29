@@ -40,6 +40,9 @@ import { useRecordOffer } from './record-step';
 export interface PatternUi {
   selected: string | null;
   setSelected: (id: string | null) => void;
+  /** “Highlight whole garment” (ADR-131): every piece is lit and the tabs are about all of it. */
+  whole: boolean;
+  setWhole: (v: boolean) => void;
   unit: Unit;
   setUnit: (u: Unit) => void;
   nodes: number[];
@@ -151,6 +154,7 @@ function readCalibration(): number {
 
 export function PatternUiProvider({ children }: { children: ReactNode }) {
   const [selected, setSelectedRaw] = useState<string | null>(null);
+  const [whole, setWholeRaw] = useState(false);
   const [unit, setUnit] = useState<Unit>('cm');
   const [nodes, setNodes] = useState<number[]>([]);
   const [tool, setToolRaw] = useState<CadTool>('select');
@@ -189,7 +193,12 @@ export function PatternUiProvider({ children }: { children: ReactNode }) {
   }));
   const setSelected = (id: string | null) => {
     setSelectedRaw(id);
+    setWholeRaw(false);
     setNodes([]);
+  };
+  const setWhole = (v: boolean) => {
+    setSelected(null);
+    setWholeRaw(v);
   };
   const setSettings = (next: CadSettings) => {
     setSettingsRaw(next);
@@ -204,6 +213,8 @@ export function PatternUiProvider({ children }: { children: ReactNode }) {
       value={{
         selected,
         setSelected,
+        whole,
+        setWhole,
         unit,
         setUnit,
         nodes,

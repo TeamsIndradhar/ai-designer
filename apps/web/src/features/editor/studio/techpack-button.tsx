@@ -147,7 +147,7 @@ function TechPackDialog({ onClose }: { onClose: () => void }) {
           <DialogDescription>
             Documents revision{' '}
             {rev(willCommit ? (head?.revisionNumber ?? 0) + 1 : head?.revisionNumber)} exactly as
-            committed: views, components, flat patterns, bill of materials, measurements and
+            committed: views, components, flat patterns, bill of materials (BoM), measurements and
             construction. Anything missing is listed — never invented.
           </DialogDescription>
         </DialogHeader>
