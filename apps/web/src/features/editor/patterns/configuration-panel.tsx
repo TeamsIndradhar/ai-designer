@@ -638,6 +638,8 @@ function Materials({
         layouts={layouts}
         withCost={withCost}
         disabled={disabled}
+        // Added straight to the design here: there is no draft to keep in step.
+        onAdded={() => undefined}
         onChange={(id, patch, label) => {
           const all = store.getState().display.materials ?? [];
           const name = all.find((m) => m.id === id)?.name ?? 'material';

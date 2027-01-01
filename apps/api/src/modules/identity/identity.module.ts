@@ -1,5 +1,6 @@
 import { type MiddlewareConsumer, Module, type NestModule } from '@nestjs/common';
 
+import { AccountAdminService } from './account-admin.service.js';
 import { AccountService } from './account.service.js';
 import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
@@ -21,6 +22,7 @@ import { VerificationTokenService } from './verification-token.service.js';
   controllers: [AuthController, MeController, SecurityController],
   providers: [
     AccountService,
+    AccountAdminService,
     VerificationTokenService,
     IdentityMailService,
     IdentityHooksService,
@@ -30,7 +32,7 @@ import { VerificationTokenService } from './verification-token.service.js';
     SessionsService,
     SessionMiddleware,
   ],
-  exports: [AccountService, BETTER_AUTH, MfaService],
+  exports: [AccountService, AccountAdminService, BETTER_AUTH, MfaService],
 })
 export class IdentityModule implements NestModule {
   configure(consumer: MiddlewareConsumer): void {

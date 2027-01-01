@@ -143,3 +143,9 @@ crashed worker (before ADR-088 the sweeper re-queued such jobs every minute).
 Every route declares a permission (`design.generate`, `design.edit`, `project.view`…); a global guard
 denies anything undeclared, checks membership of the organization in the path and the user's roles.
 Read-only users see the editor without editing tools.
+
+## Admin panel (since 2027-01-01)
+
+`/admin` is for whoever runs the platform: create organizations with their owner, add and remove people,
+change roles, block an account, reset a password (by email or set there). The people who may use it are
+listed in the server's `.env` (`PLATFORM_ADMIN_EMAILS`). They never see designs.

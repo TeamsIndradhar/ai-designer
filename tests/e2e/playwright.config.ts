@@ -44,6 +44,8 @@ export default defineConfig({
     {
       command: 'pnpm --filter @ai-designer/api dev',
       url: `${apiURL}/v1/health`,
+      // The admin panel's operator (owner-round-11.spec.ts).
+      env: { PLATFORM_ADMIN_EMAILS: 'e2e-operator@example.com' },
       reuseExistingServer: true,
       timeout: 120_000,
       cwd: '../..',

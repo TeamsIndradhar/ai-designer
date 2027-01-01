@@ -116,11 +116,12 @@ test('start, editor and tech pack as asked on 2026-12-24', async ({ page }) => {
   await page.getByTestId('create-patterns-button').click();
   await expect(page.getByTestId('pattern-workspace')).toBeVisible({ timeout: 30_000 });
 
-  // The tool bar: three tool groups, then what the canvas shows.
+  // The tool bar: the tool groups (Markings is back since ADR-133), then what the canvas shows.
   const bar = page.getByTestId('cad-toolbar');
   await expect(bar.getByRole('tab')).toHaveText([
     'Arrow for piece selection',
     'Edit tool',
+    'Markings',
     'Points & curves',
   ]);
   await expect(bar.getByTestId('more-tools')).toHaveCount(0);
@@ -137,12 +138,13 @@ test('start, editor and tech pack as asked on 2026-12-24', async ({ page }) => {
     .getByRole('region', { name: 'Editor header' })
     .getByRole('button')
     .evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')));
-  expect(top.slice(-9)).toEqual([
+  expect(top.slice(-10)).toEqual([
     'Preview look',
     'Final commit',
     'Production order',
     'Product costing',
     'BoM and costing',
+    'Purchase order',
     'Generate tech pack',
     'Print actual size',
     'Print view (A4)',
@@ -156,6 +158,7 @@ test('start, editor and tech pack as asked on 2026-12-24', async ({ page }) => {
     'Measurement',
     /^Fit defects/,
     'Edit tool',
+    'Markings',
     'Component library',
     'Fabric library',
     'Material library',

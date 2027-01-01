@@ -11,6 +11,7 @@ import { useEffect, useState } from 'react';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { SimpleSelect } from '@/components/ui/select';
+import { cn } from '@/lib/utils';
 
 /**
  * The production order (ADR-126): quantities per size, who and when; and apart from it (ADR-129) the
@@ -41,6 +42,7 @@ export function ProductionOrderFields({
   baseSize,
   show,
   materials,
+  references,
   disabled,
 }: {
   value: OrderValue;
@@ -51,6 +53,8 @@ export function ProductionOrderFields({
   show: 'order' | 'costs';
   /** The list of materials with their quantities (ADR-128). */
   materials?: React.ReactNode;
+  /** What the customer sent along (ADR-133). */
+  references?: React.ReactNode;
   disabled?: boolean;
 }) {
   const { order, production } = value;
@@ -161,6 +165,7 @@ export function ProductionOrderFields({
               {number('wastagePct', 'Wastage (%)', 100)}
             </div>
           </Group>
+          {references ? <Group title="References from the customer">{references}</Group> : null}
           {materials ? <Group title="Materials needed">{materials}</Group> : null}
           <Cell label="Notes for the factory" id="po-notes">
             <Commit
@@ -284,6 +289,7 @@ export function Commit({
   onCommit,
   testId,
   ariaLabel,
+  className,
   ...input
 }: {
   value: string;
@@ -291,6 +297,7 @@ export function Commit({
   testId?: string;
   /** When there is no visible label. */
   ariaLabel?: string;
+  className?: string;
   id: string;
   disabled?: boolean | undefined;
   maxLength?: number;
@@ -302,7 +309,7 @@ export function Commit({
   return (
     <Input
       {...input}
-      className="h-8 text-[12px]"
+      className={cn('h-8 text-[12px]', className)}
       value={draft}
       onChange={(e) => setDraft(e.target.value)}
       onBlur={() => {

@@ -7,10 +7,11 @@ import {
   type PatternPiece,
 } from '@ai-designer/garment-model';
 import { partOfTemplate, PART_TITLES } from '@ai-designer/pattern-model';
-import { CheckIcon, PlusIcon, TriangleAlertIcon } from 'lucide-react';
+import { CheckIcon, LockIcon, PlusIcon, TriangleAlertIcon } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
+import { LOCKED_CLASS } from '@/lib/ui-choice';
 import { cn } from '@/lib/utils';
 
 import { applyFabrics, initialSetup } from '../looks/look-setup';
@@ -159,12 +160,15 @@ function PickRow({
   material: m,
   on,
   disabled,
+  locked = false,
   onClick,
   testId,
 }: {
   material: Material;
   on: boolean;
   disabled: boolean;
+  /** On the piece by its marks, so it cannot be taken off here. */
+  locked?: boolean;
   onClick: () => void;
   testId: string;
 }) {
@@ -176,13 +180,21 @@ function PickRow({
       onClick={onClick}
       className={cn(
         'flex items-center gap-2 rounded-md border px-2 py-1.5 text-left',
-        on ? 'border-status-confirmed bg-status-confirmed/10 font-medium' : 'hover:bg-accent',
+        locked
+          ? LOCKED_CLASS
+          : on
+            ? 'border-status-confirmed bg-status-confirmed/10 font-medium'
+            : 'hover:bg-accent',
       )}
       data-testid={testId}
     >
       <MaterialThumb material={m} size={28} />
       <span className="min-w-0 flex-1 truncate">{m.name}</span>
-      {on ? (
+      {locked ? (
+        <span className="flex items-center gap-1 text-[11px]">
+          <LockIcon className="size-3.5" aria-hidden /> Marked on this piece
+        </span>
+      ) : on ? (
         <span className="flex items-center gap-1 text-[11px] text-status-confirmed">
           <CheckIcon className="size-3.5" aria-hidden /> On this piece
         </span>
@@ -261,6 +273,7 @@ export function PieceMaterials({ piece }: { piece: PatternPiece }) {
                 material={m}
                 on={fixed.has(m.id) || !!m.parts?.includes(profile.key)}
                 disabled={!canEdit || (fixed.has(m.id) && !m.parts?.includes(profile.key))}
+                locked={fixed.has(m.id) && !m.parts?.includes(profile.key)}
                 onClick={() => toggle(m)}
                 testId={`piece-material-${m.id}`}
               />

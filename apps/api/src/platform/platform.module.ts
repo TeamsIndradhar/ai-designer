@@ -6,6 +6,7 @@ import { CsrfMiddleware } from './auth/csrf.middleware.js';
 import { AccessCache } from './authz/access-cache.js';
 import { AuthorizationGuard } from './authz/authorization.guard.js';
 import { MembershipDirectoryRegistry } from './authz/membership-directory.js';
+import { PlatformAdminRegistry } from './authz/platform-admins.js';
 import { PolicyEnforcer } from './authz/policy-enforcer.js';
 import { ResourceResolverRegistry } from './authz/resource-resolvers.js';
 import { RequestContextMiddleware } from './context/request-context.middleware.js';
@@ -30,6 +31,7 @@ import { SecretsService } from './secrets/secrets.service.js';
     { provide: APP_GUARD, useClass: AuthorizationGuard },
     ResourceResolverRegistry,
     MembershipDirectoryRegistry,
+    PlatformAdminRegistry,
     PolicyEnforcer,
     AccessCache,
     IdSequenceService,
@@ -52,6 +54,7 @@ import { SecretsService } from './secrets/secrets.service.js';
     IdempotencyInterceptor,
     ResourceResolverRegistry,
     MembershipDirectoryRegistry,
+    PlatformAdminRegistry,
     PolicyEnforcer,
     AccessCache,
   ],

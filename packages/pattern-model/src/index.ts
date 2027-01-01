@@ -36,6 +36,7 @@ export * from './cad/draw.js';
 export * from './cad/seams.js';
 export * from './cad/construct.js';
 export * from './cad/markings.js';
+export * from './cad/mark-groups.js';
 export * from './cad/grading.js';
 export * from './blocks/garments.js';
 export * from './blocks/part-library.js';

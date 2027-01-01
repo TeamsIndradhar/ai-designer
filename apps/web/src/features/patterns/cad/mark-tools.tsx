@@ -1,6 +1,6 @@
 'use client';
 
-import type { PatternPiece } from '@ai-designer/garment-model';
+import type { PatternMarking, PatternPiece } from '@ai-designer/garment-model';
 import {
   addButtons,
   addDrills,
@@ -18,6 +18,7 @@ import {
   labelSpot,
   markingAt,
   nearestOnPath,
+  pieceBounds,
   pointInPolygon,
   removeMarking,
 } from '@ai-designer/pattern-model';
@@ -26,6 +27,7 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { type Unit } from '../options';
 
 import { type PieceChange, SuggestionCard } from './draw-tools';
+import { type MarkMaterialKind, useSketch } from './sketch-store';
 import type { CadTool } from './tools';
 
 /**
@@ -40,6 +42,7 @@ export const MARK_TOOLS: ReadonlySet<CadTool> = new Set([
   'buttons',
   'drill',
   'placement',
+  'motif',
   'note',
   'stitch',
 ]);
@@ -48,6 +51,7 @@ const KINDS: Record<string, string[]> = {
   buttons: ['button', 'buttonhole'],
   drill: ['drill'],
   placement: ['placement'],
+  motif: ['placement'],
   note: ['text'],
   stitch: ['stitch', 'gather'],
 };
@@ -102,11 +106,14 @@ export function useMarkTools(a: MarkToolsArgs) {
   const [choice, setChoice] = useState(0);
   const [count, setCount] = useState<number | null>(null);
   const [size, setSize] = useState<number | null>(null);
+  const [height, setHeight] = useState<number | null>(null);
+  const madeOf = useSketch((s) => s.markMaterial);
   const [text, setText] = useState('');
   useEffect(() => {
     setTarget(null);
     setCount(null);
     setSize(null);
+    setHeight(null);
   }, [tool]);
   const byId = (id: string) => pieces.find((p) => p.pieceId === id) ?? null;
 
@@ -277,6 +284,16 @@ export function useMarkTools(a: MarkToolsArgs) {
           make: () => one(addDrills(piece, [target.at]), `Add a drill hole to ${piece.name}`),
         });
         if (!target.suggested && out.length > 1) [out[0], out[1]] = [out[1]!, out[0]!];
+        const d = size ?? 5;
+        out.push({
+          title: `An eyelet here, Ø ${cm(d)}`,
+          detail: 'A hole with a metal ring. Counted in the bill of materials with its material.',
+          make: () =>
+            one(
+              addDrills(piece, [target.at], `eyelet Ø ${cm(d)}`),
+              `Add an eyelet to ${piece.name}`,
+            ),
+        });
         return out;
       }
       case 'placement': {
@@ -325,6 +342,35 @@ export function useMarkTools(a: MarkToolsArgs) {
         );
         return out;
       }
+      case 'motif': {
+        const w = size ?? 80;
+        const h = height ?? w;
+        const middle = { x: centreX(piece), y: target.at.y };
+        const centred = Math.abs(middle.x - target.at.x) < 25;
+        const at = centred ? middle : target.at;
+        const make = (what: string, where: Pt) => () =>
+          one(addPlacement(piece, where, w, h, what), `Place the ${what} on ${piece.name}`);
+        const where = centred ? 'centred on the piece' : 'here';
+        return [
+          ...['embroidery', 'print', 'patch'].map((what) => ({
+            title: `${cap(what)} ${cm(w)} × ${cm(h)}, ${where}`,
+            detail:
+              what === 'patch'
+                ? 'A patch or appliqué sewn on.'
+                : 'Shown as its box; the artwork is the picture of its material.',
+            make: make(what, at),
+          })),
+          ...(centred
+            ? []
+            : [
+                {
+                  title: 'Embroidery, centred on the piece',
+                  detail: 'At this height, in the middle.',
+                  make: make('embroidery', middle),
+                },
+              ]),
+        ];
+      }
       case 'note':
         return QUICK_NOTES.map((n) => ({
           title: n,
@@ -366,7 +412,7 @@ export function useMarkTools(a: MarkToolsArgs) {
       }
     }
     return [];
-  }, [target, tool, count, size, pieces, suggestions, a.family]);
+  }, [target, tool, count, size, height, pieces, suggestions, a.family]);
 
   const preview = useMemo(() => choices[choice]?.make() ?? null, [choices, choice]);
 
@@ -374,7 +420,7 @@ export function useMarkTools(a: MarkToolsArgs) {
     const c = choices[i];
     if (!c) return;
     const change = c.make();
-    if (change) a.onChange(change);
+    if (change) a.onChange(withMaterials(change, byId, madeOf));
     setTarget(null);
   };
   const addText = () => {
@@ -544,6 +590,49 @@ export function useMarkTools(a: MarkToolsArgs) {
             </label>
           </>
         ) : null}
+        {tool === 'motif' && target.mark === null ? (
+          <>
+            {(
+              [
+                ['Width', size, setSize, 'motif-width'],
+                ['Height', height, setHeight, 'motif-height'],
+              ] as const
+            ).map(([label, v, set, id]) => (
+              <label key={id} className="flex items-center gap-1.5">
+                {label}
+                <input
+                  type="number"
+                  min={5}
+                  max={1000}
+                  className="h-6 w-16 rounded border px-1 text-right"
+                  placeholder={String(size ?? 80)}
+                  value={v ?? ''}
+                  onChange={(e) => set(Number(e.target.value) || null)}
+                  aria-label={`${label} of the design (mm)`}
+                  data-testid={id}
+                />
+                mm
+              </label>
+            ))}
+          </>
+        ) : null}
+        {tool === 'drill' && target.mark === null ? (
+          <label className="flex items-center gap-1.5">
+            Eyelet Ø
+            <input
+              type="number"
+              min={2}
+              max={60}
+              className="h-6 w-14 rounded border px-1 text-right"
+              placeholder="5"
+              value={size ?? ''}
+              onChange={(e) => setSize(Number(e.target.value) || null)}
+              aria-label="Eyelet size (mm)"
+              data-testid="eyelet-size"
+            />
+            mm
+          </label>
+        ) : null}
         {tool === 'placement' && target.mark === null ? (
           <label className="flex items-center gap-1.5">
             Width
@@ -611,7 +700,9 @@ export function useMarkTools(a: MarkToolsArgs) {
         'Click a front piece: the editor spaces the buttons along the centre front (and adds a button stand if there is none).',
       drill: suggestions.length
         ? `${suggestions.length} dart point${suggestions.length > 1 ? 's have' : ' has'} no drill hole (orange) — click one, or anywhere for a drill hole.`
-        : 'Click inside a piece to add a drill hole.',
+        : 'Click inside a piece to add a hole or an eyelet.',
+      motif:
+        'Click where the embroidery, print or patch goes. Near the middle it is centred on the piece.',
       placement:
         'Click where a pocket or label goes (on a back piece the brand label is suggested at the centre back).',
       note: 'Click on a piece to write a note on it.',
@@ -628,6 +719,49 @@ export function useMarkTools(a: MarkToolsArgs) {
   }
 
   return { down, key, svg, panel, busy: !!target };
+}
+
+/** The middle of a piece: its fold when it is drawn as a half. */
+const centreX = (p: PatternPiece): number => {
+  if (p.foldLine) return (p.foldLine.from.x + p.foldLine.to.x) / 2;
+  const b = pieceBounds(p);
+  return b.x + b.width / 2;
+};
+
+/** What a mark is made of, if it is something that is bought. */
+export function markMaterialKind(m: PatternMarking): MarkMaterialKind | null {
+  const label = m.label ?? '';
+  if (m.kind === 'button') return 'button';
+  if (m.kind === 'drill') return /^eyelet/.test(label) ? 'hole' : null;
+  if (m.kind === 'placement')
+    return /^(embroidery|print|patch)/.test(label) ? 'motif' : /label/.test(label) ? 'label' : null;
+  return null;
+}
+
+/** New marks take the material picked for their kind (ADR-133). */
+function withMaterials(
+  change: PieceChange,
+  before: (id: string) => PatternPiece | null,
+  madeOf: Partial<Record<MarkMaterialKind, string | null>>,
+): PieceChange {
+  return {
+    ...change,
+    upsert: change.upsert.map((p) => {
+      const old = new Set(before(p.pieceId)?.markings ?? []);
+      return {
+        ...p,
+        ...(p.markings
+          ? {
+              markings: p.markings.map((m) => {
+                const kind = old.has(m) ? null : markMaterialKind(m);
+                const id = kind ? madeOf[kind] : null;
+                return id ? { ...m, materialId: id } : m;
+              }),
+            }
+          : {}),
+      };
+    }),
+  };
 }
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);

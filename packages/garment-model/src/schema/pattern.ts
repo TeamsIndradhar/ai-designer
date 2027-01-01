@@ -53,6 +53,8 @@ export const patternMarkingSchema = z.object({
   kind: z.enum(PatternMarkingKinds),
   points: z.array(pointSchema).min(1).max(80),
   label: z.string().max(80).nullable().default(null),
+  /** The material used there (a button, an eyelet, a patch), counted from the marks (ADR-133). */
+  materialId: z.string().max(40).optional(),
 });
 export type PatternMarking = z.infer<typeof patternMarkingSchema>;
 

@@ -12,6 +12,7 @@ import {
   CircleDotIcon,
   CombineIcon,
   CrosshairIcon,
+  FlowerIcon,
   CornerDownRightIcon,
   FootprintsIcon,
   HammerIcon,
@@ -86,6 +87,7 @@ export type CadTool =
   | 'buttons'
   | 'drill'
   | 'placement'
+  | 'motif'
   | 'note'
   | 'stitch'
   | 'sketch'
@@ -181,12 +183,12 @@ export const TOOLS: Record<CadTool, ToolDef> = {
   },
   'sketch-trim': {
     id: 'sketch-trim',
-    label: 'Trim',
+    label: 'Lace and trims',
     key: '',
     icon: RibbonIcon,
     category: 'sketch',
     edits: true,
-    hint: 'Click a seam to run the trim along it, or click a mark to turn it into the trim. Choose lace, piping, ribbon, ruffle… above.',
+    hint: 'Click a seam to run the lace, piping or ribbon along it, or click a mark to turn it into the trim. Choose the kind and its material here; its length is worked out from the pattern.',
   },
   'sketch-erase': {
     id: 'sketch-erase',
@@ -343,12 +345,12 @@ export const TOOLS: Record<CadTool, ToolDef> = {
   },
   drill: {
     id: 'drill',
-    label: 'Drill holes',
+    label: 'Holes and eyelets',
     key: '',
     icon: CrosshairIcon,
     category: 'details',
     edits: true,
-    hint: 'Dart points without a drill hole are shown; click one (or anywhere) to add drill holes.',
+    hint: 'Click where a hole or an eyelet goes. Dart points without a drill hole are shown in orange.',
   },
   placement: {
     id: 'placement',
@@ -358,6 +360,15 @@ export const TOOLS: Record<CadTool, ToolDef> = {
     category: 'details',
     edits: true,
     hint: 'Click where a pocket, welt opening or label goes.',
+  },
+  motif: {
+    id: 'motif',
+    label: 'Design: embroidery, print or patch',
+    key: '',
+    icon: FlowerIcon,
+    category: 'details',
+    edits: true,
+    hint: 'Click where the design goes, then set its size. Centre it on the piece, or type its distance from the edges in Markings.',
   },
   note: {
     id: 'note',
@@ -504,10 +515,10 @@ export interface CategoryDef {
 }
 
 /**
- * Groups shown in the bar (ADR-129). The others are switched off there: their tools keep their keys,
+ * Groups shown in the bar (ADR-129; Markings is back since ADR-133). The others are switched off there: their tools keep their keys,
  * and the `moreTools` flag brings the “More tools” menu back.
  */
-export const MAIN_CATEGORIES: readonly ToolCategory[] = ['select', 'sketch', 'points'];
+export const MAIN_CATEGORIES: readonly ToolCategory[] = ['select', 'sketch', 'points', 'details'];
 
 export const CATEGORIES: CategoryDef[] = [
   {
@@ -553,7 +564,8 @@ export const CATEGORIES: CategoryDef[] = [
     id: 'details',
     label: 'Markings',
     icon: StampIcon,
-    tools: ['buttons', 'drill', 'placement', 'note', 'stitch'],
+    // ADR-133: lace is one of the markings; it stays in the Edit tool as well.
+    tools: ['sketch-trim', 'buttons', 'drill', 'placement', 'motif', 'stitch', 'note'],
   },
   {
     id: 'points',

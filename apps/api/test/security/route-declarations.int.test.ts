@@ -81,4 +81,11 @@ describe('route authorization declarations', () => {
     }
     expect(problems).toEqual([]);
   });
+
+  it('every /v1/admin route is for platform operators, and no other route is', () => {
+    const platform = routes.filter((r) => decl(r)?.kind === 'platform').map(label);
+    const admin = routes.filter((r) => r.path.startsWith('/v1/admin')).map(label);
+    expect(admin.length).toBeGreaterThan(8);
+    expect(platform).toEqual(admin);
+  });
 });

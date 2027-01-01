@@ -22,7 +22,7 @@ import {
   type PatternSpec,
   type VerifiedBom,
 } from '@ai-designer/garment-model';
-import { CalculatorIcon, ClipboardListIcon } from 'lucide-react';
+import { CalculatorIcon, ClipboardListIcon, ShoppingCartIcon } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -38,6 +38,7 @@ import {
 import { MaterialThumb } from '../patterns/materials-panel';
 
 import { CostPreview, formatMoney } from './cost-lines';
+import { EditDetails, ForgottenMaterials, MaterialDetails, TABLE_HEAD } from './material-details';
 import { useOrderDraft } from './order-draft';
 import { Commit } from './production-order';
 
@@ -51,11 +52,13 @@ export function BomCostingDialog({
   onNext,
 }: {
   onClose: () => void;
-  onNext: (v: 'order' | 'costing') => void;
+  onNext: (v: 'order' | 'costing' | 'purchase') => void;
 }) {
   const d = useOrderDraft();
   const bySize = useBomBySize(d.draft, d.spec, d.layouts);
   const [everySize, setEverySize] = useState(false);
+  // The material whose details are open, or the row a material is being added for (ADR-133).
+  const [open, setOpen] = useState<string | null>(null);
   const data = useMemo(() => {
     if (!d.layouts || !bySize) return null;
     const missing = neededMaterials(d.draft).flatMap((n) => (n.found ? [] : [n.key]));
@@ -103,7 +106,7 @@ export function BomCostingDialog({
   const garments = data?.order.garments ?? 0;
   const columns = garments ? 7 : 6;
   const checked = data?.rows.filter((r) => r.verified).length ?? 0;
-  const go = (next: 'order' | 'costing') => {
+  const go = (next: 'order' | 'costing' | 'purchase') => {
     d.save('BoM and costing');
     onNext(next);
   };
@@ -177,22 +180,29 @@ export function BomCostingDialog({
             >
               <CalculatorIcon aria-hidden /> Product costing
             </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-7 text-xs"
+              onClick={() => go('purchase')}
+              data-testid="bom-to-purchase"
+            >
+              <ShoppingCartIcon aria-hidden /> Purchase order
+            </Button>
           </div>
 
           {!data ? (
             <p className="animate-pulse text-muted-foreground">Working out the quantities…</p>
           ) : !data.rows.length ? (
-            <p className="text-muted-foreground">
-              No materials yet. Add them in Fabric library and Material library, in the sidebar.
-            </p>
+            <p className="text-muted-foreground">No materials yet. Add them below.</p>
           ) : (
-            <div className="overflow-x-auto">
+            <div className="shrink-0 overflow-x-auto">
               <table className="w-full min-w-[52rem]" data-testid="bom-table">
                 <thead>
-                  <tr className="text-left align-bottom text-[11px] text-muted-foreground">
-                    <th className="py-1 pr-2 font-medium">Material</th>
-                    <th className="w-28 py-1 pr-2 font-medium">System generated</th>
-                    <th className="w-40 py-1 pr-2 font-medium">
+                  <tr className={TABLE_HEAD} data-testid="bom-head">
+                    <th className="min-w-52">Material</th>
+                    <th className="w-32 text-right">System generated</th>
+                    <th className="w-40">
                       <Commit
                         id="bom-column-name"
                         ariaLabel="Name of the verified column"
@@ -200,14 +210,13 @@ export function BomCostingDialog({
                         maxLength={40}
                         onCommit={(v) => setBom({ columnName: v.trim() || null })}
                         testId="bom-column-name"
+                        className="h-7 border-primary-foreground/50 bg-primary-foreground/10 px-2 font-semibold text-primary-foreground hover:border-primary-foreground focus-visible:outline-primary-foreground"
                       />
                     </th>
-                    <th className="w-44 py-1 pr-2 font-medium">Quality / remark</th>
-                    <th className="w-28 py-1 pr-2 font-medium">Price ({currency})</th>
-                    <th className="w-24 py-1 text-right font-medium">Cost</th>
-                    {garments ? (
-                      <th className="w-28 py-1 text-right font-medium">Buy for {garments}</th>
-                    ) : null}
+                    <th className="w-36">Quality / remark</th>
+                    <th className="w-32">Price ({currency})</th>
+                    <th className="w-24 text-right">Cost</th>
+                    {garments ? <th className="w-28 text-right">Buy for {garments}</th> : null}
                   </tr>
                 </thead>
                 <tbody>
@@ -227,7 +236,7 @@ export function BomCostingDialog({
                           <tr>
                             <th
                               colSpan={columns}
-                              className="bg-muted/50 px-1 py-1 text-left text-[11px] font-semibold"
+                              className="bg-muted px-2 py-1 text-left text-[11px] font-semibold"
                             >
                               {heading}
                             </th>
@@ -237,26 +246,39 @@ export function BomCostingDialog({
                           className="border-t align-top"
                           data-testid={`bom-row-${r.key ?? r.name}`}
                         >
-                          <td className="py-1.5 pr-2">
+                          <td className="px-2 py-1.5">
                             <span className="flex items-start gap-1.5">
                               {material ? <MaterialThumb material={material} size={24} /> : null}
                               <span className="min-w-0">
                                 <span className="block font-medium">{r.name}</span>
                                 <span className="text-[11px] text-muted-foreground">
-                                  {r.status === 'to_be_specified' ? 'To be chosen' : r.placement}
+                                  {r.status === 'to_be_specified'
+                                    ? 'To be chosen'
+                                    : [r.placement, r.supplier].filter(Boolean).join(' · ')}
                                 </span>
                               </span>
+                              {material ? (
+                                <EditDetails
+                                  name={material.name}
+                                  open={open === r.key}
+                                  onClick={() => setOpen(open === r.key ? null : r.key!)}
+                                  testId={`bom-edit-${r.key}`}
+                                />
+                              ) : null}
                             </span>
                           </td>
-                          <td className="py-2.5 pr-2" data-testid={`bom-system-${r.key ?? r.name}`}>
+                          <td
+                            className="px-2 py-3 text-right tabular-nums"
+                            data-testid={`bom-system-${r.key ?? r.name}`}
+                          >
                             {r.system ? (
                               amountText(r.system[at], r.unit ?? 'pc')
                             ) : (
                               <span className="text-muted-foreground">in the fabric</span>
                             )}
                           </td>
-                          <td className="py-1.5 pr-2">{r.key ? quantity(r, base, at) : null}</td>
-                          <td className="py-1.5 pr-2">
+                          <td className="px-2 py-1.5">{r.key ? quantity(r, base, at) : null}</td>
+                          <td className="px-2 py-1.5">
                             {r.key ? (
                               <Commit
                                 id={`bom-note-${r.key}`}
@@ -268,7 +290,7 @@ export function BomCostingDialog({
                               />
                             ) : null}
                           </td>
-                          <td className="py-1.5 pr-2">
+                          <td className="px-2 py-1.5">
                             {material ? (
                               <>
                                 <span className="flex items-center gap-1">
@@ -309,33 +331,42 @@ export function BomCostingDialog({
                             )}
                           </td>
                           <td
-                            className="py-2.5 text-right"
+                            className="px-2 py-3 text-right tabular-nums"
                             data-testid={`bom-cost-${r.key ?? r.name}`}
                           >
                             {formatMoney(cost?.cost[at], null)}
                           </td>
                           {garments ? (
                             <td
-                              className="py-2.5 text-right"
+                              className="px-2 py-3 text-right tabular-nums"
                               data-testid={`bom-buy-${r.key ?? r.name}`}
                             >
                               {buy && buy.toBuy !== null ? amountText(buy.toBuy, buy.unit) : '—'}
                             </td>
                           ) : null}
                         </tr>
+                        {material && open === r.key ? (
+                          <MaterialDetails
+                            material={material}
+                            columns={columns}
+                            quantity={false}
+                            onChange={(patch) => d.changeMaterial(material.id, patch)}
+                            onClose={() => setOpen(null)}
+                          />
+                        ) : null}
                         {everySize && r.key
                           ? others.map((s) => {
                               const k = data.sizes.indexOf(s);
                               return (
                                 <tr key={s} className="align-top text-muted-foreground">
-                                  <td className="py-1 pr-2 pl-8">Size {s}</td>
-                                  <td className="py-2 pr-2">
+                                  <td className="py-1 pr-2 pl-9">Size {s}</td>
+                                  <td className="px-2 py-2 text-right tabular-nums">
                                     {amountText(r.system?.[k], r.unit ?? 'pc')}
                                   </td>
-                                  <td className="py-1 pr-2">{quantity(r, s, k)}</td>
+                                  <td className="px-2 py-1">{quantity(r, s, k)}</td>
                                   <td />
                                   <td />
-                                  <td className="py-2 text-right">
+                                  <td className="px-2 py-2 text-right tabular-nums">
                                     {formatMoney(cost?.cost[k], null)}
                                   </td>
                                   {garments ? <td /> : null}
@@ -350,6 +381,8 @@ export function BomCostingDialog({
               </table>
             </div>
           )}
+
+          <ForgottenMaterials state={d.draft} onAdded={d.materialAdded} />
 
           <div className="flex flex-wrap items-end gap-x-6 gap-y-2">
             {others.length ? (
@@ -421,7 +454,7 @@ export function BomCostingDialog({
 }
 
 /** What the pattern itself asks for (trims, elastic, hooks…) in the sizes that count. */
-function useBomBySize(
+export function useBomBySize(
   state: GarmentDesignState,
   spec: PatternSpec | null,
   layouts: Layouts | null,

@@ -1,6 +1,10 @@
 import type { AccountStatus, Me } from '@ai-designer/contracts';
-import { Injectable } from '@nestjs/common';
+import { Injectable, type OnModuleInit } from '@nestjs/common';
 
+import {
+  type PlatformAdminDirectory,
+  PlatformAdminRegistry,
+} from '../../platform/authz/platform-admins.js';
 import { AppConfig } from '../../platform/config/app-config.js';
 import { AppError } from '../../platform/errors/app-error.js';
 import { PrismaService } from '../../platform/prisma/prisma.service.js';
@@ -21,11 +25,33 @@ export function canTransition(from: AccountStatus, to: AccountStatus): boolean {
 
 /** Login-failure bookkeeping and profile reads/writes on the identity module's own tables. */
 @Injectable()
-export class AccountService {
+export class AccountService implements PlatformAdminDirectory, OnModuleInit {
   constructor(
     private readonly prisma: PrismaService,
     private readonly config: AppConfig,
+    private readonly platformAdmins: PlatformAdminRegistry,
   ) {}
+
+  onModuleInit(): void {
+    this.platformAdmins.register(this);
+  }
+
+  /** Named in `PLATFORM_ADMIN_EMAILS`, with the mailbox proven and the account in use (ADR-133). */
+  isOperator(user: { email: string; emailVerified: boolean; status: string }): boolean {
+    return (
+      user.status === 'active' &&
+      user.emailVerified &&
+      this.config.platformAdminEmails.has(user.email.toLowerCase())
+    );
+  }
+
+  async isPlatformAdmin(userId: string): Promise<boolean> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { email: true, emailVerified: true, status: true },
+    });
+    return !!user && this.isOperator(user);
+  }
 
   findByEmail(email: string) {
     return this.prisma.user.findUnique({ where: { email } });
@@ -80,11 +106,12 @@ export class AccountService {
   async getMe(userId: string): Promise<Me> {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user) throw new AppError('UNAUTHENTICATED', 'Not signed in');
-    return toMe(user);
+    return { ...toMe(user), platformAdmin: this.isOperator(user) };
   }
 
   async updateDisplayName(userId: string, displayName: string): Promise<Me> {
-    return toMe(await this.prisma.user.update({ where: { id: userId }, data: { displayName } }));
+    const user = await this.prisma.user.update({ where: { id: userId }, data: { displayName } });
+    return { ...toMe(user), platformAdmin: this.isOperator(user) };
   }
 }
 
@@ -95,7 +122,7 @@ export function toMe(user: {
   status: string;
   emailVerified: boolean;
   createdAt: Date;
-}): Me {
+}): Omit<Me, 'platformAdmin'> {
   return {
     id: user.id,
     email: user.email,

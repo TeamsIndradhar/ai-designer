@@ -7,6 +7,7 @@ import { InvitationsController, OrgInvitationsController } from './invitations.c
 import { MembersController } from './members.controller.js';
 import { OrganizationsDirectory } from './membership-directory.service.js';
 import { MembershipService } from './membership.service.js';
+import { OrganizationAdminService } from './organization-admin.service.js';
 import { OrganizationService } from './organization.service.js';
 import { OrganizationsMailService } from './organizations-mail.service.js';
 import { OrganizationsController } from './organizations.controller.js';
@@ -31,6 +32,8 @@ import { OrganizationsController } from './organizations.controller.js';
     InvitationService,
     OrganizationsMailService,
     OrganizationsDirectory,
+    OrganizationAdminService,
   ],
+  exports: [OrganizationAdminService],
 })
 export class OrganizationsModule {}

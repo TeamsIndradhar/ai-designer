@@ -15,6 +15,8 @@ export type PatternSideTab =
   | 'fit'
   | 'library'
   | 'sketch'
+  /** Lace, buttons, holes, designs… on the pieces (ADR-133). */
+  | 'markings'
   | 'configuration'
   /** Fabric has its own tab, apart from the other materials (ADR-125). */
   | 'fabric'

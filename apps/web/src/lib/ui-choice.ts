@@ -9,6 +9,14 @@ export const ACTION_CLASS =
 export const ACTIVE_CLASS =
   'border border-primary bg-background text-primary shadow-xs hover:bg-primary/10 hover:text-primary';
 
+/**
+ * A choice that is always on and cannot be switched off (the size the patterns are drawn in, a role
+ * only ownership transfer moves…): its own colour and a lock, never the grey of something that is
+ * not available (ADR-133).
+ */
+export const LOCKED_CLASS =
+  'border border-locked bg-locked text-locked-foreground shadow-xs cursor-default disabled:opacity-100';
+
 /** Classes for a button that can be chosen: blue when not chosen, white with blue border when chosen. */
 export const choice = (active: boolean): string => (active ? ACTIVE_CLASS : ACTION_CLASS);
 

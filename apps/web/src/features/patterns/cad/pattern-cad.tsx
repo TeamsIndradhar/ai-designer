@@ -1,6 +1,6 @@
 'use client';
 
-import type { Markup, PatternPiece, PatternSpec, Trim } from '@ai-designer/garment-model';
+import type { Markup, Material, PatternPiece, PatternSpec, Trim } from '@ai-designer/garment-model';
 import {
   centreLine,
   type CutLine,
@@ -200,6 +200,7 @@ export function PatternCad({
   onMarkups,
   trims,
   onTrims,
+  materials,
   highlight,
   alsoSelected,
   onToggleAlso,
@@ -255,6 +256,8 @@ export function PatternCad({
   /** Trims on the pieces (ADR-083). */
   trims?: readonly Trim[];
   onTrims?: (next: Trim[], label: string, group?: string) => void;
+  /** The design's materials, for marks and trims made of one (ADR-133). */
+  materials?: readonly Material[];
 }) {
   const wrap = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
@@ -502,6 +505,7 @@ export function PatternCad({
     ...(onMarkups ? { onMarkups } : {}),
     trims: trims ?? NO_TRIMS,
     ...(onTrims ? { onTrims } : {}),
+    ...(materials ? { trimMaterials: materials.filter((m) => m.type === 'trim') } : {}),
     ...(onChangePieces ? { onChangePieces } : {}),
   });
 

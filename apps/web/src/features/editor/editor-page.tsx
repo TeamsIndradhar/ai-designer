@@ -41,7 +41,7 @@ import { SceneProvider } from './canvas/scene-context';
 import { ConflictDialog } from './components/conflict-dialog';
 import { SaveStatusChip } from './components/save-status';
 import { ServerSkewBanner } from './components/server-skew';
-import { TopLabel } from './components/top-label';
+import { TOP_MAIN_WORDS, TopLabel } from './components/top-label';
 import { Placeholder, ToolButton, WorkspaceLayout } from './editor-workspace';
 import { useEditorShortcuts } from './hooks/use-editor-shortcuts';
 import { useUnsavedGuard } from './hooks/use-unsaved-guard';
@@ -316,8 +316,8 @@ function EditorHeader() {
 
 /**
  * The pattern editor's one top bar (owner's order of 2026-12-28, ADR-131): back, the name, undo / redo;
- * then preview look, final commit, production order, product costing, BoM and costing, generate tech
- * pack, the prints, history.
+ * then preview look, final commit, production order, product costing, BoM and costing, purchase order,
+ * generate tech pack, the prints, history.
  */
 function PatternHeader() {
   const meta = useEditor((s) => s.meta);
@@ -345,13 +345,14 @@ function PatternHeader() {
       <UndoRedo />
       <ReadOnlyBadge />
       <SaveStatusConnected />
-      <div className="ml-auto flex items-center gap-1.5">
+      <div className={cn('ml-auto flex items-center gap-1.5', TOP_MAIN_WORDS)}>
         <LookButton />
         <CommitButton {...(work.show ? { onNext: work.show } : {})} />
         <Separator orientation="vertical" className="mx-0.5 h-5" />
         {work.order}
         {work.costing}
         {work.bom}
+        {work.purchase}
         {work.generate}
         <Separator orientation="vertical" className="mx-0.5 h-5" />
         {print(

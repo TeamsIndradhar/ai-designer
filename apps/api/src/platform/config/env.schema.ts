@@ -73,6 +73,13 @@ export const apiEnvSchema = z
     MFA_ISSUER: z.string().min(1).max(64).default('AI Designer'),
     /** Browser origins allowed to send cookie-authenticated mutations (CSRF). Defaults to APP_BASE_URL. */
     AUTH_TRUSTED_ORIGINS: z.string().optional(),
+    /**
+     * People who may use the admin panel (ADR-133): account emails, separated by commas. Empty = nobody.
+     * Only whoever runs the server can change this; nothing in the app makes someone an operator.
+     */
+    PLATFORM_ADMIN_EMAILS: z.string().optional(),
+    /** Operators need two-step verification (default: on in production). */
+    PLATFORM_ADMIN_REQUIRE_MFA: booleanString.optional(),
     /** Express `trust proxy` (who may set X-Forwarded-For): 'loopback', a CIDR list, or a hop count. */
     TRUST_PROXY: z.string().min(1).default('loopback'),
 

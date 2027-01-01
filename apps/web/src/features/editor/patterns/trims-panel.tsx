@@ -2,6 +2,10 @@
 
 import type { Artifact } from '@ai-designer/contracts';
 import {
+  type Material,
+  materialSchema,
+  type MaterialType,
+  newMaterialId,
   type Trim,
   TRIM_CATALOG,
   TRIM_GROUP_LABELS,
@@ -11,9 +15,9 @@ import {
   TrimKinds,
   trimSource,
 } from '@ai-designer/garment-model';
-import { trimLength, trimStripPieces } from '@ai-designer/pattern-model';
+import { trimNeeded, trimStripPieces, trimWhere } from '@ai-designer/pattern-model';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { BookmarkPlusIcon, LibraryIcon, RibbonIcon, Trash2Icon } from 'lucide-react';
+import { BookmarkPlusIcon, LibraryIcon, PlusIcon, RibbonIcon, Trash2Icon } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
@@ -29,7 +33,7 @@ import { cn } from '@/lib/utils';
 
 import { useEditor } from '../store-context';
 
-import { usePatternUi, useSetTrims } from './pattern-ui';
+import { usePatternUi, useSetMaterials, useSetTrims } from './pattern-ui';
 
 /**
  * Trims (ADR-083): the Trim tool's options (which trim, its width and colour) and the Trims list
@@ -39,6 +43,7 @@ import { usePatternUi, useSetTrims } from './pattern-ui';
  */
 
 const NO_TRIMS: Trim[] = [];
+const NO_MATERIALS: Material[] = [];
 const LIBRARY_FILTER = { tag: 'trim' } as const;
 
 /** The organization's and your own trim library entries (artifacts tagged `trim`). */
@@ -92,6 +97,48 @@ function TrimKindSelect({
   );
 }
 
+/** What marks or trims are made of: one of the design's materials of some types (ADR-133). */
+export function MadeOfSelect({
+  value,
+  types,
+  onChange,
+  none,
+  label,
+  disabled,
+  testId,
+}: {
+  value: string | null | undefined;
+  types: readonly MaterialType[];
+  onChange: (m: Material | null) => void;
+  /** What no choice means. */
+  none: string;
+  label: string;
+  disabled?: boolean;
+  testId: string;
+}) {
+  const all = useEditor((s) => s.display.materials) ?? NO_MATERIALS;
+  const list = all.filter((m) => types.includes(m.type));
+  if (!list.length) return null;
+  return (
+    <select
+      value={list.some((m) => m.id === value) ? value! : ''}
+      disabled={disabled}
+      onChange={(e) => onChange(list.find((m) => m.id === e.target.value) ?? null)}
+      onKeyDown={(e) => e.stopPropagation()}
+      aria-label={label}
+      className="h-6 max-w-48 min-w-0 rounded border bg-background px-1 text-[12px]"
+      data-testid={testId}
+    >
+      <option value="">{none}</option>
+      {list.map((m) => (
+        <option key={m.id} value={m.id}>
+          {m.name}
+        </option>
+      ))}
+    </select>
+  );
+}
+
 /** Options strip of the Trim tool. */
 export function TrimOptions() {
   const sk = useSketch();
@@ -99,6 +146,19 @@ export function TrimOptions() {
   const entries = library.data ?? [];
   return (
     <div className="flex flex-wrap items-center gap-2" data-testid="trim-options">
+      <MadeOfSelect
+        value={sk.markMaterial.trim}
+        types={['trim']}
+        none="Material…"
+        label="Material of the trim"
+        onChange={(m) =>
+          sk.set({
+            markMaterial: { ...sk.markMaterial, trim: m?.id ?? null },
+            ...(m ? { trimLibrary: null, ...(m.color ? { trimColor: m.color } : {}) } : {}),
+          })
+        }
+        testId="trim-material"
+      />
       {entries.length ? (
         <label className="flex items-center gap-1">
           <LibraryIcon className="size-3.5 text-muted-foreground" aria-hidden />
@@ -111,6 +171,7 @@ export function TrimOptions() {
                 return;
               }
               sk.set({
+                markMaterial: { ...sk.markMaterial, trim: null },
                 trimKind: a.trim.kind as TrimKind,
                 trimWidthMm: a.trim.widthMm,
                 trimColor: a.trim.color,
@@ -216,11 +277,13 @@ function Field({
   );
 }
 
-/** The Trims list in the Sketch tab. */
-export function TrimsSection() {
+/** The Trims list, in the Edit tool and in Markings. */
+export function TrimsSection({ group = 'sketch' }: { group?: 'sketch' | 'details' }) {
   const trims = useEditor((s) => s.display.trims) ?? NO_TRIMS;
   const pieces = useEditor((s) => s.display.patternPieces);
   const canEdit = useEditor((s) => s.meta.capabilities.canEdit);
+  const materials = useEditor((s) => s.display.materials) ?? NO_MATERIALS;
+  const setMaterials = useSetMaterials();
   const setTrims = useSetTrims();
   const ui = usePatternUi();
   const sk = useSketch();
@@ -238,15 +301,14 @@ export function TrimsSection() {
     >
       <div className="flex items-center gap-1.5">
         <RibbonIcon className="size-3.5 text-muted-foreground" aria-hidden />
-        <span className="flex-1 font-medium">Trims</span>
+        <span className="flex-1 font-medium">Lace and trims</span>
         <Button
           size="sm"
           variant="outline"
           className="h-6 px-2 text-[11px]"
           disabled={!canEdit}
           onClick={() => {
-            ui.setCategory('sketch');
-            ui.setTool('sketch-trim');
+            ui.setTool('sketch-trim', group);
           }}
           data-testid="trim-add"
         >
@@ -262,7 +324,7 @@ export function TrimsSection() {
         <ul className="flex flex-col gap-1.5" data-testid="trim-rows">
           {trims.map((t) => {
             const piece = pieces?.find((p) => p.pieceId === t.pieceId);
-            const len = piece ? trimLength(piece, t) * Math.max(1, piece.cutQuantity) : 0;
+            const len = trimNeeded(piece, t);
             const label = TRIM_CATALOG[t.kind].label;
             return (
               <li
@@ -284,13 +346,13 @@ export function TrimsSection() {
                     <span className="font-medium">{label}</span>
                     <span className="text-muted-foreground">
                       {' '}
-                      · {piece?.name ?? 'missing piece'}{' '}
-                      {t.edge ? t.edge.replace(/_/g, ' ') : 'as drawn'}
+                      · {piece?.name ?? 'missing piece'} {trimWhere(t)}
                       {piece && piece.cutQuantity > 1 ? ` · ×${piece.cutQuantity}` : ''}
                     </span>
                   </span>
                   <span
                     className="shrink-0 tabular-nums text-muted-foreground"
+                    title="Finished length for one garment: every piece cut, both halves of a piece cut on the fold"
                     data-testid="trim-length"
                   >
                     {(len / 10).toFixed(1)} cm
@@ -353,6 +415,32 @@ export function TrimsSection() {
                     data-testid="trim-row-color"
                   />
                 </div>
+                {t.edge ? (
+                  <label
+                    className="flex items-center gap-1 text-[11px] text-muted-foreground"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <span className="flex-1">Distance in from the {t.edge.replace(/_/g, ' ')}</span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={100}
+                      step={0.5}
+                      value={(t.offsetMm ?? 0) / 10}
+                      disabled={!canEdit}
+                      onChange={(e) => {
+                        const v = Number(e.target.value);
+                        if (v >= 0 && v <= 100)
+                          update(t.id, { offsetMm: Math.round(v * 10) }, `${label} position`);
+                      }}
+                      onKeyDown={(e) => e.stopPropagation()}
+                      aria-label={`${label}: distance from the seam (cm)`}
+                      className="h-6 w-16 rounded border bg-background px-1 text-right text-[12px] text-foreground tabular-nums"
+                      data-testid="trim-row-offset"
+                    />
+                    cm
+                  </label>
+                ) : null}
                 <div className="flex" onClick={(e) => e.stopPropagation()}>
                   <Field
                     value={t.name}
@@ -367,6 +455,24 @@ export function TrimsSection() {
                   piece={piece}
                   canEdit={canEdit}
                   onChange={(patch, what) => update(t.id, patch, `${label} ${what}`)}
+                  onMaterial={(material, same) => {
+                    // A new one joins the materials in the same step; every trim like it takes it.
+                    const step = globalThis.crypto.randomUUID();
+                    if (material && !materials.some((m) => m.id === material.id))
+                      setMaterials(
+                        [...materials, material],
+                        `Add ${material.name}`,
+                        undefined,
+                        step,
+                      );
+                    setTrims(
+                      trims.map((x) =>
+                        x.id === t.id || (same && sameTrim(x, t)) ? madeOf(x, material) : x,
+                      ),
+                      `${label} material`,
+                      step,
+                    );
+                  }}
                 />
               </li>
             );
@@ -377,14 +483,35 @@ export function TrimsSection() {
   );
 }
 
+/** Two trims that are the same lace: changed together when one becomes a material. */
+const sameTrim = (a: Trim, b: Trim) =>
+  a.kind === b.kind && a.color === b.color && a.widthMm === b.widthMm && a.name === b.name;
+
+/** The trim made of a material (its name and colour come with it), or of none. */
+function madeOf(t: Trim, m: Material | null): Trim {
+  const { materialId: _old, ...rest } = t;
+  return m
+    ? {
+        ...rest,
+        source: 'bought',
+        materialId: m.id,
+        name: m.name,
+        ...(m.color ? { color: m.color } : {}),
+      }
+    : rest;
+}
+
 /** Bought or cut from fabric, supplier and price, and "Save to library" (ADR-084). */
 function TrimExtras({
   trim: t,
   piece,
   canEdit,
   onChange,
+  onMaterial,
 }: {
   trim: Trim;
+  /** Made of a material; `same`: every trim like this one too. */
+  onMaterial: (m: Material | null, same: boolean) => void;
   piece: Parameters<typeof trimStripPieces>[0][number] | undefined;
   canEdit: boolean;
   onChange: (patch: Partial<Trim>, what: string) => void;
@@ -400,6 +527,9 @@ function TrimExtras({
     [piece, t, source],
   );
   const label = info.label;
+  const material =
+    (useEditor((s) => s.display.materials) ?? NO_MATERIALS).find((m) => m.id === t.materialId) ??
+    null;
   const save = useMutation({
     meta: { silent: true },
     mutationFn: () =>
@@ -452,7 +582,13 @@ function TrimExtras({
                 type="button"
                 disabled={!canEdit}
                 aria-pressed={source === v}
-                onClick={() => onChange({ source: v }, v === 'self' ? 'cut from fabric' : 'bought')}
+                onClick={() =>
+                  // Cut from the garment's fabric, it is no longer made of a bought material.
+                  onChange(
+                    v === 'self' ? { source: v, materialId: undefined } : { source: v },
+                    v === 'self' ? 'cut from fabric' : 'bought',
+                  )
+                }
                 className={cn('rounded px-1.5 py-0.5 text-[11px]', choice(source === v))}
                 data-testid={`trim-row-source-${v}`}
               >
@@ -462,6 +598,44 @@ function TrimExtras({
           </div>
         ) : null}
         {source === 'bought' ? (
+          <MadeOfSelect
+            value={t.materialId}
+            types={['trim']}
+            none="No material"
+            label={`Material of ${label}`}
+            disabled={!canEdit}
+            onChange={(m) => onMaterial(m, false)}
+            testId="trim-row-material"
+          />
+        ) : null}
+        {source === 'bought' && !material ? (
+          <button
+            type="button"
+            disabled={!canEdit}
+            className="flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] hover:bg-accent disabled:opacity-40"
+            title="Add it to the garment's materials: then its supplier, price and every other detail are kept there"
+            onClick={() =>
+              onMaterial(
+                materialSchema.parse({
+                  id: newMaterialId(),
+                  type: 'trim',
+                  name: t.name || label,
+                  color: t.color,
+                  size: `${t.widthMm} mm`,
+                  supplier: t.supplier?.slice(0, 120) || null,
+                  article: t.article?.slice(0, 80) || null,
+                  price: t.pricePerMetre ?? null,
+                  currency: t.pricePerMetre != null ? (t.currency ?? 'INR') : null,
+                }),
+                true,
+              )
+            }
+            data-testid="trim-row-add-material"
+          >
+            <PlusIcon className="size-3" aria-hidden /> Add as a material
+          </button>
+        ) : null}
+        {source === 'bought' && !material ? (
           <button
             type="button"
             className="rounded px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-accent"
@@ -475,7 +649,7 @@ function TrimExtras({
           </button>
         ) : null}
         <span className="flex-1" />
-        {source === 'self' ? null : t.artifactRevisionId ? (
+        {source === 'self' || material ? null : t.artifactRevisionId ? (
           <span
             className="flex items-center gap-1 text-[11px] text-muted-foreground"
             data-testid="trim-row-in-library"
@@ -502,7 +676,21 @@ function TrimExtras({
           fabric — in the cutting list and layout.
         </p>
       ) : null}
-      {open && source === 'bought' ? (
+      {material ? (
+        <p className="text-[11px] text-muted-foreground" data-testid="trim-row-made-of">
+          {[
+            material.price !== null
+              ? `${material.currency ?? 'INR'} ${material.price.toFixed(2)}/m`
+              : 'No price yet',
+            material.supplier,
+            material.article,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+          . Changed in Material library or Product costing.
+        </p>
+      ) : null}
+      {open && source === 'bought' && !material ? (
         <div className="grid grid-cols-2 gap-1">
           <Field
             value={t.supplier ?? ''}

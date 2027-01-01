@@ -44,6 +44,20 @@ export class AppConfig {
     ];
   }
 
+  /** Accounts that may use the admin panel (ADR-133), as they are stored: lower case. */
+  get platformAdminEmails(): ReadonlySet<string> {
+    return new Set(
+      (this.env.PLATFORM_ADMIN_EMAILS ?? '')
+        .split(',')
+        .map((e) => e.trim().toLowerCase())
+        .filter(Boolean),
+    );
+  }
+
+  get platformAdminRequiresMfa(): boolean {
+    return this.env.PLATFORM_ADMIN_REQUIRE_MFA ?? this.isProduction;
+  }
+
   /** Upload limits per media family (bytes / pixels). */
   get assetLimits() {
     const mb = 1024 * 1024;

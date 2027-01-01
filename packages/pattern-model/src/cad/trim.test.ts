@@ -217,4 +217,29 @@ describe('self-fabric trims, the pattern sheet and prices (ADR-084)', () => {
     expect(uses).toHaveLength(2);
     expect(uses[0]).toMatchObject({ supplier: 'Lace & Co', pricePerMetre: 2.4, source: 'bought' });
   });
+
+  it('counts both halves of a piece cut on the fold, except along the fold (ADR-133)', () => {
+    const half = { ...rect(1), foldLine: { from: { x: 0, y: 0 }, to: { x: 0, y: 200 } } };
+    const t = trim({});
+    const whole = trimUses([rect(1)], [t])[0]!.lengthMm;
+    expect(trimUses([half], [t])[0]!.lengthMm).toBeCloseTo(whole * 2, 3);
+    const onFold = trim({
+      edge: null,
+      points: [
+        { x: 0, y: 10 },
+        { x: 0, y: 110 },
+      ],
+    });
+    expect(trimUses([half], [onFold])[0]!.lengthMm).toBeCloseTo(100, 3);
+  });
+
+  it('can run further in, along the seam, over the whole width of the piece (ADR-133)', () => {
+    const t = trim({ offsetMm: 30 });
+    const line = trimLine(rect(), t);
+    expect(line.filter((q) => Math.abs(q.y - 70) > 0.01)).toEqual([]);
+    expect(trimLength(rect(), t)).toBeCloseTo(200, 0);
+    expect(trimUses([rect()], [t])[0]!.placements).toEqual(['Panel — 3 cm in from the hem']);
+    // Deeper than the piece: it stays on the seam.
+    expect(trimLine(rect(), trim({ offsetMm: 500 }))[0]!.y).toBe(100);
+  });
 });

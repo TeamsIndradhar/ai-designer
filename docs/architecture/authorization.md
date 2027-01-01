@@ -38,6 +38,7 @@ export class ProjectsController {
 | ---------------------------------------- | ----------------------------------------------------------------------------------- |
 | `@Public()`                              | everyone (keep the list short — the route-declaration test pins it)                 |
 | `@AuthenticatedOnly()`                   | any signed-in user, no organization (e.g. `/v1/me`, create organization)            |
+| `@PlatformAdminOnly()`                   | accounts in `PLATFORM_ADMIN_EMAILS` (ADR-133); only `/v1/admin/*`, metadata only    |
 | `@RequireMembership({ resource? })`      | any active member; the handler applies a finer rule (e.g. "self or `members.view`") |
 | `@RequirePermission(key, { resource? })` | active member holding `key` from a role, or from an active grant on `resource`      |
 

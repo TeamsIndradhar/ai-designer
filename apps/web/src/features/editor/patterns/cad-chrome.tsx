@@ -31,6 +31,7 @@ import {
   ImageIcon,
   LayersIcon,
   LayoutGridIcon,
+  LockIcon,
   CopyIcon,
   PackageIcon,
   PrinterIcon,
@@ -53,7 +54,7 @@ import type { CadSettings } from '@/features/patterns/cad/pattern-cad';
 import { CATEGORIES, type CadTool, MAIN_CATEGORIES, TOOLS } from '@/features/patterns/cad/tools';
 import { fmt, parseLength, type Unit } from '@/features/patterns/options';
 import { useFlag } from '@/lib/flags';
-import { ACTIVE_CLASS, choice } from '@/lib/ui-choice';
+import { ACTIVE_CLASS, choice, LOCKED_CLASS } from '@/lib/ui-choice';
 import { cn } from '@/lib/utils';
 
 import { useEditPiece, useEditPieces, usePatternUi, useRedraft } from './pattern-ui';
@@ -529,11 +530,17 @@ export function ViewOptions({
                     onNested(nested.includes(s) ? nested.filter((x) => x !== s) : [...nested, s])
                   }
                   className={cn(
-                    'h-6 rounded px-1.5 text-[11px]',
-                    s === sizes.base ? 'font-semibold text-foreground' : choice(nested.includes(s)),
+                    'flex h-6 items-center gap-1 rounded px-1.5 text-[11px]',
+                    s === sizes.base
+                      ? cn('font-semibold', LOCKED_CLASS)
+                      : choice(nested.includes(s)),
                   )}
+                  title={
+                    s === sizes.base ? 'Always shown: the patterns are drawn in it' : undefined
+                  }
                   data-testid={`nested-size-${s}`}
                 >
+                  {s === sizes.base ? <LockIcon className="size-3" aria-hidden /> : null}
                   {s}
                 </button>
               ))}

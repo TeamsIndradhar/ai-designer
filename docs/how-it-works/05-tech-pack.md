@@ -203,3 +203,12 @@ _Create tech pack_ dialog.
 The tech pack's pattern pages show every piece at one scale on one or two pages, each with its
 name, cut quantity, overall size and seam lengths, plus a 10 cm scale bar; the cutting list follows
 on its own page.
+
+## From the order to buying (since 2027-01-01)
+
+1. **Production order**: quantities, dates, and the customer's **references**. References are only looked
+   at; the actual materials are chosen later, with the reference beside them.
+2. **Product costing** and **BoM and costing**: what is missing can be added there, and the pencil beside
+   a material opens all its details.
+3. **Purchase order**: what to buy for the whole order, as one order or several (per kind, per supplier,
+   or shared out by hand), each with its own supplier, terms, tax and print.

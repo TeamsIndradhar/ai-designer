@@ -8,6 +8,7 @@ import {
   newTrimId,
   type PathNode,
   type PatternPiece,
+  type Material,
   type Trim,
   TRIM_CATALOG,
   trimSchema,
@@ -175,6 +176,8 @@ interface SketchArgs {
   onMarkups?: (next: Markup[], label: string, group?: string) => void;
   trims: readonly Trim[];
   onTrims?: (next: Trim[], label: string, group?: string) => void;
+  /** The design's lace, ribbon and other trims a trim can be made of (ADR-133). */
+  trimMaterials?: readonly Material[];
   onChangePieces?: (change: PieceChange, group?: string) => void;
 }
 
@@ -468,6 +471,7 @@ export function useSketchTools(a: SketchArgs) {
     if (!a.onTrims) return;
     const label = TRIM_CATALOG[sk.trimKind].label;
     const lib = sk.trimLibrary;
+    const made = a.trimMaterials?.find((m) => m.id === sk.markMaterial.trim) ?? null;
     const base = {
       id: newTrimId(),
       kind: sk.trimKind,
@@ -484,6 +488,15 @@ export function useSketchTools(a: SketchArgs) {
             article: lib.article,
             pricePerMetre: lib.pricePerMetre,
             currency: lib.currency,
+          }
+        : {}),
+      // Made of one of the design's materials (ADR-133): its name and colour; its price counts.
+      ...(made
+        ? {
+            source: 'bought' as const,
+            materialId: made.id,
+            name: made.name,
+            ...(made.color ? { color: made.color } : {}),
           }
         : {}),
       createdAt: new Date().toISOString(),

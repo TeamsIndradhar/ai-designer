@@ -6,10 +6,10 @@
 
 | Field                 | Value                                                                                                |
 | --------------------- | ---------------------------------------------------------------------------------------------------- |
-| **Current iteration** | **Owner requests round 10 P1–P5** ([`22-owner-requests-r10.md`](22-owner-requests-r10.md))           |
-| Status                | P1–P5 built (ADR-132); next: owner's review; I22 paused                                              |
+| **Current iteration** | **Owner requests round 11 N1–N8** ([`23-owner-requests-r11.md`](23-owner-requests-r11.md))           |
+| Status                | N1–N8 built (ADR-133); next: owner tests with real users; I22 paused                                 |
 | Branch                | `main`                                                                                               |
-| Last updated          | 2026-12-29 (owner requests round 10)                                                                 |
+| Last updated          | 2027-01-01 (owner requests round 11)                                                                 |
 | Blockers              | None. Owner input welcome on ADR-008, ADR-009, ADR-010, ADR-011; please confirm ADR-021 (SeaweedFS). |
 
 ## Status legend
@@ -134,6 +134,14 @@ _(date — iteration — what changed — why — ADR link)_
 ## Session log
 
 _Newest first. One entry per session. Keep entries short but sufficient for another machine to resume._
+
+### 2027-01-01 — Owner requests round 11 (N1–N8) — BUILT, owner to review
+
+- Built: locked choices in their own colour; fainter placeholders; references on the production order; add and edit materials in Product costing and BoM and costing; BoM heading; Purchase order window with print; Markings group and sidebar tab, marks and laces made of a material; `/admin` (part of I45).
+- Corrected: a trim on a piece cut on the fold was counted for half the piece.
+- No migration. New API environment: `PLATFORM_ADMIN_EMAILS`, `PLATFORM_ADMIN_REQUIRE_MFA`.
+- Known, from before this round: `flats.spec.ts` fails at the Undo tooltip; `route-declarations.int.test.ts` lists five save point / message routes as not tenant-checked by the guard (their services filter by organization and design).
+- **Owner actions:** set `PLATFORM_ADMIN_EMAILS` in `.env`, restart `pnpm dev`, open `/admin`.
 
 ### 2026-12-29 — Owner requests round 10 (P1–P5) — DONE
 

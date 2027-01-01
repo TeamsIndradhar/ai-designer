@@ -22,3 +22,4 @@ export * from './operations/index.js';
 export * from './validation/index.js';
 export * from './studio/index.js';
 export * from './library-items/index.js';
+export * from './admin/index.js';

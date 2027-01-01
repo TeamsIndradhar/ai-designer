@@ -277,6 +277,8 @@ export const trimSchema = z.object({
   /** The line (piece mm); for a seam trim, the seam when it was attached. */
   points: z.array(pointSchema).min(2).max(1500),
   closed: z.boolean().default(false),
+  /** A seam trim moved into the piece: this far from the seam (mm), along it (ADR-133). */
+  offsetMm: z.number().min(0).max(1000).optional(),
   /** Finished width (mm). */
   widthMm: z.number().min(1).max(200),
   color: hex,
@@ -296,6 +298,8 @@ export const trimSchema = z.object({
     .string()
     .regex(/^[A-Z]{3}$/)
     .optional(),
+  /** The design's material it is made of (ADR-133): then the material's metres and price count. */
+  materialId: z.string().max(40).optional(),
   createdAt: z.string().max(40).optional(),
 });
 export type Trim = z.infer<typeof trimSchema>;

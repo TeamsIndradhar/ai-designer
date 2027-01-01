@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation';
 
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { useSession } from '@/features/auth/session-provider';
 import { APP_NAME } from '@/lib/app-info';
 import { formatCombo } from '@/lib/shortcuts';
 import { cn } from '@/lib/utils';
@@ -47,6 +48,7 @@ function NavLink({
 
 export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
   const pathname = usePathname();
+  const { user } = useSession();
   return (
     <aside
       aria-label="Main navigation"
@@ -72,7 +74,7 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
           <NavLink key={item.href} item={item} collapsed={collapsed} pathname={pathname} />
         ))}
         <div className="mt-auto flex flex-col gap-0.5 border-t pt-2">
-          {SECONDARY_NAV.map((item) => (
+          {SECONDARY_NAV.filter((i) => !i.platformAdmin || user?.platformAdmin).map((item) => (
             <NavLink key={item.href} item={item} collapsed={collapsed} pathname={pathname} />
           ))}
         </div>

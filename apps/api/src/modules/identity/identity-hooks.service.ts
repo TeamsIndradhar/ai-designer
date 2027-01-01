@@ -38,6 +38,13 @@ export class IdentityHooksService implements AuthHooks {
     private readonly accounts: AccountService,
   ) {}
 
+  /** Accounts an operator just created: their link is a welcome, not a reset (ADR-133). */
+  private readonly welcome = new Set<string>();
+
+  expectWelcome(userId: string): void {
+    this.welcome.add(userId);
+  }
+
   private async deliver(kind: string, userId: string, send: () => Promise<void>): Promise<void> {
     try {
       await send();
@@ -104,8 +111,11 @@ export class IdentityHooksService implements AuthHooks {
       undefined,
       asUser(user.id),
     );
-    await this.deliver('password-reset', user.id, () =>
-      this.mail.sendPasswordReset(user.email, user.displayName, token),
+    const welcome = this.welcome.delete(user.id);
+    await this.deliver(welcome ? 'welcome' : 'password-reset', user.id, () =>
+      welcome
+        ? this.mail.sendWelcome(user.email, user.displayName, token)
+        : this.mail.sendPasswordReset(user.email, user.displayName, token),
     );
   }
 

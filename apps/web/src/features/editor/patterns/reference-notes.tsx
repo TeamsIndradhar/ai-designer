@@ -14,6 +14,7 @@ import { useEditor } from '../store-context';
 import { usePatternUi } from './pattern-ui';
 import { useSelectedPiece } from './piece-panels';
 import { ReferenceImages } from './reference-images';
+import { referencePictures, useOrderReferences } from './reference-strip';
 
 /**
  * Reference notes (ADR-129): the designer's own notes, about the garment or the picked piece, above
@@ -38,6 +39,9 @@ export function ReferenceNotes() {
   const post = useMessages((s) => s.post);
   const dismiss = useMessages((s) => s.dismiss);
   const sources = useEditor((s) => s.display.sources) ?? NONE;
+  const fromOrder = useOrderReferences();
+  // What came with the production order is looked at here too (ADR-133).
+  const images = useMemo(() => [...sources, ...referencePictures(fromOrder)], [sources, fromOrder]);
   const pieces = useEditor((s) => s.display.patternPieces) ?? NONE;
   const canEdit = useEditor((s) => s.meta.capabilities.canEdit);
   const { setSelected } = usePatternUi();
@@ -161,8 +165,8 @@ export function ReferenceNotes() {
       </section>
       <section className="flex flex-col gap-2 border-t pt-3" aria-label="Reference images">
         <h3 className="text-[13px] font-semibold">Reference images</h3>
-        {sources.length ? (
-          <ReferenceImages images={sources} className="grid-cols-3" />
+        {images.length ? (
+          <ReferenceImages images={images} className="grid-cols-3" />
         ) : (
           <p className="text-muted-foreground">No reference images.</p>
         )}

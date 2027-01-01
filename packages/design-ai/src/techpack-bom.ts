@@ -35,6 +35,8 @@ export interface BomBySizeRow {
   notes: string;
   /** A bought trim of the pattern: the key its verified amount is kept under (ADR-131). */
   key?: string;
+  /** Made of one of the design's materials, which has its own row (ADR-133). */
+  materialId?: string;
 }
 
 /** What makes two trims the same row, and the key of a verified amount. */
@@ -166,6 +168,7 @@ export function bomBySize(
       u.article,
       u.pricePerMetre,
       u.currency,
+      u.materialId ?? '',
     ].join('|');
   const costs = sizes.map(() => new Map<string, number>());
   for (const u of base.uses) {
@@ -185,6 +188,7 @@ export function bomBySize(
     }
     const who = [u.supplier, u.article].filter(Boolean).join(', ');
     rows.push({
+      ...(u.materialId ? { materialId: u.materialId } : {}),
       key: trimKey(u),
       item,
       type: 'trim',

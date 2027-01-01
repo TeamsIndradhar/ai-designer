@@ -76,6 +76,28 @@ export type LookModel = (typeof LookModels)[number];
  * costing; its extra sizes are the sizes with a quantity).
  */
 const cost = z.number().min(0).max(10_000_000).nullable().optional();
+
+/** What a reference of the production order shows: the whole garment, or one kind of material. */
+export const ReferenceKinds = ['garment', ...MaterialTypes] as const;
+export type ReferenceKind = (typeof ReferenceKinds)[number];
+
+/**
+ * A reference that came with the production order (ADR-133): "we want something like this". It is
+ * never a material: nothing is counted, priced, bought or printed from it. The material chosen for
+ * it later is only remembered (`materialId`), so both can be shown side by side.
+ */
+export const orderReferenceSchema = z.object({
+  id: z.string().regex(/^ref_[a-z0-9]{6,24}$/),
+  kind: z.enum(ReferenceKinds),
+  name: z.string().trim().max(120).default(''),
+  note: z.string().trim().max(500).nullable().default(null),
+  /** Pictures (uploaded asset ids). */
+  assetIds: z.array(z.string().trim().min(1).max(80)).max(6).default([]),
+  /** The material chosen from it. */
+  materialId: z.string().max(40).nullable().optional(),
+});
+export type OrderReference = z.infer<typeof orderReferenceSchema>;
+
 /**
  * The production order (ADR-126): what the factory needs besides the quantities per size
  * (`production`). Costs are per garment, in the design's currency; percentages are added on top.
@@ -112,6 +134,8 @@ export const productionOrderSchema = z.object({
   overheadPct: z.number().min(0).max(1000).nullable().optional(),
   marginPct: z.number().min(0).max(1000).nullable().optional(),
   notes: z.string().trim().max(1000).nullable().optional(),
+  /** What the customer sent along to show what they want (ADR-133). */
+  references: z.array(orderReferenceSchema).max(40).optional(),
 });
 export type ProductionOrder = z.infer<typeof productionOrderSchema>;
 
@@ -146,6 +170,64 @@ export const verifiedBomSchema = z.object({
 });
 export type VerifiedBom = z.infer<typeof verifiedBomSchema>;
 
+/** How the materials are shared out over purchase orders (ADR-133). */
+export const PurchaseSplits = ['all', 'type', 'supplier', 'own'] as const;
+export type PurchaseSplit = (typeof PurchaseSplits)[number];
+
+const line = (max: number) => z.string().trim().max(max).nullable().optional();
+const pct = z.number().min(0).max(100).nullable().optional();
+
+/** What one purchase order says besides its lines. */
+export const purchaseHeadSchema = z.object({
+  number: line(60),
+  /** `YYYY-MM-DD`. */
+  date: z.iso.date().nullable().optional(),
+  requiredBy: z.iso.date().nullable().optional(),
+  /** Who buys it. */
+  buyer: line(120),
+  supplier: line(120),
+  supplierContact: line(120),
+  supplierPhone: line(60),
+  supplierEmail: line(160),
+  supplierAddress: line(500),
+  supplierTaxId: line(60),
+  paymentTerms: line(200),
+  deliveryTerms: line(200),
+  discountPct: pct,
+  taxPct: pct,
+  freight: cost,
+  notes: line(1000),
+});
+export type PurchaseHead = z.infer<typeof purchaseHeadSchema>;
+
+/**
+ * Purchase orders (ADR-133): what to buy, from whom, by whom. The lines come from the bill of
+ * materials; only what a person changed is kept. Rows are keyed as the bill of materials keys them.
+ */
+export const purchaseSchema = z.object({
+  split: z.enum(PurchaseSplits).default('all'),
+  /** The same on every order. */
+  billTo: line(500),
+  shipTo: line(500),
+  taxId: line(60),
+  /** Order (group) key → its head. */
+  heads: z.record(z.string().max(160), purchaseHeadSchema).default({}),
+  lines: z
+    .record(
+      z.string().max(300),
+      z.object({
+        qty: z.number().min(0).max(100_000_000).nullable().optional(),
+        rate: z.number().min(0).max(1_000_000).nullable().optional(),
+        /** Not bought (already in stock). */
+        skip: z.boolean().optional(),
+        /** The order it goes on when the split is the person's own. */
+        group: z.string().trim().max(80).nullable().optional(),
+      }),
+    )
+    .default({}),
+});
+export type Purchase = z.infer<typeof purchaseSchema>;
+
 export const materialChoiceSchema = z.object({
   model: z.enum(LookModels).nullable().default(null),
   buttons: z.string().max(40).nullable().default(null),
@@ -169,6 +251,8 @@ export const materialChoiceSchema = z.object({
   order: productionOrderSchema.nullable().optional(),
   /** Quantities verified by a person (ADR-131). */
   bom: verifiedBomSchema.nullable().optional(),
+  /** Purchase orders (ADR-133). */
+  purchase: purchaseSchema.nullable().optional(),
 });
 export type MaterialChoice = z.infer<typeof materialChoiceSchema>;
 
@@ -179,6 +263,15 @@ export function newMaterialId(random: () => number = Math.random): string {
     s += '0123456789abcdefghijklmnopqrstuvwxyz'[Math.floor(random() * 36)];
   return `mtl_${s}`;
 }
+
+/** A new order reference id (`ref_…`). */
+export const newReferenceId = (random: () => number = Math.random): string =>
+  newMaterialId(random).replace('mtl_', 'ref_');
+
+/** Asset ids of the pictures that came with the production order. */
+export const referenceAssetIds = (choice: MaterialChoice | null | undefined): string[] => [
+  ...new Set((choice?.order?.references ?? []).flatMap((r) => r.assetIds)),
+];
 
 /** The model a design's audience suggests (women → female, men → male, girls / boys → child). */
 export function modelForAudience(audience: string | null | undefined): LookModel {

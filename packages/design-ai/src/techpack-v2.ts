@@ -95,6 +95,8 @@ export interface TrimCost {
   metres: (number | null)[];
   price: number | null;
   currency: string;
+  /** The design's material it is made of: counted and priced there instead (ADR-133). */
+  materialId?: string;
 }
 
 export interface Layouts {
@@ -203,6 +205,7 @@ export function fabricMarkers(
       u.article,
       u.pricePerMetre,
       u.currency,
+      u.materialId ?? '',
     ].join('|');
   const trims = (uses[sizes.indexOf(baseSize)] ?? []).map((u): TrimCost => ({
     key: trimBomKey(u),
@@ -213,6 +216,7 @@ export function fabricMarkers(
     }),
     price: u.pricePerMetre,
     currency: u.currency,
+    ...(u.materialId ? { materialId: u.materialId } : {}),
   }));
   return { sizes, markers, trims };
 }
@@ -275,9 +279,14 @@ export function patternBomRows(
   state: GarmentDesignState,
   bySize: BomBySize | null | undefined,
 ): MaterialBomRow[] {
+  const own = new Set((state.materials ?? []).map((m) => m.id));
   return (bySize?.rows ?? [])
     .filter(
-      (r) => r.type === 'trim' && !/^(buttons?|zip|thread)\b|label|estimated cost/i.test(r.item),
+      (r) =>
+        r.type === 'trim' &&
+        // A trim made of one of the materials is in that material's row.
+        !(r.materialId && own.has(r.materialId)) &&
+        !/^(buttons?|zip|thread)\b|label|estimated cost/i.test(r.item),
     )
     .map((r) => {
       const row: MaterialBomRow = {
@@ -319,6 +328,20 @@ const partNames = (m: Material) =>
     })
     .join(', ');
 
+/** "Front — hem; Back — hem", "Sleeve": where the pattern shows a material (ADR-133). */
+const markedPlaces = (state: GarmentDesignState, materialId: string): string =>
+  [
+    ...new Set([
+      ...trimUses(
+        state.patternPieces ?? [],
+        (state.trims ?? []).filter((t) => t.materialId === materialId),
+      ).flatMap((u) => u.placements),
+      ...(state.patternPieces ?? [])
+        .filter((p) => p.markings?.some((m) => m.materialId === materialId))
+        .map((p) => p.name),
+    ]),
+  ].join('; ');
+
 const PER: Partial<Record<Material['type'], string>> = { fabric: 'm', trim: 'm', interfacing: 'm' };
 
 /** What a material is counted and priced in. */
@@ -340,14 +363,23 @@ export type QuantitySource = 'entered' | 'pattern' | 'assumed' | 'unknown';
  * pattern, one piece for labels and per part, and unknown for metres and thread.
  */
 export function materialQuantity(
-  state: Pick<GarmentDesignState, 'materials' | 'patternPieces' | 'materialChoice'>,
+  state: Pick<GarmentDesignState, 'materials' | 'patternPieces' | 'materialChoice' | 'trims'>,
   m: Material,
 ): { n: number | null; source: QuantitySource } {
   if (typeof m.quantity === 'number') return { n: m.quantity, source: 'entered' };
+  const known = new Set((state.materials ?? []).map((x) => x.id));
+  // Marks given to a material of their own are not this one's (ADR-133).
   const marks = (part?: string) =>
     (state.patternPieces ?? [])
       .filter((p) => !part || partKey(p) === part)
-      .reduce((a, p) => a + (p.markings ?? []).filter((x) => x.kind === m.type).length, 0);
+      .reduce(
+        (a, p) =>
+          a +
+          (p.markings ?? []).filter(
+            (x) => x.kind === m.type && !(x.materialId && known.has(x.materialId)),
+          ).length,
+        0,
+      );
   const parts = m.parts ?? [];
   const typed = m.partQuantities ?? {};
   if (parts.some((k) => typed[k] !== undefined)) {
@@ -362,8 +394,11 @@ export function materialQuantity(
     );
     return { n: round2(each.reduce((a, b) => a + b, 0)), source: 'entered' };
   }
+  const given = markedCount(state.patternPieces ?? [], m.id);
   if (m.type === 'button' || m.type === 'zip') {
     const main = closureId(state, m.type);
+    // Marked for this button itself; the marks nobody else has belong to the closure.
+    if (given && main && main !== m.id) return { n: given, source: 'pattern' };
     if (main && main !== m.id && parts.length) return { n: parts.length, source: 'assumed' };
     // The closure takes every mark, except those on parts another button or zip was put on.
     const elsewhere = new Set(
@@ -371,13 +406,63 @@ export function materialQuantity(
         .filter((x) => x.type === m.type && x.id !== m.id)
         .flatMap((x) => x.parts ?? []),
     );
-    const n = marks() - [...elsewhere].reduce((a, k) => a + marks(k), 0);
+    const n = given + marks() - [...elsewhere].reduce((a, k) => a + marks(k), 0);
     if (n > 0) return { n, source: 'pattern' };
     return m.type === 'zip' ? { n: 1, source: 'assumed' } : { n: null, source: 'unknown' };
   }
+  if (materialUnit(m.type) === 'm') {
+    const laid = trimMetres(state, m.id);
+    if (laid !== null) return { n: laid, source: 'pattern' };
+  }
+  if (given) return { n: given, source: 'pattern' };
   if (m.type === 'label' || (m.type === 'other' && parts.length))
     return { n: Math.max(1, parts.length), source: 'assumed' };
   return { n: null, source: 'unknown' };
+}
+
+/**
+ * How often a material is marked on the pattern for one garment (ADR-133). Buttons and zips are
+ * marked where they are sewn on; anything else is on every piece cut, and on both halves of a piece
+ * drawn as a half unless it sits on the fold.
+ */
+export function markedCount(pieces: readonly PatternPiece[], materialId: string): number {
+  let n = 0;
+  for (const p of pieces)
+    for (const x of p.markings ?? [])
+      if (x.materialId === materialId)
+        n +=
+          x.kind === 'button' || x.kind === 'zip'
+            ? 1
+            : x.kind === 'buttonhole'
+              ? 0
+              : Math.max(1, p.cutQuantity) * (p.foldLine && !onFold(p.foldLine, x.points) ? 2 : 1);
+  return n;
+}
+
+/** The mark lies across the fold or has its middle on it: one whole mark, not one per half. */
+function onFold(
+  fold: NonNullable<PatternPiece['foldLine']>,
+  points: readonly { x: number; y: number }[],
+): boolean {
+  const dx = fold.to.x - fold.from.x;
+  const dy = fold.to.y - fold.from.y;
+  const L = Math.hypot(dx, dy) || 1;
+  const d = points.map((p) => ((p.x - fold.from.x) * dy - (p.y - fold.from.y) * dx) / L);
+  const lo = Math.min(...d);
+  const hi = Math.max(...d);
+  return Math.abs((lo + hi) / 2) < 2 || (lo < -2 && hi > 2);
+}
+
+/** Metres to buy of a material sewn on as a trim; null when no trim is made of it. */
+function trimMetres(
+  state: Pick<GarmentDesignState, 'patternPieces' | 'trims'>,
+  materialId: string,
+): number | null {
+  const own = trimUses(
+    state.patternPieces ?? [],
+    (state.trims ?? []).filter((t) => t.materialId === materialId),
+  ).filter((u) => u.source !== 'self');
+  return own.length ? metresToBuy(own.reduce((a, u) => a + u.lengthMm, 0)) : null;
 }
 
 /** The button or zip that closes the garment: the chosen one, else the first. */
@@ -452,6 +537,15 @@ function systemQuantities(
   };
   if (m.type === 'fabric') return metres(m.id) ?? Array.from({ length: n }, () => null);
   const q = materialQuantity(state, m);
+  // Sewn on as a trim: every size has its own length (ADR-133).
+  const sewn = (layouts.trims ?? []).filter((t) => t.materialId === m.id);
+  if (q.source === 'pattern' && sewn.length)
+    return Array.from({ length: n }, (_, i) =>
+      sewn.reduce<number | null>((a, t) => {
+        const v = t.metres[i] ?? null;
+        return a === null || v === null ? null : round2(a + v);
+      }, 0),
+    );
   if (q.n === null && m.type === 'interfacing' && firstInterfacing(state)?.id === m.id) {
     const laid = metres('interfacing');
     if (laid) return laid;
@@ -484,8 +578,12 @@ export function usedMaterials(state: GarmentDesignState): Material[] {
     return new Set(needed && all.length ? [all[0]!.id] : []);
   };
   // Other buttons and zips count when they are put on a part or have a quantity (ADR-128).
+  const marked = new Set([
+    ...marks.map((m) => m.materialId),
+    ...(state.trims ?? []).map((t) => t.materialId),
+  ]);
   const placed = (m: Material) =>
-    !!m.parts?.length || (typeof m.quantity === 'number' && m.quantity > 0);
+    !!m.parts?.length || (typeof m.quantity === 'number' && m.quantity > 0) || marked.has(m.id);
   const buttons = closure('button', hasButtons, choice?.buttons);
   const zips = closure('zip', hasZip || !!choice?.zip, choice?.zip);
   const list = mats.filter((m) =>
@@ -495,7 +593,7 @@ export function usedMaterials(state: GarmentDesignState): Material[] {
         ? buttons.has(m.id) || placed(m)
         : m.type === 'zip'
           ? zips.has(m.id) || placed(m)
-          : !choice?.extras || choice.extras.includes(m.id),
+          : !choice?.extras || choice.extras.includes(m.id) || marked.has(m.id),
   );
   return groupMaterials(list);
 }
@@ -639,7 +737,9 @@ export function costing(state: GarmentDesignState, layouts: Layouts): Costing {
   const base = state.patternSpec ? patternSpecSchema.parse(state.patternSpec).size : '—';
   const sizes = layouts.sizes.length ? layouts.sizes : [base];
   const used = usedMaterials(state);
-  const trims = layouts.trims ?? [];
+  const own = new Set(used.map((m) => m.id));
+  // A trim made of one of the materials is counted and priced in that material's row (ADR-133).
+  const trims = (layouts.trims ?? []).filter((t) => !(t.materialId && own.has(t.materialId)));
   const order = state.materialChoice?.order ?? {};
   const currencies = [
     ...new Set(
@@ -740,6 +840,9 @@ export function costing(state: GarmentDesignState, layouts: Layouts): Costing {
 }
 
 export interface ProductionBomRow {
+  /** The row of the bill of materials it buys (ADR-131). */
+  key?: string;
+  materialId?: string | null;
   type: Material['type'];
   name: string;
   /** Colour, composition, width, size: what the buyer must match. */
@@ -806,6 +909,8 @@ export function productionBom(
     const needed = known ? round2(perSize.reduce<number>((a, q) => a + q!, 0)) : null;
     const extra = needed === null ? null : needed * (1 + wastagePct / 100);
     return {
+      ...(r.key ? { key: r.key } : {}),
+      ...(r.materialId ? { materialId: r.materialId } : {}),
       type: r.type,
       name: r.name,
       details: [r.buyNotes ?? r.notes, r.remark].filter(Boolean).join(' · '),
@@ -879,7 +984,11 @@ export function materialsBom(
         : m.parts?.length && m.type !== 'label'
           ? partNames(m)
           : m.type === 'button'
-            ? [...new Set(buttons.map((x) => x.p.name))].join(', ') || '—'
+            ? markedPlaces(state, m.id) ||
+              [...new Set(buttons.filter((x) => !x.m.materialId).map((x) => x.p.name))].join(
+                ', ',
+              ) ||
+              '—'
             : m.type === 'zip'
               ? [...new Set(zips.map((x) => x.p.name))].join(', ') || '—'
               : m.type === 'label'
@@ -888,7 +997,7 @@ export function materialsBom(
                   : /size/i.test(m.name)
                     ? 'Centre back, under the main label'
                     : 'Centre back neck'
-                : partNames(m) || '—';
+                : partNames(m) || markedPlaces(state, m.id) || '—';
     const what = [
       m.composition,
       m.widthCm ? `${m.widthCm} cm wide` : null,

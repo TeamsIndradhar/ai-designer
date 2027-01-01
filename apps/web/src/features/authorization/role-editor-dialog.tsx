@@ -19,6 +19,8 @@ import {
 import { orgsApi } from '@/features/organizations/api';
 import { useOrganization } from '@/features/organizations/organization-provider';
 import { queryKeys } from '@/lib/query/keys';
+import { LOCKED_CLASS } from '@/lib/ui-choice';
+import { cn } from '@/lib/utils';
 
 /** Edit a member's roles. Only roles the caller can delegate are editable (server re-checks). */
 export function RoleEditorDialog({
@@ -83,7 +85,12 @@ export function RoleEditorDialog({
                 <label
                   key={role.key}
                   htmlFor={id}
-                  className="flex items-start gap-2 rounded-md p-2 hover:bg-accent data-[locked=true]:opacity-60"
+                  className={cn(
+                    'flex items-start gap-2 rounded-md p-2',
+                    locked && selected.includes(role.key)
+                      ? LOCKED_CLASS
+                      : 'hover:bg-accent data-[locked=true]:opacity-60',
+                  )}
                   data-locked={locked}
                 >
                   <input
@@ -101,7 +108,14 @@ export function RoleEditorDialog({
                         <LockIcon className="size-3" aria-label="Not editable by you" />
                       ) : null}
                     </span>
-                    <span className="text-xs text-muted-foreground">{role.description}</span>
+                    <span
+                      className={cn(
+                        'text-xs',
+                        !(locked && selected.includes(role.key)) && 'text-muted-foreground',
+                      )}
+                    >
+                      {role.description}
+                    </span>
                   </span>
                 </label>
               );

@@ -13,6 +13,7 @@ import { MessagesPanel, useOpenMessageCount } from '../messages/messages-panel';
 import { usePromptScope } from './ai-prompt-bar';
 import { ConfigurationPanel } from './configuration-panel';
 import { type PatternSideTab, usePatternSideTab } from './library-store';
+import { MarkingsPanel } from './markings-panel';
 import { MaterialsPanel } from './materials-panel';
 import { PatternLibraryPanel } from './pattern-library-panel';
 import { usePatternUi, WholeGarment } from './pattern-ui';
@@ -38,6 +39,7 @@ const WORK_TABS: readonly Tab[] = [
   { id: 'measure', label: 'Measurement' },
   { id: 'fit', label: 'Fit defects' },
   { id: 'sketch', label: 'Edit tool' },
+  { id: 'markings', label: 'Markings' },
   { id: 'library', label: 'Component library' },
   { id: 'fabric', label: 'Fabric library' },
   { id: 'materials', label: 'Material library' },
@@ -189,6 +191,8 @@ export function PatternRightContent() {
       <PatternLibraryPanel />
     ) : open === 'sketch' ? (
       <SketchPanel />
+    ) : open === 'markings' ? (
+      <MarkingsPanel />
     ) : open === 'messages' ? (
       <MessagesPanel />
     ) : open === 'configuration' ? (

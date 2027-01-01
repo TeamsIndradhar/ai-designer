@@ -52,7 +52,7 @@ export function CommandInput({
       <CommandPrimitive.Input
         data-slot="command-input"
         className={cn(
-          'flex h-10 w-full bg-transparent py-3 text-sm outline-hidden placeholder:text-muted-foreground',
+          'flex h-10 w-full bg-transparent py-3 text-sm outline-hidden placeholder:text-placeholder',
           className,
         )}
         {...props}

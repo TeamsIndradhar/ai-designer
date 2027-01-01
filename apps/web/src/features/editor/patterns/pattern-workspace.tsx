@@ -77,6 +77,7 @@ import {
 import { ConversationPanel } from './conversation-panel';
 import { GarmentMeasurements } from './garment-measurements';
 import { usePartFocus, usePatternSideTab } from './library-store';
+import { MarkOptions } from './markings-panel';
 import { MATERIAL_ICONS } from './material-icon';
 import { pieceNeeds } from './material-status';
 import { MeasurementsPanel } from './measurements-panel';
@@ -372,6 +373,8 @@ export function PatternViewport() {
       />
     ) : category === 'sketch' ? (
       <SketchOptions />
+    ) : category === 'details' ? (
+      <MarkOptions />
     ) : tool === 'fit' ? (
       <FitOptions spec={state.patternSpec!} piece={piece} unit={unit} canEdit={canEdit} />
     ) : null;
@@ -493,6 +496,7 @@ export function PatternViewport() {
             onBadges={card.onBadges}
             trims={state.trims ?? NO_MARKUPS}
             onTrims={setTrims}
+            materials={state.materials ?? NO_MARKUPS}
             linked={ui.linked}
             family={state.patternSpec?.family}
             nested={nested}

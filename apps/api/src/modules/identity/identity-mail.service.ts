@@ -47,6 +47,22 @@ export class IdentityMailService {
     await this.mailer.send({ to, subject: 'Reset your password', html, text });
   }
 
+  /** An operator created the account (ADR-133): the link proves the mailbox and sets the password. */
+  async sendWelcome(to: string, name: string, token: string): Promise<void> {
+    const forgot = new URL('/forgot-password', this.config.env.APP_BASE_URL).toString();
+    const { html, text } = renderEmail({
+      heading: 'Your AI Designer account is ready',
+      paragraphs: [
+        `Hi ${name},`,
+        'An AI Designer account was created for you with this email address. Choose a password to start.',
+        `The link is valid for 1 hour and can be used once. If it has expired, get a new one at ${forgot}.`,
+      ],
+      action: { label: 'Choose your password', url: this.link('/reset-password', token) },
+      footer: FOOTER,
+    });
+    await this.mailer.send({ to, subject: 'Your AI Designer account is ready', html, text });
+  }
+
   /** Sent instead of a verification email when someone registers with an existing address. */
   async sendExistingAccountNotice(to: string, name: string): Promise<void> {
     const signIn = new URL('/sign-in', this.config.env.APP_BASE_URL).toString();

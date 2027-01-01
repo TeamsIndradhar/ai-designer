@@ -3,7 +3,7 @@
 import { type PatternSpec, patternSpecSchema, type SizeSystem } from '@ai-designer/garment-model';
 import { convertSize, SIZE_SYSTEM_LABELS, sizesFor } from '@ai-designer/pattern-model';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckIcon, FileTextIcon } from 'lucide-react';
+import { CheckIcon, FileTextIcon, LockIcon } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMemo, useRef, useState } from 'react';
@@ -25,7 +25,7 @@ import { useCustomCharts } from '@/features/patterns/pattern-forms';
 import { studioApi } from '@/features/studio/api';
 import { toApiError } from '@/lib/api/errors';
 import { queryKeys } from '@/lib/query/keys';
-import { choice } from '@/lib/ui-choice';
+import { choice, LOCKED_CLASS } from '@/lib/ui-choice';
 import { cn } from '@/lib/utils';
 
 import { useRevisionsApi } from '../revisions/use-revisions';
@@ -441,11 +441,18 @@ function SizingPicker({ sizing }: { sizing: ReturnType<typeof useSizing> }) {
               variant={on ? 'default' : 'outline'}
               aria-pressed={on}
               disabled={base}
-              className={cn('h-7 gap-1 px-2 text-xs', base && 'disabled:opacity-100')}
+              className={cn(
+                'h-7 gap-1 px-2 text-xs',
+                base && [
+                  LOCKED_CLASS,
+                  'aria-pressed:bg-locked aria-pressed:text-locked-foreground aria-pressed:border-locked',
+                ],
+              )}
+              title={base ? 'Always included: the patterns are drawn in it' : undefined}
               onClick={() => sizing.toggle(s)}
               data-testid={`tp-size-${s}`}
             >
-              {on ? <CheckIcon aria-hidden /> : null}
+              {base ? <LockIcon aria-hidden /> : on ? <CheckIcon aria-hidden /> : null}
               {s}
             </Button>
           );

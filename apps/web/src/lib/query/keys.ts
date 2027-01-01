@@ -14,6 +14,13 @@ export const queryKeys = {
   },
   /** Organizations of the signed-in user (dropped with other user data on sign-in/out). */
   myOrgs: () => ['orgs', 'mine'] as const,
+  /** The admin panel (ADR-133): across organizations, so outside their keys. */
+  admin: {
+    all: ['admin'] as const,
+    organizations: (q: string) => ['admin', 'organizations', q] as const,
+    members: (organizationId: string) => ['admin', 'members', organizationId] as const,
+    users: (q: string) => ['admin', 'users', q] as const,
+  },
   system: {
     all: ['system'] as const,
     readiness: () => ['system', 'readiness'] as const,

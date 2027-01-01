@@ -15,6 +15,7 @@ export * from './techpack-html.js';
 export * from './techpack-html-v2.js';
 export * from './techpack-v2.js';
 export * from './techpack-bom.js';
+export * from './purchase.js';
 export * from './fake-responders.js';
 export * from './sketch.js';
 export * from './techpack-pattern.js';

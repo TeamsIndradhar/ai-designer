@@ -45,7 +45,7 @@ function useSizes() {
   }, [raw]);
 }
 
-type Draft = OrderValue & Pick<MaterialChoice, 'techpackSizes' | 'bom'>;
+type Draft = OrderValue & Pick<MaterialChoice, 'techpackSizes' | 'bom' | 'purchase'>;
 
 /** The order, its sizes and the materials as they are typed; saved together, as one undo step. */
 export function useOrderDraft() {
@@ -60,6 +60,7 @@ export function useOrderDraft() {
       order: cfg?.order ?? {},
       techpackSizes: cfg?.techpackSizes ?? null,
       ...(cfg?.bom ? { bom: cfg.bom } : {}),
+      ...(cfg?.purchase ? { purchase: cfg.purchase } : {}),
     };
   });
   // Quantities and prices typed here are saved with the order (ADR-128).
@@ -86,11 +87,17 @@ export function useOrderDraft() {
     total: orderTotal(value.production, used),
     changeMaterial: (id: string, patch: Partial<Material>) =>
       setList((all) => all.map((m) => (m.id === id ? patchMaterial(m, patch) : m))),
-    save: (label: string) =>
+    /** A material was added to the design while this is open (ADR-133): it belongs to the draft too. */
+    materialAdded: (id: string) => {
+      const added = store.getState().display.materials?.find((m) => m.id === id);
+      if (added) setList((all) => (all.some((m) => m.id === id) ? all : [...all, added]));
+    },
+    save: (label: string, latest: Partial<Draft> = {}) =>
       setMaterials(materials, label, {
         ...NO_CHOICE,
         ...store.getState().display.materialChoice,
         ...value,
+        ...latest,
       }),
   };
 }

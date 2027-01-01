@@ -10,6 +10,7 @@ import {
   CommandItem,
   CommandList,
 } from '@/components/ui/command';
+import { useSession } from '@/features/auth/session-provider';
 
 import { ALL_NAV } from './nav-items';
 
@@ -22,13 +23,14 @@ export function CommandPalette({
   onOpenChange: (open: boolean) => void;
 }) {
   const router = useRouter();
+  const { user } = useSession();
   return (
     <CommandDialog open={open} onOpenChange={onOpenChange}>
       <CommandInput placeholder="Search pages…" />
       <CommandList>
         <CommandEmpty>No results.</CommandEmpty>
         <CommandGroup heading="Go to">
-          {ALL_NAV.map((item) => (
+          {ALL_NAV.filter((i) => !i.platformAdmin || user?.platformAdmin).map((item) => (
             <CommandItem
               key={item.href}
               value={item.label}

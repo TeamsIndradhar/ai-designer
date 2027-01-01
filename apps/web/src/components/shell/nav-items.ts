@@ -21,6 +21,8 @@ export interface NavItem {
   icon: LucideIcon;
   /** Iteration that fills the page (shown on placeholders). */
   arrives?: string;
+  /** Only for platform administrators (ADR-133). */
+  platformAdmin?: boolean;
 }
 
 export const PRIMARY_NAV: NavItem[] = [
@@ -41,7 +43,7 @@ export const PRIMARY_NAV: NavItem[] = [
 export const SECONDARY_NAV: NavItem[] = [
   { href: '/billing', label: 'Billing', icon: CreditCardIcon, arrives: 'I30' },
   { href: '/settings', label: 'Settings', icon: SettingsIcon },
-  { href: '/admin', label: 'Admin', icon: ShieldIcon, arrives: 'I45' },
+  { href: '/admin', label: 'Admin', icon: ShieldIcon, platformAdmin: true },
 ];
 
 /** Not in the sidebar (ADR-129): the Home dashboard shows it, and Ctrl+K finds it. */

@@ -41,14 +41,56 @@ const f = (n: number) => (Math.round(n * 100) / 100).toString();
 /** The line a trim runs along, in piece mm: the seam as the piece is now, else its own points. */
 export function trimLine(
   piece: Piece | null | undefined,
-  trim: Pick<Trim, 'edge' | 'points'>,
+  trim: Pick<Trim, 'edge' | 'points' | 'offsetMm'>,
 ): Pt[] {
   if (piece && trim.edge) {
     const sp = seamPoints(piece as PatternPiece, trim.edge);
-    if (sp && sp.points.length >= 2) return sp.points;
+    if (sp && sp.points.length >= 2)
+      return trim.offsetMm ? inwards(piece, sp.points, trim.offsetMm) : sp.points;
   }
   return trim.points.map((p) => ({ x: p.x, y: p.y }));
 }
+
+/** The seam moved `mm` into the piece, as far as the piece reaches (ADR-133). */
+function inwards(piece: Piece, seam: readonly Pt[], mm: number): Pt[] {
+  // Close points: a straight seam has only two, and its ends may fall outside once moved.
+  const line: Pt[] = [];
+  for (let i = 1; i < seam.length; i++) {
+    const a = seam[i - 1]!;
+    const b = seam[i]!;
+    const n = Math.max(1, Math.ceil(dist(a, b) / 2));
+    for (let k = i === 1 ? 0 : 1; k <= n; k++)
+      line.push({ x: a.x + ((b.x - a.x) * k) / n, y: a.y + ((b.y - a.y) * k) / n });
+  }
+  const sign = -outwardSign(piece, seam);
+  const outline = pieceOutline(piece);
+  const near = (p: Pt) =>
+    outline.some((a, i) => {
+      const b = outline[(i + 1) % outline.length]!;
+      const L2 = (b.x - a.x) ** 2 + (b.y - a.y) ** 2 || 1;
+      const t = Math.min(
+        1,
+        Math.max(0, ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / L2),
+      );
+      return dist(p, { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }) < 0.5;
+    });
+  const moved = line.map((p, i) => {
+    const a = line[Math.max(0, i - 1)]!;
+    const b = line[Math.min(line.length - 1, i + 1)]!;
+    const L = dist(a, b) || 1;
+    return { x: p.x - ((b.y - a.y) / L) * sign * mm, y: p.y + ((b.x - a.x) / L) * sign * mm };
+  });
+  const inside = moved.filter((p) => pointInPolygon(p, outline) || near(p));
+  // Further in than the piece is deep: it stays on the seam.
+  return inside.length >= 2 ? inside : seam.map((p) => ({ ...p }));
+}
+
+/** "hem", "3 cm in from the hem", "as drawn". */
+export const trimWhere = (t: Pick<Trim, 'edge' | 'offsetMm'>): string => {
+  if (!t.edge) return 'as drawn';
+  const edge = t.edge.replace(/_/g, ' ');
+  return t.offsetMm ? `${Math.round(t.offsetMm) / 10} cm in from the ${edge}` : edge;
+};
 
 function lineLength(pts: readonly Pt[], closed = false): number {
   let s = 0;
@@ -61,6 +103,29 @@ function lineLength(pts: readonly Pt[], closed = false): number {
 export function trimLength(piece: Piece | null | undefined, trim: Trim): number {
   return lineLength(trimLine(piece, trim), trim.closed);
 }
+
+/**
+ * How often a trim's line is on the cut piece: twice on a piece drawn as a half (cut on the fold),
+ * once when it runs along the fold itself (ADR-133).
+ */
+export function trimHalves(
+  piece: (Piece & Pick<PatternPiece, 'foldLine'>) | null | undefined,
+  trim: Pick<Trim, 'edge' | 'points' | 'offsetMm'>,
+): 1 | 2 {
+  const fold = piece?.foldLine;
+  if (!fold) return 1;
+  const dx = fold.to.x - fold.from.x;
+  const dy = fold.to.y - fold.from.y;
+  const L = Math.hypot(dx, dy) || 1;
+  const along = trimLine(piece, trim).every(
+    (p) => Math.abs((p.x - fold.from.x) * dy - (p.y - fold.from.y) * dx) / L < 2,
+  );
+  return along ? 1 : 2;
+}
+
+/** Finished length of one trim for a whole garment (mm): every piece cut, both halves of a fold. */
+export const trimNeeded = (piece: PatternPiece | null | undefined, trim: Trim): number =>
+  piece ? trimLength(piece, trim) * trimHalves(piece, trim) * Math.max(1, piece.cutQuantity) : 0;
 
 /**
  * +1 when the left-hand normal of the line (−t.y, t.x) points out of the piece, −1 when it points
@@ -491,6 +556,8 @@ export interface TrimUse {
   placements: string[];
   /** Finished length of all pieces cut (mm). */
   lengthMm: number;
+  /** The design's material it is made of (ADR-133). */
+  materialId?: string;
 }
 
 /** Metres to buy: finished length + 5 % for joins and ends, rounded up to 10 cm. */
@@ -499,14 +566,14 @@ export const metresToBuy = (lengthMm: number): number =>
 
 /**
  * What the trims use, grouped by kind, colour, width and description: the finished length times
- * the pieces cut (a piece cut twice gets its trim twice).
+ * the pieces cut (a piece cut twice gets its trim twice, one cut on the fold on both halves).
  */
 export function trimUses(pieces: readonly PatternPiece[], trims: readonly Trim[]): TrimUse[] {
   const by = new Map<string, TrimUse>();
   for (const t of trims) {
     const piece = pieces.find((p) => p.pieceId === t.pieceId);
     if (!piece) continue;
-    const L = trimLength(piece, t) * Math.max(1, piece.cutQuantity ?? 1);
+    const L = trimNeeded(piece, t);
     const source = trimSource(t);
     const supplier = t.supplier ?? '';
     const article = t.article ?? '';
@@ -522,6 +589,7 @@ export function trimUses(pieces: readonly PatternPiece[], trims: readonly Trim[]
       article,
       price,
       currency,
+      t.materialId ?? '',
     ].join('|');
     const u =
       by.get(key) ??
@@ -538,9 +606,10 @@ export function trimUses(pieces: readonly PatternPiece[], trims: readonly Trim[]
         currency,
         placements: [],
         lengthMm: 0,
+        ...(t.materialId ? { materialId: t.materialId } : {}),
       } satisfies TrimUse);
     u.lengthMm += L;
-    const where = `${piece.name} — ${t.edge ? t.edge.replace(/_/g, ' ') : 'as drawn'}`;
+    const where = `${piece.name} — ${trimWhere(t)}`;
     if (!u.placements.includes(where)) u.placements.push(where);
     by.set(key, u);
   }
@@ -554,7 +623,7 @@ export function describeTrims(pieces: readonly PatternPiece[], trims: readonly T
     if (!piece) return [];
     const info = TRIM_CATALOG[t.kind];
     const where = t.edge
-      ? `along the ${t.edge.replace(/_/g, ' ')} of the ${piece.name}`
+      ? `${t.offsetMm ? trimWhere(t) : `along the ${t.edge.replace(/_/g, ' ')}`} of the ${piece.name}`
       : `on the ${piece.name} as drawn`;
     const name = t.name ? ` (${t.name})` : '';
     return [

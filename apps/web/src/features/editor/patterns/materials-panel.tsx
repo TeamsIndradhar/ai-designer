@@ -33,6 +33,7 @@ import { applyFabrics, initialSetup, partGroups } from '../looks/look-setup';
 import { useEditor, useEditorStore } from '../store-context';
 
 import { patchMaterial, useSetMaterials } from './pattern-ui';
+import { ReferencesFor } from './reference-strip';
 
 /**
  * Materials of the design (owner request R5, ADR-097): fabrics, buttons, zips, labels, threads,
@@ -114,6 +115,7 @@ export function MaterialsPanel({ only }: { only: 'fabric' | 'materials' }) {
           ? 'The fabrics of the whole garment. The preview, the cutting layout and the bill of materials (BoM) use them.'
           : 'Everything besides fabric: buttons, zips, labels, thread, trims. Listed in the bill of materials (BoM).'}
       </p>
+      <ReferencesFor types={types} />
       {missing.length ? (
         <ul
           className="flex flex-col gap-1 rounded-md border border-status-needs-review/60 bg-status-needs-review/5 p-2"
@@ -327,6 +329,7 @@ export function NewMaterialCard({
           onClose={() => setPicking(false)}
         />
       ) : null}
+      <ReferencesFor types={[type]} />
       <Input
         className="h-7 text-[12px]"
         value={draft.name}
@@ -480,101 +483,7 @@ function MaterialRow({
             disabled && 'pointer-events-none opacity-60',
           )}
         >
-          <Field label="Name">
-            <Commit
-              value={m.name}
-              onCommit={(v) => v.trim() && save({ name: v.trim() }, 'name')}
-              testId="material-name"
-            />
-          </Field>
-          <Field label="Colour">
-            <input
-              type="color"
-              value={m.color ?? '#ffffff'}
-              onChange={(e) => save({ color: e.target.value }, 'colour')}
-              className="h-6 w-10 cursor-pointer rounded border bg-transparent"
-              aria-label="Colour"
-              data-testid="material-color"
-            />
-            <Commit
-              value={m.colorName ?? ''}
-              placeholder="Colour name"
-              onCommit={(v) => save({ colorName: v.trim() || null }, 'colour name')}
-            />
-          </Field>
-          {m.type === 'fabric' ? (
-            <>
-              <Field label="Composition">
-                <Commit
-                  value={m.composition ?? ''}
-                  placeholder="100% cotton"
-                  onCommit={(v) => save({ composition: v.trim() || null }, 'composition')}
-                  testId="material-composition"
-                />
-              </Field>
-              <Field label="Width (cm)">
-                <Commit
-                  value={m.widthCm ? String(m.widthCm) : ''}
-                  placeholder="145"
-                  onCommit={(v) => {
-                    const n = Number.parseFloat(v.replace(',', '.'));
-                    save({ widthCm: Number.isFinite(n) && n >= 10 ? n : null }, 'width');
-                  }}
-                  testId="material-width"
-                />
-              </Field>
-            </>
-          ) : m.type === 'button' || m.type === 'zip' ? (
-            <Field label={m.type === 'button' ? 'Size' : 'Length / type'}>
-              <Commit
-                value={m.size ?? ''}
-                placeholder={m.type === 'button' ? '11 mm, 4 holes' : '18 cm, invisible'}
-                onCommit={(v) => save({ size: v.trim() || null }, 'size')}
-                testId="material-size"
-              />
-            </Field>
-          ) : null}
-          {m.type !== 'fabric' ? <PartsField material={m} onChange={save} /> : null}
-          {m.type !== 'fabric' ? <QuantityField material={m} onChange={save} /> : null}
-          <Field label="Supplier">
-            <Commit
-              value={m.supplier ?? ''}
-              placeholder="Supplier"
-              onCommit={(v) => save({ supplier: v.trim() || null }, 'supplier')}
-            />
-            <Commit
-              value={m.article ?? ''}
-              placeholder="Article"
-              onCommit={(v) => save({ article: v.trim() || null }, 'article')}
-            />
-          </Field>
-          <Field label={materialUnit(m.type) === 'm' ? 'Price / m' : 'Price / piece'}>
-            <Commit
-              value={m.price !== null ? String(m.price) : ''}
-              placeholder="0.00"
-              onCommit={(v) => {
-                const n = Number.parseFloat(v.replace(',', '.'));
-                save(
-                  {
-                    price: Number.isFinite(n) && n >= 0 ? n : null,
-                    currency: m.currency ?? DEFAULT_CURRENCY,
-                  },
-                  'price',
-                );
-              }}
-            />
-            <Commit
-              value={m.currency ?? ''}
-              placeholder={DEFAULT_CURRENCY}
-              onCommit={(v) =>
-                save(
-                  { currency: /^[A-Za-z]{3}$/.test(v.trim()) ? v.trim().toUpperCase() : null },
-                  'currency',
-                )
-              }
-            />
-          </Field>
-          <Pictures material={m} onChange={(assetIds, label) => save({ assetIds }, label)} />
+          <MaterialFields material={m} onChange={save} />
           <button
             type="button"
             className="flex items-center gap-1 self-end rounded px-2 py-0.5 text-[11px] text-destructive hover:bg-destructive/10"
@@ -591,6 +500,131 @@ function MaterialRow({
         </div>
       ) : null}
     </div>
+  );
+}
+
+/**
+ * Every detail of a material: in the sidebar's libraries, and in Product costing and BoM and costing
+ * (ADR-133), so it can be corrected wherever it is seen.
+ */
+export function MaterialFields({
+  material: m,
+  onChange: save,
+  quantity = true,
+}: {
+  material: Material;
+  onChange: (patch: Partial<Material>, label: string) => void;
+  /** The quantity has its own field where the material is shown. */
+  quantity?: boolean;
+}) {
+  return (
+    <>
+      <Field label="Name">
+        <Commit
+          value={m.name}
+          onCommit={(v) => v.trim() && save({ name: v.trim() }, 'name')}
+          testId="material-name"
+        />
+      </Field>
+      <Field label="Colour">
+        <input
+          type="color"
+          value={m.color ?? '#ffffff'}
+          onChange={(e) => save({ color: e.target.value }, 'colour')}
+          className="h-6 w-10 cursor-pointer rounded border bg-transparent"
+          aria-label="Colour"
+          data-testid="material-color"
+        />
+        <Commit
+          value={m.colorName ?? ''}
+          placeholder="Colour name"
+          onCommit={(v) => save({ colorName: v.trim() || null }, 'colour name')}
+        />
+      </Field>
+      {m.type === 'fabric' ? (
+        <>
+          <Field label="Composition">
+            <Commit
+              value={m.composition ?? ''}
+              placeholder="100% cotton"
+              onCommit={(v) => save({ composition: v.trim() || null }, 'composition')}
+              testId="material-composition"
+            />
+          </Field>
+          <Field label="Width (cm)">
+            <Commit
+              value={m.widthCm ? String(m.widthCm) : ''}
+              placeholder="145"
+              onCommit={(v) => {
+                const n = Number.parseFloat(v.replace(',', '.'));
+                save({ widthCm: Number.isFinite(n) && n >= 10 ? n : null }, 'width');
+              }}
+              testId="material-width"
+            />
+          </Field>
+        </>
+      ) : m.type === 'button' || m.type === 'zip' ? (
+        <Field label={m.type === 'button' ? 'Size' : 'Length / type'}>
+          <Commit
+            value={m.size ?? ''}
+            placeholder={m.type === 'button' ? '11 mm, 4 holes' : '18 cm, invisible'}
+            onCommit={(v) => save({ size: v.trim() || null }, 'size')}
+            testId="material-size"
+          />
+        </Field>
+      ) : null}
+      {m.type !== 'fabric' ? <PartsField material={m} onChange={save} /> : null}
+      {m.type !== 'fabric' && quantity ? <QuantityField material={m} onChange={save} /> : null}
+      <Field label="Supplier">
+        <Commit
+          value={m.supplier ?? ''}
+          placeholder="Supplier"
+          onCommit={(v) => save({ supplier: v.trim() || null }, 'supplier')}
+          testId="material-supplier"
+        />
+        <Commit
+          value={m.article ?? ''}
+          placeholder="Article no."
+          onCommit={(v) => save({ article: v.trim() || null }, 'article')}
+          testId="material-article"
+        />
+      </Field>
+      <Field label={materialUnit(m.type) === 'm' ? 'Price / m' : 'Price / piece'}>
+        <Commit
+          value={m.price !== null ? String(m.price) : ''}
+          placeholder="0.00"
+          onCommit={(v) => {
+            const n = Number.parseFloat(v.replace(',', '.'));
+            save(
+              {
+                price: Number.isFinite(n) && n >= 0 ? n : null,
+                currency: m.currency ?? DEFAULT_CURRENCY,
+              },
+              'price',
+            );
+          }}
+        />
+        <Commit
+          value={m.currency ?? ''}
+          placeholder={DEFAULT_CURRENCY}
+          onCommit={(v) =>
+            save(
+              { currency: /^[A-Za-z]{3}$/.test(v.trim()) ? v.trim().toUpperCase() : null },
+              'currency',
+            )
+          }
+        />
+      </Field>
+      <Pictures material={m} onChange={(assetIds, label) => save({ assetIds }, label)} />
+      <Field label="Note">
+        <Commit
+          value={m.note ?? ''}
+          placeholder="Anything to remember"
+          onCommit={(v) => save({ note: v.trim() || null }, 'note')}
+          testId="material-note"
+        />
+      </Field>
+    </>
   );
 }
 
@@ -759,7 +793,7 @@ export function Pictures({
   material,
   onChange,
 }: {
-  material: Material;
+  material: Pick<Material, 'assetIds' | 'type'>;
   onChange: (assetIds: string[], label: string) => void;
 }) {
   const { active } = useOrganization();
@@ -776,6 +810,12 @@ export function Pictures({
     },
   });
   const uploading = items.some((i) => !['ready', 'rejected', 'failed'].includes(i.phase));
+  // Only the newest one: a picture that worked afterwards answers the earlier trouble.
+  const last = items.at(-1);
+  const problem =
+    last && ['rejected', 'failed'].includes(last.phase)
+      ? `${last.fileName}: ${last.error ?? 'The picture could not be added.'}`
+      : null;
   return (
     <div className="flex flex-wrap items-center gap-1.5" data-testid="material-pictures">
       {material.assetIds.map((id) => (
@@ -825,6 +865,11 @@ export function Pictures({
             }}
           />
         </label>
+      ) : null}
+      {problem ? (
+        <p role="alert" className="w-full text-[11px] text-destructive">
+          {problem}
+        </p>
       ) : null}
     </div>
   );

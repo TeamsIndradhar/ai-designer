@@ -5,6 +5,7 @@ import { applyDecorators, SetMetadata } from '@nestjs/common';
 export type AuthzDeclaration =
   | { kind: 'public' }
   | { kind: 'authenticated' }
+  | { kind: 'platform' }
   | { kind: 'member'; resource?: ResourceRef }
   | { kind: 'permission'; permission: PermissionKey; resource?: ResourceRef };
 
@@ -34,6 +35,14 @@ export function Public(): MethodDecorator & ClassDecorator {
 /** Any signed-in user; no organization context (e.g. `/v1/me`, creating an organization). */
 export function AuthenticatedOnly(): MethodDecorator & ClassDecorator {
   return declare({ kind: 'authenticated' }, true);
+}
+
+/**
+ * Platform operators only (ADR-133): the accounts in `PLATFORM_ADMIN_EMAILS`. No organization role,
+ * not even Owner, passes; and being an operator gives no access to any organization's content.
+ */
+export function PlatformAdminOnly(): MethodDecorator & ClassDecorator {
+  return declare({ kind: 'platform' }, true);
 }
 
 /**

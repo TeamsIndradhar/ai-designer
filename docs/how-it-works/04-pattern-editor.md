@@ -459,3 +459,12 @@ design, so a reload shows the same list, and **All** shows the resolved, dismiss
 Undo is tied in: undoing the change that raised a message withdraws it, undoing the answer opens
 the question again, and redo puts things back. Where: `apps/web/src/features/editor/messages/`
 and the API module `apps/api/src/modules/editor-messages/` (table `editor_messages`).
+
+## Markings (since 2027-01-01)
+
+**Markings** in the bar above the canvas puts things on the pieces: laces and trims, buttons, holes and
+eyelets, pockets and labels, designs (embroidery, print, patch), stitching and notes. The sidebar tab of
+the same name lists them. Each can be lined up in centimetres from the left and top of its piece (from
+the fold on a piece drawn as a half) or centred, and given the material it is made of. How much one
+garment needs is then counted from the pattern, and BoM and costing, the order and the purchase order
+use it for every size.

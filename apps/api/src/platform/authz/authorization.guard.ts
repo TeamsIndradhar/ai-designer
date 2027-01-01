@@ -13,7 +13,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 /**
  * Global Policy Enforcement Point (SPEC-009 §5, §22). Every route must carry `@Public()`,
- * `@AuthenticatedOnly()`, `@RequireMembership()` or `@RequirePermission()`; an undeclared route is
+ * `@AuthenticatedOnly()`, `@PlatformAdminOnly()`, `@RequireMembership()` or `@RequirePermission()`; an undeclared route is
  * denied (and the route-declaration test fails the build). Decisions come from the PDP
  * (`AUTHORIZER`); the organization comes from `:orgId` and/or the resource's own record — never
  * from headers or bodies (FR-SEC-217).
@@ -48,6 +48,10 @@ export class AuthorizationGuard implements CanActivate {
     if (principal?.type !== 'human' || !principal.id)
       throw new AppError('UNAUTHENTICATED', 'Sign in to continue');
     if (decl.kind === 'authenticated') return true;
+    if (decl.kind === 'platform') {
+      await this.enforcer.enforcePlatformAdmin(req);
+      return true;
+    }
 
     const param = (name: string): string | undefined => {
       const value = (req.params as Record<string, string | string[] | undefined>)[name];

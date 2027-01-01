@@ -4,6 +4,7 @@ import type { Request } from 'express';
 
 import { AuditService } from '../audit/audit.service.js';
 import '../auth/request-auth.js';
+import { AppConfig } from '../config/app-config.js';
 import { RequestContext } from '../context/request-context.js';
 import { AppError } from '../errors/app-error.js';
 
@@ -13,6 +14,7 @@ import {
   type AuthzContext,
   type AuthzDecision,
 } from './authorizer.js';
+import { PlatformAdminRegistry } from './platform-admins.js';
 
 export interface EnforceInput {
   /** From the route (`:orgId`), or null when the resource names the organization. */
@@ -36,7 +38,32 @@ export class PolicyEnforcer {
   constructor(
     @Inject(AUTHORIZER) private readonly authorizer: Authorizer,
     private readonly audit: AuditService,
+    private readonly platformAdmins: PlatformAdminRegistry,
+    private readonly config: AppConfig,
   ) {}
+
+  /** Platform operators (ADR-133): named in the server's configuration, never by an app role. */
+  async enforcePlatformAdmin(req: Request): Promise<void> {
+    const principal = RequestContext.get()?.principal;
+    if (principal?.type !== 'human' || !principal.id)
+      throw new AppError('UNAUTHENTICATED', 'Sign in to continue');
+    if (!(await this.platformAdmins.isPlatformAdmin(principal.id))) {
+      await this.audit.record({
+        eventType: 'platform.admin.denied',
+        action: 'platform.admin',
+        outcome: 'denied',
+        reasonCode: 'not_platform_admin',
+      });
+      throw new AppError('PERMISSION_DENIED', 'Only platform administrators can do that', {
+        reason: 'not_platform_admin',
+      });
+    }
+    if (this.config.platformAdminRequiresMfa && req.auth?.assurance !== 'mfa_verified')
+      throw new AppError(
+        'MFA_REQUIRED',
+        'Turn on two-step verification in Settings, Your security, to use the admin panel',
+      );
+  }
 
   async enforce(req: Request, input: EnforceInput): Promise<AuthzContext> {
     const principal = RequestContext.get()?.principal;

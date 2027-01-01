@@ -17,10 +17,11 @@ test.describe('M1 walking skeleton', () => {
       'Files',
       'Billing',
       'Settings',
-      'Admin',
     ]) {
       await expect(nav.getByRole('link', { name: label, exact: true })).toBeVisible();
     }
+    // ADR-133: only platform administrators see the admin panel.
+    await expect(nav.getByRole('link', { name: 'Admin', exact: true })).toHaveCount(0);
     // ADR-129: the system status is on the dashboard, not in the sidebar.
     await expect(nav.getByRole('link', { name: 'System status' })).toHaveCount(0);
     await expect(page.getByTestId('home-system')).toContainText('All systems are working');

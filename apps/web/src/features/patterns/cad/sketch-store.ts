@@ -34,6 +34,9 @@ export interface TrimLibraryPick {
   currency: string;
 }
 
+/** What a mark can be made of: a trim, a button, or anything else that is counted. */
+export type MarkMaterialKind = 'trim' | 'button' | 'hole' | 'label' | 'motif';
+
 interface SketchState {
   /** Pencil tip (mm on the pattern). */
   widthMm: number;
@@ -54,6 +57,8 @@ interface SketchState {
   trimColor: string;
   /** The library entry new trims come from (ADR-084), or null. */
   trimLibrary: TrimLibraryPick | null;
+  /** The design's material new marks and trims are made of, per kind of mark (ADR-133). */
+  markMaterial: Partial<Record<MarkMaterialKind, string | null>>;
   /** Trim highlighted on the canvas (picked in the Sketch panel). */
   selectedTrim: string | null;
   /** Choose a trim kind (its usual width and colour come with it). */
@@ -73,6 +78,7 @@ export const useSketch = create<SketchState>((set) => ({
   trimWidthMm: TRIM_CATALOG.lace_edging.widthMm,
   trimColor: TRIM_CATALOG.lace_edging.color,
   selectedTrim: null,
+  markMaterial: {},
   trimLibrary: null,
   pickTrim: (kind) =>
     set({

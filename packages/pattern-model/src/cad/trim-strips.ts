@@ -6,7 +6,7 @@ import {
   trimSource,
 } from '@ai-designer/garment-model';
 
-import { trimLength } from './trim.js';
+import { trimHalves, trimLength } from './trim.js';
 
 /**
  * Trims cut from the garment fabric (ADR-084): a ruffle, a bias binding or a self-covered piping
@@ -63,7 +63,7 @@ export function trimStripPieces(
     const strip = (TRIM_CATALOG[t.kind] as TrimInfo).strip;
     const from = pieces.find((p) => p.pieceId === t.pieceId);
     if (!strip || !from) continue;
-    const total = trimLength(from, t) * strip.lengthFactor + 20; // + joins / ends
+    const total = trimLength(from, t) * trimHalves(from, t) * strip.lengthFactor + 20; // + joins / ends
     const width = Math.round(t.widthMm * strip.widthFactor + strip.extraMm);
     const cut = Math.max(1, from.cutQuantity);
     let max: number = MAX_LEN[strip.grain];

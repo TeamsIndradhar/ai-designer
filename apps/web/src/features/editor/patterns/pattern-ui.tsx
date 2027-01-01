@@ -49,7 +49,8 @@ export interface PatternUi {
   setNodes: (n: number[]) => void;
   tool: CadTool;
   /** Activates a tool; its category becomes the shown one (unless the tool is also in it). */
-  setTool: (t: CadTool) => void;
+  /** `group`: the tool group to open it in, for a tool that is in two. */
+  setTool: (t: CadTool, group?: ToolCategory) => void;
   category: ToolCategory;
   /** Shows a category; activates its first tool unless the current tool belongs to it. */
   setCategory: (c: ToolCategory) => void;
@@ -168,13 +169,17 @@ export function PatternUiProvider({ children }: { children: ReactNode }) {
   // Sketching shows its marks in the left panel (ADR-082).
   const sketchTab = (c: ToolCategory) => {
     if (c === 'sketch') usePatternLeftTab.getState().setTab('sketch');
+    // ADR-133: the marks of the garment, with what they are made of and where they are.
+    if (c === 'details') usePatternLeftTab.getState().setTab('markings');
   };
-  const setTool = (t: CadTool) => {
+  const setTool = (t: CadTool, group: ToolCategory = category) => {
     setToolRaw(t);
-    setCategoryRaw((c) =>
-      CATEGORIES.find((x) => x.id === c)?.tools.includes(t) ? c : TOOLS[t].category,
-    );
-    sketchTab(TOOLS[t].category);
+    // Lace is in two groups: the open one keeps it.
+    const next = CATEGORIES.find((x) => x.id === group)?.tools.includes(t)
+      ? group
+      : TOOLS[t].category;
+    setCategoryRaw(next);
+    sketchTab(next);
   };
   const setCategory = (c: ToolCategory) => {
     setCategoryRaw(c);

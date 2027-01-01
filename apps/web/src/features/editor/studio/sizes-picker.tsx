@@ -2,6 +2,10 @@
 
 import { chosenSizes } from '@ai-designer/design-ai';
 import type { MaterialChoice } from '@ai-designer/garment-model';
+import { LockIcon } from 'lucide-react';
+
+import { LOCKED_CLASS } from '@/lib/ui-choice';
+import { cn } from '@/lib/utils';
 
 type Choice = Pick<MaterialChoice, 'techpackSizes' | 'production'>;
 
@@ -42,9 +46,20 @@ export function SizesPicker({
         data-testid="config-tp-sizes"
       >
         {all.map((s) => (
-          <label key={s} className="flex items-center gap-1 rounded border px-1.5 py-0.5">
+          <label
+            key={s}
+            className={cn(
+              'flex items-center gap-1 rounded border px-1.5 py-0.5',
+              s === base && LOCKED_CLASS,
+            )}
+            title={s === base ? `Always included: the patterns are drawn in ${base}` : undefined}
+            data-locked={s === base || undefined}
+          >
+            {s === base ? <LockIcon className="size-3" aria-hidden /> : null}
             <input
               type="checkbox"
+              // The lock stands for the tick of the size that cannot be left out.
+              className={s === base ? 'sr-only' : undefined}
               checked={on.includes(s)}
               disabled={!!disabled || s === base}
               onChange={() =>

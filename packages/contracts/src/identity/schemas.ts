@@ -81,6 +81,8 @@ export const meSchema = z.object({
   status: accountStatusSchema,
   emailVerified: z.boolean(),
   createdAt: z.string(),
+  /** May open the admin panel (ADR-133). Only shows or hides it: the API decides on every call. */
+  platformAdmin: z.boolean().default(false),
 });
 export type Me = z.infer<typeof meSchema>;
 

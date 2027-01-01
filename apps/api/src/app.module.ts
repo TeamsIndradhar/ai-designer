@@ -1,5 +1,6 @@
 import { type DynamicModule, Module } from '@nestjs/common';
 
+import { AdminModule } from './modules/admin/admin.module.js';
 import { AiModule } from './modules/ai/ai.module.js';
 import { AnalysisModule } from './modules/analysis/analysis.module.js';
 import { ArtifactsModule } from './modules/artifacts/artifacts.module.js';
@@ -57,6 +58,7 @@ const FEATURE_MODULES: DynamicModule['imports'] = [
   SizeChartsModule,
   PatternLibraryModule,
   OrganizationsModule,
+  AdminModule,
 ];
 
 @Module({})

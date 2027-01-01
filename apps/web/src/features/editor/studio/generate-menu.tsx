@@ -8,10 +8,12 @@ import {
   ChevronDownIcon,
   ClipboardListIcon,
   FileTextIcon,
+  LockIcon,
   PencilIcon,
   ReceiptTextIcon,
   RulerIcon,
   ScissorsIcon,
+  ShoppingCartIcon,
   SparklesIcon,
 } from 'lucide-react';
 import { type ReactNode, useMemo, useState } from 'react';
@@ -36,6 +38,7 @@ import { Label } from '@/components/ui/label';
 import { SimpleSelect } from '@/components/ui/select';
 import { useOrganization } from '@/features/organizations/organization-provider';
 import { toApiError } from '@/lib/api/errors';
+import { LOCKED_CLASS } from '@/lib/ui-choice';
 import { cn } from '@/lib/utils';
 
 import { TopLabel } from '../components/top-label';
@@ -45,7 +48,9 @@ import { useEditor } from '../store-context';
 import { BomCostingDialog } from './bom-costing';
 import { CostPreview, MaterialLines } from './cost-lines';
 import { NO_CHOICE, useOrderDraft } from './order-draft';
+import { OrderReferences } from './order-references';
 import { ProductionOrderFields } from './production-order';
+import { PurchaseOrderDialog } from './purchase-order';
 import { useGarmentDetails, useModelsFor, useQuickTechPack } from './quick-generate';
 import { SizesPicker } from './sizes-picker';
 
@@ -88,16 +93,17 @@ const TEST_IDS = {
   order: 'production-order-button',
   costing: 'product-costing-button',
   bom: 'bom-costing-button',
+  purchase: 'purchase-order-button',
 } as const;
 
-export type OrderWindow = Variant | 'order' | 'costing' | 'bom' | 'details';
+export type OrderWindow = Variant | 'order' | 'costing' | 'bom' | 'purchase' | 'details';
 
 /**
- * The Production order, Product costing, BoM and costing, and Generate tech pack buttons of the top
+ * The Production order, Product costing, BoM and costing, Purchase order and Generate tech pack buttons of the top
  * bar, each placed on its own (owner's order, ADR-131), and the windows they open.
  */
 export function useTechPackDialogs(): Record<
-  'generate' | 'order' | 'costing' | 'bom' | 'dialogs',
+  'generate' | 'order' | 'costing' | 'bom' | 'purchase' | 'dialogs',
   ReactNode
 > & {
   /** Opens one of the windows; null when the person may not use them. */
@@ -108,7 +114,15 @@ export function useTechPackDialogs(): Record<
   const [open, setOpen] = useState<OrderWindow | null>(null);
   const close = () => setOpen(null);
   if (!can('design.generate'))
-    return { generate: null, order: null, costing: null, bom: null, dialogs: null, show: null };
+    return {
+      generate: null,
+      order: null,
+      costing: null,
+      bom: null,
+      purchase: null,
+      dialogs: null,
+      show: null,
+    };
   const button = (
     id: keyof typeof TEST_IDS,
     label: string,
@@ -174,6 +188,12 @@ export function useTechPackDialogs(): Record<
       'Bill of materials (BoM) and costing: check the quantities the system worked out',
       ReceiptTextIcon,
     ),
+    purchase: button(
+      'purchase',
+      'Purchase order',
+      'Purchase order: what to buy, from whom; one order or several',
+      ShoppingCartIcon,
+    ),
     show: canEdit ? setOpen : null,
     dialogs:
       open === 'order' ? (
@@ -182,6 +202,8 @@ export function useTechPackDialogs(): Record<
         <ProductCostingDialog onClose={close} />
       ) : open === 'bom' ? (
         <BomCostingDialog onClose={close} onNext={setOpen} />
+      ) : open === 'purchase' ? (
+        <PurchaseOrderDialog onClose={close} onNext={setOpen} />
       ) : open === 'details' ? (
         <GarmentDetailsDialog onClose={close} />
       ) : open ? (
@@ -211,6 +233,9 @@ function ProductionOrderDialog({
 }) {
   const d = useOrderDraft();
   const [saved, setSaved] = useState(false);
+  // An order can start with what the customer wants, before the quantities are known (ADR-133).
+  const references = d.value.order.references ?? [];
+  const started = d.total > 0 || references.length > 0;
   if (!d.spec) return null;
   return (
     <Dialog open onOpenChange={(o) => (o ? undefined : onClose())}>
@@ -222,8 +247,8 @@ function ProductionOrderDialog({
           <DialogTitle>{saved ? 'Production order saved' : 'Production order'}</DialogTitle>
           <DialogDescription>
             {saved
-              ? `${d.total} garments. What next?`
-              : 'How many garments of each size, for whom and when, and the materials they need.'}
+              ? `${d.total ? `${d.total} garments. ` : ''}What next?`
+              : 'How many garments of each size, for whom and when, what the customer sent as a reference, and the materials they need.'}
           </DialogDescription>
         </DialogHeader>
         {saved ? (
@@ -244,6 +269,14 @@ function ProductionOrderDialog({
               data-testid="order-then-bom"
             >
               <ReceiptTextIcon aria-hidden /> BoM and costing
+            </Button>
+            <Button
+              variant="outline"
+              className="justify-start"
+              onClick={() => onNext('purchase')}
+              data-testid="order-then-purchase"
+            >
+              <ShoppingCartIcon aria-hidden /> Purchase order
             </Button>
             {VARIANTS.map((v) => (
               <Button
@@ -274,12 +307,22 @@ function ProductionOrderDialog({
               onChange={(next) => d.setValue((v) => ({ ...v, ...next }))}
               sizes={d.used}
               baseSize={d.spec.size}
+              references={
+                <OrderReferences
+                  references={references}
+                  materials={d.draft.materials ?? []}
+                  onChange={(next) =>
+                    d.setValue((v) => ({ ...v, order: { ...v.order, references: next } }))
+                  }
+                />
+              }
               materials={
                 <MaterialLines
                   state={d.draft}
                   layouts={d.layouts}
                   withCost={false}
                   onChange={d.changeMaterial}
+                  onAdded={d.materialAdded}
                 />
               }
             />
@@ -291,14 +334,18 @@ function ProductionOrderDialog({
           </Button>
           {saved ? null : (
             <Button
-              disabled={!d.total}
+              disabled={!started}
               onClick={() => {
-                d.save(`Production order: ${d.total} garments`);
+                d.save(
+                  d.total
+                    ? `Production order: ${d.total} garments`
+                    : 'Production order: references',
+                );
                 setSaved(true);
               }}
               data-testid="production-order-save"
             >
-              {d.total ? 'Save the order' : 'Enter a quantity first'}
+              {started ? 'Save the order' : 'Enter a quantity or a reference'}
             </Button>
           )}
         </DialogFooter>
@@ -331,7 +378,12 @@ function ProductCostingDialog({ onClose }: { onClose: () => void }) {
         <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pr-1 text-[12px]">
           <section className="flex flex-col gap-2">
             <h3 className="text-[12px] font-semibold">Materials</h3>
-            <MaterialLines state={d.draft} layouts={d.layouts} onChange={d.changeMaterial} />
+            <MaterialLines
+              state={d.draft}
+              layouts={d.layouts}
+              onChange={d.changeMaterial}
+              onAdded={d.materialAdded}
+            />
           </section>
           <ProductionOrderFields
             show="costs"
@@ -427,9 +479,16 @@ function TechPackDialog({ variant, onClose }: { variant: Variant; onClose: () =>
                     ? 'A new picture is drawn with this model (one AI image; a fabric used for the first time is read as well).'
                     : 'A finished picture is used when it still shows this design. If there is none, a new one is drawn now (one AI image; a fabric used for the first time is read as well).'}
                 </p>
-                <label className="flex items-center gap-1.5">
+                <label
+                  className={cn(
+                    'flex items-center gap-1.5 self-start rounded px-1.5 py-0.5',
+                    model && LOCKED_CLASS,
+                  )}
+                >
+                  {model ? <LockIcon className="size-3" aria-hidden /> : null}
                   <input
                     type="checkbox"
+                    className={model ? 'sr-only' : undefined}
                     checked={newPicture || !!model}
                     disabled={!!model}
                     onChange={(e) => setNewPicture(e.target.checked)}

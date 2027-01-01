@@ -9,7 +9,6 @@ import {
   materialQuantity,
   materialsBom,
   materialUnit,
-  neededMaterials,
   productionBom,
   usedMaterials,
   verifiedName,
@@ -22,12 +21,13 @@ import {
 } from '@ai-designer/garment-model';
 import { sizesFor } from '@ai-designer/pattern-model';
 import { CalculatorIcon, ChevronUpIcon } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 
 import { MATERIAL_LABELS, MaterialThumb } from '../patterns/materials-panel';
 
+import { EditDetails, ForgottenMaterials, MaterialDetails, TABLE_HEAD } from './material-details';
 import { Commit } from './production-order';
 
 /**
@@ -110,12 +110,15 @@ export function MaterialLines({
   state,
   layouts,
   onChange,
+  onAdded,
   withCost = true,
   disabled,
 }: {
   state: GarmentDesignState;
   layouts: Layouts | null;
   onChange: (id: string, patch: Partial<Material>, label: string) => void;
+  /** A forgotten material was added from here (ADR-133). */
+  onAdded?: (id: string) => void;
   withCost?: boolean;
   disabled?: boolean | undefined;
 }) {
@@ -126,7 +129,8 @@ export function MaterialLines({
     const bom = materialsBom(state, layouts);
     return { ct, bom, order: productionBom(state, bom) };
   }, [state, layouts]);
-  const missing = neededMaterials(state).filter((n) => !n.found);
+  // The material whose details are open (ADR-133).
+  const [open, setOpen] = useState<string | null>(null);
   const currency = data?.ct.currency ?? state.materialChoice?.order?.currency ?? DEFAULT_CURRENCY;
   const base = Math.max(0, data?.ct.sizes.indexOf(data.ct.baseSize ?? '') ?? 0);
   const garments = data?.order.garments ?? 0;
@@ -134,17 +138,15 @@ export function MaterialLines({
   return (
     <div className="flex flex-col gap-1.5" data-testid="material-lines">
       {used.length || trims.length ? (
-        <div className="overflow-x-auto">
+        <div className="shrink-0 overflow-x-auto">
           <table className="w-full min-w-[26rem] text-[12px]">
             <thead>
-              <tr className="text-left text-[11px] text-muted-foreground">
-                <th className="py-1 font-medium">Material</th>
-                <th className="w-28 py-1 font-medium">For one garment</th>
-                {withCost ? <th className="w-24 py-1 font-medium">Price ({currency})</th> : null}
-                {withCost ? <th className="w-24 py-1 text-right font-medium">Cost</th> : null}
-                {garments ? (
-                  <th className="w-24 py-1 text-right font-medium">Buy for {garments}</th>
-                ) : null}
+              <tr className={TABLE_HEAD}>
+                <th>Material</th>
+                <th className="w-28">For one garment</th>
+                {withCost ? <th className="w-28">Price ({currency})</th> : null}
+                {withCost ? <th className="w-24 text-right">Cost</th> : null}
+                {garments ? <th className="w-24 text-right">Buy for {garments}</th> : null}
               </tr>
             </thead>
             <tbody>
@@ -157,118 +159,143 @@ export function MaterialLines({
                 const laid = m.type === 'fabric' || (m.type === 'interfacing' && qty !== null);
                 const src = materialQuantity(state, m).source;
                 const foreign = !!m.currency && m.currency !== currency && m.price !== null;
+                const columns = 2 + (withCost ? 2 : 0) + (garments ? 1 : 0);
                 return (
-                  <tr key={m.id} className="border-t align-top" data-testid={`line-${m.id}`}>
-                    <td className="py-1.5 pr-2">
-                      <span className="flex items-center gap-1.5">
-                        <MaterialThumb material={m} size={24} />
-                        <span className="min-w-0">
-                          <span className="block font-medium">{m.name}</span>
-                          <span className="text-[11px] text-muted-foreground">
-                            {MATERIAL_LABELS[m.type]}
+                  <Fragment key={m.id}>
+                    <tr className="border-t align-top" data-testid={`line-${m.id}`}>
+                      <td className="py-1.5 pr-2 pl-2">
+                        <span className="flex items-center gap-1.5">
+                          <MaterialThumb material={m} size={24} />
+                          <span className="min-w-0">
+                            <span className="block font-medium">{m.name}</span>
+                            <span className="block text-[11px] text-muted-foreground">
+                              {[MATERIAL_LABELS[m.type], m.supplier, m.article]
+                                .filter(Boolean)
+                                .join(' · ')}
+                            </span>
                           </span>
+                          {disabled ? null : (
+                            <EditDetails
+                              name={m.name}
+                              open={open === m.id}
+                              onClick={() => setOpen(open === m.id ? null : m.id)}
+                              testId={`line-edit-${m.id}`}
+                            />
+                          )}
                         </span>
-                      </span>
-                    </td>
-                    <td className="py-1.5 pr-2">
-                      {m.type === 'fabric' || row?.verified ? (
+                      </td>
+                      <td className="py-1.5 pr-2">
+                        {m.type === 'fabric' || row?.verified ? (
+                          <span
+                            className="block"
+                            title={
+                              row?.verified
+                                ? 'Changed in BoM and costing'
+                                : 'From the cutting layout'
+                            }
+                          >
+                            {amount(qty, unit)}
+                          </span>
+                        ) : (
+                          <span className="flex items-center gap-1">
+                            <Commit
+                              id={`line-qty-${m.id}`}
+                              ariaLabel={`Quantity of ${m.name} for one garment`}
+                              value={qty === null ? '' : String(qty)}
+                              inputMode="decimal"
+                              placeholder="—"
+                              disabled={disabled}
+                              onCommit={(v) => {
+                                const n = Number(v.replace(',', '.'));
+                                if (!v.trim())
+                                  onChange(
+                                    m.id,
+                                    { quantity: null, partQuantities: undefined },
+                                    'quantity',
+                                  );
+                                else if (Number.isFinite(n) && n >= 0 && n <= 100_000)
+                                  onChange(m.id, { quantity: n }, 'quantity');
+                                else return false;
+                                return true;
+                              }}
+                              testId={`line-qty-${m.id}`}
+                            />
+                            {unit}
+                          </span>
+                        )}
                         <span
-                          className="block"
-                          title={
-                            row?.verified ? 'Changed in BoM and costing' : 'From the cutting layout'
+                          className={
+                            qty === null && layouts
+                              ? 'text-[10px] text-status-needs-review'
+                              : 'text-[10px] text-muted-foreground'
                           }
                         >
-                          {amount(qty, unit)}
+                          {row?.verified
+                            ? verifiedName(state).toLowerCase()
+                            : laid && src !== 'entered'
+                              ? 'from the layout'
+                              : SOURCE[src]}
                         </span>
-                      ) : (
-                        <span className="flex items-center gap-1">
-                          <Commit
-                            id={`line-qty-${m.id}`}
-                            ariaLabel={`Quantity of ${m.name} for one garment`}
-                            value={qty === null ? '' : String(qty)}
-                            inputMode="decimal"
-                            placeholder="—"
-                            disabled={disabled}
-                            onCommit={(v) => {
-                              const n = Number(v.replace(',', '.'));
-                              if (!v.trim())
-                                onChange(
-                                  m.id,
-                                  { quantity: null, partQuantities: undefined },
-                                  'quantity',
-                                );
-                              else if (Number.isFinite(n) && n >= 0 && n <= 100_000)
-                                onChange(m.id, { quantity: n }, 'quantity');
-                              else return false;
-                              return true;
-                            }}
-                            testId={`line-qty-${m.id}`}
-                          />
-                          {unit}
-                        </span>
-                      )}
-                      <span
-                        className={
-                          qty === null && layouts
-                            ? 'text-[10px] text-status-needs-review'
-                            : 'text-[10px] text-muted-foreground'
-                        }
-                      >
-                        {row?.verified
-                          ? verifiedName(state).toLowerCase()
-                          : laid && src !== 'entered'
-                            ? 'from the layout'
-                            : SOURCE[src]}
-                      </span>
-                    </td>
-                    {withCost ? (
-                      <td className="py-1.5 pr-2">
-                        <span className="flex items-center gap-1">
-                          <Commit
-                            id={`config-price-${m.id}`}
-                            ariaLabel={`Price of ${m.name} per ${unit === 'm' ? 'metre' : 'piece'}`}
-                            value={foreign || m.price === null ? '' : String(m.price)}
-                            inputMode="decimal"
-                            placeholder="0.00"
-                            disabled={disabled}
-                            onCommit={(v) => {
-                              const n = Number(v.replace(',', '.'));
-                              if (!v.trim()) onChange(m.id, { price: null }, 'price');
-                              else if (Number.isFinite(n) && n >= 0 && n <= 1_000_000)
-                                onChange(m.id, { price: n, currency }, 'price');
-                              else return false;
-                              return true;
-                            }}
-                            testId={`config-price-${m.id}`}
-                          />
-                          /{unit}
-                        </span>
-                        {foreign ? (
-                          <span className="text-[10px] text-status-needs-review">
-                            {m.currency} {m.price!.toFixed(2)}, not counted
+                      </td>
+                      {withCost ? (
+                        <td className="py-1.5 pr-2">
+                          <span className="flex items-center gap-1">
+                            <Commit
+                              id={`config-price-${m.id}`}
+                              ariaLabel={`Price of ${m.name} per ${unit === 'm' ? 'metre' : 'piece'}`}
+                              value={foreign || m.price === null ? '' : String(m.price)}
+                              inputMode="decimal"
+                              placeholder="0.00"
+                              disabled={disabled}
+                              onCommit={(v) => {
+                                const n = Number(v.replace(',', '.'));
+                                if (!v.trim()) onChange(m.id, { price: null }, 'price');
+                                else if (Number.isFinite(n) && n >= 0 && n <= 1_000_000)
+                                  onChange(m.id, { price: n, currency }, 'price');
+                                else return false;
+                                return true;
+                              }}
+                              testId={`config-price-${m.id}`}
+                            />
+                            /{unit}
                           </span>
-                        ) : m.price === null ? (
-                          <span className="text-[10px] text-status-needs-review">no price yet</span>
-                        ) : null}
-                      </td>
+                          {foreign ? (
+                            <span className="text-[10px] text-status-needs-review">
+                              {m.currency} {m.price!.toFixed(2)}, not counted
+                            </span>
+                          ) : m.price === null ? (
+                            <span className="text-[10px] text-status-needs-review">
+                              no price yet
+                            </span>
+                          ) : null}
+                        </td>
+                      ) : null}
+                      {withCost ? (
+                        <td className="py-2.5 text-right">{formatMoney(row?.cost[base], null)}</td>
+                      ) : null}
+                      {garments ? (
+                        <td className="py-2.5 text-right" data-testid={`line-buy-${m.id}`}>
+                          {buy && buy.toBuy !== null ? amount(buy.toBuy, buy.unit) : '—'}
+                        </td>
+                      ) : null}
+                    </tr>
+                    {open === m.id && !disabled ? (
+                      <MaterialDetails
+                        material={m}
+                        columns={columns}
+                        onChange={(patch, label) => onChange(m.id, patch, label)}
+                        onClose={() => setOpen(null)}
+                      />
                     ) : null}
-                    {withCost ? (
-                      <td className="py-2.5 text-right">{formatMoney(row?.cost[base], null)}</td>
-                    ) : null}
-                    {garments ? (
-                      <td className="py-2.5 text-right" data-testid={`line-buy-${m.id}`}>
-                        {buy && buy.toBuy !== null ? amount(buy.toBuy, buy.unit) : '—'}
-                      </td>
-                    ) : null}
-                  </tr>
+                  </Fragment>
                 );
               })}
               {trims.map((t, i) => (
                 <tr key={`${t.name}-${i}`} className="border-t">
-                  <td className="py-1.5 pr-2">
+                  <td className="py-1.5 pr-2 pl-2">
                     <span className="block font-medium">{t.name}</span>
                     <span className="text-[11px] text-muted-foreground">
-                      Trim on the pattern — its price is set on the trim
+                      Trim on the pattern — its price is set in Markings
                     </span>
                   </td>
                   <td>{amount(t.qty[base], t.unit)}</td>
@@ -297,15 +324,12 @@ export function MaterialLines({
         </div>
       ) : (
         <p className="text-muted-foreground">
-          No materials yet — add them in Fabric library and Material library, in the sidebar.
+          {onAdded && !disabled
+            ? 'No materials yet. Add them here.'
+            : 'No materials yet — add them in Fabric library and Material library, in the sidebar.'}
         </p>
       )}
-      {missing.length ? (
-        <p className="text-[11px] text-status-needs-review">
-          Not chosen yet, so not in the cost: {missing.map((m) => m.label.toLowerCase()).join(', ')}
-          .
-        </p>
-      ) : null}
+      <ForgottenMaterials state={state} {...(onAdded && !disabled ? { onAdded } : {})} />
       {layouts ? null : (
         <p className="animate-pulse text-[11px] text-muted-foreground">Measuring the fabric…</p>
       )}
