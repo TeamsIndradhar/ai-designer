@@ -20,6 +20,9 @@ import {
   printablePieces,
   tiledPrintHtml,
   unfoldPiece,
+  CUSTOM_PAPER_MM,
+  PRINT_PAPERS,
+  type PrintPaper,
 } from '@ai-designer/pattern-model';
 import {
   ChevronDownIcon,
@@ -50,6 +53,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { Input } from '@/components/ui/input';
 import type { CadSettings } from '@/features/patterns/cad/pattern-cad';
 import { CATEGORIES, type CadTool, MAIN_CATEGORIES, TOOLS } from '@/features/patterns/cad/tools';
 import { fmt, parseLength, type Unit } from '@/features/patterns/options';
@@ -700,7 +704,7 @@ export function FitOptions({
 export type { CadTool };
 
 /**
- * Actual Size Print (ADR-073, renamed by R9): real size, cut into A4 (or Letter) sheets with an assembly map; choose
+ * Actual Size Print (ADR-073, renamed by R9): real size, cut into sheets (A4 to A0, or a custom size) with an assembly map; choose
  * the pieces, the paper and the orientation; empty sheets are left out.
  */
 export function PrintDialog({
@@ -723,7 +727,16 @@ export function PrintDialog({
   const [which, setWhich] = useState<'garment' | 'all' | 'selected'>(
     garmentPieces ? 'garment' : 'all',
   );
-  const [paper, setPaper] = useState<'a4' | 'letter'>('a4');
+  const [size, setSize] = useState<PrintPaper | 'custom'>('a4');
+  // A sheet of one's own (a plotter's roll, a large printer), as typed.
+  const [own, setOwn] = useState({ w: '90', h: '120', unit: 'cm' as 'cm' | 'in' });
+  const mm = (v: string) => Number(v.replace(',', '.')) * (own.unit === 'cm' ? 10 : 25.4);
+  const w = mm(own.w);
+  const h = mm(own.h);
+  const fits = (n: number) =>
+    Number.isFinite(n) && n >= CUSTOM_PAPER_MM.min && n <= CUSTOM_PAPER_MM.max;
+  const valid = size !== 'custom' || (fits(w) && fits(h));
+  const paper = useMemo(() => (size === 'custom' ? { w, h } : size), [size, w, h]);
   const [orientation, setOrientation] = useState<'auto' | 'portrait' | 'landscape'>('auto');
   const [skipBlank, setSkipBlank] = useState(true);
   // V3 (ADR-120): mirror images and opened fold pieces are printed unless switched off.
@@ -737,20 +750,20 @@ export function PrintDialog({
     copies,
   );
   const plan = useMemo(
-    () => (list.length ? printPlan(list, { paper, orientation, skipBlank }) : null),
-    [list, paper, orientation, skipBlank],
+    () => (list.length && valid ? printPlan(list, { paper, orientation, skipBlank }) : null),
+    [list, valid, paper, orientation, skipBlank],
   );
   const print = () => {
-    const w = window.open('', '_blank');
-    if (!w) return;
-    w.document.open();
-    w.document.write(
+    const win = window.open('', '_blank');
+    if (!win) return;
+    win.document.open();
+    win.document.write(
       tiledPrintHtml(list, { paper, orientation, skipBlank, title }).replace(
         '</body>',
         '<script>window.onload=()=>setTimeout(()=>window.print(),300)</' + 'script></body>',
       ),
     );
-    w.document.close();
+    win.document.close();
     onClose();
   };
   const radio = <T extends string>(
@@ -787,9 +800,63 @@ export function PrintDialog({
       </fieldset>
       <fieldset className="flex flex-wrap gap-3">
         <legend className="mb-1 text-[11px] text-muted-foreground">Paper</legend>
-        {radio('a4', paper, setPaper, 'A4')}
-        {radio('letter', paper, setPaper, 'Letter')}
-        <span className="mx-1 text-muted-foreground">·</span>
+        <div className="flex w-full flex-wrap items-center gap-2">
+          <select
+            className="h-7 rounded border bg-background px-1"
+            value={size}
+            onChange={(e) => setSize(e.target.value as PrintPaper | 'custom')}
+            aria-label="Paper size"
+            data-testid="print-paper"
+          >
+            {(Object.keys(PRINT_PAPERS) as PrintPaper[]).map((k) => (
+              <option key={k} value={k}>
+                {PRINT_PAPERS[k].label} ({Math.round(PRINT_PAPERS[k].w)} ×{' '}
+                {Math.round(PRINT_PAPERS[k].h)} mm)
+              </option>
+            ))}
+            <option value="custom">Custom size…</option>
+          </select>
+          {size === 'custom' ? (
+            <>
+              {(['w', 'h'] as const).map((k) => (
+                <label key={k} className="flex items-center gap-1">
+                  {k === 'w' ? 'Width' : 'Height'}
+                  <Input
+                    className="h-7 w-16 px-1.5 text-right text-[12px]"
+                    inputMode="decimal"
+                    value={own[k]}
+                    onChange={(e) => setOwn({ ...own, [k]: e.target.value })}
+                    onKeyDown={(e) => e.stopPropagation()}
+                    data-testid={`print-custom-${k}`}
+                  />
+                </label>
+              ))}
+              <select
+                className="h-7 rounded border bg-background px-1"
+                value={own.unit}
+                onChange={(e) => {
+                  const unit = e.target.value as 'cm' | 'in';
+                  const k = unit === own.unit ? 1 : unit === 'in' ? 1 / 2.54 : 2.54;
+                  const to = (v: string) => {
+                    const n = Number(v.replace(',', '.'));
+                    return v.trim() && Number.isFinite(n) ? String(Math.round(n * k * 10) / 10) : v;
+                  };
+                  setOwn({ w: to(own.w), h: to(own.h), unit });
+                }}
+                aria-label="Unit"
+              >
+                <option value="cm">cm</option>
+                <option value="in">inch</option>
+              </select>
+            </>
+          ) : null}
+        </div>
+        {valid ? null : (
+          <p role="alert" className="w-full text-destructive">
+            Enter a width and a height from {CUSTOM_PAPER_MM.min / 10} cm to{' '}
+            {CUSTOM_PAPER_MM.max / 10} cm.
+          </p>
+        )}
         {radio('auto', orientation, setOrientation, 'Fewest sheets')}
         {radio('portrait', orientation, setOrientation, 'Portrait')}
         {radio('landscape', orientation, setOrientation, 'Landscape')}
@@ -816,9 +883,10 @@ export function PrintDialog({
           <strong>
             {plan.sheets.length} sheet{plan.sheets.length === 1 ? '' : 's'}
           </strong>{' '}
-          of {paper === 'a4' ? 'A4' : 'Letter'} ({plan.orientation}, {plan.rows} × {plan.cols} grid
-          {plan.blank ? `, ${plan.blank} empty left out` : ''}) + an assembly map. Print at 100 %
-          (“actual size”) and check the 10 cm square on sheet A1.
+          of {plan.paperLabel} ({plan.orientation}, {plan.rows} × {plan.cols} grid
+          {plan.blank ? `, ${plan.blank} empty left out` : ''})
+          {plan.sheets.length > 1 ? ' + an assembly map' : ''}. Choose the same paper in the
+          printer’s window, print at 100 % (“actual size”) and check the 10 cm square on sheet A1.
         </p>
       ) : null}
       <div className="flex items-center gap-2">
@@ -826,7 +894,7 @@ export function PrintDialog({
           size="sm"
           className="h-7 text-xs"
           onClick={print}
-          disabled={!list.length}
+          disabled={!plan}
           data-testid="print-go"
         >
           <PrinterIcon /> Print

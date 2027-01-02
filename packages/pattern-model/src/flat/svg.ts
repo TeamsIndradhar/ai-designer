@@ -39,6 +39,8 @@ export interface FlatSvgOptions {
   paint?: ((shape: FlatShape) => Paint) | null;
   /** Trims on top of the garment (ADR-083, `flatTrims`). */
   trims?: readonly FlatTrim[];
+  /** What was masked on the garment, as SVG (`flatMasksSvg`). */
+  masks?: string;
 }
 
 export function flatSvg(d: FlatDrawing, opts: FlatSvgOptions = {}): string {
@@ -85,6 +87,7 @@ export function flatSvg(d: FlatDrawing, opts: FlatSvgOptions = {}): string {
     (opts.trims?.length
       ? `<g data-trims="${opts.trims.length}">${opts.trims.map((t) => `<g data-trim="${t.kind}">${trimPrimsSvg(t.prims)}</g>`).join('')}</g>`
       : '') +
+    (opts.masks ? `<g data-masks="1">${opts.masks}</g>` : '') +
     `</svg>`
   );
 }

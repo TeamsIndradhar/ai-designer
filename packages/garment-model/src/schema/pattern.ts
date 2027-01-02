@@ -55,6 +55,8 @@ export const patternMarkingSchema = z.object({
   label: z.string().max(80).nullable().default(null),
   /** The material used there (a button, an eyelet, a patch), counted from the marks (ADR-133). */
   materialId: z.string().max(40).optional(),
+  /** Masked on this side only: not on the other half of the piece or its mirror image. */
+  oneSide: z.boolean().optional(),
 });
 export type PatternMarking = z.infer<typeof patternMarkingSchema>;
 

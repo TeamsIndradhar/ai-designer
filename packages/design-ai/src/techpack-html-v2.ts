@@ -157,7 +157,7 @@ export function comparisonRows(sz: SizeChartSection): ComparisonRow[] {
 /** At most this many sizes side by side: two columns each on an A4 page. */
 const COMPARE_SIZES = 4;
 
-/** Under each size a Body and a Pattern column (ADR-131). */
+/** Under each size a Pattern and a Body column (ADR-131). */
 function comparisonHtml(sz: SizeChartSection): string {
   const rows = comparisonRows(sz);
   const base = sz.sizes.indexOf(sz.baseSize);
@@ -172,21 +172,21 @@ function comparisonHtml(sz: SizeChartSection): string {
             `<th class="pair${sz.sizes[i] === sz.baseSize ? ' base' : ''}" colspan="2">${esc(sz.sizes[i])}</th>`,
         )
         .join('')}</tr><tr>${g
-        .map(() => '<th class="r body first">Body</th><th class="r">Pattern</th>')
+        .map(() => '<th class="r first">Pattern</th><th class="r body">Body</th>')
         .join('')}</tr></thead><tbody>${rows
         .map(
           (r) =>
             `<tr><td>${esc(r.label)}${r.measured || r.pattern.every((v) => v === null) ? '' : ' *'}</td><td class="r tol">${r.pattern.some((v) => v !== null) ? tolerance(r.pattern[base] ?? r.pattern.find((v) => v !== null) ?? null) : ''}</td>${g
               .map(
                 (i) =>
-                  `<td class="r body first">${cm(r.body[i])}</td><td class="r">${cm(r.pattern[i])}</td>`,
+                  `<td class="r first">${cm(r.pattern[i])}</td><td class="r body">${cm(r.body[i])}</td>`,
               )
               .join('')}</tr>`,
         )
         .join('')}</tbody></table>`,
   );
   return `${tables.join('')}
-    <p class="fine chart-notes">Body: the measurements of the person the size is made for. Pattern: the finished garment from the pattern pieces, without seam allowance; ± is its tolerance. The patterns are drawn in ${esc(sz.baseSize)}, the other sizes are graded from it. * The width the pieces are drafted to: body plus ease. —: no piece shows it on its own.</p>`;
+    <p class="fine chart-notes">Pattern: the finished garment from the pattern pieces, without seam allowance; ± is its tolerance. Body: the measurements of the person the size is made for. The patterns are drawn in ${esc(sz.baseSize)}, the other sizes are graded from it. * The width the pieces are drafted to: body plus ease. —: no piece shows it on its own.</p>`;
 }
 
 function page(title: string, sections: string[]): string {

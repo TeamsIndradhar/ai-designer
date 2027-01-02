@@ -54,7 +54,7 @@ const TEXT: Record<
     description:
       'What is put on a garment: lace, buttons, embroidery, patches, beads and more, with picture, supplier and price.',
     kinds: ['accessory'],
-    empty: 'Add an accessory here, or save one from Markings in a design.',
+    empty: 'Add an accessory here, or save one from Masking in a design.',
   },
 };
 

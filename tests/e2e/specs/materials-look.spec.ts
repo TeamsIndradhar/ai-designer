@@ -158,15 +158,11 @@ test('materials and the preview look: model, fabrics per part, buttons (ADR-097)
   await expect(dialog.getByTestId('look-buttons')).toContainText('Shell buttons');
   await dialog.getByRole('button', { name: 'Cancel' }).click();
 
-  // Owner request R7: Generate → Tech pack. The standard is not a choice; the missing labels are
-  // asked for — the main label added here, size and care labels skipped ("to be specified").
-  // ADR-126: one screen, filled in; what is missing is named (add it in Materials first).
+  // Owner request R7: Generate → Tech pack. The main label is added here; size and care labels are
+  // skipped ("to be specified"). The Material library does not warn about what is not added.
   await sideTab(page, 'materials').click();
-  const missing = panel.getByTestId('materials-missing');
-  await expect(missing).toContainText('Care label missing');
-  await missing.getByRole('listitem').filter({ hasText: 'Main label' }).getByRole('button').click();
-  await panel.getByTestId('new-material-save').click();
-  await expect(missing).not.toContainText('Main label');
+  await expect(panel.getByTestId('materials-missing')).toHaveCount(0);
+  await addNamed('label', 'Main label');
   await page.getByTestId('generate-menu').click();
   await expect(page.getByRole('menuitem')).toHaveText([
     'Generate tech pack without cost',
@@ -182,7 +178,6 @@ test('materials and the preview look: model, fabrics per part, buttons (ADR-097)
   const icons = canvas.locator('[data-piece-name="Front"] [data-testid="piece-badges"]');
   await icons.hover();
   const pieceCard = page.getByTestId('piece-card');
-  await expect(pieceCard).toContainText('Striped poplin');
   await expect(pieceCard).toContainText('Shell buttons');
   await icons.click();
   await pieceCard.getByTestId('piece-card-materials').click();
@@ -195,22 +190,21 @@ test('materials and the preview look: model, fabrics per part, buttons (ADR-097)
   await expect(page.getByTestId('reference-large')).toBeVisible();
   await page.keyboard.press('Escape');
 
-  // Production order: sizes, quantities and materials, no costs (ADR-129).
+  // Production order: sizes and quantities, no materials or costs (ADR-129).
   await page.getByTestId('production-order-button').click();
   const po = page.getByTestId('production-order-dialog');
-  const line = po.getByRole('row').filter({ hasText: 'Shell buttons' });
-  await line.locator('[data-testid^="line-qty-"]').fill('9');
-  await line.locator('[data-testid^="line-qty-"]').press('Enter');
   await expect(po.locator('[data-testid^="config-price-"]')).toHaveCount(0);
   await expect(po.getByTestId('po-stitching')).toHaveCount(0);
   await po.locator('[data-testid^="config-qty-"]').first().fill('10');
   await po.locator('[data-testid^="config-qty-"]').first().press('Enter');
-  await expect(line.locator('[data-testid^="line-buy-"]')).toHaveText('90 pc');
   await po.getByTestId('production-order-save').click();
   // Product costing: the price of the buttons, making costs, a named cost, and the cost at once.
   await page.getByTestId('order-then-costing').click();
   const pc = page.getByTestId('product-costing-dialog');
   const priced = pc.getByRole('row').filter({ hasText: 'Shell buttons' }).first();
+  await priced.locator('[data-testid^="line-qty-"]').fill('9');
+  await priced.locator('[data-testid^="line-qty-"]').press('Enter');
+  await expect(priced.locator('[data-testid^="line-buy-"]')).toHaveText('90 pc');
   await priced.locator('[data-testid^="config-price-"]').fill('2.5');
   await priced.locator('[data-testid^="config-price-"]').press('Enter');
   await pc.getByTestId('po-stitching').fill('50');

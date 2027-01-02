@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useEditor } from '../store-context';
 
 import { usePatternSideTab } from './library-store';
-import { pieceNeeds } from './material-status';
+import { needsOnTab, pieceNeeds } from './material-status';
 import { materialLabel, MaterialThumb } from './materials-panel';
 import { pieceProfile } from './piece-panels';
 
@@ -55,6 +55,7 @@ export function usePieceCard(select: (pieceId: string) => void) {
 export function PieceCard({ card }: { card: ReturnType<typeof usePieceCard> }) {
   const { open, close, stay, leaveSoon } = card;
   const state = useEditor((s) => s.display);
+  const tab = usePatternSideTab((s) => s.tab);
   const box = useRef<HTMLDivElement>(null);
   const pinned = open?.pinned ?? false;
   useEffect(() => {
@@ -73,9 +74,9 @@ export function PieceCard({ card }: { card: ReturnType<typeof usePieceCard> }) {
   const piece = open ? state.patternPieces?.find((p) => p.pieceId === open.pieceId) : null;
   if (!open || !piece) return null;
   const part = pieceProfile(piece)?.key;
-  const needs = pieceNeeds(state, piece);
-  const show = (tab: 'fabric' | 'materials') => {
-    usePatternSideTab.getState().setTab(tab);
+  const needs = needsOnTab(pieceNeeds(state, piece), tab);
+  const show = (next: 'fabric' | 'materials') => {
+    usePatternSideTab.getState().setTab(next);
     close();
   };
   const width = 256;
@@ -140,6 +141,9 @@ export function PieceCard({ card }: { card: ReturnType<typeof usePieceCard> }) {
                 <span className="block text-[11px] text-muted-foreground">
                   {details.join(' · ')}
                 </span>
+                {n.short ? (
+                  <span className="block text-[11px] text-status-needs-review">{n.short}</span>
+                ) : null}
               </span>
             </li>
           );

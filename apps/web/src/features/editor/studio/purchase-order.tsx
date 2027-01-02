@@ -15,6 +15,7 @@ import {
 } from '@ai-designer/design-ai';
 import {
   type GarmentDesignState,
+  patternSpecSchema,
   type Purchase,
   type PurchaseHead,
   purchaseSchema,
@@ -40,11 +41,12 @@ import { useOrganization } from '@/features/organizations/organization-provider'
 import { choice } from '@/lib/ui-choice';
 import { cn } from '@/lib/utils';
 
+import { usePatternSideTab } from '../patterns/library-store';
 import { MaterialThumb } from '../patterns/materials-panel';
 import { useEditor } from '../store-context';
 
 import { useBomBySize } from './bom-costing';
-import { formatMoney } from './cost-lines';
+import { formatMoney, useCostLayouts } from './cost-lines';
 import { TABLE_HEAD } from './material-details';
 import { useOrderDraft } from './order-draft';
 import { Commit } from './production-order';
@@ -60,32 +62,108 @@ const EMPTY: Purchase = purchaseSchema.parse({});
 
 type HeadKey = Exclude<keyof PurchaseHead, 'freight' | 'discountPct' | 'taxPct'>;
 
+/** The orders worked out from the bill of materials and what was filled in; null while measuring. */
+function usePurchasePlan(
+  state: GarmentDesignState,
+  spec: Parameters<typeof useBomBySize>[1],
+  layouts: Parameters<typeof useBomBySize>[2],
+) {
+  const design = useEditor((s) => s.meta.design);
+  const bySize = useBomBySize(state, spec, layouts);
+  return useMemo(() => {
+    if (!layouts || !bySize) return null;
+    const missing = neededMaterials(state).flatMap((n) => (n.found ? [] : [n.key]));
+    const bom = materialsBom(state, layouts, missing);
+    return purchasePlan(
+      state,
+      {
+        sizes: bom.sizes,
+        rows: groupMaterials([...bom.rows, ...patternBomRows(state, bySize)]),
+      },
+      costing(state, layouts),
+      { numberPrefix: `${design.displayId}-PO` },
+    );
+  }, [state, layouts, bySize, design.displayId]);
+}
+
+/** Generated output: the purchase orders saved with this design, each opened again from here. */
+export function SavedPurchaseOrders() {
+  const saved = useEditor((s) => !!s.display.materialChoice?.purchase);
+  return saved ? <SavedList /> : null;
+}
+
+function SavedList() {
+  const state = useEditor((s) => s.display);
+  const canEdit = useEditor((s) => s.meta.capabilities.canEdit);
+  const { can } = useOrganization();
+  const spec = useMemo(
+    () => (state.patternSpec ? patternSpecSchema.parse(state.patternSpec) : null),
+    [state.patternSpec],
+  );
+  const plan = usePurchasePlan(state, spec, useCostLayouts(state));
+  const [open, setOpen] = useState<string | null>(null);
+  return (
+    <section
+      className="flex flex-col gap-1.5 border-b p-3 text-[12px]"
+      data-testid="saved-purchase-orders"
+    >
+      <h3 className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
+        Purchase orders{plan ? ` · ${plan.orders.length}` : ''}
+      </h3>
+      {plan ? (
+        <ul className="flex flex-col divide-y rounded-md border">
+          {plan.orders.map((o) => (
+            <li key={o.key} className="flex items-center gap-2 px-2 py-1.5">
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-medium">{o.number}</span>
+                <span className="block truncate text-[11px] text-muted-foreground">
+                  {[
+                    o.title,
+                    o.head.supplier,
+                    o.head.date,
+                    formatMoney(o.totals.total, plan.currency),
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </span>
+              </span>
+              {canEdit && can('design.generate') ? (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-7 shrink-0 px-2 text-[11px]"
+                  onClick={() => setOpen(o.key)}
+                  data-testid="saved-purchase-open"
+                >
+                  Open
+                </Button>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="animate-pulse text-muted-foreground">Working out the quantities…</p>
+      )}
+      {open ? <PurchaseOrderDialog start={open} onClose={() => setOpen(null)} /> : null}
+    </section>
+  );
+}
+
 export function PurchaseOrderDialog({
   onClose,
   onNext,
+  start = null,
 }: {
   onClose: () => void;
-  onNext: (v: 'order') => void;
+  onNext?: (v: 'order') => void;
+  /** The order shown first. */
+  start?: string | null;
 }) {
   const d = useOrderDraft();
   const { active } = useOrganization();
   const design = useEditor((s) => s.meta.design);
-  const bySize = useBomBySize(d.draft, d.spec, d.layouts);
-  const [at, setAt] = useState<string | null>(null);
-  const plan = useMemo(() => {
-    if (!d.layouts || !bySize) return null;
-    const missing = neededMaterials(d.draft).flatMap((n) => (n.found ? [] : [n.key]));
-    const bom = materialsBom(d.draft, d.layouts, missing);
-    return purchasePlan(
-      d.draft,
-      {
-        sizes: bom.sizes,
-        rows: groupMaterials([...bom.rows, ...patternBomRows(d.draft, bySize)]),
-      },
-      costing(d.draft, d.layouts),
-      { numberPrefix: `${design.displayId}-PO` },
-    );
-  }, [d.draft, d.layouts, bySize, design.displayId]);
+  const [at, setAt] = useState<string | null>(start);
+  const plan = usePurchasePlan(d.draft, d.spec, d.layouts);
   if (!d.spec) return null;
 
   const purchase: Purchase = d.value.purchase ?? EMPTY;
@@ -235,18 +313,20 @@ export function PurchaseOrderDialog({
                   ? `For ${plan.garments} garments${plan.wastagePct ? `, with ${plan.wastagePct} % wastage` : ''}.`
                   : 'No production quantities yet, so these amounts are for one garment.'}
             </span>
-            <Button
-              size="sm"
-              variant="outline"
-              className="ml-auto h-7 text-xs"
-              onClick={() => {
-                d.save('Purchase order');
-                onNext('order');
-              }}
-              data-testid="pur-to-order"
-            >
-              <ClipboardListIcon aria-hidden /> Production order
-            </Button>
+            {onNext ? (
+              <Button
+                size="sm"
+                variant="outline"
+                className="ml-auto h-7 text-xs"
+                onClick={() => {
+                  d.save('Purchase order');
+                  onNext('order');
+                }}
+                data-testid="pur-to-order"
+              >
+                <ClipboardListIcon aria-hidden /> Production order
+              </Button>
+            ) : null}
           </div>
           <div className="flex flex-col gap-1.5">
             <span className="font-semibold">How to split it</span>
@@ -482,7 +562,10 @@ export function PurchaseOrderDialog({
           ) : null}
           <Button
             onClick={() => {
-              d.save('Purchase order');
+              // Kept even when nothing was changed, so it is listed in Generated output.
+              d.save('Purchase order', { purchase });
+              usePatternSideTab.getState().setTab('looks');
+              toast.success('Your purchase order is listed in Generated output, in the sidebar.');
               onClose();
             }}
             data-testid="purchase-order-save"

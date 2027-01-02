@@ -38,7 +38,7 @@ import {
 import { MaterialThumb } from '../patterns/materials-panel';
 
 import { CostPreview, formatMoney } from './cost-lines';
-import { EditDetails, ForgottenMaterials, MaterialDetails, TABLE_HEAD } from './material-details';
+import { TABLE_HEAD } from './material-details';
 import { useOrderDraft } from './order-draft';
 import { Commit } from './production-order';
 
@@ -57,8 +57,6 @@ export function BomCostingDialog({
   const d = useOrderDraft();
   const bySize = useBomBySize(d.draft, d.spec, d.layouts);
   const [everySize, setEverySize] = useState(false);
-  // The material whose details are open, or the row a material is being added for (ADR-133).
-  const [open, setOpen] = useState<string | null>(null);
   const data = useMemo(() => {
     if (!d.layouts || !bySize) return null;
     const missing = neededMaterials(d.draft).flatMap((n) => (n.found ? [] : [n.key]));
@@ -194,7 +192,7 @@ export function BomCostingDialog({
           {!data ? (
             <p className="animate-pulse text-muted-foreground">Working out the quantities…</p>
           ) : !data.rows.length ? (
-            <p className="text-muted-foreground">No materials yet. Add them below.</p>
+            <p className="text-muted-foreground">No materials yet. Add them in Product costing.</p>
           ) : (
             <div className="shrink-0 overflow-x-auto">
               <table className="w-full min-w-[52rem]" data-testid="bom-table">
@@ -257,14 +255,6 @@ export function BomCostingDialog({
                                     : [r.placement, r.supplier].filter(Boolean).join(' · ')}
                                 </span>
                               </span>
-                              {material ? (
-                                <EditDetails
-                                  name={material.name}
-                                  open={open === r.key}
-                                  onClick={() => setOpen(open === r.key ? null : r.key!)}
-                                  testId={`bom-edit-${r.key}`}
-                                />
-                              ) : null}
                             </span>
                           </td>
                           <td
@@ -345,15 +335,6 @@ export function BomCostingDialog({
                             </td>
                           ) : null}
                         </tr>
-                        {material && open === r.key ? (
-                          <MaterialDetails
-                            material={material}
-                            columns={columns}
-                            quantity={false}
-                            onChange={(patch) => d.changeMaterial(material.id, patch)}
-                            onClose={() => setOpen(null)}
-                          />
-                        ) : null}
                         {everySize && r.key
                           ? others.map((s) => {
                               const k = data.sizes.indexOf(s);
@@ -381,8 +362,6 @@ export function BomCostingDialog({
               </table>
             </div>
           )}
-
-          <ForgottenMaterials state={d.draft} onAdded={d.materialAdded} />
 
           <div className="flex flex-wrap items-end gap-x-6 gap-y-2">
             {others.length ? (

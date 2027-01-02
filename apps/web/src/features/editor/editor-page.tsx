@@ -358,7 +358,7 @@ function PatternHeader() {
         {print(
           'actual',
           'Print actual size',
-          'Print at real size on A4 or Letter sheets to tape together',
+          'Print at real size: A4 to A0, Letter, or your own paper size',
           'print-a4',
         )}
         {print(

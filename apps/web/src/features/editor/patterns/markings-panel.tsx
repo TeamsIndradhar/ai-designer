@@ -1,48 +1,57 @@
 'use client';
 
-import { materialQuantity, materialUnit } from '@ai-designer/design-ai';
 import {
   ACCESSORY_CLASSES,
+  type AccessoryClass,
+  accessoryClass,
   type Material,
   type MaterialType,
   type PatternPiece,
+  type Trim,
   TRIM_CATALOG,
+  type TrimKind,
+  TrimKinds,
 } from '@ai-designer/garment-model';
 import {
-  centredLeft,
   type MarkGroup,
   type MarkGroupKind,
   markGroups,
-  metresToBuy,
-  placeMarks,
+  pocketLinks,
   removeMarks,
   setMarksMaterial,
-  trimUses,
+  trimWhere,
 } from '@ai-designer/pattern-model';
-import { PlusIcon, Trash2Icon, TriangleAlertIcon } from 'lucide-react';
+import { PencilIcon, Trash2Icon } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 
-import { Button } from '@/components/ui/button';
+import { maskMark } from '@/features/patterns/cad/mask-tools';
 import { type MarkMaterialKind, useSketch } from '@/features/patterns/cad/sketch-store';
-import { type CadTool, CATEGORIES, TOOLS } from '@/features/patterns/cad/tools';
+import type { CadTool } from '@/features/patterns/cad/tools';
 import { cn } from '@/lib/utils';
 
 import { useEditor } from '../store-context';
 
-import { AccessoryChooser, AccessoryDetails } from './accessories';
-import { materialLabel, MaterialThumb, NewMaterialCard } from './materials-panel';
-import { useEditPiece, usePatternUi } from './pattern-ui';
+import { AccessoryChooser } from './accessories';
+import { usePatternSideTab } from './library-store';
+import { MaterialThumb } from './materials-panel';
+import {
+  ALL_GARMENTS,
+  useEditPiece,
+  useGarmentPieces,
+  usePatternUi,
+  useSetTrims,
+} from './pattern-ui';
 import { useSelectedPiece } from './piece-panels';
-import { MadeOfSelect, TrimOptions, TrimsSection } from './trims-panel';
+import { MadeOfSelect, TrimOptions } from './trims-panel';
 
 /**
- * Markings (ADR-133; the tools are ADR-071): everything sewn, punched or put on the pieces — lace,
- * buttons, holes and eyelets, pockets and labels, embroidery, prints and patches. Here each one is
- * lined up in centimetres and given the material it is made of; how much one garment needs is then
- * counted from the pattern, and the bill of materials, the costing and the purchase order use it.
+ * Masking (ADR-133, ADR-134): choose what goes on the garment, put it on the pattern with the
+ * masking pencil, and see what is there, one line each. A line picked here is lit on the canvas.
+ * How much is needed is counted from the pattern for the bill of materials and the costing.
  */
 
 const NO_PIECES: PatternPiece[] = [];
+const NO_TRIMS: Trim[] = [];
 
 const TITLES: Record<MarkGroupKind, string> = {
   buttons: 'Buttons',
@@ -55,17 +64,6 @@ const TITLES: Record<MarkGroupKind, string> = {
   stitch: 'Stitching',
   gather: 'Gathers',
   note: 'Note',
-};
-
-/** What a mark can be made of; the others are work, not material. */
-const MADE_OF: Partial<
-  Record<MarkGroupKind, { types: MaterialType[]; none: string; mark?: MarkMaterialKind }>
-> = {
-  buttons: { types: ['button'], none: 'The garment’s buttons', mark: 'button' },
-  zip: { types: ['zip'], none: 'The garment’s zip' },
-  eyelet: { types: ['other'], none: 'Not chosen yet', mark: 'hole' },
-  motif: { types: ['other', 'label'], none: 'Not chosen yet', mark: 'motif' },
-  label: { types: ['label', 'other'], none: 'Not chosen yet', mark: 'label' },
 };
 
 const TOOL_MATERIALS: Partial<
@@ -114,18 +112,98 @@ export function MarkOptions() {
 
 export function MarkingsPanel() {
   const all = useEditor((s) => s.display.patternPieces) ?? NO_PIECES;
+  const trims = useEditor((s) => s.display.trims) ?? NO_TRIMS;
+  const materials = useEditor((s) => s.display.materials);
   const canEdit = useEditor((s) => s.meta.capabilities.canEdit);
   const own = useSelectedPiece();
   const ui = usePatternUi();
+  const edit = useEditPiece();
+  const setTrims = useSetTrims();
+  const selectedMark = useSketch((s) => s.selectedMark);
+  const selectedTrim = useSketch((s) => s.selectedTrim);
+  const set = useSketch((s) => s.set);
+  // Nothing stays lit once the tab is left.
+  useEffect(() => () => set({ selectedMark: null, selectedTrim: null }), [set]);
   const pieces = useMemo(
     () => (own ? all.filter((p) => p.pieceId === own.pieceId) : all),
     [all, own],
   );
-  const groups = useMemo(
+  const marks = useMemo(
     () => pieces.flatMap((piece) => markGroups(piece).map((group) => ({ piece, group }))),
     [pieces],
   );
-  const tools = CATEGORIES.find((c) => c.id === 'details')!.tools;
+  const laces = trims.flatMap((t) => {
+    const piece = pieces.find((p) => p.pieceId === t.pieceId);
+    return piece ? [{ piece, t }] : [];
+  });
+  const materialOf = (id: string | null | undefined) =>
+    (id ? materials?.find((m) => m.id === id) : null) ?? null;
+  const count = marks.length + laces.length;
+  const garments = useGarmentPieces();
+  const [editing, setEditing] = useState<string | null>(null);
+  // Pockets are paired with their place within one garment.
+  const links = useMemo(() => {
+    const by = new Map<string | null, PatternPiece[]>();
+    for (const p of all) {
+      const g = garments.garmentOf(p);
+      by.set(g, [...(by.get(g) ?? []), p]);
+    }
+    return [...by.values()].flatMap((own) => pocketLinks(own));
+  }, [all, garments.garmentOf]);
+  const pocketOf = (piece: PatternPiece, g: MarkGroup) =>
+    links.find((l) => l.pieceId === piece.pieceId && g.indexes.includes(l.index))?.pocketId ?? null;
+  /** Brings a piece on screen, on the tab of its garment when another one is open. */
+  const show = (piece: PatternPiece, also: string[] = []) => {
+    const g = garments.garmentOf(piece);
+    const elsewhere =
+      garments.tabs.length > 0 && garments.active !== ALL_GARMENTS && g !== garments.active;
+    if (elsewhere) garments.setActive(g);
+    // The other garment has to be drawn first.
+    setTimeout(() => ui.cad.current?.reveal?.(piece.pieceId, also), elsewhere ? 120 : 0);
+  };
+  /** Another accessory in the same place. */
+  const change = (piece: PatternPiece, g: MarkGroup, cls: AccessoryClass, m: Material | null) => {
+    const list = piece.markings ?? [];
+    const main = g.indexes.slice(0, g.count);
+    let next: PatternPiece;
+    if (cls.mark === 'button' && g.kind === 'buttons')
+      next = setMarksMaterial(piece, g, m?.id ?? null);
+    else {
+      const gone = new Set(g.indexes);
+      const box = g.box.width && g.box.height ? { w: g.box.width, h: g.box.height } : null;
+      const made = main.flatMap((i) => {
+        const old = list[i]!;
+        const xs = old.points.map((q) => q.x);
+        const ys = old.points.map((q) => q.y);
+        const mark = maskMark(
+          cls,
+          m,
+          {
+            x: (Math.min(...xs) + Math.max(...xs)) / 2,
+            y: (Math.min(...ys) + Math.max(...ys)) / 2,
+          },
+          // A patch that becomes an embroidery keeps its area, unless the new one has a size.
+          g.kind === 'motif' && cls.mark === 'motif' && !m?.size ? box : null,
+        );
+        return mark ? [{ ...mark, ...(old.oneSide ? { oneSide: true } : {}) }] : [];
+      });
+      next = {
+        ...piece,
+        markings: [...list.filter((_, i) => !gone.has(i)), ...made],
+        source: 'user',
+        status: 'needs_review',
+      };
+    }
+    edit(next, `Change ${markTitle(g).toLowerCase()} on ${piece.name} to ${m?.name ?? cls.label}`);
+    // What replaced it stays lit.
+    const at = (next.markings?.length ?? 0) - 1;
+    const now =
+      cls.mark === 'button' && g.kind === 'buttons'
+        ? g
+        : markGroups(next).find((x) => x.indexes.includes(at));
+    set({ selectedMark: now?.key ?? null, selectedTrim: null });
+    setEditing(null);
+  };
   return (
     <div
       className="flex h-full min-h-0 flex-col gap-3 overflow-auto p-3 text-[12px]"
@@ -134,334 +212,337 @@ export function MarkingsPanel() {
       {canEdit ? (
         <div className="flex flex-col gap-1.5">
           <h3 className="font-medium">What goes on the garment?</h3>
-          <p className="text-[11px] text-muted-foreground">
-            Choose the kind, give it its picture, supplier and price, then click on the pattern.
-          </p>
           <AccessoryChooser />
-          <h3 className="mt-1 font-medium">Marks only</h3>
-          <div className="flex flex-wrap gap-1" role="group" aria-label="Add a marking">
-            {tools.map((t) => {
-              const d = TOOLS[t];
-              return (
-                <Button
-                  key={t}
-                  size="sm"
-                  variant="outline"
-                  aria-pressed={ui.tool === t}
-                  className="h-7 gap-1 px-2 text-[11px]"
-                  onClick={() => ui.setTool(t, 'details')}
-                  data-testid={`marking-add-${t}`}
-                >
-                  <d.icon className="size-3.5" aria-hidden /> {d.label}
-                </Button>
-              );
-            })}
-          </div>
         </div>
       ) : null}
-      <Needed />
-      <TrimsSection group="details" />
-      <section className="flex flex-col gap-1.5" aria-label="Marks on the pieces">
-        <h3 className="font-medium">
-          Marks on {own ? own.name : 'the pieces'} ({groups.length})
-        </h3>
-        {groups.length ? (
-          <ul className="flex flex-col gap-1.5">
-            {groups.map(({ piece, group }) => (
-              <MarkRow key={group.key} piece={piece} group={group} canEdit={canEdit} />
-            ))}
+      {count ? (
+        <section className="flex flex-col gap-1" aria-label="Added">
+          <h3 className="font-medium">Added ({count})</h3>
+          <ul className="flex flex-col divide-y rounded-md border">
+            {marks.map(({ piece, group }) => {
+              const material = materialOf(group.materialId);
+              const on = selectedMark === group.key;
+              const pocket = group.kind === 'pocket' ? pocketOf(piece, group) : null;
+              return (
+                <AddedRow
+                  key={group.key}
+                  name={material?.name ?? markTitle(group)}
+                  detail={`${piece.name}${group.count > 1 ? ` · ${group.count}` : ''}`}
+                  material={material}
+                  on={on}
+                  canEdit={canEdit}
+                  kind={group.kind}
+                  onPick={() => {
+                    set({ selectedMark: on ? null : group.key, selectedTrim: null });
+                    if (!on) show(piece, pocket ? [pocket] : []);
+                  }}
+                  onRemove={() => {
+                    set({ selectedMark: null });
+                    edit(
+                      removeMarks(piece, group),
+                      `Remove ${markTitle(group).toLowerCase()} from ${piece.name}`,
+                    );
+                  }}
+                  editing={editing === group.key}
+                  {...(CHANGEABLE.has(group.kind) || pocket
+                    ? { onEdit: () => setEditing(editing === group.key ? null : group.key) }
+                    : {})}
+                >
+                  {pocket ? (
+                    <button
+                      type="button"
+                      className="h-7 flex-1 rounded border px-2 text-[11px] hover:bg-accent"
+                      onClick={() => {
+                        // The pocket's own styles; it stays lit with its place.
+                        ui.setSelected(pocket);
+                        usePatternSideTab.getState().setTab('library');
+                      }}
+                      data-testid="pocket-style"
+                    >
+                      Choose another pocket style
+                    </button>
+                  ) : group.kind === 'zip' ? (
+                    <MadeOfSelect
+                      value={group.materialId}
+                      types={['zip']}
+                      none="The garment’s zip"
+                      label="Zip"
+                      onChange={(m) => {
+                        edit(setMarksMaterial(piece, group, m?.id ?? null), `Zip on ${piece.name}`);
+                        setEditing(null);
+                      }}
+                      testId="mark-type"
+                    />
+                  ) : (
+                    <TypeSelect
+                      group={group}
+                      materials={materials ?? []}
+                      onChange={(cls, m) => change(piece, group, cls, m)}
+                    />
+                  )}
+                </AddedRow>
+              );
+            })}
+            {laces.map(({ piece, t }) => {
+              const material = materialOf(t.materialId);
+              const on = selectedTrim === t.id;
+              const name = material?.name ?? (t.name || TRIM_CATALOG[t.kind].label);
+              return (
+                <AddedRow
+                  key={t.id}
+                  name={name}
+                  detail={[piece.name, t.edge ? trimWhere(t) : null].filter(Boolean).join(' · ')}
+                  material={material}
+                  on={on}
+                  canEdit={canEdit}
+                  kind="trim"
+                  onPick={() => {
+                    set({ selectedTrim: on ? null : t.id, selectedMark: null });
+                    if (!on) show(piece);
+                  }}
+                  onRemove={() => {
+                    set({ selectedTrim: null });
+                    setTrims(
+                      trims.filter((x) => x.id !== t.id),
+                      `Remove ${name} from ${piece.name}`,
+                    );
+                  }}
+                  editing={editing === t.id}
+                  onEdit={() => setEditing(editing === t.id ? null : t.id)}
+                >
+                  <TrimTypeSelect
+                    trim={t}
+                    materials={materials ?? []}
+                    onChange={(next) => {
+                      setTrims(
+                        trims.map((x) => (x.id === t.id ? next : x)),
+                        `Change ${name} on ${piece.name}`,
+                      );
+                      set({ selectedTrim: t.id, selectedMark: null });
+                      setEditing(null);
+                    }}
+                  />
+                </AddedRow>
+              );
+            })}
           </ul>
-        ) : (
-          <p className="text-muted-foreground">Nothing marked {own ? 'on this piece ' : ''}yet.</p>
-        )}
-      </section>
+        </section>
+      ) : null}
     </div>
   );
 }
 
-const cm = (mm: number) => `${Math.round(mm) / 10} cm`;
+/** What can be swapped for another accessory; a zip only for another zip. */
+const CHANGEABLE = new Set<MarkGroupKind>(['buttons', 'eyelet', 'motif', 'label', 'zip']);
 
-function MarkRow({
-  piece,
-  group: g,
-  canEdit,
+const SELECT =
+  'h-7 min-w-0 flex-1 rounded border bg-background px-1 text-[12px] font-normal text-foreground';
+
+/** Another kind of accessory, or one of those added to the design, for the same place. */
+function TypeSelect({
+  group,
+  materials,
+  onChange,
 }: {
-  piece: PatternPiece;
   group: MarkGroup;
-  canEdit: boolean;
+  materials: readonly Material[];
+  onChange: (cls: AccessoryClass, m: Material | null) => void;
 }) {
-  const edit = useEditPiece();
-  const ui = usePatternUi();
-  const [adding, setAdding] = useState(false);
-  const display = useEditor((s) => s.display);
-  const made = MADE_OF[g.kind];
-  // Buttons and zips without one of their own are the garment's.
-  const garments =
-    g.kind === 'buttons' || g.kind === 'zip'
-      ? (display.materialChoice?.[g.kind] ??
-        display.materials?.find((m) => m.type === (g.kind === 'zip' ? 'zip' : 'button'))?.id)
-      : null;
-  const material =
-    display.materials?.find((m) => m.id === g.materialId) ??
-    display.materials?.find((m) => m.id === garments) ??
-    null;
-  const cls = ACCESSORY_CLASSES.find((c) =>
-    g.kind === 'motif'
-      ? c.markLabel === g.label
-      : c.id === { buttons: 'button', eyelet: 'eyelet', label: 'label' }[g.kind as 'label'],
+  const mine = materials.flatMap((m) => {
+    const cls = accessoryClass(m);
+    return cls && cls.mark !== 'trim' ? [{ m, cls }] : [];
+  });
+  const kinds = ACCESSORY_CLASSES.filter((c) => c.mark !== 'trim');
+  return (
+    <select
+      className={SELECT}
+      aria-label="Change it to"
+      value={mine.some((x) => x.m.id === group.materialId) ? `m:${group.materialId}` : ''}
+      onKeyDown={(e) => e.stopPropagation()}
+      onChange={(e) => {
+        const [from, ...rest] = e.target.value.split(':');
+        const id = rest.join(':');
+        const own = from === 'm' ? mine.find((x) => x.m.id === id) : null;
+        const cls = own?.cls ?? kinds.find((c) => c.id === id);
+        if (cls) onChange(cls, own?.m ?? null);
+      }}
+      data-testid="mark-type"
+    >
+      <option value="" disabled>
+        Change it to…
+      </option>
+      {mine.length ? (
+        <optgroup label="In this design">
+          {mine.map(({ m, cls }) => (
+            <option key={m.id} value={`m:${m.id}`}>
+              {m.name} ({cls.label})
+            </option>
+          ))}
+        </optgroup>
+      ) : null}
+      <optgroup label="Another type">
+        {kinds.map((c) => (
+          <option key={c.id} value={`c:${c.id}`}>
+            {c.label}
+          </option>
+        ))}
+      </optgroup>
+    </select>
   );
-  const title =
-    g.kind === 'note'
-      ? g.label
-      : g.kind === 'motif'
-        ? (cls?.label ?? g.label.replace(/^accessory: /, ''))
-        : TITLES[g.kind];
-  const facts = [
-    g.kind === 'buttons' && g.count > 1
-      ? `${g.count} buttons${g.spacingMm ? `, ${cm(g.spacingMm)} apart` : ''}`
-      : null,
-    g.kind === 'eyelet' ? g.label : null,
-    g.kind === 'pocket' ? g.label : null,
-    ['motif', 'label', 'pocket'].includes(g.kind)
-      ? `${cm(g.box.width)}${g.box.height ? ` × ${cm(g.box.height)}` : ''}`
-      : null,
-    g.lengthMm ? `${cm(g.lengthMm)} long` : null,
-  ].filter(Boolean);
-  const centre = centredLeft(piece, g);
-  // A piece drawn as a half is measured from its fold, to the middle of the mark.
-  const shown = { left: piece.foldLine ? g.box.left - centre : g.box.left, top: g.box.top };
+}
+
+/** Another lace, ribbon or piping along the same line. */
+function TrimTypeSelect({
+  trim: t,
+  materials,
+  onChange,
+}: {
+  trim: Trim;
+  materials: readonly Material[];
+  onChange: (next: Trim) => void;
+}) {
+  const mine = materials.filter((m) => accessoryClass(m)?.mark === 'trim');
+  return (
+    <select
+      className={SELECT}
+      aria-label="Change it to"
+      value={mine.some((m) => m.id === t.materialId) ? `m:${t.materialId}` : `k:${t.kind}`}
+      onKeyDown={(e) => e.stopPropagation()}
+      onChange={(e) => {
+        const id = e.target.value.slice(2);
+        // Supplier, price and library entry belong to what it was before.
+        const plain: Trim = {
+          id: t.id,
+          kind: t.kind,
+          pieceId: t.pieceId,
+          edge: t.edge,
+          points: t.points,
+          closed: t.closed,
+          ...(t.offsetMm ? { offsetMm: t.offsetMm } : {}),
+          widthMm: t.widthMm,
+          color: t.color,
+          name: '',
+          ...(t.createdAt ? { createdAt: t.createdAt } : {}),
+        };
+        if (e.target.value.startsWith('m:')) {
+          const m = mine.find((x) => x.id === id);
+          if (!m) return;
+          onChange({
+            ...plain,
+            kind: accessoryClass(m)?.trimKind ?? t.kind,
+            materialId: m.id,
+            name: m.name,
+            source: 'bought',
+            ...(m.color ? { color: m.color } : {}),
+          });
+        } else {
+          const kind = id as TrimKind;
+          const info = TRIM_CATALOG[kind];
+          onChange({ ...plain, kind, widthMm: info.widthMm, color: info.color });
+        }
+      }}
+      data-testid="mark-type"
+    >
+      {mine.length ? (
+        <optgroup label="In this design">
+          {mine.map((m) => (
+            <option key={m.id} value={`m:${m.id}`}>
+              {m.name}
+            </option>
+          ))}
+        </optgroup>
+      ) : null}
+      <optgroup label="Another type">
+        {TrimKinds.map((k) => (
+          <option key={k} value={`k:${k}`}>
+            {TRIM_CATALOG[k].label}
+          </option>
+        ))}
+      </optgroup>
+    </select>
+  );
+}
+
+/** What a mark is, in words: its accessory class where it has one. */
+function markTitle(g: MarkGroup): string {
+  if (g.kind === 'note') return g.label;
+  if (g.kind !== 'motif') return TITLES[g.kind];
+  return (
+    ACCESSORY_CLASSES.find((c) => c.markLabel === g.label)?.label ??
+    g.label.replace(/^accessory: /, '')
+  );
+}
+
+/** One thing on the garment, on one line: a click lights it on the canvas. */
+function AddedRow({
+  name,
+  detail,
+  material,
+  on,
+  canEdit,
+  kind,
+  onPick,
+  onRemove,
+  onEdit,
+  editing = false,
+  children,
+}: {
+  name: string;
+  detail: string;
+  material: Material | null;
+  on: boolean;
+  canEdit: boolean;
+  kind: string;
+  onPick: () => void;
+  onRemove: () => void;
+  /** Opens `children` under the line: what to change it to. */
+  onEdit?: () => void;
+  editing?: boolean;
+  children?: React.ReactNode;
+}) {
   return (
     <li
-      className="flex flex-col gap-1 rounded-md border p-1.5"
-      onClick={() => ui.cad.current?.reveal?.(piece.pieceId)}
+      className={cn('flex flex-wrap items-center', on && 'bg-primary/10 font-medium')}
       data-testid="mark-row"
-      data-kind={g.kind}
+      data-kind={kind}
     >
-      <div className="flex items-start gap-1.5">
-        <span className="min-w-0 flex-1">
-          <span className="block font-medium first-letter:uppercase">{title}</span>
-          <span className="block text-[11px] text-muted-foreground">
-            {[piece.name, ...facts].join(' · ')}
-          </span>
+      <button
+        type="button"
+        aria-pressed={on}
+        className="flex h-8 min-w-0 flex-1 items-center gap-2 px-2 text-left hover:bg-accent"
+        onClick={onPick}
+        data-testid="mark-pick"
+      >
+        {material ? <MaterialThumb material={material} size={20} /> : null}
+        <span className="min-w-0 truncate first-letter:uppercase">{name}</span>
+        <span className="ml-auto max-w-[50%] shrink-0 truncate text-[11px] font-normal text-muted-foreground">
+          {detail}
         </span>
+      </button>
+      {canEdit && onEdit ? (
         <button
           type="button"
-          className="rounded p-0.5 text-muted-foreground hover:bg-accent disabled:opacity-40"
-          aria-label={`Remove ${title} from ${piece.name}`}
-          disabled={!canEdit}
-          onClick={(e) => {
-            e.stopPropagation();
-            edit(removeMarks(piece, g), `Remove ${title.toLowerCase()} from ${piece.name}`);
-          }}
+          className="flex h-6 shrink-0 items-center gap-1 rounded border px-1.5 text-[11px] font-normal hover:bg-accent"
+          aria-expanded={editing}
+          aria-label={`Change ${name} (${detail})`}
+          onClick={onEdit}
+          data-testid="mark-edit"
+        >
+          <PencilIcon className="size-3" aria-hidden /> Edit
+        </button>
+      ) : null}
+      {canEdit ? (
+        <button
+          type="button"
+          className="mr-1 shrink-0 rounded p-1 text-muted-foreground hover:bg-accent hover:text-destructive"
+          aria-label={`Remove ${name} (${detail})`}
+          onClick={onRemove}
           data-testid="mark-remove"
         >
           <Trash2Icon className="size-3.5" aria-hidden />
         </button>
-      </div>
-      <div
-        className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {(['left', 'top'] as const).map((side) => (
-          <label key={side} className="flex items-center gap-1">
-            {side === 'left' && piece.foldLine ? 'From the fold' : `From the ${side}`}
-            <Centimetres
-              value={shown[side]}
-              disabled={!canEdit}
-              label={`${title} on ${piece.name}: distance from the ${side === 'left' && piece.foldLine ? 'fold' : side} (cm)`}
-              onCommit={(mm) =>
-                edit(
-                  placeMarks(piece, g, {
-                    [side]: side === 'left' && piece.foldLine ? centre + mm : mm,
-                  }),
-                  `Move ${title.toLowerCase()}`,
-                )
-              }
-              testId={`mark-${side}`}
-            />
-            cm
-          </label>
-        ))}
-        <button
-          type="button"
-          className="rounded border px-1.5 py-0.5 hover:bg-accent disabled:opacity-40"
-          disabled={!canEdit || Math.abs(centre - g.box.left) < 0.1}
-          onClick={() =>
-            edit(placeMarks(piece, g, { left: centre }), `Centre ${title.toLowerCase()}`)
-          }
-          data-testid="mark-centre"
-        >
-          Centre
-        </button>
-      </div>
-      {g.outside ? (
-        <p className="flex items-center gap-1 text-[11px] text-status-needs-review">
-          <TriangleAlertIcon className="size-3.5 shrink-0" aria-hidden /> Partly outside the piece.
-        </p>
       ) : null}
-      {made ? (
-        <div className="flex flex-wrap items-center gap-1" onClick={(e) => e.stopPropagation()}>
-          <MadeOfSelect
-            value={g.materialId}
-            types={made.types}
-            {...(made.mark ? { mark: made.mark } : {})}
-            none={made.none}
-            label={`Material of ${title}`}
-            disabled={!canEdit}
-            onChange={(m) =>
-              edit(
-                setMarksMaterial(piece, g, m?.id ?? null),
-                `${title}: ${m?.name ?? 'no material'}`,
-              )
-            }
-            testId="mark-row-material"
-          />
-          {canEdit && !adding ? (
-            <button
-              type="button"
-              className="flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] hover:bg-accent"
-              onClick={() => setAdding(true)}
-              data-testid="mark-row-add-material"
-            >
-              <PlusIcon className="size-3" aria-hidden />
-              {material ? 'Add another' : 'Add picture, supplier and price'}
-            </button>
-          ) : null}
-          {adding ? (
-            <div className="w-full">
-              <NewMaterialCard
-                type={cls?.type ?? made.types[0]!}
-                {...(cls ? { accessory: cls } : {})}
-                name={title}
-                onDone={(id) => {
-                  setAdding(false);
-                  if (id) edit(setMarksMaterial(piece, g, id), `${title}: new material`);
-                }}
-              />
-            </div>
-          ) : null}
-          {material && !adding ? (
-            <AccessoryDetails key={material.id} material={material} canEdit={canEdit} />
-          ) : null}
-        </div>
-      ) : null}
+      {editing && canEdit ? <div className="flex w-full gap-1 px-2 pb-2">{children}</div> : null}
     </li>
-  );
-}
-
-/** A distance in cm that is taken on blur or Enter. */
-function Centimetres({
-  value,
-  onCommit,
-  disabled,
-  label,
-  testId,
-}: {
-  /** Millimetres. */
-  value: number;
-  onCommit: (mm: number) => void;
-  disabled: boolean;
-  label: string;
-  testId: string;
-}) {
-  const shown = String(Math.round(value) / 10);
-  const [draft, setDraft] = useState(shown);
-  useEffect(() => setDraft(shown), [shown]);
-  return (
-    <input
-      inputMode="decimal"
-      value={draft}
-      disabled={disabled}
-      onChange={(e) => setDraft(e.target.value)}
-      onBlur={() => {
-        const n = Number(draft.replace(',', '.'));
-        if (draft === shown) return;
-        if (draft.trim() && Number.isFinite(n) && Math.abs(n) <= 500) onCommit(n * 10);
-        else setDraft(shown);
-      }}
-      onKeyDown={(e) => {
-        e.stopPropagation();
-        if (e.key === 'Enter') e.currentTarget.blur();
-      }}
-      aria-label={label}
-      className="h-6 w-14 rounded border bg-background px-1 text-right text-[12px] text-foreground tabular-nums"
-      data-testid={testId}
-    />
-  );
-}
-
-/** How much of everything marked one garment needs, counted from the pattern. */
-function Needed() {
-  const display = useEditor((s) => s.display);
-  const rows = useMemo(() => {
-    const pieces = display.patternPieces ?? [];
-    const used = new Set([
-      ...pieces.flatMap((p) => (p.markings ?? []).map((m) => m.materialId)),
-      ...(display.trims ?? []).map((t) => t.materialId),
-    ]);
-    const marked = new Set(pieces.flatMap((p) => (p.markings ?? []).map((m) => m.kind)));
-    const main = (type: 'button' | 'zip') =>
-      marked.has(type)
-        ? (display.materialChoice?.[type === 'button' ? 'buttons' : 'zip'] ??
-          display.materials?.find((m) => m.type === type)?.id)
-        : undefined;
-    for (const id of [main('button'), main('zip')]) if (id) used.add(id);
-    const materials = (display.materials ?? []).filter((m) => used.has(m.id));
-    const known = new Set((display.materials ?? []).map((m) => m.id));
-    return {
-      materials: materials.map((m) => ({ m, q: materialQuantity(display, m) })),
-      // Trims that are not one of the materials yet.
-      trims: trimUses(pieces, display.trims ?? []).filter(
-        (u) => u.source === 'bought' && !(u.materialId && known.has(u.materialId)),
-      ),
-    };
-  }, [display]);
-  if (!rows.materials.length && !rows.trims.length) return null;
-  const line = (key: string, m: Material | null, name: string, kind: string, amount: string) => (
-    <tr key={key} className="border-t">
-      <td className="py-1 pr-2">
-        <span className="flex items-center gap-1.5">
-          {m ? <MaterialThumb material={m} size={20} /> : null}
-          <span>
-            {name} <span className="text-muted-foreground">{kind}</span>
-          </span>
-        </span>
-      </td>
-      <td className={cn('py-1 text-right tabular-nums')}>{amount}</td>
-    </tr>
-  );
-  return (
-    <section
-      className="flex flex-col gap-1 rounded-md border p-2"
-      aria-label="Needed for one garment"
-      data-testid="markings-needed"
-    >
-      <h3 className="font-medium">Needed for one garment</h3>
-      <table className="w-full">
-        <tbody>
-          {rows.materials.map(({ m, q }) =>
-            line(
-              m.id,
-              m,
-              m.name,
-              materialLabel(m),
-              q.n === null ? '—' : `${q.n} ${materialUnit(m.type)}`,
-            ),
-          )}
-          {rows.trims.map((u, i) =>
-            line(
-              `t${i}`,
-              null,
-              u.name || TRIM_CATALOG[u.kind].label,
-              'not a material yet',
-              `${metresToBuy(u.lengthMm)} m`,
-            ),
-          )}
-        </tbody>
-      </table>
-      <p className="text-[11px] text-muted-foreground">
-        Metres include 5 % for joins. Other sizes are worked out in BoM and costing.
-      </p>
-    </section>
   );
 }

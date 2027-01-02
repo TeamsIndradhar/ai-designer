@@ -6,7 +6,7 @@ import { pieceBounds } from './path.js';
 
 /**
  * True-size output (ADR-059): DXF (R12, millimetres — readable by pattern CAD software and cutting
- * plotters) and a printable 1:1 tiled sheet (A4 / Letter, with a 10 cm test square).
+ * plotters) and a printable 1:1 tiled sheet (A4 to A0 or any size, with a 10 cm test square).
  */
 
 type Piece = Pick<
@@ -176,10 +176,30 @@ export function piecesToDxf(pieces: readonly Piece[]): string {
 
 const esc = (s: string) =>
   s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
-const PAPER = { a4: { w: 210, h: 297 }, letter: { w: 215.9, h: 279.4 } } as const;
+/** Papers for the actual size print, from a desk printer to a plotter (mm, portrait). */
+export const PRINT_PAPERS = {
+  a4: { label: 'A4', w: 210, h: 297 },
+  a3: { label: 'A3', w: 297, h: 420 },
+  a2: { label: 'A2', w: 420, h: 594 },
+  a1: { label: 'A1', w: 594, h: 841 },
+  a0: { label: 'A0', w: 841, h: 1189 },
+  letter: { label: 'Letter', w: 215.9, h: 279.4 },
+  legal: { label: 'Legal', w: 215.9, h: 355.6 },
+  tabloid: { label: 'Tabloid', w: 279.4, h: 431.8 },
+} as const;
+export type PrintPaper = keyof typeof PRINT_PAPERS;
+
+/** Limits of a sheet of one's own (mm): room for the 10 cm test square, and the most a PDF holds. */
+export const CUSTOM_PAPER_MM = { min: 130, max: 5000 } as const;
+
+const paperOf = (p: PrintOptions['paper']): { label: string; w: number; h: number } =>
+  typeof p === 'object'
+    ? { label: `${Math.round(p.w) / 10} × ${Math.round(p.h) / 10} cm`, w: p.w, h: p.h }
+    : PRINT_PAPERS[p ?? 'a4'];
 
 export interface PrintOptions {
-  paper?: 'a4' | 'letter';
+  /** A known paper, or the width and height of a sheet (mm). */
+  paper?: PrintPaper | { w: number; h: number };
   /** `auto`: the orientation that needs fewer sheets. */
   orientation?: 'portrait' | 'landscape' | 'auto';
   title?: string;
@@ -189,6 +209,7 @@ export interface PrintOptions {
 
 export interface PrintPlan {
   paper: { w: number; h: number };
+  paperLabel: string;
   orientation: 'portrait' | 'landscape';
   cols: number;
   rows: number;
@@ -205,13 +226,13 @@ const MARGIN = 10;
 const rowLabel = (r: number) => (r < 26 ? String.fromCharCode(65 + r) : `R${r + 1}`);
 
 /**
- * How a pattern is printed at real size on A4 (or Letter) sheets (ADR-073): the pieces laid out
+ * How a pattern is printed at real size on sheets of any size (ADR-073): the pieces laid out
  * to fit the sheet width, cut into a grid of sheets; sheets with nothing on them are skipped.
  */
 export function printPlan(pieces: readonly Piece[], opts: PrintOptions = {}): PrintPlan {
-  const base = PAPER[opts.paper ?? 'a4'];
+  const base = paperOf(opts.paper);
   const plan = (orientation: 'portrait' | 'landscape'): PrintPlan => {
-    const paper = orientation === 'portrait' ? base : { w: base.h, h: base.w };
+    const paper = orientation === 'portrait' ? { w: base.w, h: base.h } : { w: base.h, h: base.w };
     const cw = paper.w - MARGIN * 2;
     const ch = paper.h - MARGIN * 2;
     // Lay the pieces out over a whole number of sheet widths (about 1 m wide).
@@ -239,7 +260,18 @@ export function printPlan(pieces: readonly Piece[], opts: PrintOptions = {}): Pr
         }
         sheets.push({ r, c, label: `${rowLabel(r)}${c + 1}` });
       }
-    return { paper, orientation, cols, rows, cw, ch, sheets, blank, layout };
+    return {
+      paper,
+      paperLabel: base.label,
+      orientation,
+      cols,
+      rows,
+      cw,
+      ch,
+      sheets,
+      blank,
+      layout,
+    };
   };
   if (opts.orientation === 'portrait' || opts.orientation === 'landscape')
     return plan(opts.orientation);
@@ -309,7 +341,7 @@ export function tiledPrintHtml(pieces: readonly Piece[], opts: PrintOptions = {}
           `<text x="${c * cw + cw / 2}" y="${r * ch + ch / 2}" font-size="${Math.min(cw, ch) * 0.18}" text-anchor="middle" dominant-baseline="middle" fill="${used ? '#2563eb' : '#9ca3af'}" font-family="Helvetica, Arial, sans-serif">${label(r, c)}</text>`,
       );
     }
-  const map = `<section class="page"><div class="map-title">${title} — assembly map</div><div class="map-sub">${plan.sheets.length} sheet${plan.sheets.length === 1 ? '' : 's'} (${opts.paper === 'letter' ? 'Letter' : 'A4'} ${plan.orientation})${plan.blank ? ` · ${plan.blank} empty sheet${plan.blank === 1 ? '' : 's'} left out (grey)` : ''}. Print at 100 % ("actual size"), check the 10 cm square on A1, trim one edge of each sheet and tape them as shown.</div><svg xmlns="http://www.w3.org/2000/svg" width="${(W * k).toFixed(1)}mm" height="${(H * k).toFixed(1)}mm" viewBox="0 0 ${W} ${H}"><g opacity="0.55">${shapes}</g>${grid.join('')}</svg></section>`;
+  const map = `<section class="page"><div class="map-title">${title} — assembly map</div><div class="map-sub">${plan.sheets.length} sheet${plan.sheets.length === 1 ? '' : 's'} (${plan.paperLabel} ${plan.orientation})${plan.blank ? ` · ${plan.blank} empty sheet${plan.blank === 1 ? '' : 's'} left out (grey)` : ''}. Print at 100 % ("actual size"), check the 10 cm square on A1, trim one edge of each sheet and tape them as shown.</div><svg xmlns="http://www.w3.org/2000/svg" width="${(W * k).toFixed(1)}mm" height="${(H * k).toFixed(1)}mm" viewBox="0 0 ${W} ${H}"><g opacity="0.55">${shapes}</g>${grid.join('')}</svg></section>`;
   const cross = (x: number, y: number) =>
     `<path d="M${x - 4} ${y}h8M${x} ${y - 4}v8" stroke="#000" stroke-width="0.25"/>`;
   const pages = plan.sheets.map(({ r, c, label: lbl }) => {
@@ -335,5 +367,5 @@ export function tiledPrintHtml(pieces: readonly Piece[], opts: PrintOptions = {}
     ].join('');
     return `<section class="page"><svg xmlns="http://www.w3.org/2000/svg" width="${cw}mm" height="${ch}mm" viewBox="${x} ${y} ${cw} ${ch}">${test}${shapes}<rect x="${x}" y="${y}" width="${cw}" height="${ch}" fill="none" stroke="#999" stroke-width="0.2"/>${marks}<text x="${x + cw - 3}" y="${y + 9}" font-size="7" font-weight="bold" text-anchor="end" fill="#2563eb" font-family="Helvetica, Arial, sans-serif">${lbl}</text></svg><div class="label">${title} · sheet ${lbl} (${rows}×${cols}) · print at 100 % (actual size)</div></section>`;
   });
-  return `<!doctype html><html><head><meta charset="utf-8"><title>${title} — print on ${opts.paper === 'letter' ? 'Letter' : 'A4'}</title><style>@page{size:${paper.w}mm ${paper.h}mm;margin:${MARGIN}mm}body{margin:0;font-family:Helvetica,Arial,sans-serif}.page{width:${cw}mm;height:${ch}mm;position:relative;page-break-after:always;overflow:hidden}.page svg{display:block}.label{position:absolute;bottom:1mm;right:2mm;font-size:8pt;color:#555}.map-title{font-size:14pt;font-weight:bold;margin:2mm 0}.map-sub{font-size:9pt;color:#444;margin-bottom:4mm}</style></head><body>${map}${pages.join('')}</body></html>`;
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${title} — print on ${plan.paperLabel}</title><style>@page{size:${paper.w}mm ${paper.h}mm;margin:${MARGIN}mm}body{margin:0;font-family:Helvetica,Arial,sans-serif}.page{width:${cw}mm;height:${ch}mm;position:relative;page-break-after:always;overflow:hidden}.page svg{display:block}.label{position:absolute;bottom:1mm;right:2mm;font-size:8pt;color:#555}.map-title{font-size:14pt;font-weight:bold;margin:2mm 0}.map-sub{font-size:9pt;color:#444;margin-bottom:4mm}</style></head><body>${plan.sheets.length > 1 ? map : ''}${pages.join('')}</body></html>`;
 }

@@ -84,6 +84,8 @@ export type CadTool =
   | 'facing'
   | 'extension'
   | 'ease'
+  | 'mask'
+  | 'mask-erase'
   | 'buttons'
   | 'drill'
   | 'placement'
@@ -334,6 +336,24 @@ export const TOOLS: Record<CadTool, ToolDef> = {
     edits: true,
     hint: 'Click a seam to let it out or in without moving its ends — e.g. a sleeve cap to ease into the armhole.',
   },
+  mask: {
+    id: 'mask',
+    label: 'Masking pencil',
+    key: '',
+    icon: PencilLineIcon,
+    category: 'details',
+    edits: true,
+    hint: 'Put what you chose anywhere on a piece: click for a button, an eyelet or a patch, draw for lace. Drag one to move it.',
+  },
+  'mask-erase': {
+    id: 'mask-erase',
+    label: 'Masking eraser',
+    key: '',
+    icon: EraserIcon,
+    category: 'details',
+    edits: true,
+    hint: 'Click a button, a patch or a lace to take it off.',
+  },
   buttons: {
     id: 'buttons',
     label: 'Buttons and buttonholes',
@@ -368,7 +388,7 @@ export const TOOLS: Record<CadTool, ToolDef> = {
     icon: FlowerIcon,
     category: 'details',
     edits: true,
-    hint: 'Click where the design goes, then set its size. Centre it on the piece, or type its distance from the edges in Markings.',
+    hint: 'Click where the design goes, then set its size. Centre it on the piece, or type its distance from the edges in Masking.',
   },
   note: {
     id: 'note',
@@ -562,10 +582,20 @@ export const CATEGORIES: CategoryDef[] = [
   },
   {
     id: 'details',
-    label: 'Markings',
+    label: 'Masking',
     icon: StampIcon,
     // ADR-133: lace is one of the markings; it stays in the Edit tool as well.
-    tools: ['sketch-trim', 'buttons', 'drill', 'placement', 'motif', 'stitch', 'note'],
+    tools: [
+      'mask',
+      'mask-erase',
+      'sketch-trim',
+      'buttons',
+      'drill',
+      'placement',
+      'motif',
+      'stitch',
+      'note',
+    ],
   },
   {
     id: 'points',

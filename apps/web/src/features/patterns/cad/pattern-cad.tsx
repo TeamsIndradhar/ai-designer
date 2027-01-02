@@ -35,6 +35,7 @@ import {
   setSmooth,
   spreadAtLines,
   withPath,
+  isMask,
 } from '@ai-designer/pattern-model';
 import {
   CircleDotIcon,
@@ -88,6 +89,7 @@ import { useConstructTools } from './construct-tools';
 import { ContextMenu, type MenuSection } from './context-menu';
 import { type PieceChange, useDrawTools } from './draw-tools';
 import { useMarkTools } from './mark-tools';
+import { useMaskTools } from './mask-tools';
 import { useMatchTools } from './match-tools';
 import { usePartLibrary } from './part-library';
 import { type PieceBadge, PieceBadges } from './piece-badges';
@@ -124,7 +126,8 @@ export interface CadSettings {
 export interface CadApi {
   zoomTo(level: 'fit' | 'actual' | 'in' | 'out'): void;
   /** Bring a piece into view (keeps the zoom). */
-  reveal?(pieceId: string): void;
+  /** `also`: other pieces to keep in view with it, zooming out when they do not fit. */
+  reveal?(pieceId: string, also?: readonly string[]): void;
   /** Open the part library card for a piece (ADR-077). */
   openStyles?(pieceId: string): boolean;
 }
@@ -158,6 +161,7 @@ interface Spread {
 
 const NO_MARKUPS: readonly Markup[] = [];
 const NO_TRIMS: readonly Trim[] = [];
+const NO_MATERIALS: readonly Material[] = [];
 
 /** Kept free above the pieces: the ruler and one row of material icons. */
 const TOP_PX = 64;
@@ -207,6 +211,7 @@ export function PatternCad({
   onToggleAlso,
   badges,
   onBadges,
+  plain = false,
 }: {
   pieces: readonly PatternPiece[];
   unit: Unit;
@@ -252,6 +257,8 @@ export function PatternCad({
   onMarkups?: (next: Markup[], label: string, group?: string) => void;
   /** Small icons on each piece: its materials, and the ones still missing (ADR-125). */
   badges?: ReadonlyMap<string, readonly PieceBadge[]>;
+  /** The pieces alone, without seam names, lengths and sizes (masking). */
+  plain?: boolean;
   /** The pointer on a piece's icons (select tool only). */
   onBadges?: (pieceId: string, what: 'hover' | 'leave' | 'click', at: DOMRect) => void;
   /** Trims on the pieces (ADR-083). */
@@ -552,6 +559,19 @@ export function PatternCad({
     visible: { x0: v.x, x1: v.x + size.w / v.z },
     ...(materials ? { materials } : {}),
   });
+  const mask = useMaskTools({
+    tool,
+    onTool,
+    editable: editable && !!onChangePieces,
+    pieces,
+    offset,
+    zoom: v.z,
+    onChange: (c) => onChangePieces?.(c),
+    trims: trims ?? NO_TRIMS,
+    ...(onTrims ? { onTrims } : {}),
+    materials: materials ?? NO_MATERIALS,
+    selectedId,
+  });
   const library = usePartLibrary({
     spec,
     pieces,
@@ -572,18 +592,30 @@ export function PatternCad({
     if (!apiRef?.current) return;
     apiRef.current = {
       ...apiRef.current,
-      reveal: (id) => {
-        const p = pieces.find((x) => x.pieceId === id);
-        if (!p) return;
-        const b = pieceBounds(p);
-        const o = offset(p);
+      reveal: (id, also = []) => {
+        const shownBoxes = pieces
+          .filter((x) => x.pieceId === id || also.includes(x.pieceId))
+          .map((p) => {
+            const b = pieceBounds(p);
+            const o = offset(p);
+            return {
+              x0: o.x + b.x,
+              y0: o.y + b.y,
+              x1: o.x + b.x + b.width,
+              y1: o.y + b.y + b.height,
+            };
+          });
+        if (!shownBoxes.length) return;
+        const x0 = Math.min(...shownBoxes.map((b) => b.x0));
+        const y0 = Math.min(...shownBoxes.map((b) => b.y0));
+        const x1 = Math.max(...shownBoxes.map((b) => b.x1));
+        const y1 = Math.max(...shownBoxes.map((b) => b.y1));
         setView((c) => {
           const cur = c ?? { z: 1, x: 0, y: 0 };
-          return {
-            ...cur,
-            x: o.x + b.cx - size.w / cur.z / 2,
-            y: o.y + b.cy - size.h / cur.z / 2,
-          };
+          const z = also.length
+            ? Math.min(cur.z, (size.w * 0.85) / (x1 - x0), (size.h * 0.85) / (y1 - y0))
+            : cur.z;
+          return { z, x: (x0 + x1) / 2 - size.w / z / 2, y: (y0 + y1) / 2 - size.h / z / 2 };
         });
       },
       openStyles: (id) => openStyles(pieces.find((x) => x.pieceId === id) ?? null),
@@ -708,6 +740,7 @@ export function PatternCad({
     }
     if (e.button !== 0) return;
     const piece = pieceAt(e.target as Element);
+    if (mask.down(p)) return;
     if (sketch.down(p, piece)) return;
     if (draw.down(p, piece)) return;
     if (match.down(p)) return;
@@ -946,6 +979,7 @@ export function PatternCad({
   const onPointerMove = (e: ReactPointerEvent) => {
     const p = toMm(e);
     setCursor(p);
+    if (gesture.current?.kind !== 'pan' && mask.move(p, e.buttons)) return;
     if (gesture.current?.kind !== 'pan' && sketch.move(p, e.buttons)) return;
     if (gesture.current?.kind !== 'pan' && draw.move(p, e.buttons)) return;
     if (!gesture.current) {
@@ -1072,6 +1106,7 @@ export function PatternCad({
   };
 
   const onPointerUp = (e: ReactPointerEvent) => {
+    if (!gesture.current && mask.up()) return;
     if (!gesture.current && sketch.up()) return;
     if (!gesture.current && draw.up()) return;
     const g = gesture.current;
@@ -1696,8 +1731,10 @@ export function PatternCad({
                 unit={unit}
                 showAllowance={settings.showAllowance}
                 detailed={
-                  isSel ||
-                  (settings.showDimensions && (!editable || pieceScreenPx(show, v.z) >= DETAIL_PX))
+                  !plain &&
+                  (isSel ||
+                    (settings.showDimensions &&
+                      (!editable || pieceScreenPx(show, v.z) >= DETAIL_PX)))
                 }
                 compact={editable && !isSel && pieceScreenPx(show, v.z) < NAME_ONLY_PX}
                 fs={fs}
@@ -2025,6 +2062,7 @@ export function PatternCad({
         {match.svg}
         {build.svg}
         {marks.svg}
+        {mask.svg}
         {snapMark ? (
           <circle
             cx={snapMark.x}
@@ -2132,6 +2170,7 @@ export function PatternCad({
       {match.panel}
       {build.panel}
       {marks.panel}
+      {mask.panel}
       {overlay}
     </div>
   );
@@ -2674,6 +2713,8 @@ function PieceCopyOutline({
 }) {
   const b = pieceBounds(copy.piece);
   const points = copy.piece.outline.map((p) => `${p.x},${p.y}`).join(' ');
+  // What was masked on the piece is on its other half or its mirror image too.
+  const masks = (copy.piece.markings ?? []).filter((m) => isMask(m) && !m.oneSide);
   return (
     <g data-testid={`piece-copy-${copy.kind}`} aria-label={copy.label}>
       <polygon
@@ -2685,6 +2726,29 @@ function PieceCopyOutline({
         strokeDasharray="8 5"
         vectorEffect="non-scaling-stroke"
       />
+      {masks.map((m, i) =>
+        m.points.length === 1 ? (
+          <circle
+            key={i}
+            cx={m.points[0]!.x}
+            cy={m.points[0]!.y}
+            r={4}
+            fill="none"
+            stroke="#64748b"
+            strokeDasharray="2 2"
+            vectorEffect="non-scaling-stroke"
+          />
+        ) : (
+          <polyline
+            key={i}
+            points={m.points.map((p) => `${p.x},${p.y}`).join(' ')}
+            fill="none"
+            stroke="#64748b"
+            strokeDasharray="4 3"
+            vectorEffect="non-scaling-stroke"
+          />
+        ),
+      )}
       {copy.kind === 'mirror' ? (
         <text
           x={b.x + b.width / 2}

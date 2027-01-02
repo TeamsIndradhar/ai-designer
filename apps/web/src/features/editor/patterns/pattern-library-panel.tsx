@@ -22,7 +22,7 @@ import {
   withSurface,
 } from '@ai-designer/pattern-model';
 import { useMutation } from '@tanstack/react-query';
-import { CheckIcon, ChevronRightIcon, LibraryIcon, PaletteIcon } from 'lucide-react';
+import { CheckIcon, ChevronRightIcon, PaletteIcon } from 'lucide-react';
 import { useDeferredValue, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
@@ -115,10 +115,6 @@ export function PatternLibraryPanel() {
         className="flex h-full min-w-0 flex-col gap-1 overflow-x-hidden overflow-y-auto p-2 text-[12px]"
         data-testid="pattern-library"
       >
-        <p className="flex items-center gap-1.5 px-1 text-[11px] text-muted-foreground">
-          <LibraryIcon className="size-3.5" aria-hidden /> Styles for the{' '}
-          {profile.title.toLowerCase()}. Clear the selection to see every part.
-        </p>
         {own.map((p) => (
           <PartRow
             key={`${p.garment}-${p.id}`}
@@ -138,10 +134,6 @@ export function PatternLibraryPanel() {
       className="flex h-full min-w-0 flex-col gap-1 overflow-x-hidden overflow-y-auto p-2 text-[12px]"
       data-testid="pattern-library"
     >
-      <p className="flex items-center gap-1.5 px-1 text-[11px] text-muted-foreground">
-        <LibraryIcon className="size-3.5" aria-hidden /> Styles for every part. Picking one redrafts
-        the garment.
-      </p>
       {garments.tabs.length && garments.active === ALL_GARMENTS ? (
         <div className="flex flex-wrap gap-1 px-1" role="group" aria-label="Garment">
           {garments.tabs.map((t) => (

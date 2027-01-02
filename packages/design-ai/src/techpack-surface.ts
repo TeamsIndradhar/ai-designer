@@ -5,6 +5,8 @@ import {
   designGarments,
   flatPainter,
   describeTrims,
+  flatMasks,
+  flatMasksSvg,
   flatSvg,
   flatTrims,
   garmentFlats,
@@ -45,8 +47,10 @@ export const surfaceFabricIds = (state: Pick<GarmentDesignState, 'patternSpec'>)
  * `fabricUrl` gives a fabric's swatch, or its picture as a URL or data URI (left out: colour and print only).
  */
 export function patternFlatViews(
-  state: Pick<GarmentDesignState, 'patternSpec' | 'patternPieces' | 'trims'>,
+  state: Pick<GarmentDesignState, 'patternSpec' | 'patternPieces' | 'trims' | 'materials'>,
   fabricUrl?: (assetId: string) => FabricImage,
+  /** Draws what is masked on the garment, with its picture; left out: not drawn (AI pictures). */
+  maskUrl?: (materialId: string) => string | null,
 ): TechPackImage[] {
   const spec = state.patternSpec;
   const pieces = state.patternPieces ?? [];
@@ -67,12 +71,25 @@ export function patternFlatViews(
       if (!d.shapes.length) continue;
       const name = garments.length > 1 ? `${g.name} — ` : '';
       const trims = flatTrims(d, own, state.trims);
-      const extra = [paint ? 'colours' : null, trims.length ? 'trims' : null].filter(Boolean);
+      const masks = maskUrl ? flatMasks(d, own) : [];
+      const extra = [
+        paint ? 'colours' : null,
+        trims.length ? 'trims' : null,
+        masks.length ? 'accessories' : null,
+      ].filter(Boolean);
       out.push({
         key: `flat_${g.key}_${d.view}`,
         title: `Flat — ${name}${d.view}${extra.length ? ` (${extra.join(', ')})` : ''}`,
         kind: 'flat',
-        svg: flatSvg(d, { paint, padding: 30, trims }),
+        svg: flatSvg(d, {
+          paint,
+          padding: 30,
+          trims,
+          masks: flatMasksSvg(masks, (m) => ({
+            color: state.materials?.find((x) => x.id === m.materialId)?.color ?? null,
+            picture: m.materialId ? (maskUrl?.(m.materialId) ?? null) : null,
+          })),
+        }),
       });
     }
   }

@@ -78,11 +78,11 @@ master knows better, the real amount goes in the column beside it; the patterns 
 order, the costing and the tech pack then use the verified amount, and the tech pack shows both. A size
 left empty follows the base size in proportion.
 
-A tech pack **with body measurements** has two columns under every size: Body and Pattern. A dash means
+A tech pack **with body measurements** has two columns under every size: Pattern and Body. A dash means
 no piece shows that measurement on its own; `*` marks bust, waist and hip, the width the pieces are
 drafted to.
 
-**Choose what to print** on the tech pack's page prints only some information (the bill of materials,
+**Print as per requirement** on the tech pack's page prints only some information (the bill of materials,
 the patterns…), or saves some pages of the PDF.
 
 ### The picture, the fabrics and the garment details (ADR-130)

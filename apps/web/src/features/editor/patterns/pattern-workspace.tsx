@@ -80,7 +80,7 @@ import { GarmentMeasurements } from './garment-measurements';
 import { usePartFocus, usePatternSideTab } from './library-store';
 import { MarkOptions } from './markings-panel';
 import { MATERIAL_ICONS } from './material-icon';
-import { pieceNeeds } from './material-status';
+import { needLabel, needsOnTab, pieceNeeds } from './material-status';
 import { MeasurementsPanel } from './measurements-panel';
 import {
   PatternUiProvider,
@@ -119,6 +119,8 @@ const NO_MARKUPS: never[] = [];
 export function PatternPieceList() {
   const state = useEditor((s) => s.display);
   const { selected, setSelected } = usePatternUi();
+  const { also, toggle, clear } = usePromptScope();
+  const lit = (id: string) => selected === id || (!!selected && also.includes(id));
   const { pieces } = useGarmentPieces();
   const byId = new Map(state.components.map((c) => [c.componentId, c]));
   // Co-ord sets: the garment (set_garment) each part belongs to.
@@ -161,11 +163,19 @@ export function PatternPieceList() {
             <button
               key={p.pieceId}
               type="button"
-              onClick={() => setSelected(p.pieceId)}
-              aria-pressed={selected === p.pieceId}
+              onClick={(e) => {
+                // Ctrl / ⌘-click highlights several, as on the canvas.
+                if ((e.ctrlKey || e.metaKey) && selected) {
+                  if (selected !== p.pieceId) toggle(p.pieceId);
+                  return;
+                }
+                clear();
+                setSelected(p.pieceId);
+              }}
+              aria-pressed={lit(p.pieceId)}
               className={cn(
                 'flex w-full items-center gap-2 rounded px-2 py-1 text-left hover:bg-accent',
-                selected === p.pieceId && 'bg-accent font-medium',
+                lit(p.pieceId) && 'bg-accent font-medium',
               )}
               data-testid="piece-list-item"
             >
@@ -176,14 +186,14 @@ export function PatternPieceList() {
                 return (
                   <span
                     key={n.key}
-                    title={n.material ? n.material.name : `${n.label} missing`}
-                    className={n.material ? 'text-status-confirmed' : 'text-status-needs-review'}
+                    title={needLabel(n)}
+                    className={
+                      n.material && !n.short ? 'text-status-confirmed' : 'text-status-needs-review'
+                    }
                     data-testid={n.material ? 'need-met' : 'need-missing'}
                   >
                     <Icon className="size-3.5" aria-hidden />
-                    <span className="sr-only">
-                      {n.material ? n.material.name : `${n.label} missing`}
-                    </span>
+                    <span className="sr-only">{needLabel(n)}</span>
                   </span>
                 );
               })}
@@ -248,6 +258,9 @@ export function PatternViewport() {
   const cad = ui.cad;
   const garments = useGarmentPieces();
   const pieces = garments.pieces;
+  // Masking: the pieces alone, without materials, measurements or anything else on them.
+  const openTab = usePatternSideTab((s) => s.tab);
+  const masking = category === 'details' || openTab === 'markings';
   const picked = usePromptScope((s) => s.also);
   const alsoSelected = useMemo(
     () => (ui.whole ? pieces.map((p) => p.pieceId) : picked),
@@ -257,22 +270,22 @@ export function PatternViewport() {
   useStartSize(canEdit);
   usePointShapeSuggestions(state.markups ?? NO_MARKUPS, canEdit);
   const piece = pieces.find((p) => p.pieceId === selected) ?? null;
-  // ADR-125: each piece shows what it is made with, and what is still missing.
+  // ADR-125: each piece shows what it is made with, and what is still missing — of the open tab.
   const badges = useMemo(
     () =>
       new Map(
         pieces.map((p) => [
           p.pieceId,
-          pieceNeeds(state, p).map((n) => ({
+          needsOnTab(pieceNeeds(state, p), openTab).map((n) => ({
             key: n.key,
             icon: MATERIAL_ICONS[n.type],
-            label: n.material ? n.material.name : `${n.label} missing`,
-            missing: !n.material,
+            label: needLabel(n),
+            missing: !n.material || !!n.short,
             color: n.material?.color ?? null,
           })),
         ]),
       ),
-    [pieces, state],
+    [pieces, state, openTab],
   );
   const arrange = useArrange(pieces, fabricCm);
   // All-sizes view (ADR-072).
@@ -505,7 +518,7 @@ export function PatternViewport() {
             onChangePieces={changePieces}
             markups={state.markups ?? NO_MARKUPS}
             onMarkups={setMarkups}
-            badges={badges}
+            {...(masking ? { plain: true } : { badges })}
             onBadges={card.onBadges}
             trims={state.trims ?? NO_MARKUPS}
             onTrims={setTrims}

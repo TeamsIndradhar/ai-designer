@@ -121,7 +121,7 @@ test('start, editor and tech pack as asked on 2026-12-24', async ({ page }) => {
   await expect(bar.getByRole('tab')).toHaveText([
     'Arrow for piece selection',
     'Edit tool',
-    'Markings',
+    'Masking',
     'Points & curves',
   ]);
   await expect(bar.getByTestId('more-tools')).toHaveCount(0);
@@ -158,7 +158,7 @@ test('start, editor and tech pack as asked on 2026-12-24', async ({ page }) => {
     'Measurement',
     /^Fit defects/,
     'Edit tool',
-    'Markings',
+    'Masking',
     'Component library',
     'Fabric library',
     'Material library',

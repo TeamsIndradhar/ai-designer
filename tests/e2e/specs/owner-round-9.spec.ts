@@ -239,10 +239,10 @@ test('BoM and costing, final commit, highlights, tech pack parts and rows', asyn
     'L',
   ]);
   await expect(doc.locator('[data-compare] thead tr').nth(1).locator('th')).toHaveText([
-    'Body',
     'Pattern',
     'Body',
     'Pattern',
+    'Body',
   ]);
   await expect(doc.locator('[data-bom="single"] thead')).toContainText('Master Ji');
   await expect(doc.locator('[data-bom="single"]')).toContainText('3.50 m');

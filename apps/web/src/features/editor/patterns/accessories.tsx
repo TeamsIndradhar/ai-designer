@@ -5,7 +5,6 @@ import {
   type AccessoryClass,
   accessoryClass,
   accessoryClasses,
-  type AccessoryMark,
   type Material,
   materialSchema,
   ownAccessoryClass,
@@ -19,35 +18,20 @@ import { Input } from '@/components/ui/input';
 import { libraryBody, useSaveToLibrary } from '@/features/media-library/api';
 import { useOrganization } from '@/features/organizations/organization-provider';
 import { useSketch } from '@/features/patterns/cad/sketch-store';
-import type { CadTool } from '@/features/patterns/cad/tools';
 import { choice } from '@/lib/ui-choice';
 import { cn } from '@/lib/utils';
 
 import { useEditor, useEditorStore } from '../store-context';
 
-import {
-  MaterialFields,
-  MaterialRow,
-  MaterialThumb,
-  NewMaterialCard,
-  useMaterials,
-} from './materials-panel';
+import { MaterialFields, MaterialThumb, NewMaterialCard, useMaterials } from './materials-panel';
 import { patchMaterial, usePatternUi, useSetMaterials } from './pattern-ui';
 import { ReferencesFor } from './reference-strip';
 
 /**
- * Accessories (ADR-134): what the Markings tools put on the garment, with its picture, supplier,
+ * Accessories (ADR-134): what Masking puts on the garment, with its picture, supplier,
  * price and quantity. One is chosen (or added) by its class first and placed on the pattern next;
  * its details can be changed wherever it is seen.
  */
-
-const TOOL: Record<AccessoryMark, CadTool> = {
-  trim: 'sketch-trim',
-  button: 'buttons',
-  hole: 'drill',
-  motif: 'motif',
-  label: 'placement',
-};
 
 /** Starts the tool that puts an accessory on the pattern. */
 export function usePlaceAccessory() {
@@ -67,7 +51,8 @@ export function usePlaceAccessory() {
       });
     }
     sk.set({ markMaterial: { ...sk.markMaterial, [cls.mark]: m?.id ?? null } });
-    ui.setTool(TOOL[cls.mark], 'details');
+    sk.set({ maskClass: cls });
+    ui.setTool('mask', 'details');
   };
 }
 
@@ -83,6 +68,8 @@ export function AccessoryChooser() {
   const place = usePlaceAccessory();
   const { tool } = usePatternUi();
   const picked = useSketch((s) => s.markMaterial);
+  const masked = useSketch((s) => s.maskClass);
+  const placing = (c: AccessoryClass) => tool === 'mask' && masked?.id === c.id;
   const [open, setOpen] = useState<AccessoryClass | null>(null);
   const [adding, setAdding] = useState(false);
   const [own, setOwn] = useState<{ name: string; perMetre: boolean } | null>(null);
@@ -194,7 +181,7 @@ export function AccessoryChooser() {
           {mine.length ? (
             <ul className="flex flex-col gap-1">
               {mine.map((m) => {
-                const on = tool === TOOL[open.mark] && picked[open.mark] === m.id;
+                const on = placing(open) && picked[open.mark] === m.id;
                 return (
                   <li key={m.id}>
                     <button
@@ -245,25 +232,13 @@ export function AccessoryChooser() {
                 <PlusIcon className="size-3" aria-hidden /> Add another
               </Button>
             )}
-            <Button
-              size="sm"
-              variant="ghost"
-              className="h-6 px-2 text-[11px]"
-              onClick={() => {
-                setAdding(false);
-                place(open, null);
-              }}
-              data-testid="accessory-plain"
-            >
-              Place now, add the details later
-            </Button>
           </div>
-          {tool === TOOL[open.mark] ? (
+          {placing(open) ? (
             <p className="flex items-center gap-1 text-[11px] text-primary" role="status">
               <MousePointerClickIcon className="size-3.5 shrink-0" aria-hidden />
               {open.mark === 'trim'
-                ? 'Now click a seam on the pattern.'
-                : 'Now click on the pattern where it goes.'}
+                ? 'Draw it anywhere on the pattern, or click an edge.'
+                : 'Click anywhere on the pattern.'}
             </p>
           ) : null}
         </div>
@@ -371,52 +346,6 @@ export function AccessoryDetails({
           </div>
         </div>
       ) : null}
-    </div>
-  );
-}
-
-/** Editor tab “Accessory library”: every accessory of the design, by class. */
-export function AccessoriesPanel() {
-  const materials = useMaterials();
-  const canEdit = useEditor((s) => s.meta.capabilities.canEdit);
-  const [open, setOpen] = useState<string | null>(null);
-  const groups = useMemo(() => {
-    const out = new Map<string, Material[]>();
-    for (const m of materials) {
-      const c = accessoryClass(m);
-      if (c) out.set(c.label, [...(out.get(c.label) ?? []), m]);
-    }
-    return [...out];
-  }, [materials]);
-  return (
-    <div
-      className="flex h-full min-h-0 flex-col gap-3 overflow-auto p-3 text-[12px]"
-      data-testid="accessories-panel"
-    >
-      <p className="text-[11px] text-muted-foreground">
-        Lace, buttons, embroidery, patches and everything else that is put on the garment. Choose a
-        kind, pick a saved one or add a new one, then click on the pattern.
-      </p>
-      {canEdit ? <AccessoryChooser /> : null}
-      <h3 className="font-medium">In this design</h3>
-      {groups.length ? (
-        groups.map(([label, items]) => (
-          <section key={label} className="flex flex-col gap-1" aria-label={label}>
-            <h4 className="text-[11px] font-semibold text-muted-foreground">{label}</h4>
-            {items.map((m) => (
-              <MaterialRow
-                key={m.id}
-                material={m}
-                open={open === m.id}
-                onToggle={() => setOpen(open === m.id ? null : m.id)}
-                disabled={!canEdit}
-              />
-            ))}
-          </section>
-        ))
-      ) : (
-        <p className="text-muted-foreground">No accessories yet.</p>
-      )}
     </div>
   );
 }

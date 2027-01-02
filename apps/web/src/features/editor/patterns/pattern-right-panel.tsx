@@ -9,8 +9,8 @@ import { cn } from '@/lib/utils';
 import { GeneratedPanel } from '../looks/generated-panel';
 import { LooksPanel } from '../looks/looks-panel';
 import { MessagesPanel, useOpenMessageCount } from '../messages/messages-panel';
+import { SavedPurchaseOrders } from '../studio/purchase-order';
 
-import { AccessoriesPanel } from './accessories';
 import { usePromptScope } from './ai-prompt-bar';
 import { ConfigurationPanel } from './configuration-panel';
 import { type PatternSideTab, usePatternSideTab } from './library-store';
@@ -40,11 +40,10 @@ const WORK_TABS: readonly Tab[] = [
   { id: 'measure', label: 'Measurement' },
   { id: 'fit', label: 'Fit defects' },
   { id: 'sketch', label: 'Edit tool' },
-  { id: 'markings', label: 'Markings' },
+  { id: 'markings', label: 'Masking' },
   { id: 'library', label: 'Component library' },
   { id: 'fabric', label: 'Fabric library' },
   { id: 'materials', label: 'Material library' },
-  { id: 'accessories', label: 'Accessory library' },
   { id: 'messages', label: 'Messages' },
   { id: 'changes', label: 'View changes' },
   { id: 'references', label: 'Reference notes' },
@@ -69,12 +68,35 @@ function useFollowSelection() {
   }, [pieceId, whole]);
 }
 
+/** The group of tools a tab belongs to; tabs without one go with the arrow. */
+const groupOf = (tab: PatternSideTab) =>
+  tab === 'sketch' ? 'sketch' : tab === 'markings' ? 'details' : 'select';
+
+/** The bar above the canvas follows the sidebar, also when something else opened the tab. */
+function useFollowTab() {
+  const { category, setCategory } = usePatternUi();
+  const tab = usePatternSideTab((s) => s.tab);
+  const latest = useRef({ category, setCategory });
+  useEffect(() => {
+    latest.current = { category, setCategory };
+  });
+  useEffect(() => {
+    const now = latest.current;
+    const group = groupOf(tab);
+    if (now.category === group) return;
+    // Points and the other groups have no tab of their own: only a click on a tab ends them.
+    if (group !== 'select' || now.category === 'sketch' || now.category === 'details')
+      now.setCategory(group);
+  }, [tab]);
+}
+
 export function PatternRightTabs() {
   useFollowSelection();
+  useFollowTab();
   const messages = useOpenMessageCount();
   const fit = useFitIssueCount();
   const piece = useSelectedPiece();
-  const { whole, setWhole } = usePatternUi();
+  const { whole, setWhole, category, setCategory } = usePatternUi();
   const { tab: open, setTab } = usePatternSideTab();
   /** Every piece lit; the tabs below then work on the garment as one. */
   const highlightWhole = () => {
@@ -85,6 +107,8 @@ export function PatternRightTabs() {
   };
   const button = (t: Tab, wide = false) => {
     const on = open === t.id || (t.id === 'looks' && open === 'generated');
+    // Working on one piece keeps “Highlight pattern pieces” chosen, whatever tab is open.
+    const lit = on || (t.id === 'pieces' && !!piece && !whole);
     const badge = { messages, fit }[t.id as 'messages' | 'fit'];
     return (
       <button
@@ -97,6 +121,7 @@ export function PatternRightTabs() {
         onClick={() => {
           if (t.id === 'pieces' && whole) setWhole(false);
           setTab(t.id);
+          if (category !== groupOf(t.id)) setCategory(groupOf(t.id));
         }}
         onKeyDown={(e) => {
           if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
@@ -113,7 +138,7 @@ export function PatternRightTabs() {
         className={cn(
           'flex items-center rounded border px-2 font-semibold whitespace-nowrap',
           wide ? 'h-8 min-w-0 flex-1 justify-center gap-1.5 text-[11px]' : 'h-6 text-[11px]',
-          choice(on),
+          choice(lit),
         )}
         data-testid={`tab-${t.id}`}
       >
@@ -211,13 +236,12 @@ export function PatternRightContent() {
       ) : (
         <MaterialsPanel only="materials" />
       )
-    ) : open === 'accessories' ? (
-      <AccessoriesPanel />
     ) : open === 'changes' ? (
       <PieceChanges piece={own} />
     ) : open === 'looks' || open === 'generated' ? (
       // V4: Looks and Generated in one tab, "Generated output".
       <div className="flex h-full min-h-0 flex-col overflow-auto">
+        <SavedPurchaseOrders />
         <LooksPanel />
         <div className="border-t">
           <GeneratedPanel />

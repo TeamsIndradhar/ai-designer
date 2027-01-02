@@ -97,6 +97,7 @@ import {
 import type { JobHandler, JobHandlerContext } from './durable-job-processor.js';
 import { loadFabrics, NO_FABRICS } from './fabric.js';
 import { drawLook } from './look.js';
+import { loadMaskPictures } from './masks.js';
 import { endSubject } from './subjects.js';
 
 /**
@@ -1747,7 +1748,13 @@ async function buildOnly(
   const fabrics = patternFirst
     ? await loadFabrics(deps, row.organizationId, state, { logger: ctx.logger })
     : NO_FABRICS;
-  const flats = patternFirst ? patternFlatViews(state, fabrics.url) : technicalFlats(state);
+  const flats = patternFirst
+    ? patternFlatViews(
+        state,
+        fabrics.url,
+        (await loadMaskPictures(deps, row.organizationId, state)).url,
+      )
+    : technicalFlats(state);
   const look = cover?.assetId && (await keep(cover.assetId)) ? cover : null;
   const lookNote = look
     ? (cover?.note ?? null)

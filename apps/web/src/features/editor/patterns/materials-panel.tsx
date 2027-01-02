@@ -12,17 +12,18 @@ import {
   MaterialTypes,
   newMaterialId,
 } from '@ai-designer/garment-model';
-import { designGarments } from '@ai-designer/pattern-model';
+import { designGarments, withSurface } from '@ai-designer/pattern-model';
 import {
   ImagesIcon,
   ImageUpIcon,
   Loader2Icon,
+  PencilIcon,
   PlusIcon,
   Trash2Icon,
   TriangleAlertIcon,
   XIcon,
 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 
 import { Input } from '@/components/ui/input';
 import { assetContentUrl } from '@/features/assets/api';
@@ -35,7 +36,8 @@ import { cn } from '@/lib/utils';
 import { applyFabrics, initialSetup, partGroups } from '../looks/look-setup';
 import { useEditor, useEditorStore } from '../store-context';
 
-import { patchMaterial, useSetMaterials } from './pattern-ui';
+import { materialShort } from './material-status';
+import { patchMaterial, usePatternUi, useSetMaterials } from './pattern-ui';
 import { ReferencesFor } from './reference-strip';
 
 /**
@@ -75,6 +77,10 @@ export const materialLabel = (m: Pick<Material, 'type' | 'accessory'>): string =
 export const libraryOf = (m: Pick<Material, 'type' | 'accessory'>): string =>
   m.type === 'fabric' ? 'fabric library' : m.accessory ? 'accessory library' : 'material library';
 
+/** Labels and thread have their own place on a garment: they are never put on chosen pieces. */
+export const goesOnPieces = (m: Pick<Material, 'type' | 'accessory'>): boolean =>
+  !!m.accessory || (m.type !== 'label' && m.type !== 'thread');
+
 const NO_MATERIALS: Material[] = [];
 
 export function useMaterials(): Material[] {
@@ -103,12 +109,18 @@ export function MaterialsPanel({ only }: { only: 'fabric' | 'materials' }) {
   const types = typesOf(only);
   const display = useEditor((s) => s.display);
   const missing = useMemo(
-    () => neededMaterials(display).filter((n) => !n.found && types.includes(n.type)),
-    [display, types],
+    // Only the fabric is asked for; other materials are warned about once added but too few.
+    () =>
+      only === 'fabric'
+        ? neededMaterials(display).filter((n) => !n.found && n.type === 'fabric')
+        : [],
+    [display, only],
   );
   const canEdit = useEditor((s) => s.meta.capabilities.canEdit);
+  const { whole } = usePatternUi();
+  const groups = useGroups();
   const [open, setOpen] = useState<string | null>(null);
-  // S4: a new material asks for its picture and the parts it goes on before it is added.
+  // S4: a new material asks for its picture before it is added; it goes on what is highlighted.
   const [adding, setAdding] = useState<{ type: MaterialType; name?: string } | null>(null);
   const grouped = types
     .map((t) => ({
@@ -122,11 +134,6 @@ export function MaterialsPanel({ only }: { only: 'fabric' | 'materials' }) {
       className="flex h-full min-h-0 flex-col gap-2 overflow-auto p-3 text-[12px]"
       data-testid={only === 'fabric' ? 'fabric-panel' : 'materials-panel'}
     >
-      <p className="text-[11px] text-muted-foreground">
-        {only === 'fabric'
-          ? 'The fabrics of the whole garment. The preview, the cutting layout and the bill of materials (BoM) use them.'
-          : 'Zips, thread, labels, interfacing and buttons. Lace, embroidery and other decorations are in the Accessory library. All are listed in the bill of materials (BoM).'}
-      </p>
       <ReferencesFor types={types} />
       {missing.length ? (
         <ul
@@ -159,6 +166,7 @@ export function MaterialsPanel({ only }: { only: 'fabric' | 'materials' }) {
           key={`${adding.type}-${adding.name ?? ''}`}
           type={adding.type}
           {...(adding.name ? { name: adding.name } : {})}
+          {...(whole && adding.type === 'fabric' ? { forParts: groups } : {})}
           onDone={(id) => {
             setAdding(null);
             if (id) setOpen(id);
@@ -212,13 +220,15 @@ export function MaterialsPanel({ only }: { only: 'fabric' | 'materials' }) {
 }
 
 /**
- * A material being added (S4): its name, picture and the parts it goes on, then Add. `forPart`
- * (V6, ADR-120): added from a selected piece — that part is ticked and named in the note.
+ * A material being added (S4): its name and picture, then Add. `forParts`: the parts of the
+ * highlighted pieces, where it goes without asking. `chooseParts`: no piece can be highlighted here
+ * (Product costing), so a button opens the choice of parts.
  */
 export function NewMaterialCard({
   type,
   onDone,
-  forPart,
+  forParts,
+  chooseParts = false,
   name,
   accessory,
 }: {
@@ -228,7 +238,8 @@ export function NewMaterialCard({
   /** What is being added ("Care label"). */
   name?: string;
   onDone: (id: string | null) => void;
-  forPart?: { key: string; title: string };
+  forParts?: readonly { key: string }[];
+  chooseParts?: boolean;
 }) {
   const store = useEditorStore();
   const materials = useMaterials();
@@ -249,16 +260,23 @@ export function NewMaterialCard({
   const what = (accessory?.label ?? MATERIAL_LABELS[type]).toLowerCase();
   const groups = useGroups();
   const firstFabric = !materials.some((m) => m.type === 'fabric');
-  const [parts, setParts] = useState<Set<string>>(
-    () =>
-      new Set(
-        forPart ? [forPart.key] : type === 'fabric' && firstFabric ? groups.map((g) => g.key) : [],
-      ),
+  const [chosen, setChosen] = useState<Set<string>>(
+    () => new Set(type === 'fabric' && firstFabric ? groups.map((g) => g.key) : []),
   );
-  const closure = !accessory && (type === 'button' || type === 'zip');
-  const [useAsClosure, setUseAsClosure] = useState(true);
+  const placeable = goesOnPieces(draft);
+  // Follows the highlighted pieces while the card is open.
+  const parts = !placeable
+    ? new Set<string>()
+    : forParts
+      ? new Set(forParts.map((p) => p.key))
+      : chosen;
+  // The first buttons (or zip) are the garment's own; Global configuration can choose another.
+  const closure =
+    !accessory &&
+    (type === 'button' || type === 'zip') &&
+    !materials.some((m) => m.type === type && !m.accessory);
   const toggle = (key: string) =>
-    setParts((cur) => {
+    setChosen((cur) => {
       const next = new Set(cur);
       if (next.has(key)) next.delete(key);
       else next.add(key);
@@ -272,19 +290,18 @@ export function NewMaterialCard({
     if (keep && !fromLibrary && can('artifact.create')) saveToLibrary.mutate(libraryBody(draft));
     const st = store.getState().display;
     const choice = st.materialChoice;
-    const nextChoice =
-      closure && useAsClosure
-        ? {
-            model: null,
-            zipLengthCm: null,
-            notes: null,
-            production: {},
-            buttons: null,
-            zip: null,
-            ...choice,
-            [type === 'button' ? 'buttons' : 'zip']: draft.id,
-          }
-        : undefined;
+    const nextChoice = closure
+      ? {
+          model: null,
+          zipLengthCm: null,
+          notes: null,
+          production: {},
+          buttons: null,
+          zip: null,
+          ...choice,
+          [type === 'button' ? 'buttons' : 'zip']: draft.id,
+        }
+      : undefined;
     setMaterials(all, `Add ${draft.name}`, nextChoice, group);
     if (type === 'fabric' && parts.size && st.patternSpec) {
       const setup = initialSetup(st, groups);
@@ -368,28 +385,11 @@ export function NewMaterialCard({
         <span className="text-[11px] text-muted-foreground">Picture</span>
         <Pictures material={draft} onChange={(assetIds) => setDraft((d) => ({ ...d, assetIds }))} />
       </div>
-      {groups.length && !accessory ? (
-        <div className="flex flex-col gap-1" data-testid="new-material-parts">
-          <span className="text-[11px] text-muted-foreground">
-            {type === 'fabric' ? 'Goes on' : 'Goes on (none = the whole garment)'}
-          </span>
-          <div className="flex flex-wrap gap-1">
-            {groups.map((g) => (
-              <label
-                key={g.key}
-                className="flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px]"
-              >
-                <input
-                  type="checkbox"
-                  checked={parts.has(g.key)}
-                  onChange={() => toggle(g.key)}
-                  data-testid={`new-material-part-${g.key}`}
-                />
-                {g.title}
-              </label>
-            ))}
-          </div>
-        </div>
+      {chooseParts && groups.length && placeable && !accessory ? (
+        <PartsChoice groups={groups} on={parts} onToggle={toggle} />
+      ) : null}
+      {type !== 'fabric' ? (
+        <SizeField material={draft} onChange={(p) => setDraft((d) => patchMaterial(d, p))} />
       ) : null}
       {type !== 'fabric' ? (
         <QuantityField
@@ -398,17 +398,6 @@ export function NewMaterialCard({
         />
       ) : null}
       <BuyingFields material={draft} onChange={(p) => setDraft((d) => patchMaterial(d, p))} />
-      {closure ? (
-        <label className="flex items-center gap-1.5 text-[11px]">
-          <input
-            type="checkbox"
-            checked={useAsClosure}
-            onChange={(e) => setUseAsClosure(e.target.checked)}
-            data-testid="new-material-closure"
-          />
-          Use for the garment&apos;s {type === 'button' ? 'buttons' : 'zip'}
-        </label>
-      ) : null}
       {!fromLibrary && can('artifact.create') ? (
         <label className="flex items-center gap-1.5 text-[11px]">
           <input
@@ -469,6 +458,20 @@ export function MaterialThumb({ material, size = 32 }: { material: Material; siz
   );
 }
 
+/** “8 needed, only 5 added”, under a material that is added but not complete. */
+export function ShortWarning({ material }: { material: Material }) {
+  const short = useEditor((s) => materialShort(s.display, material));
+  return short ? (
+    <p
+      className="flex items-center gap-1.5 px-2 py-1 text-[11px] text-status-needs-review"
+      role="status"
+      data-testid="material-short"
+    >
+      <TriangleAlertIcon className="size-3.5 shrink-0" aria-hidden /> {short}
+    </p>
+  ) : null;
+}
+
 export function MaterialRow({
   material: m,
   open,
@@ -487,6 +490,21 @@ export function MaterialRow({
       materials.map((x) => (x.id === m.id ? materialSchema.parse(patchMaterial(x, patch)) : x)),
       `${m.name}: ${label}`,
     );
+  // A click on a fabric offers its pieces; the details open with Edit.
+  const [picked, setPicked] = useState(false);
+  const summary = (
+    <>
+      <MaterialThumb material={m} />
+      <span className="min-w-0 flex-1 truncate font-medium" data-testid="material-name-text">
+        {m.name}
+      </span>
+      <span className="shrink-0 text-[10px] text-muted-foreground">
+        {[m.composition, m.widthCm ? `${m.widthCm} cm wide` : null, m.size]
+          .filter(Boolean)
+          .join(' · ')}
+      </span>
+    </>
+  );
   return (
     <div
       className="rounded-md border"
@@ -494,23 +512,39 @@ export function MaterialRow({
       data-type={m.type}
       data-material-id={m.id}
     >
-      <button
-        type="button"
-        className="flex w-full items-center gap-2 px-2 py-1.5 text-left hover:bg-accent"
-        aria-expanded={open}
-        onClick={onToggle}
-        data-testid="material-toggle"
-      >
-        <MaterialThumb material={m} />
-        <span className="min-w-0 flex-1 truncate font-medium" data-testid="material-name-text">
-          {m.name}
-        </span>
-        <span className="shrink-0 text-[10px] text-muted-foreground">
-          {[m.composition, m.widthCm ? `${m.widthCm} cm wide` : null, m.size]
-            .filter(Boolean)
-            .join(' · ')}
-        </span>
-      </button>
+      <div className="flex items-center gap-1 pr-1.5">
+        {m.type === 'fabric' && !disabled ? (
+          <button
+            type="button"
+            className="flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-left hover:bg-accent"
+            aria-expanded={picked}
+            title="Choose which pieces it goes on"
+            onClick={() => setPicked(!picked)}
+            data-testid="material-pick"
+          >
+            {summary}
+          </button>
+        ) : (
+          <div className="flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5">{summary}</div>
+        )}
+        <button
+          type="button"
+          className="flex shrink-0 items-center gap-1 rounded border px-2 py-1 text-[11px] hover:bg-accent"
+          aria-expanded={open}
+          aria-label={`${open ? 'Close' : disabled ? 'View' : 'Edit'} the details of ${m.name}`}
+          onClick={onToggle}
+          data-testid="material-toggle"
+        >
+          {open || disabled ? null : <PencilIcon className="size-3" aria-hidden />}
+          {open ? 'Done' : disabled ? 'View' : 'Edit'}
+        </button>
+      </div>
+      <ShortWarning material={m} />
+      {m.type === 'fabric' && !disabled && (picked || open) ? (
+        <div className="border-t p-2">
+          <FabricPieces material={m} />
+        </div>
+      ) : null}
       {open ? (
         <div
           className={cn(
@@ -539,18 +573,17 @@ export function MaterialRow({
 }
 
 /**
- * Every detail of a material: in the sidebar's libraries, and in Product costing and BoM and costing
- * (ADR-133), so it can be corrected wherever it is seen.
+ * Every detail of a material: in the sidebar's libraries, and in Product costing (ADR-133), so it can be corrected wherever it is seen.
  */
 export function MaterialFields({
   material: m,
   onChange: save,
-  quantity = true,
+  chooseParts = false,
 }: {
   material: Material;
   onChange: (patch: Partial<Material>, label: string) => void;
-  /** The quantity has its own field where the material is shown. */
-  quantity?: boolean;
+  /** Where no piece can be highlighted: a button to choose the parts it goes on. */
+  chooseParts?: boolean;
 }) {
   return (
     <>
@@ -598,26 +631,13 @@ export function MaterialFields({
             />
           </Field>
         </>
-      ) : m.type === 'zip' || m.type === 'button' || m.accessory ? (
-        <Field label={m.type === 'zip' ? 'Length / type' : 'Size'}>
-          <Commit
-            value={m.size ?? ''}
-            placeholder={
-              m.type === 'zip'
-                ? '18 cm, invisible'
-                : m.type === 'button'
-                  ? '11 mm, 4 holes'
-                  : m.type === 'trim'
-                    ? '30 mm wide'
-                    : '8 cm'
-            }
-            onCommit={(v) => save({ size: v.trim() || null }, 'size')}
-            testId="material-size"
-          />
-        </Field>
+      ) : (
+        <SizeField material={m} onChange={save} />
+      )}
+      {chooseParts && m.type !== 'fabric' && !m.accessory && goesOnPieces(m) ? (
+        <PartsField material={m} onChange={save} />
       ) : null}
-      {m.type !== 'fabric' && !m.accessory ? <PartsField material={m} onChange={save} /> : null}
-      {m.type !== 'fabric' && quantity ? <QuantityField material={m} onChange={save} /> : null}
+      {m.type !== 'fabric' ? <QuantityField material={m} onChange={save} /> : null}
       <BuyingFields material={m} onChange={save} />
       <Pictures material={m} onChange={(assetIds, label) => save({ assetIds }, label)} />
       <Field label="Note">
@@ -629,6 +649,43 @@ export function MaterialFields({
         />
       </Field>
     </>
+  );
+}
+
+/** Usual sizes to pick from; any other can be typed. */
+const SIZES: Partial<Record<MaterialType, string[]>> = {
+  button: ['9 mm', '10 mm', '11 mm', '12.5 mm', '15 mm', '18 mm', '20 mm', '23 mm', '25 mm'],
+  zip: ['10 cm', '15 cm', '18 cm', '20 cm', '25 cm', '30 cm', '40 cm', '50 cm', '60 cm'],
+  trim: ['5 mm wide', '10 mm wide', '20 mm wide', '30 mm wide', '50 mm wide'],
+  label: ['40 × 20 mm', '50 × 25 mm', '60 × 30 mm'],
+};
+
+/** The size of a button, a zip, a label…: when it is added, and among its details. */
+function SizeField({
+  material: m,
+  onChange,
+}: {
+  material: Material;
+  onChange: (patch: Partial<Material>, label: string) => void;
+}) {
+  return (
+    <Field label={m.type === 'zip' ? 'Length / type' : 'Size'}>
+      <Commit
+        value={m.size ?? ''}
+        placeholder={
+          m.type === 'zip'
+            ? '18 cm, invisible'
+            : m.type === 'button'
+              ? '11 mm, 4 holes'
+              : m.type === 'trim'
+                ? '30 mm wide'
+                : '8 cm'
+        }
+        onCommit={(v) => onChange({ size: v.trim() || null }, 'size')}
+        testId="material-size"
+        options={SIZES[m.type] ?? []}
+      />
+    </Field>
   );
 }
 
@@ -699,113 +756,153 @@ function PartsField({
   if (!groups.length) return null;
   const on = new Set(material.parts ?? []);
   return (
-    <div className="flex flex-col gap-1">
-      <span className="text-[11px] text-muted-foreground">Goes on (none = the whole garment)</span>
-      <div className="flex flex-wrap gap-1">
-        {groups.map((g) => (
-          <label
-            key={g.key}
-            className="flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px]"
-          >
-            <input
-              type="checkbox"
-              checked={on.has(g.key)}
-              onChange={() => {
-                const next = on.has(g.key) ? [...on].filter((k) => k !== g.key) : [...on, g.key];
-                onChange({ parts: next.length ? next : undefined }, `on ${g.title.toLowerCase()}`);
-              }}
-            />
-            {g.title}
-          </label>
-        ))}
+    <PartsChoice
+      groups={groups}
+      on={on}
+      onToggle={(key) => {
+        const next = on.has(key) ? [...on].filter((k) => k !== key) : [...on, key];
+        const title = groups.find((g) => g.key === key)?.title.toLowerCase() ?? 'part';
+        onChange({ parts: next.length ? next : undefined }, `on ${title}`);
+      }}
+    />
+  );
+}
+
+/** “Choose which pieces it goes on”: the parts cut from a fabric, ticked and unticked at once. */
+export function FabricPieces({ material: m }: { material: Material }) {
+  const store = useEditorStore();
+  const display = useEditor((s) => s.display);
+  const groups = useGroups();
+  const setup = useMemo(() => initialSetup(display, groups), [display, groups]);
+  if (!groups.length || !display.patternSpec) return null;
+  const on = new Set(groups.filter((g) => setup.parts[g.key] === m.id).map((g) => g.key));
+  const toggle = (key: string) => {
+    const st = store.getState().display;
+    const group = groups.find((g) => g.key === key);
+    if (!group || !st.patternSpec) return;
+    const off = on.has(key);
+    const all = !off && groups.every((g) => g.key === key || on.has(g.key));
+    let spec = applyFabrics(
+      st.patternSpec,
+      {
+        ...setup,
+        fabricMode: all ? 'one' : 'many',
+        all: m.id,
+        parts: { ...setup.parts, [key]: off ? null : m.id },
+      },
+      st.materials ?? [],
+      groups,
+    );
+    if (off) {
+      // Every other part now has its fabric written on it, so the garment's own one can go.
+      if (spec.surface?.[group.garment]?.base?.materialId === m.id)
+        spec = withSurface(spec, group.garment, null, null);
+      spec = withSurface(spec, group.garment, group.part, null);
+    }
+    store.getState().apply(
+      {
+        type: 'set_pattern_draft',
+        patternSpec: spec,
+        components: st.components,
+        patternPieces: st.patternPieces ?? [],
+        ...(st.garmentType ? { garmentType: st.garmentType } : {}),
+        ...(st.garmentCategory ? { garmentCategory: st.garmentCategory } : {}),
+      },
+      { label: `${m.name} ${off ? 'off' : 'on'} the ${group.title.toLowerCase()}` },
+    );
+  };
+  return (
+    <PartsChoice label="Choose which pieces it goes on" groups={groups} on={on} onToggle={toggle} />
+  );
+}
+
+/** “Select where this goes”: a button that opens the parts to tick. */
+function PartsChoice({
+  label = 'Select where this goes',
+  groups,
+  on,
+  onToggle,
+}: {
+  label?: string;
+  groups: readonly { key: string; title: string }[];
+  on: ReadonlySet<string>;
+  onToggle: (key: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const names = groups.filter((g) => on.has(g.key)).map((g) => g.title);
+  return (
+    <div className="flex flex-col gap-1" data-testid="new-material-parts">
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          className="shrink-0 rounded border px-2 py-0.5 text-[11px] hover:bg-accent"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+          data-testid="select-where"
+        >
+          {label}
+        </button>
+        <span className="min-w-0 truncate text-[11px] text-muted-foreground">
+          {names.length === groups.length ? 'Whole garment' : names.join(', ')}
+        </span>
       </div>
+      {open ? (
+        <div className="flex flex-wrap gap-1">
+          {groups.map((g) => (
+            <label
+              key={g.key}
+              className="flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px]"
+            >
+              <input
+                type="checkbox"
+                checked={on.has(g.key)}
+                onChange={() => onToggle(g.key)}
+                data-testid={`new-material-part-${g.key}`}
+              />
+              {g.title}
+            </label>
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }
 
-/**
- * How much of a material one garment needs (ADR-128): one number, or one per part it goes on. Empty
- * = what the pattern says, shown in grey.
- */
-export function QuantityField({
+/** How much of a material one garment needs (ADR-128). Empty = what the pattern says, in grey. */
+function QuantityField({
   material: m,
   onChange,
-  only,
 }: {
   material: Material;
   onChange: (patch: Partial<Material>, label: string) => void;
-  /** Just this part (the highlighted piece's). */
-  only?: string;
 }) {
   const display = useEditor((s) => s.display);
-  const groups = useGroups();
   const all = display.materials ?? [];
-  const state = {
-    ...display,
-    materials: all.some((x) => x.id === m.id)
-      ? all.map((x) => (x.id === m.id ? m : x))
-      : [...all, m],
-  };
-  const auto = materialQuantity(state, m);
-  const unit = materialUnit(m.type) === 'm' ? 'm' : 'pc';
-  const parts = groups.filter((g) => m.parts?.includes(g.key) && (!only || g.key === only));
-  const read = (v: string): number | null | undefined => {
-    if (!v.trim()) return null;
-    const n = Number(v.replace(',', '.'));
-    return Number.isFinite(n) && n >= 0 && n <= 100_000 ? n : undefined;
-  };
-  if (!parts.length)
-    return only ? null : (
-      <Field label="Quantity">
-        <Commit
-          value={typeof m.quantity === 'number' ? String(m.quantity) : ''}
-          placeholder={
-            auto.n === null
-              ? m.accessory
-                ? 'Counted'
-                : 'How many'
-              : `${auto.n} ${auto.source === 'pattern' ? 'on the pattern' : ''}`
-          }
-          onCommit={(v) => {
-            const n = read(v);
-            if (n !== undefined) onChange({ quantity: n }, 'quantity');
-          }}
-          testId="material-quantity"
-        />
-        <span className="shrink-0 text-[11px] text-muted-foreground">{unit} per garment</span>
-      </Field>
-    );
-  const set = (key: string, v: string) => {
-    const n = read(v);
-    if (n === undefined) return;
-    const { [key]: _old, ...rest } = m.partQuantities ?? {};
-    const next = n === null ? rest : { ...rest, [key]: n };
-    onChange(
-      { partQuantities: Object.keys(next).length ? next : undefined, quantity: undefined },
-      'quantity',
-    );
-  };
+  const auto = materialQuantity(
+    {
+      ...display,
+      materials: all.some((x) => x.id === m.id)
+        ? all.map((x) => (x.id === m.id ? m : x))
+        : [...all, m],
+    },
+    m,
+  );
   return (
-    <div className="flex flex-col gap-1" data-testid="material-quantities">
-      {parts.map((g) => (
-        <Field key={g.key} label={only ? 'Quantity' : g.title}>
-          <Commit
-            value={m.partQuantities?.[g.key] !== undefined ? String(m.partQuantities[g.key]) : ''}
-            placeholder="How many"
-            onCommit={(v) => set(g.key, v)}
-            testId={`material-quantity-${g.key}`}
-          />
-          <span className="shrink-0 text-[11px] text-muted-foreground">
-            {unit} on the {g.title.toLowerCase()}
-          </span>
-        </Field>
-      ))}
-      <span className="text-[11px] text-muted-foreground" data-testid="material-quantity-total">
-        {auto.n === null
-          ? 'Enter how many: it is not in the cost yet.'
-          : `${auto.n} ${unit} for one garment${auto.source === 'pattern' ? ', from the pattern' : ''}`}
+    <Field label="Quantity">
+      <Commit
+        value={auto.source === 'entered' && auto.n !== null ? String(auto.n) : ''}
+        placeholder={auto.n === null ? (m.accessory ? 'Counted' : 'How many') : String(auto.n)}
+        onCommit={(v) => {
+          const n = v.trim() ? Number(v.replace(',', '.')) : null;
+          if (n === null || (Number.isFinite(n) && n >= 0 && n <= 100_000))
+            onChange({ quantity: n, partQuantities: undefined }, 'quantity');
+        }}
+        testId="material-quantity"
+      />
+      <span className="shrink-0 text-[11px] text-muted-foreground">
+        {materialUnit(m.type) === 'm' ? 'm' : 'pc'}
       </span>
-    </div>
+    </Field>
   );
 }
 
@@ -824,28 +921,42 @@ function Commit({
   onCommit,
   placeholder,
   testId,
+  options = [],
 }: {
   value: string;
   onCommit: (v: string) => void;
   placeholder?: string;
   testId?: string;
+  /** Offered while typing. */
+  options?: readonly string[];
 }) {
+  const listId = useId();
   const [draft, setDraft] = useState(value);
   useEffect(() => setDraft(value), [value]);
   return (
-    <Input
-      className="h-6 min-w-0 flex-1 text-[12px]"
-      value={draft}
-      placeholder={placeholder}
-      maxLength={120}
-      onChange={(e) => setDraft(e.target.value)}
-      onBlur={() => draft !== value && onCommit(draft)}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-        e.stopPropagation();
-      }}
-      data-testid={testId}
-    />
+    <>
+      <Input
+        {...(options.length ? { list: listId } : {})}
+        className="h-6 min-w-0 flex-1 text-[12px]"
+        value={draft}
+        placeholder={placeholder}
+        maxLength={120}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={() => draft !== value && onCommit(draft)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+          e.stopPropagation();
+        }}
+        data-testid={testId}
+      />
+      {options.length ? (
+        <datalist id={listId}>
+          {options.map((o) => (
+            <option key={o} value={o} />
+          ))}
+        </datalist>
+      ) : null}
+    </>
   );
 }
 

@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  type AccessoryClass,
   type MarkupIntent,
   type PathNode,
   TRIM_CATALOG,
@@ -59,6 +60,10 @@ interface SketchState {
   trimLibrary: TrimLibraryPick | null;
   /** The design's material new marks and trims are made of, per kind of mark (ADR-133). */
   markMaterial: Partial<Record<MarkMaterialKind, string | null>>;
+  /** What the masking pencil puts down (its material is in `markMaterial`), or null. */
+  maskClass: AccessoryClass | null;
+  /** What is picked in the Masking list (`MarkGroup.key`), lit on the canvas. */
+  selectedMark: string | null;
   /** Trim highlighted on the canvas (picked in the Sketch panel). */
   selectedTrim: string | null;
   /** Choose a trim kind (its usual width and colour come with it). */
@@ -78,6 +83,8 @@ export const useSketch = create<SketchState>((set) => ({
   trimWidthMm: TRIM_CATALOG.lace_edging.widthMm,
   trimColor: TRIM_CATALOG.lace_edging.color,
   selectedTrim: null,
+  maskClass: null,
+  selectedMark: null,
   markMaterial: {},
   trimLibrary: null,
   pickTrim: (kind) =>

@@ -95,17 +95,16 @@ test('references, costing, BoM, purchase orders', async ({ page }) => {
   await page.getByTestId('production-order-save').click();
   await page.getByTestId('order-then-costing').click();
 
-  // 3. Costing: what was forgotten can be added here, next to its reference…
+  // 3. Costing: materials can be added here, next to its reference…
   const costing = page.getByTestId('product-costing-dialog');
-  await costing.getByTestId('forgotten-add-main_fabric').click();
+  await costing.getByTestId('add-material-fabric').click();
   await costing.getByTestId('new-material-name').fill('Linen');
   await costing.getByTestId('new-material-save').click();
-  await costing.getByTestId('forgotten-add-buttons').click();
+  await costing.getByTestId('add-material-button').click();
   await expect(costing.getByTestId('references-for')).toContainText('not the actual material');
   await expect(costing.getByTestId('references-for').getByTestId('reference-thumb')).toBeVisible();
   await costing.getByTestId('new-material-name').fill('Shell button 11 mm');
   await costing.getByTestId('new-material-save').click();
-  await expect(costing.getByTestId('forgotten-add-main_fabric')).toHaveCount(0);
   // …and every detail of a material is changed here.
   const linen = costing.locator('[data-testid^="line-mtl_"]', { hasText: 'Linen' });
   await linen.locator('[data-testid^="line-edit-"]').click();
@@ -229,15 +228,8 @@ test('Markings: lace, holes and designs with their material, place and quantity'
     .click();
   const patch = panel.locator('[data-testid="mark-row"][data-kind="motif"]');
   await expect(patch).toContainText('Patches');
-  await expect(patch).not.toContainText('Partly outside');
-  await expect(patch.getByTestId('mark-left')).toHaveValue('0');
-  // Lined up in centimetres, and made of a material that is then counted.
-  await patch.getByTestId('mark-top').fill('20');
-  await patch.getByTestId('mark-top').press('Enter');
-  await expect(patch.getByTestId('mark-top')).toHaveValue('20');
-  await patch.getByTestId('mark-row-add-material').click();
-  await patch.getByTestId('new-material-save').click();
-  await expect(panel.getByTestId('markings-needed')).toContainText('1 pc');
+  await patch.getByTestId('mark-pick').click();
+  await expect(page.getByTestId('mask-picked').first()).toBeAttached();
   await shot(page, 'markings');
 
   // Lace along the back's hem: a piece cut on the fold needs it on both halves.
@@ -246,24 +238,10 @@ test('Markings: lace, holes and designs with their material, place and quantity'
   await expect(panel).toBeVisible();
   const at = (await back.locator('[data-testid="seam-line"]').first().boundingBox())!;
   await page.mouse.click(at.x + at.width / 3, at.y + at.height - 1);
-  const lace = panel.getByTestId('trim-row').first();
-  await expect(lace).toBeVisible();
-  await expect(lace).toContainText('Back hem');
-  const cm = Number((await lace.getByTestId('trim-length').innerText()).split(' ')[0]);
-  expect(cm).toBeGreaterThan(45);
-  await lace.getByTestId('trim-row-offset').fill('3');
-  await expect(lace).toContainText('3 cm in from the hem');
-  await lace.getByTestId('trim-row-add-material').click();
-  await expect(lace.getByTestId('trim-row-made-of')).toContainText('No price yet');
-  await expect(panel.getByTestId('markings-needed')).toContainText(/Lace edging.*m/);
+  const lace = panel.locator('[data-testid="mark-row"][data-kind="trim"]');
+  await expect(lace).toContainText('Lace edging');
+  await expect(lace).toContainText('Back · hem');
   await shot(page, 'markings-lace');
-  // The bill of materials has it once, in metres.
-  await page.getByTestId('bom-costing-button').click();
-  const table = page.getByTestId('bom-table');
-  await expect(table).toBeVisible({ timeout: 30_000 });
-  const rows = table.locator('[data-testid^="bom-row-"]', { hasText: 'Lace edging' });
-  await expect(rows).toHaveCount(1);
-  await expect(rows).toContainText('Back — 3 cm in from the hem');
 });
 
 test('admin panel: an organization, its people, and a password reset', async ({

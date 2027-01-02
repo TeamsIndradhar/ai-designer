@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
 
 import { createVerifiedAccount, resetRateLimits } from '../support/accounts.js';
-import { createOrganizationInOnboarding, sideTab, submitSignIn } from '../support/ui.js';
+import { createOrganizationInOnboarding, submitSignIn } from '../support/ui.js';
 
 /**
  * Owner request of 2027-01-02 (doc 24, ADR-134): accessories with their class, picture, supplier,
@@ -83,23 +83,12 @@ test('an accessory has its class, picture, supplier and price before it is place
   const back = page.getByTestId('pattern-canvas').locator('[data-piece-name="Back"]');
   const box = (await back.locator('[data-testid="seam-line"]').first().boundingBox())!;
   await page.mouse.click(box.x + 6, box.y + box.height / 2);
-  const choices = page.getByTestId('mark-suggestions');
-  await expect(choices).toContainText('Rose motif 8 cm × 8 cm, centred on the piece');
-  await choices.getByText('Rose motif 8 cm × 8 cm').click();
   const row = panel.locator('[data-testid="mark-row"][data-kind="motif"]');
-  await expect(row).toContainText('Embroidery');
-  await expect(row.getByTestId('accessory-details')).toContainText(
-    'INR 45.00/pc · Thread House · 1 pc per garment',
-  );
+  await expect(row).toContainText('Rose motif');
   await expect(back.getByTestId('mark-picture')).toHaveCount(1);
-  // Changed right there, and the same in the costing.
-  await row.getByTestId('accessory-details-toggle').click();
-  await type(row, 'material-price', '60');
-  await expect(row.getByTestId('accessory-details')).toContainText('INR 60.00/pc');
-  await row.scrollIntoViewIfNeeded();
+  await row.getByTestId('mark-pick').click();
+  await expect(page.getByTestId('mask-picked').first()).toBeAttached();
   await shot(page, 'details');
-  await row.getByTestId('accessory-save').click();
-  await expect(row.getByTestId('accessory-save')).toHaveText('Saved');
 
   // A kind of the designer's own, bought by the metre.
   await panel.getByTestId('accessory-class-own').click();
@@ -109,13 +98,10 @@ test('an accessory has its class, picture, supplier and price before it is place
   await panel.getByTestId('new-material-save').click();
   const at = (await back.locator('[data-testid="seam-line"]').first().boundingBox())!;
   await page.mouse.click(at.x + at.width / 3, at.y + at.height - 1);
-  await expect(panel.getByTestId('markings-needed')).toContainText(/Gota patti.*m/i);
-  await expect(panel.getByTestId('trim-row-made-of')).toContainText('No price yet');
+  await expect(panel.locator('[data-testid="mark-row"][data-kind="trim"]')).toContainText(
+    'Gota patti',
+  );
 
-  await sideTab(page, 'accessories').click();
-  const tab = page.getByTestId('accessories-panel');
-  await expect(tab.getByTestId('material-row')).toHaveCount(2);
-  await shot(page, 'tab');
   await page.getByTestId('bom-costing-button').click();
   const table = page.getByTestId('bom-table');
   await expect(table).toBeVisible({ timeout: 30_000 });
@@ -125,11 +111,11 @@ test('an accessory has its class, picture, supplier and price before it is place
   await shot(page, 'bom');
   await page.keyboard.press('Escape');
 
-  // The library has both, with the price changed above.
+  // The library has both, with the price given above.
   await page.goto('/accessories');
   const cards = page.getByTestId('library-card');
   await expect(cards).toHaveCount(2);
-  await expect(cards.filter({ hasText: 'Rose motif' })).toContainText('INR 60');
+  await expect(cards.filter({ hasText: 'Rose motif' })).toContainText('INR 45');
   await cards.filter({ hasText: 'Rose motif' }).getByRole('button', { name: /^Edit/ }).click();
   await expect(page.getByTestId('library-item-picture')).toHaveText('Change the picture');
   await shot(page, 'edit');

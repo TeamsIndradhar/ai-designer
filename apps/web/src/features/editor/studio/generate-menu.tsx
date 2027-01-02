@@ -316,15 +316,6 @@ function ProductionOrderDialog({
                   }
                 />
               }
-              materials={
-                <MaterialLines
-                  state={d.draft}
-                  layouts={d.layouts}
-                  withCost={false}
-                  onChange={d.changeMaterial}
-                  onAdded={d.materialAdded}
-                />
-              }
             />
           </div>
         )}

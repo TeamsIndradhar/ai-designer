@@ -138,7 +138,7 @@ export function TechPackPage({ techPackId }: { techPackId: string }) {
                 onClick={() => setChoosing(true)}
                 data-testid="choose-pages"
               >
-                <ListChecksIcon /> Choose what to print
+                <ListChecksIcon /> Print as per requirement
               </Button>
             ) : null}
             {tp.pdfStatus === 'ready' && tp.pdfAssetId ? (

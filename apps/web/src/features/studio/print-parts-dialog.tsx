@@ -87,7 +87,7 @@ export function PrintPartsDialog({
         data-testid="print-parts-dialog"
       >
         <DialogHeader>
-          <DialogTitle>Choose what to print</DialogTitle>
+          <DialogTitle>Print as per requirement</DialogTitle>
           <DialogDescription>
             Print or share only a part of the tech pack. The tech pack itself stays complete.
           </DialogDescription>

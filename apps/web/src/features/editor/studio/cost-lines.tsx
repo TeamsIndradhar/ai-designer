@@ -27,7 +27,7 @@ import { Button } from '@/components/ui/button';
 
 import { materialLabel, MaterialThumb } from '../patterns/materials-panel';
 
-import { EditDetails, ForgottenMaterials, MaterialDetails, TABLE_HEAD } from './material-details';
+import { AddMaterials, EditDetails, MaterialDetails, TABLE_HEAD } from './material-details';
 import { Commit } from './production-order';
 
 /**
@@ -117,7 +117,7 @@ export function MaterialLines({
   state: GarmentDesignState;
   layouts: Layouts | null;
   onChange: (id: string, patch: Partial<Material>, label: string) => void;
-  /** A forgotten material was added from here (ADR-133). */
+  /** A material was added from here (ADR-133). */
   onAdded?: (id: string) => void;
   withCost?: boolean;
   disabled?: boolean | undefined;
@@ -295,7 +295,7 @@ export function MaterialLines({
                   <td className="py-1.5 pr-2 pl-2">
                     <span className="block font-medium">{t.name}</span>
                     <span className="text-[11px] text-muted-foreground">
-                      Trim on the pattern — its price is set in Markings
+                      Trim on the pattern — its price is set in Masking
                     </span>
                   </td>
                   <td>{amount(t.qty[base], t.unit)}</td>
@@ -329,7 +329,7 @@ export function MaterialLines({
             : 'No materials yet — add them in Fabric library and Material library, in the sidebar.'}
         </p>
       )}
-      <ForgottenMaterials state={state} {...(onAdded && !disabled ? { onAdded } : {})} />
+      {onAdded && !disabled ? <AddMaterials onAdded={onAdded} /> : null}
       {layouts ? null : (
         <p className="animate-pulse text-[11px] text-muted-foreground">Measuring the fabric…</p>
       )}

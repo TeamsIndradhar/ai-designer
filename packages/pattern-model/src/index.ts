@@ -50,6 +50,8 @@ export * from './cad/trim.js';
 export * from './cad/linked.js';
 export * from './cad/trim-strips.js';
 export * from './flat/trims.js';
+export * from './flat/masks.js';
+export * from './cad/pocket-links.js';
 export * from './cad/point-fit.js';
 export * from './cad/point-suggest.js';
 export * from './cad/measure.js';

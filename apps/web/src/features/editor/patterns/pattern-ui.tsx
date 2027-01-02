@@ -168,9 +168,13 @@ export function PatternUiProvider({ children }: { children: ReactNode }) {
   const cad = useRef<CadApi | null>(null);
   // Sketching shows its marks in the left panel (ADR-082).
   const sketchTab = (c: ToolCategory) => {
-    if (c === 'sketch') usePatternLeftTab.getState().setTab('sketch');
+    const { tab, setTab } = usePatternLeftTab.getState();
+    // The bar and the sidebar go together: another group leaves the Edit tool or Masking tab.
+    if (c !== 'sketch' && c !== 'details' && (tab === 'sketch' || tab === 'markings'))
+      setTab(selected || whole ? 'measure' : 'pieces');
+    if (c === 'sketch') setTab('sketch');
     // ADR-133: the marks of the garment, with what they are made of and where they are.
-    if (c === 'details') usePatternLeftTab.getState().setTab('markings');
+    if (c === 'details') setTab('markings');
   };
   const setTool = (t: CadTool, group: ToolCategory = category) => {
     setToolRaw(t);

@@ -337,7 +337,7 @@ then follows every size and style change. A step that would not replay is refuse
 >
 > **Since 2026-12-24 (ADR-129):** one set of tabs. **Highlight patterns for editing** lists the pieces;
 > picking one there or on the canvas makes the tabs about that piece, and “Whole garment” lets go of it:
-> Measurement, Fit defects, Edit tool, Component library, Fabric library, Material library, Accessory library, Messages,
+> Measurement, Fit defects, Edit tool, Component library, Fabric library, Material library, Messages,
 > View changes, Reference notes. Apart from them: Global configuration and Generated output. The tool bar
 > has Arrow for piece selection, Edit tool and Points & curves, then Grid, Seam allowance, Mirror
 > images, All sizes, DXF and Hide sketch. The other tool groups are off (flag `moreTools`); their keys
@@ -466,10 +466,19 @@ Markings starts with the **kind of accessory**: lace, ribbon, piping, buttons, s
 embroidery, patches, prints, beads, labels, or a kind of your own. Pick a saved one or add a new one
 with its picture, supplier, article number, price and quantity, then click on the pattern. Every mark
 and lace in the list opens the same details. They are the design's materials, so BoM, Product costing
-and the purchase order have them at once. **Accessory library** (in the sidebar and in the main menu)
+and the purchase order have them at once. **Accessory library** (in the main menu)
 keeps them for other designs.
 
-## Markings (since 2027-01-01)
+## Masking (since 2027-01-02, was Markings)
+
+Choose what goes on the garment in the **Masking** tab, then put it anywhere on a piece with the
+**masking pencil**: click for a button, an eyelet, a label or a patch (its size comes from the
+material's size), draw for lace or ribbon, or click an edge to follow all of it. Drag one to move it;
+the **eraser** takes it off; **Done** ends. While masking, the pieces are shown without material icons
+and measurements. The preview look and the tech pack get every mask with its place on the finished
+garment and its picture (`design-ai` `masks.ts`, `pattern-model` `flat/masks.ts`).
+
+## Masking: the other tools
 
 **Markings** in the bar above the canvas puts things on the pieces: laces and trims, buttons, holes and
 eyelets, pockets and labels, designs (embroidery, print, patch), stitching and notes. The sidebar tab of

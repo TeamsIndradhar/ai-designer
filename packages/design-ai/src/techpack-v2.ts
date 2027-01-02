@@ -19,6 +19,7 @@ import {
   templateOf,
   trimStripPieces,
   trimUses,
+  buttonCopies,
 } from '@ai-designer/pattern-model';
 
 import { type BomBySize, trimKey as trimBomKey } from './techpack-bom.js';
@@ -438,11 +439,16 @@ export function markedCount(pieces: readonly PatternPiece[], materialId: string)
     for (const x of p.markings ?? [])
       if (x.materialId === materialId)
         n +=
-          x.kind === 'button' || x.kind === 'zip'
-            ? 1
-            : x.kind === 'buttonhole'
-              ? 0
-              : Math.max(1, p.cutQuantity) * (p.foldLine && !onFold(p.foldLine, x.points) ? 2 : 1);
+          x.kind === 'button'
+            ? buttonCopies(p, x)
+            : x.kind === 'zip'
+              ? 1
+              : x.kind === 'buttonhole'
+                ? 0
+                : x.oneSide
+                  ? 1
+                  : Math.max(1, p.cutQuantity) *
+                    (p.foldLine && !onFold(p.foldLine, x.points) ? 2 : 1);
   return n;
 }
 

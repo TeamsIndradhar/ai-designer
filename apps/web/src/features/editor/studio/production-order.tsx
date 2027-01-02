@@ -41,7 +41,6 @@ export function ProductionOrderFields({
   sizes,
   baseSize,
   show,
-  materials,
   references,
   disabled,
 }: {
@@ -51,8 +50,6 @@ export function ProductionOrderFields({
   baseSize: string;
   /** The order itself, or the costs per garment. */
   show: 'order' | 'costs';
-  /** The list of materials with their quantities (ADR-128). */
-  materials?: React.ReactNode;
   /** What the customer sent along (ADR-133). */
   references?: React.ReactNode;
   disabled?: boolean;
@@ -166,7 +163,6 @@ export function ProductionOrderFields({
             </div>
           </Group>
           {references ? <Group title="References from the customer">{references}</Group> : null}
-          {materials ? <Group title="Materials needed">{materials}</Group> : null}
           <Cell label="Notes for the factory" id="po-notes">
             <Commit
               id="po-notes"
