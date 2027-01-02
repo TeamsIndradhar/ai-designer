@@ -201,6 +201,7 @@ export function PatternCad({
   trims,
   onTrims,
   materials,
+  pictures,
   highlight,
   alsoSelected,
   onToggleAlso,
@@ -258,6 +259,8 @@ export function PatternCad({
   onTrims?: (next: Trim[], label: string, group?: string) => void;
   /** The design's materials, for marks and trims made of one (ADR-133). */
   materials?: readonly Material[];
+  /** Their pictures, by material id (ADR-134). */
+  pictures?: ReadonlyMap<string, string>;
 }) {
   const wrap = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
@@ -547,6 +550,7 @@ export function PatternCad({
     onSelect,
     onChange: (c) => onChangePieces?.(c),
     visible: { x0: v.x, x1: v.x + size.w / v.z },
+    ...(materials ? { materials } : {}),
   });
   const library = usePartLibrary({
     spec,
@@ -1697,6 +1701,7 @@ export function PatternCad({
                 }
                 compact={editable && !isSel && pieceScreenPx(show, v.z) < NAME_ONLY_PX}
                 fs={fs}
+                {...(pictures ? { pictures } : {})}
               />
               {badges?.get(p.pieceId)?.length ? (
                 <PieceBadges

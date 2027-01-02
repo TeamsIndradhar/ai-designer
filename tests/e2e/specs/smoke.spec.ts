@@ -12,6 +12,7 @@ test.describe('M1 walking skeleton', () => {
       'Photo library',
       'Fabric library',
       'Material library',
+      'Accessory library',
       'Component library',
       'Saved pattern library',
       'Files',

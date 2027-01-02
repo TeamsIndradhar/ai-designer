@@ -46,7 +46,7 @@ import { useQuickLook, useQuickTechPack } from '../studio/quick-generate';
 import { SizesPicker, sizesInUse } from '../studio/sizes-picker';
 
 import { usePatternSideTab } from './library-store';
-import { MATERIAL_LABELS, MaterialThumb, useMaterials } from './materials-panel';
+import { materialLabel, MaterialThumb, useMaterials } from './materials-panel';
 import { patchMaterial, useSetMaterials } from './pattern-ui';
 import { PatternSidePanel } from './pattern-workspace';
 
@@ -309,7 +309,7 @@ export function ConfigurationPanel() {
                   <MaterialThumb material={m} size={24} />
                   <span className="min-w-0 flex-1 truncate">{m.name}</span>
                   <span className="text-[10px] text-muted-foreground uppercase">
-                    {MATERIAL_LABELS[m.type]}
+                    {materialLabel(m)}
                   </span>
                 </label>
               );

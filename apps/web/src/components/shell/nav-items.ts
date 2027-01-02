@@ -9,6 +9,7 @@ import {
   RulerIcon,
   LayoutDashboardIcon,
   PuzzleIcon,
+  RibbonIcon,
   type LucideIcon,
   SettingsIcon,
   ShirtIcon,
@@ -33,6 +34,8 @@ export const PRIMARY_NAV: NavItem[] = [
   { href: '/photos', label: 'Photo library', icon: ImagesIcon },
   { href: '/fabrics', label: 'Fabric library', icon: LayersIcon },
   { href: '/materials', label: 'Material library', icon: PackageIcon },
+  // ADR-134: what the Markings tools put on a garment.
+  { href: '/accessories', label: 'Accessory library', icon: RibbonIcon },
   // ADR-129: parts of a garment, and whole garments, each in their own library.
   { href: '/library', label: 'Component library', icon: PuzzleIcon },
   { href: '/saved-patterns', label: 'Saved pattern library', icon: ShirtIcon },

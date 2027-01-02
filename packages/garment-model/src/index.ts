@@ -20,6 +20,7 @@ export * from './schema/ornaments.js';
 export * from './schema/markup.js';
 export * from './schema/trim.js';
 export * from './schema/material.js';
+export * from './schema/accessory.js';
 export * from './schema/shape.js';
 export * from './schema/component.js';
 export * from './schema/relationship.js';

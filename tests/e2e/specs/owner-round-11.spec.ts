@@ -228,7 +228,7 @@ test('Markings: lace, holes and designs with their material, place and quantity'
     .getByText('Patch 6 cm × 6 cm, centred on the piece')
     .click();
   const patch = panel.locator('[data-testid="mark-row"][data-kind="motif"]');
-  await expect(patch).toContainText('Design: patch');
+  await expect(patch).toContainText('Patches');
   await expect(patch).not.toContainText('Partly outside');
   await expect(patch.getByTestId('mark-left')).toHaveValue('0');
   // Lined up in centimetres, and made of a material that is then counted.

@@ -162,6 +162,7 @@ test('start, editor and tech pack as asked on 2026-12-24', async ({ page }) => {
     'Component library',
     'Fabric library',
     'Material library',
+    'Accessory library',
     /^Messages/,
     'View changes',
     'Reference notes',

@@ -10,6 +10,7 @@ import { GeneratedPanel } from '../looks/generated-panel';
 import { LooksPanel } from '../looks/looks-panel';
 import { MessagesPanel, useOpenMessageCount } from '../messages/messages-panel';
 
+import { AccessoriesPanel } from './accessories';
 import { usePromptScope } from './ai-prompt-bar';
 import { ConfigurationPanel } from './configuration-panel';
 import { type PatternSideTab, usePatternSideTab } from './library-store';
@@ -43,6 +44,7 @@ const WORK_TABS: readonly Tab[] = [
   { id: 'library', label: 'Component library' },
   { id: 'fabric', label: 'Fabric library' },
   { id: 'materials', label: 'Material library' },
+  { id: 'accessories', label: 'Accessory library' },
   { id: 'messages', label: 'Messages' },
   { id: 'changes', label: 'View changes' },
   { id: 'references', label: 'Reference notes' },
@@ -209,6 +211,8 @@ export function PatternRightContent() {
       ) : (
         <MaterialsPanel only="materials" />
       )
+    ) : open === 'accessories' ? (
+      <AccessoriesPanel />
     ) : open === 'changes' ? (
       <PieceChanges piece={own} />
     ) : open === 'looks' || open === 'generated' ? (

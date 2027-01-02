@@ -68,7 +68,14 @@ export function neededMaterials(
           type: 'fabric',
           found: mats.some((m) => m.type === 'fabric' && m.name === p.fabricName),
         });
-  if (marks.some((m) => m.kind === 'button' || m.kind === 'buttonhole'))
+  // Snaps and hooks (ADR-134) are marked like buttons, with a material of their own.
+  const known = new Set(mats.map((m) => m.id));
+  const buttons = marks.filter((m) => m.kind === 'button');
+  if (
+    buttons.some((m) => !(m.materialId && known.has(m.materialId))) ||
+    (!buttons.length && marks.some((m) => m.kind === 'buttonhole')) ||
+    (has('button') && buttons.length)
+  )
     out.push({ key: 'buttons', label: 'Buttons', type: 'button', found: has('button') });
   if (marks.some((m) => m.kind === 'zip'))
     out.push({ key: 'zip', label: 'Zip', type: 'zip', found: has('zip') });
@@ -725,7 +732,7 @@ const MAKING: readonly [keyof ProductionOrder, string][] = [
   ['stitching', 'Stitching'],
   ['finishing', 'Finishing'],
   ['packing', 'Packing'],
-  ['other', 'Other'],
+  ['other', 'Decorations and other'],
 ];
 
 /**

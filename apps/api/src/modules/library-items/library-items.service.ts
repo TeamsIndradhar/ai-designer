@@ -22,9 +22,9 @@ import { AssetReferenceRegistry } from '../assets/reference-registry.js';
 
 type Row = Prisma.LibraryItemGetPayload<object>;
 
-const isMaterial = (kind: string) => kind === 'fabric' || kind === 'material';
+const isMaterial = (kind: string) => ['fabric', 'material', 'accessory'].includes(kind);
 
-/** The organization's libraries of uploads (ADR-125): garment photos, sketches, fabrics, materials. */
+/** The organization's libraries of uploads (ADR-125): garment photos, sketches, fabrics, materials, accessories. */
 @Injectable()
 export class LibraryItemsService implements OnModuleInit {
   constructor(
@@ -91,11 +91,7 @@ export class LibraryItemsService implements OnModuleInit {
   ): Promise<LibraryItem> {
     const data = this.checkData(body.kind, body.name, body.data);
     if (body.assetId) {
-      const asset = await this.assets.get(ctx, body.assetId);
-      if (asset.status !== 'ready' || !asset.mediaType?.startsWith('image/'))
-        throw new AppError('VALIDATION_FAILED', 'Only a picture that finished uploading', {
-          issues: [{ path: 'assetId', message: 'Not a ready image', code: 'asset_not_ready' }],
-        });
+      await this.readyPicture(ctx, body.assetId);
       // Saving the same picture again keeps the entry it already has.
       const same = await this.prisma.libraryItem.findFirst({
         where: { organizationId: ctx.organizationId, kind: body.kind, assetId: body.assetId },
@@ -132,15 +128,25 @@ export class LibraryItemsService implements OnModuleInit {
       throw new AppError('VALIDATION_FAILED', 'A picture cannot become a material here', {
         issues: [{ path: 'kind', message: 'Not possible', code: 'kind_change' }],
       });
+    if (body.assetId && body.assetId !== before.assetId) await this.readyPicture(ctx, body.assetId);
+    if (body.assetId === null && !isMaterial(kind))
+      throw new AppError('VALIDATION_FAILED', 'A photo needs its picture', {
+        issues: [{ path: 'assetId', message: 'Add a picture', code: 'required' }],
+      });
     const name = body.name ?? before.name;
     const data =
-      body.data || (body.name && isMaterial(kind))
+      isMaterial(kind) && (body.data || body.name || body.kind)
         ? this.checkData(kind, name, body.data ?? (before.data as Record<string, unknown>))
         : undefined;
     const row = await this.prisma.$transaction(async (tx) => {
       const updated = await tx.libraryItem.update({
         where: { id },
-        data: { kind, name, ...(data ? { data: data as Prisma.InputJsonValue } : {}) },
+        data: {
+          kind,
+          name,
+          ...(body.assetId !== undefined ? { assetId: body.assetId } : {}),
+          ...(data ? { data: data as Prisma.InputJsonValue } : {}),
+        },
       });
       await this.record(tx, 'updated', id, { name, kind });
       return updated;
@@ -155,6 +161,15 @@ export class LibraryItemsService implements OnModuleInit {
       await tx.libraryItem.delete({ where: { id } });
       await this.record(tx, 'deleted', id, { name: row.name, kind: row.kind });
     });
+  }
+
+  /** The picture is this organization's, and finished uploading. */
+  private async readyPicture(ctx: AuthzContext, assetId: string): Promise<void> {
+    const asset = await this.assets.get(ctx, assetId);
+    if (asset.status !== 'ready' || !asset.mediaType?.startsWith('image/'))
+      throw new AppError('VALIDATION_FAILED', 'Only a picture that finished uploading', {
+        issues: [{ path: 'assetId', message: 'Not a ready image', code: 'asset_not_ready' }],
+      });
   }
 
   /** Fabrics and materials keep a valid material (never its design-only parts); pictures nothing. */

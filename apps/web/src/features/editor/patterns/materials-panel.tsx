@@ -1,7 +1,10 @@
 'use client';
 
+import type { LibraryItem } from '@ai-designer/contracts';
 import { materialQuantity, materialUnit, neededMaterials } from '@ai-designer/design-ai';
 import {
+  type AccessoryClass,
+  accessoryClass,
   DEFAULT_CURRENCY,
   type Material,
   materialSchema,
@@ -64,6 +67,14 @@ const NEW_NAME: Record<MaterialType, string> = {
   other: 'New material',
 };
 
+/** What a material is, in words: its accessory class, else its type. */
+export const materialLabel = (m: Pick<Material, 'type' | 'accessory'>): string =>
+  (m.accessory ? accessoryClass(m)?.label : null) ?? MATERIAL_LABELS[m.type];
+
+/** The library a material belongs to (ADR-134). */
+export const libraryOf = (m: Pick<Material, 'type' | 'accessory'>): string =>
+  m.type === 'fabric' ? 'fabric library' : m.accessory ? 'accessory library' : 'material library';
+
 const NO_MATERIALS: Material[] = [];
 
 export function useMaterials(): Material[] {
@@ -102,7 +113,8 @@ export function MaterialsPanel({ only }: { only: 'fabric' | 'materials' }) {
   const grouped = types
     .map((t) => ({
       type: t,
-      items: materials.filter((m) => m.type === t),
+      // Accessories have their own library (ADR-134).
+      items: materials.filter((m) => m.type === t && !m.accessory),
     }))
     .filter((g) => g.items.length);
   return (
@@ -113,7 +125,7 @@ export function MaterialsPanel({ only }: { only: 'fabric' | 'materials' }) {
       <p className="text-[11px] text-muted-foreground">
         {only === 'fabric'
           ? 'The fabrics of the whole garment. The preview, the cutting layout and the bill of materials (BoM) use them.'
-          : 'Everything besides fabric: buttons, zips, labels, thread, trims. Listed in the bill of materials (BoM).'}
+          : 'Zips, thread, labels, interfacing and buttons. Lace, embroidery and other decorations are in the Accessory library. All are listed in the bill of materials (BoM).'}
       </p>
       <ReferencesFor types={types} />
       {missing.length ? (
@@ -208,8 +220,11 @@ export function NewMaterialCard({
   onDone,
   forPart,
   name,
+  accessory,
 }: {
   type: MaterialType;
+  /** An accessory of this class: placed on the pattern, which also counts it (ADR-134). */
+  accessory?: AccessoryClass;
   /** What is being added ("Care label"). */
   name?: string;
   onDone: (id: string | null) => void;
@@ -218,14 +233,20 @@ export function NewMaterialCard({
   const store = useEditorStore();
   const materials = useMaterials();
   const setMaterials = useSetMaterials();
-  const [draft, setDraft] = useState<Material>(() => newMaterial(type, name ? { name } : {}));
+  const [draft, setDraft] = useState<Material>(() =>
+    newMaterial(type, {
+      ...(name ? { name } : accessory ? { name: `New ${accessory.label.toLowerCase()}` } : {}),
+      ...(accessory ? { accessory: accessory.id } : {}),
+    }),
+  );
   // ADR-125: a library entry fills the card; a new one is kept in the library unless unticked.
   const [picking, setPicking] = useState(false);
   const [fromLibrary, setFromLibrary] = useState(false);
   const [keep, setKeep] = useState(true);
   const { can } = useOrganization();
   const saveToLibrary = useSaveToLibrary();
-  const library = type === 'fabric' ? 'fabric library' : 'material library';
+  const library = libraryOf(draft);
+  const what = (accessory?.label ?? MATERIAL_LABELS[type]).toLowerCase();
   const groups = useGroups();
   const firstFabric = !materials.some((m) => m.type === 'fabric');
   const [parts, setParts] = useState<Set<string>>(
@@ -234,7 +255,7 @@ export function NewMaterialCard({
         forPart ? [forPart.key] : type === 'fabric' && firstFabric ? groups.map((g) => g.key) : [],
       ),
   );
-  const closure = type === 'button' || type === 'zip';
+  const closure = !accessory && (type === 'button' || type === 'zip');
   const [useAsClosure, setUseAsClosure] = useState(true);
   const toggle = (key: string) =>
     setParts((cur) => {
@@ -303,7 +324,7 @@ export function NewMaterialCard({
       <div className="flex items-center gap-2">
         <span className="flex-1 font-medium">
           {fromLibrary ? '' : 'New '}
-          {MATERIAL_LABELS[type].toLowerCase()}
+          {what}
         </span>
         <button
           type="button"
@@ -311,18 +332,24 @@ export function NewMaterialCard({
           onClick={() => setPicking(true)}
           data-testid="new-material-library"
         >
-          <ImagesIcon className="size-3" aria-hidden /> Choose from {library}
+          <ImagesIcon className="size-3" aria-hidden />{' '}
+          {accessory ? 'From library' : `Choose from ${library}`}
         </button>
       </div>
       {picking ? (
         <LibraryPickerDialog
           title={`Your ${library}`}
           description="Pick a saved one, or close and upload a new one."
-          kinds={[type === 'fabric' ? 'fabric' : 'material']}
-          {...(type === 'fabric' ? {} : { types: [type] })}
-          empty={`No ${MATERIAL_LABELS[type].toLowerCase()} saved yet — add one here and keep it for next time.`}
+          // Buttons and laces saved as materials before there were accessories are found too.
+          kinds={type === 'fabric' ? ['fabric'] : ['material', 'accessory']}
+          {...(type === 'fabric' ? {} : { fits: (i) => fitsCard(i, type, accessory) })}
+          empty={`No ${what} saved yet — add one here and keep it for next time.`}
           onPick={(item) => {
-            setDraft((d) => ({ ...materialFromLibrary(item), id: d.id }));
+            setDraft((d) => ({
+              ...materialFromLibrary(item),
+              id: d.id,
+              ...(accessory ? { accessory: accessory.id } : {}),
+            }));
             setFromLibrary(true);
             setPicking(false);
           }}
@@ -341,7 +368,7 @@ export function NewMaterialCard({
         <span className="text-[11px] text-muted-foreground">Picture</span>
         <Pictures material={draft} onChange={(assetIds) => setDraft((d) => ({ ...d, assetIds }))} />
       </div>
-      {groups.length ? (
+      {groups.length && !accessory ? (
         <div className="flex flex-col gap-1" data-testid="new-material-parts">
           <span className="text-[11px] text-muted-foreground">
             {type === 'fabric' ? 'Goes on' : 'Goes on (none = the whole garment)'}
@@ -370,6 +397,7 @@ export function NewMaterialCard({
           onChange={(patch) => setDraft((d) => patchMaterial(d, patch))}
         />
       ) : null}
+      <BuyingFields material={draft} onChange={(p) => setDraft((d) => patchMaterial(d, p))} />
       {closure ? (
         <label className="flex items-center gap-1.5 text-[11px]">
           <input
@@ -407,11 +435,18 @@ export function NewMaterialCard({
           onClick={add}
           data-testid="new-material-save"
         >
-          Add {MATERIAL_LABELS[type].toLowerCase()}
+          {accessory ? 'Add and place' : `Add ${what}`}
         </button>
       </div>
     </div>
   );
+}
+
+/** A library entry that can be used where this kind is added. */
+function fitsCard(item: LibraryItem, type: MaterialType, accessory?: AccessoryClass): boolean {
+  const own = typeof item.data.accessory === 'string' ? item.data.accessory : null;
+  if (!accessory) return item.data.type === type && item.kind === 'material';
+  return own ? own === accessory.id : item.data.type === accessory.type;
 }
 
 export function MaterialThumb({ material, size = 32 }: { material: Material; size?: number }) {
@@ -434,7 +469,7 @@ export function MaterialThumb({ material, size = 32 }: { material: Material; siz
   );
 }
 
-function MaterialRow({
+export function MaterialRow({
   material: m,
   open,
   onToggle,
@@ -563,18 +598,50 @@ export function MaterialFields({
             />
           </Field>
         </>
-      ) : m.type === 'button' || m.type === 'zip' ? (
-        <Field label={m.type === 'button' ? 'Size' : 'Length / type'}>
+      ) : m.type === 'zip' || m.type === 'button' || m.accessory ? (
+        <Field label={m.type === 'zip' ? 'Length / type' : 'Size'}>
           <Commit
             value={m.size ?? ''}
-            placeholder={m.type === 'button' ? '11 mm, 4 holes' : '18 cm, invisible'}
+            placeholder={
+              m.type === 'zip'
+                ? '18 cm, invisible'
+                : m.type === 'button'
+                  ? '11 mm, 4 holes'
+                  : m.type === 'trim'
+                    ? '30 mm wide'
+                    : '8 cm'
+            }
             onCommit={(v) => save({ size: v.trim() || null }, 'size')}
             testId="material-size"
           />
         </Field>
       ) : null}
-      {m.type !== 'fabric' ? <PartsField material={m} onChange={save} /> : null}
+      {m.type !== 'fabric' && !m.accessory ? <PartsField material={m} onChange={save} /> : null}
       {m.type !== 'fabric' && quantity ? <QuantityField material={m} onChange={save} /> : null}
+      <BuyingFields material={m} onChange={save} />
+      <Pictures material={m} onChange={(assetIds, label) => save({ assetIds }, label)} />
+      <Field label="Note">
+        <Commit
+          value={m.note ?? ''}
+          placeholder="Anything to remember"
+          onCommit={(v) => save({ note: v.trim() || null }, 'note')}
+          testId="material-note"
+        />
+      </Field>
+    </>
+  );
+}
+
+/** Who sells it and what it costs: when it is added, and among its details. */
+function BuyingFields({
+  material: m,
+  onChange: save,
+}: {
+  material: Material;
+  onChange: (patch: Partial<Material>, label: string) => void;
+}) {
+  return (
+    <>
       <Field label="Supplier">
         <Commit
           value={m.supplier ?? ''}
@@ -603,6 +670,7 @@ export function MaterialFields({
               'price',
             );
           }}
+          testId="material-price"
         />
         <Commit
           value={m.currency ?? ''}
@@ -613,15 +681,6 @@ export function MaterialFields({
               'currency',
             )
           }
-        />
-      </Field>
-      <Pictures material={m} onChange={(assetIds, label) => save({ assetIds }, label)} />
-      <Field label="Note">
-        <Commit
-          value={m.note ?? ''}
-          placeholder="Anything to remember"
-          onCommit={(v) => save({ note: v.trim() || null }, 'note')}
-          testId="material-note"
         />
       </Field>
     </>
@@ -702,7 +761,9 @@ export function QuantityField({
           value={typeof m.quantity === 'number' ? String(m.quantity) : ''}
           placeholder={
             auto.n === null
-              ? 'How many'
+              ? m.accessory
+                ? 'Counted'
+                : 'How many'
               : `${auto.n} ${auto.source === 'pattern' ? 'on the pattern' : ''}`
           }
           onCommit={(v) => {

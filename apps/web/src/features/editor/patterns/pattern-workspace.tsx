@@ -41,6 +41,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { assetContentUrl } from '@/features/assets/api';
 import { useOrganization } from '@/features/organizations/organization-provider';
 import { type CadSettings, PatternCad } from '@/features/patterns/cad/pattern-cad';
 import { type CadTool, TOOLS } from '@/features/patterns/cad/tools';
@@ -229,6 +230,18 @@ export function PatternViewport() {
   const redraftStyle = useRedraft();
   const { active } = useOrganization();
   const fabricUrl = useMemo(() => fabricUrlFor(active.id), [active.id]);
+  // Accessories show their picture in the box of their mark (ADR-134).
+  const pictures = useMemo(
+    () =>
+      new Map(
+        (state.materials ?? []).flatMap((m) =>
+          m.type !== 'fabric' && m.assetIds[0]
+            ? [[m.id, assetContentUrl(active.id, m.assetIds[0], 'preview_1024')] as const]
+            : [],
+        ),
+      ),
+    [active.id, state.materials],
+  );
   const [refOpen, setRefOpen] = useState(true);
   const [calOpen, setCalOpen] = useState(false);
   const [fabricCm, setFabricCm] = useState(150);
@@ -497,6 +510,7 @@ export function PatternViewport() {
             trims={state.trims ?? NO_MARKUPS}
             onTrims={setTrims}
             materials={state.materials ?? NO_MARKUPS}
+            pictures={pictures}
             linked={ui.linked}
             family={state.patternSpec?.family}
             nested={nested}

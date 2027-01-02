@@ -6,10 +6,10 @@
 
 | Field                 | Value                                                                                                |
 | --------------------- | ---------------------------------------------------------------------------------------------------- |
-| **Current iteration** | **Owner requests round 11 N1–N8** ([`23-owner-requests-r11.md`](23-owner-requests-r11.md))           |
-| Status                | N1–N8 built (ADR-133); next: owner tests with real users; I22 paused                                 |
+| **Current iteration** | **Owner requests round 12 M1–M3** ([`24-owner-requests-r12.md`](24-owner-requests-r12.md))           |
+| Status                | M1–M3 built (ADR-134); next: owner tests with real users; I22 paused                                 |
 | Branch                | `main`                                                                                               |
-| Last updated          | 2027-01-01 (owner requests round 11)                                                                 |
+| Last updated          | 2027-01-02 (owner requests round 12)                                                                 |
 | Blockers              | None. Owner input welcome on ADR-008, ADR-009, ADR-010, ADR-011; please confirm ADR-021 (SeaweedFS). |
 
 ## Status legend
@@ -134,6 +134,12 @@ _(date — iteration — what changed — why — ADR link)_
 ## Session log
 
 _Newest first. One entry per session. Keep entries short but sufficient for another machine to resume._
+
+### 2027-01-02 — Owner requests round 12 (M1–M3) — BUILT, owner to review
+
+- Accessories: materials with a class, chosen with picture, supplier, price and quantity before they are
+  placed; details open on every mark and trim; Accessory library page and editor tab (doc 24, ADR-134).
+- No migration. Next: owner review.
 
 ### 2027-01-01 — Owner requests round 11 (N1–N8) — BUILT, owner to review
 

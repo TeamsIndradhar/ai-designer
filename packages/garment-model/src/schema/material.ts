@@ -25,6 +25,8 @@ export const materialSchema = z.object({
   id: z.string().regex(/^mtl_[a-z0-9]{6,24}$/),
   type: z.enum(MaterialTypes),
   name: z.string().trim().min(1).max(120),
+  /** What is put on with the Markings tools has a class (ADR-134, `ACCESSORY_CLASSES` or own). */
+  accessory: z.string().trim().min(1).max(40).optional(),
   /** Pictures (uploaded asset ids); the first one is shown and sent to the AI. */
   assetIds: z.array(z.string().trim().min(1).max(80)).max(6).default([]),
   color: hex.nullable().default(null),

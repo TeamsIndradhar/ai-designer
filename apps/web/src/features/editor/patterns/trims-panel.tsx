@@ -2,6 +2,8 @@
 
 import type { Artifact } from '@ai-designer/contracts';
 import {
+  accessoryClass,
+  type AccessoryMark,
   type Material,
   materialSchema,
   type MaterialType,
@@ -9,6 +11,7 @@ import {
   type Trim,
   TRIM_CATALOG,
   TRIM_GROUP_LABELS,
+  trimAccessory,
   TrimGroups,
   type TrimInfo,
   type TrimKind,
@@ -33,6 +36,7 @@ import { cn } from '@/lib/utils';
 
 import { useEditor } from '../store-context';
 
+import { AccessoryDetails } from './accessories';
 import { usePatternUi, useSetMaterials, useSetTrims } from './pattern-ui';
 
 /**
@@ -101,6 +105,7 @@ function TrimKindSelect({
 export function MadeOfSelect({
   value,
   types,
+  mark,
   onChange,
   none,
   label,
@@ -109,6 +114,8 @@ export function MadeOfSelect({
 }: {
   value: string | null | undefined;
   types: readonly MaterialType[];
+  /** Accessories are offered where they can be put on this way (ADR-134). */
+  mark?: AccessoryMark;
   onChange: (m: Material | null) => void;
   /** What no choice means. */
   none: string;
@@ -117,7 +124,9 @@ export function MadeOfSelect({
   testId: string;
 }) {
   const all = useEditor((s) => s.display.materials) ?? NO_MATERIALS;
-  const list = all.filter((m) => types.includes(m.type));
+  const list = all.filter((m) =>
+    m.accessory && mark ? accessoryClass(m)?.mark === mark : types.includes(m.type),
+  );
   if (!list.length) return null;
   return (
     <select
@@ -619,6 +628,7 @@ function TrimExtras({
                 materialSchema.parse({
                   id: newMaterialId(),
                   type: 'trim',
+                  accessory: trimAccessory(t.kind),
                   name: t.name || label,
                   color: t.color,
                   size: `${t.widthMm} mm`,
@@ -632,7 +642,7 @@ function TrimExtras({
             }
             data-testid="trim-row-add-material"
           >
-            <PlusIcon className="size-3" aria-hidden /> Add as a material
+            <PlusIcon className="size-3" aria-hidden /> Add picture, supplier and price
           </button>
         ) : null}
         {source === 'bought' && !material ? (
@@ -677,18 +687,9 @@ function TrimExtras({
         </p>
       ) : null}
       {material ? (
-        <p className="text-[11px] text-muted-foreground" data-testid="trim-row-made-of">
-          {[
-            material.price !== null
-              ? `${material.currency ?? 'INR'} ${material.price.toFixed(2)}/m`
-              : 'No price yet',
-            material.supplier,
-            material.article,
-          ]
-            .filter(Boolean)
-            .join(' · ')}
-          . Changed in Material library or Product costing.
-        </p>
+        <div data-testid="trim-row-made-of">
+          <AccessoryDetails key={material.id} material={material} canEdit={canEdit} />
+        </div>
       ) : null}
       {open && source === 'bought' && !material ? (
         <div className="grid grid-cols-2 gap-1">

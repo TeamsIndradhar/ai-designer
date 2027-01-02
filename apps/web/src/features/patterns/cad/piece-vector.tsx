@@ -91,6 +91,7 @@ export function PieceVector({
   detailed,
   fs,
   compact = false,
+  pictures,
 }: {
   piece: PatternPiece;
   selected: boolean;
@@ -101,6 +102,8 @@ export function PieceVector({
   fs: number;
   /** Small on screen: the name only, no cut line (owner request R10). */
   compact?: boolean;
+  /** Pictures of the accessories, by material id: shown in the box of their mark (ADR-134). */
+  pictures?: ReadonlyMap<string, string>;
 }) {
   const path = piece.path?.length ? piece.path : null;
   const b = pieceBounds(piece);
@@ -252,6 +255,28 @@ export function PieceVector({
           />
         );
       })}
+      {pictures?.size
+        ? (piece.markings ?? []).map((m, i) => {
+            const href =
+              m.kind === 'placement' && m.materialId ? pictures.get(m.materialId) : undefined;
+            if (!href || m.points.length < 4) return null;
+            const x = Math.min(...m.points.map((p) => p.x));
+            const y = Math.min(...m.points.map((p) => p.y));
+            return (
+              <image
+                key={`p${i}`}
+                href={href}
+                x={x}
+                y={y}
+                width={Math.max(...m.points.map((p) => p.x)) - x}
+                height={Math.max(...m.points.map((p) => p.y)) - y}
+                preserveAspectRatio="xMidYMid meet"
+                pointerEvents="none"
+                data-testid="mark-picture"
+              />
+            );
+          })
+        : null}
       {(piece.markings ?? []).map((m, i) =>
         m.kind === 'drill' ? (
           <g key={i} pointerEvents="none" data-testid="drill-mark">

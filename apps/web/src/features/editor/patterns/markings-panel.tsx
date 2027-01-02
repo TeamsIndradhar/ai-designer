@@ -2,6 +2,7 @@
 
 import { materialQuantity, materialUnit } from '@ai-designer/design-ai';
 import {
+  ACCESSORY_CLASSES,
   type Material,
   type MaterialType,
   type PatternPiece,
@@ -28,7 +29,8 @@ import { cn } from '@/lib/utils';
 
 import { useEditor } from '../store-context';
 
-import { MATERIAL_LABELS, MaterialThumb, NewMaterialCard } from './materials-panel';
+import { AccessoryChooser, AccessoryDetails } from './accessories';
+import { materialLabel, MaterialThumb, NewMaterialCard } from './materials-panel';
 import { useEditPiece, usePatternUi } from './pattern-ui';
 import { useSelectedPiece } from './piece-panels';
 import { MadeOfSelect, TrimOptions, TrimsSection } from './trims-panel';
@@ -47,7 +49,7 @@ const TITLES: Record<MarkGroupKind, string> = {
   zip: 'Zip',
   eyelet: 'Eyelet',
   hole: 'Hole',
-  motif: 'Design',
+  motif: 'Decoration',
   label: 'Label',
   pocket: 'Pocket',
   stitch: 'Stitching',
@@ -56,12 +58,14 @@ const TITLES: Record<MarkGroupKind, string> = {
 };
 
 /** What a mark can be made of; the others are work, not material. */
-const MADE_OF: Partial<Record<MarkGroupKind, { types: MaterialType[]; none: string }>> = {
-  buttons: { types: ['button'], none: 'The garment’s buttons' },
+const MADE_OF: Partial<
+  Record<MarkGroupKind, { types: MaterialType[]; none: string; mark?: MarkMaterialKind }>
+> = {
+  buttons: { types: ['button'], none: 'The garment’s buttons', mark: 'button' },
   zip: { types: ['zip'], none: 'The garment’s zip' },
-  eyelet: { types: ['other', 'trim'], none: 'No material' },
-  motif: { types: ['other', 'label'], none: 'No material' },
-  label: { types: ['label', 'other'], none: 'No material' },
+  eyelet: { types: ['other'], none: 'Not chosen yet', mark: 'hole' },
+  motif: { types: ['other', 'label'], none: 'Not chosen yet', mark: 'motif' },
+  label: { types: ['label', 'other'], none: 'Not chosen yet', mark: 'label' },
 };
 
 const TOOL_MATERIALS: Partial<
@@ -99,6 +103,7 @@ export function MarkOptions() {
     <MadeOfSelect
       value={sk.markMaterial[made.kind]}
       types={made.types}
+      mark={made.kind}
       none={made.none}
       label={made.label}
       onChange={(m) => sk.set({ markMaterial: { ...sk.markMaterial, [made.kind]: m?.id ?? null } })}
@@ -128,9 +133,12 @@ export function MarkingsPanel() {
     >
       {canEdit ? (
         <div className="flex flex-col gap-1.5">
+          <h3 className="font-medium">What goes on the garment?</h3>
           <p className="text-[11px] text-muted-foreground">
-            Choose what to put on the garment, then click on the pattern.
+            Choose the kind, give it its picture, supplier and price, then click on the pattern.
           </p>
+          <AccessoryChooser />
+          <h3 className="mt-1 font-medium">Marks only</h3>
           <div className="flex flex-wrap gap-1" role="group" aria-label="Add a marking">
             {tools.map((t) => {
               const d = TOOLS[t];
@@ -185,9 +193,29 @@ function MarkRow({
   const edit = useEditPiece();
   const ui = usePatternUi();
   const [adding, setAdding] = useState(false);
+  const display = useEditor((s) => s.display);
   const made = MADE_OF[g.kind];
+  // Buttons and zips without one of their own are the garment's.
+  const garments =
+    g.kind === 'buttons' || g.kind === 'zip'
+      ? (display.materialChoice?.[g.kind] ??
+        display.materials?.find((m) => m.type === (g.kind === 'zip' ? 'zip' : 'button'))?.id)
+      : null;
+  const material =
+    display.materials?.find((m) => m.id === g.materialId) ??
+    display.materials?.find((m) => m.id === garments) ??
+    null;
+  const cls = ACCESSORY_CLASSES.find((c) =>
+    g.kind === 'motif'
+      ? c.markLabel === g.label
+      : c.id === { buttons: 'button', eyelet: 'eyelet', label: 'label' }[g.kind as 'label'],
+  );
   const title =
-    g.kind === 'note' ? g.label : `${TITLES[g.kind]}${g.kind === 'motif' ? `: ${g.label}` : ''}`;
+    g.kind === 'note'
+      ? g.label
+      : g.kind === 'motif'
+        ? (cls?.label ?? g.label.replace(/^accessory: /, ''))
+        : TITLES[g.kind];
   const facts = [
     g.kind === 'buttons' && g.count > 1
       ? `${g.count} buttons${g.spacingMm ? `, ${cm(g.spacingMm)} apart` : ''}`
@@ -276,6 +304,7 @@ function MarkRow({
           <MadeOfSelect
             value={g.materialId}
             types={made.types}
+            {...(made.mark ? { mark: made.mark } : {})}
             none={made.none}
             label={`Material of ${title}`}
             disabled={!canEdit}
@@ -294,22 +323,25 @@ function MarkRow({
               onClick={() => setAdding(true)}
               data-testid="mark-row-add-material"
             >
-              <PlusIcon className="size-3" aria-hidden /> New material
+              <PlusIcon className="size-3" aria-hidden />
+              {material ? 'Add another' : 'Add picture, supplier and price'}
             </button>
           ) : null}
           {adding ? (
             <div className="w-full">
               <NewMaterialCard
-                type={made.types[0]!}
-                {...(g.kind === 'motif' || g.kind === 'eyelet'
-                  ? { name: title.replace(/^Design: /, '') }
-                  : {})}
+                type={cls?.type ?? made.types[0]!}
+                {...(cls ? { accessory: cls } : {})}
+                name={title}
                 onDone={(id) => {
                   setAdding(false);
                   if (id) edit(setMarksMaterial(piece, g, id), `${title}: new material`);
                 }}
               />
             </div>
+          ) : null}
+          {material && !adding ? (
+            <AccessoryDetails key={material.id} material={material} canEdit={canEdit} />
           ) : null}
         </div>
       ) : null}
@@ -412,7 +444,7 @@ function Needed() {
               m.id,
               m,
               m.name,
-              MATERIAL_LABELS[m.type],
+              materialLabel(m),
               q.n === null ? '—' : `${q.n} ${materialUnit(m.type)}`,
             ),
           )}

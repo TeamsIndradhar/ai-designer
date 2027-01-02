@@ -8,7 +8,7 @@ import { useEditor } from '../store-context';
 
 import { usePatternSideTab } from './library-store';
 import { pieceNeeds } from './material-status';
-import { MATERIAL_LABELS, MaterialThumb } from './materials-panel';
+import { materialLabel, MaterialThumb } from './materials-panel';
 import { pieceProfile } from './piece-panels';
 
 /**
@@ -121,7 +121,7 @@ export function PieceCard({ card }: { card: ReturnType<typeof usePieceCard> }) {
           const all = m.type === 'fabric' ? null : materialQuantity(state, m).n;
           const unit = materialUnit(m.type);
           const details = [
-            MATERIAL_LABELS[m.type],
+            materialLabel(m),
             m.colorName,
             m.size,
             here !== undefined && typeof m.quantity !== 'number'

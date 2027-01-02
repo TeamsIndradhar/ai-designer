@@ -96,6 +96,51 @@ describe('library items (integration)', () => {
     for (const b of bad) expect((await designer.post(base(t), b)).status).toBe(400);
   });
 
+  it('accessories keep their class, change their picture, and take over materials', async () => {
+    const designer = t.members.designer!.client;
+    const pictures = [newId(), newId()];
+    for (const id of pictures)
+      await app.get(PrismaService).asset.create({
+        data: {
+          id,
+          organizationId: t.orgId,
+          displayId: `AST-${id.slice(-6)}`,
+          assetType: 'source_image',
+          status: 'ready',
+          bucket: 'b',
+          storageKey: `org/${t.orgId}/${id}`,
+          mediaType: 'image/png',
+          fileName: 'rose.png',
+        },
+      });
+    const item = await json<LibraryItem>(
+      await designer.post(base(t), {
+        kind: 'accessory',
+        name: 'Rose',
+        assetId: pictures[0],
+        data: { type: 'other', accessory: 'embroidery', supplier: 'Thread House', price: 45 },
+      }),
+    );
+    expect(item).toMatchObject({ kind: 'accessory', data: { accessory: 'embroidery', price: 45 } });
+    const changed = await json<LibraryItem>(
+      await designer.patch(`${base(t)}/${item.id}`, { assetId: pictures[1] }),
+    );
+    expect(changed).toMatchObject({ assetId: pictures[1], data: { supplier: 'Thread House' } });
+    const wrong = await designer.patch(`${base(t)}/${item.id}`, { assetId: newId() });
+    expect(wrong.status).toBe(404);
+
+    const button = await json<LibraryItem>(
+      await designer.post(base(t), { kind: 'material', name: 'Shell', data: { type: 'button' } }),
+    );
+    const moved = await designer.patch(`${base(t)}/${button.id}`, {
+      kind: 'accessory',
+      data: { ...button.data, accessory: 'button' },
+    });
+    expect((await json<LibraryItem>(moved)).kind).toBe('accessory');
+    const toFabric = await designer.patch(`${base(t)}/${button.id}`, { kind: 'fabric' });
+    expect(toFabric.status).toBe(400);
+  });
+
   it('another organization sees and touches nothing', async () => {
     const mine = await json<LibraryItem>(
       await t.members.designer!.client.post(base(t), { kind: 'fabric', name: 'Private' }),

@@ -25,7 +25,7 @@ import { Fragment, useEffect, useMemo, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 
-import { MATERIAL_LABELS, MaterialThumb } from '../patterns/materials-panel';
+import { materialLabel, MaterialThumb } from '../patterns/materials-panel';
 
 import { EditDetails, ForgottenMaterials, MaterialDetails, TABLE_HEAD } from './material-details';
 import { Commit } from './production-order';
@@ -169,7 +169,7 @@ export function MaterialLines({
                           <span className="min-w-0">
                             <span className="block font-medium">{m.name}</span>
                             <span className="block text-[11px] text-muted-foreground">
-                              {[MATERIAL_LABELS[m.type], m.supplier, m.article]
+                              {[materialLabel(m), m.supplier, m.article]
                                 .filter(Boolean)
                                 .join(' · ')}
                             </span>

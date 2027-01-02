@@ -1,6 +1,12 @@
 'use client';
 
-import type { PatternMarking, PatternPiece } from '@ai-designer/garment-model';
+import {
+  accessoryClass,
+  type Material,
+  MOTIF_LABEL,
+  type PatternMarking,
+  type PatternPiece,
+} from '@ai-designer/garment-model';
 import {
   addButtons,
   addDrills,
@@ -91,6 +97,8 @@ export interface MarkToolsArgs {
   onSelect: (id: string | null) => void;
   onChange: (change: PieceChange) => void;
   visible: { x0: number; x1: number };
+  /** The design's materials: what the next mark is made of (ADR-133, ADR-134). */
+  materials?: readonly Material[];
 }
 
 export function useMarkTools(a: MarkToolsArgs) {
@@ -105,9 +113,14 @@ export function useMarkTools(a: MarkToolsArgs) {
   }, [noteShown]);
   const [choice, setChoice] = useState(0);
   const [count, setCount] = useState<number | null>(null);
-  const [size, setSize] = useState<number | null>(null);
+  const [sizeMm, setSize] = useState<number | null>(null);
   const [height, setHeight] = useState<number | null>(null);
   const madeOf = useSketch((s) => s.markMaterial);
+  const made = (kind: MarkMaterialKind) => {
+    const m = a.materials?.find((x) => x.id === madeOf[kind]);
+    const cls = m ? accessoryClass(m) : null;
+    return m ? { name: m.name, cls, sizeMm: sizeIn(m.size) } : null;
+  };
   const [text, setText] = useState('');
   useEffect(() => {
     setTarget(null);
@@ -199,6 +212,10 @@ export function useMarkTools(a: MarkToolsArgs) {
     }
     switch (tool) {
       case 'buttons': {
+        const own = made('button');
+        // Snaps and hooks are marked like buttons, without buttonholes.
+        const plain = !!own && own.cls?.type === 'other';
+        const size = sizeMm ?? own?.sizeMm ?? null;
         const cl = centreLine(piece);
         if (!cl) return [];
         if (cl.needsStand) {
@@ -263,11 +280,19 @@ export function useMarkTools(a: MarkToolsArgs) {
         });
         if (lay)
           out.push({
-            title: 'Buttons only (no buttonholes)',
-            detail: 'For the side that gets the buttons.',
-            make: () => one(addButtons(piece, lay, false), `Place buttons on ${piece.name}`),
+            title: plain
+              ? `${lay.count} × ${own.name}, ${cm(lay.spacingMm)} apart`
+              : 'Buttons only (no buttonholes)',
+            detail: plain
+              ? 'Spaced along the centre front, without buttonholes.'
+              : 'For the side that gets the buttons.',
+            make: () =>
+              one(
+                addButtons(piece, lay, false),
+                `Place ${plain ? own.name : 'buttons'} on ${piece.name}`,
+              ),
           });
-        return out;
+        return plain ? out.slice(-1) : out;
       }
       case 'drill': {
         const mine = suggestions.filter((s) => s.piece === piece).map((s) => s.p);
@@ -284,9 +309,10 @@ export function useMarkTools(a: MarkToolsArgs) {
           make: () => one(addDrills(piece, [target.at]), `Add a drill hole to ${piece.name}`),
         });
         if (!target.suggested && out.length > 1) [out[0], out[1]] = [out[1]!, out[0]!];
-        const d = size ?? 5;
-        out.push({
-          title: `An eyelet here, Ø ${cm(d)}`,
+        const own = made('hole');
+        const d = sizeMm ?? own?.sizeMm ?? 5;
+        out[own ? 'unshift' : 'push']({
+          title: `${own ? own.name : 'An eyelet'} here, Ø ${cm(d)}`,
           detail: 'A hole with a metal ring. Counted in the bill of materials with its material.',
           make: () =>
             one(
@@ -298,7 +324,8 @@ export function useMarkTools(a: MarkToolsArgs) {
       }
       case 'placement': {
         const t = piece.draft?.template ?? piece.partOf ?? '';
-        const w = size ?? 120;
+        const w = sizeMm ?? 120;
+        const own = made('label');
         const out: Choice[] = [];
         const spot = /back|yoke/.test(t) ? labelSpot(piece) : null;
         if (spot)
@@ -340,10 +367,12 @@ export function useMarkTools(a: MarkToolsArgs) {
               ),
           },
         );
-        return out;
+        // A label was picked: the places for a label only.
+        return own ? out.filter((c) => /label/i.test(c.title)) : out;
       }
       case 'motif': {
-        const w = size ?? 80;
+        const own = made('motif');
+        const w = sizeMm ?? own?.sizeMm ?? 80;
         const h = height ?? w;
         const middle = { x: centreX(piece), y: target.at.y };
         const centred = Math.abs(middle.x - target.at.x) < 25;
@@ -351,11 +380,16 @@ export function useMarkTools(a: MarkToolsArgs) {
         const make = (what: string, where: Pt) => () =>
           one(addPlacement(piece, where, w, h, what), `Place the ${what} on ${piece.name}`);
         const where = centred ? 'centred on the piece' : 'here';
+        // The class of the picked accessory says what it is; otherwise it is asked.
+        const label = own?.cls?.markLabel;
+        const kinds = label ? [label] : ['embroidery', 'print', 'patch'];
+        const nameOf = (what: string) => (label ? own.name : cap(what));
         return [
-          ...['embroidery', 'print', 'patch'].map((what) => ({
-            title: `${cap(what)} ${cm(w)} × ${cm(h)}, ${where}`,
-            detail:
-              what === 'patch'
+          ...kinds.map((what) => ({
+            title: `${nameOf(what)} ${cm(w)} × ${cm(h)}, ${where}`,
+            detail: label
+              ? 'Shown on the pattern with its picture, in this size.'
+              : what === 'patch'
                 ? 'A patch or appliqué sewn on.'
                 : 'Shown as its box; the artwork is the picture of its material.',
             make: make(what, at),
@@ -364,9 +398,9 @@ export function useMarkTools(a: MarkToolsArgs) {
             ? []
             : [
                 {
-                  title: 'Embroidery, centred on the piece',
+                  title: `${nameOf(kinds[0]!)}, centred on the piece`,
                   detail: 'At this height, in the middle.',
-                  make: make('embroidery', middle),
+                  make: make(kinds[0]!, middle),
                 },
               ]),
         ];
@@ -379,7 +413,7 @@ export function useMarkTools(a: MarkToolsArgs) {
         }));
       case 'stitch': {
         if (!target.edge) return [];
-        const d = size ?? 6;
+        const d = sizeMm ?? 6;
         return [
           {
             title: `Topstitch ${d} mm from the ${edgeName(target.edge)}`,
@@ -412,7 +446,7 @@ export function useMarkTools(a: MarkToolsArgs) {
       }
     }
     return [];
-  }, [target, tool, count, size, height, pieces, suggestions, a.family]);
+  }, [target, tool, count, sizeMm, height, pieces, suggestions, a.family, madeOf, a.materials]);
 
   const preview = useMemo(() => choices[choice]?.make() ?? null, [choices, choice]);
 
@@ -581,7 +615,7 @@ export function useMarkTools(a: MarkToolsArgs) {
                 max={40}
                 className="h-6 w-14 rounded border px-1 text-right"
                 placeholder="auto"
-                value={size ?? ''}
+                value={sizeMm ?? ''}
                 onChange={(e) => setSize(Number(e.target.value) || null)}
                 aria-label="Button size (mm)"
                 data-testid="button-size"
@@ -594,7 +628,7 @@ export function useMarkTools(a: MarkToolsArgs) {
           <>
             {(
               [
-                ['Width', size, setSize, 'motif-width'],
+                ['Width', sizeMm, setSize, 'motif-width'],
                 ['Height', height, setHeight, 'motif-height'],
               ] as const
             ).map(([label, v, set, id]) => (
@@ -605,7 +639,7 @@ export function useMarkTools(a: MarkToolsArgs) {
                   min={5}
                   max={1000}
                   className="h-6 w-16 rounded border px-1 text-right"
-                  placeholder={String(size ?? 80)}
+                  placeholder={String(sizeMm ?? made('motif')?.sizeMm ?? 80)}
                   value={v ?? ''}
                   onChange={(e) => set(Number(e.target.value) || null)}
                   aria-label={`${label} of the design (mm)`}
@@ -625,7 +659,7 @@ export function useMarkTools(a: MarkToolsArgs) {
               max={60}
               className="h-6 w-14 rounded border px-1 text-right"
               placeholder="5"
-              value={size ?? ''}
+              value={sizeMm ?? ''}
               onChange={(e) => setSize(Number(e.target.value) || null)}
               aria-label="Eyelet size (mm)"
               data-testid="eyelet-size"
@@ -642,7 +676,7 @@ export function useMarkTools(a: MarkToolsArgs) {
               max={400}
               className="h-6 w-16 rounded border px-1 text-right"
               placeholder="120"
-              value={size ?? ''}
+              value={sizeMm ?? ''}
               onChange={(e) => setSize(Number(e.target.value) || null)}
               aria-label="Pocket width (mm)"
             />
@@ -658,7 +692,7 @@ export function useMarkTools(a: MarkToolsArgs) {
               max={50}
               className="h-6 w-14 rounded border px-1 text-right"
               placeholder="6"
-              value={size ?? ''}
+              value={sizeMm ?? ''}
               onChange={(e) => setSize(Number(e.target.value) || null)}
               aria-label="Topstitch distance (mm)"
             />
@@ -721,6 +755,13 @@ export function useMarkTools(a: MarkToolsArgs) {
   return { down, key, svg, panel, busy: !!target };
 }
 
+/** "11 mm, 4 holes" → 11; "8 cm" → 80. */
+const sizeIn = (text: string | null): number | null => {
+  const m = /(\d+(?:[.,]\d+)?)\s*(mm|cm)/i.exec(text ?? '');
+  const n = m ? Number(m[1]!.replace(',', '.')) * (m[2]!.toLowerCase() === 'cm' ? 10 : 1) : 0;
+  return n >= 2 && n <= 1000 ? n : null;
+};
+
 /** The middle of a piece: its fold when it is drawn as a half. */
 const centreX = (p: PatternPiece): number => {
   if (p.foldLine) return (p.foldLine.from.x + p.foldLine.to.x) / 2;
@@ -734,7 +775,7 @@ export function markMaterialKind(m: PatternMarking): MarkMaterialKind | null {
   if (m.kind === 'button') return 'button';
   if (m.kind === 'drill') return /^eyelet/.test(label) ? 'hole' : null;
   if (m.kind === 'placement')
-    return /^(embroidery|print|patch)/.test(label) ? 'motif' : /label/.test(label) ? 'label' : null;
+    return MOTIF_LABEL.test(label) ? 'motif' : /label/.test(label) ? 'label' : null;
   return null;
 }
 

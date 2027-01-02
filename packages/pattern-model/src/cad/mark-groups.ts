@@ -1,4 +1,4 @@
-import type { PatternMarking, PatternPiece } from '@ai-designer/garment-model';
+import { MOTIF_LABEL, type PatternMarking, type PatternPiece } from '@ai-designer/garment-model';
 
 import { pointInPolygon } from './ops.js';
 import { pieceBounds } from './path.js';
@@ -67,11 +67,7 @@ const kindOf = (m: PatternMarking): MarkGroupKind | null => {
     case 'drill':
       return /^eyelet/.test(label) ? 'eyelet' : 'hole';
     case 'placement':
-      return /^(embroidery|print|patch)/.test(label)
-        ? 'motif'
-        : /label/.test(label)
-          ? 'label'
-          : 'pocket';
+      return MOTIF_LABEL.test(label) ? 'motif' : /label/.test(label) ? 'label' : 'pocket';
     default:
       return null;
   }

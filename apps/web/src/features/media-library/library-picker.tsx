@@ -42,17 +42,17 @@ export function LibraryGrid({
   kinds,
   onPick,
   empty,
-  types,
+  fits,
 }: {
   kinds: readonly LibraryItemKind[];
   onPick: (item: LibraryItem) => void;
   empty: string;
-  /** Materials: only these types. */
-  types?: readonly string[];
+  /** Only entries that can be used here. */
+  fits?: (item: LibraryItem) => boolean;
 }) {
   const [q, setQ] = useState('');
   const list = useLibraryItems(kinds, q);
-  const items = types ? list.items.filter((i) => types.includes(String(i.data.type))) : list.items;
+  const items = fits ? list.items.filter(fits) : list.items;
   return (
     <div className="flex min-w-0 flex-col gap-3">
       <div className="relative">

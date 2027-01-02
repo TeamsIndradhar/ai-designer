@@ -21,6 +21,8 @@ export type PatternSideTab =
   /** Fabric has its own tab, apart from the other materials (ADR-125). */
   | 'fabric'
   | 'materials'
+  /** Lace, buttons, embroidery… with their details (ADR-134). */
+  | 'accessories'
   | 'looks'
   | 'generated'
   | 'messages'

@@ -5,11 +5,18 @@ import { pageQuerySchema, pageSchema } from '../pagination.js';
 
 /**
  * The organization's libraries of uploads (ADR-125): garment photos and sketches used to start
- * designs, fabrics, and other materials (buttons, zips, labels…). An entry names a picture and, for
+ * designs, fabrics, other materials (zips, thread, labels…), and accessories (lace, buttons,
+ * embroidery… what the Markings tools put on, ADR-134). An entry names a picture and, for
  * fabrics and materials, keeps its details; using one copies it into the design, so changing or
  * deleting an entry never changes a design.
  */
-export const LibraryItemKinds = ['garment_photo', 'sketch', 'fabric', 'material'] as const;
+export const LibraryItemKinds = [
+  'garment_photo',
+  'sketch',
+  'fabric',
+  'material',
+  'accessory',
+] as const;
 export const libraryItemKindSchema = z.enum(LibraryItemKinds);
 export type LibraryItemKind = z.infer<typeof libraryItemKindSchema>;
 
@@ -47,7 +54,7 @@ export const createLibraryItemRequestSchema = z
     assetId: z.uuid().optional(),
     data: dataSchema.optional(),
   })
-  .refine((b) => b.assetId || b.kind === 'fabric' || b.kind === 'material', {
+  .refine((b) => b.assetId || !['garment_photo', 'sketch'].includes(b.kind), {
     path: ['assetId'],
     message: 'Add a picture',
   });
@@ -55,7 +62,9 @@ export type CreateLibraryItemRequest = z.input<typeof createLibraryItemRequestSc
 
 export const updateLibraryItemRequestSchema = z.object({
   name: nameSchema.optional(),
-  /** Photos and sketches can be moved between the two. */
+  /** Another picture, or none. */
+  assetId: z.uuid().nullable().optional(),
+  /** Photos and sketches can be moved between the two, materials to and from the accessories. */
   kind: libraryItemKindSchema.optional(),
   data: dataSchema.optional(),
 });

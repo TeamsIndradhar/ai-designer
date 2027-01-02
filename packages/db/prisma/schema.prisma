@@ -1082,7 +1082,7 @@ model PatternEdit {
 model LibraryItem {
   id             String       @id @db.Uuid
   organizationId String       @map("organization_id") @db.Uuid
-  /// garment_photo | sketch | fabric | material (ADR-125)
+  /// garment_photo | sketch | fabric | material | accessory (ADR-125, ADR-134)
   kind           String
   name           String
   /// The picture (an uploaded asset; no foreign key: the assets module owns that table).

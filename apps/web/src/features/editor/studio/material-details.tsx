@@ -12,7 +12,12 @@ import { useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 
-import { MATERIAL_LABELS, MaterialFields, NewMaterialCard } from '../patterns/materials-panel';
+import {
+  libraryOf,
+  MATERIAL_LABELS,
+  MaterialFields,
+  NewMaterialCard,
+} from '../patterns/materials-panel';
 import { ReferencesFor } from '../patterns/reference-strip';
 
 /** The heading row of the material tables (ADR-133): solid, every heading over its own column. */
@@ -71,8 +76,8 @@ export function MaterialDetails({
           <MaterialFields material={material} onChange={onChange} quantity={quantity} />
           <div className="flex items-center gap-2">
             <span className="flex-1 text-[11px] text-muted-foreground">
-              The same material as in the {material.type === 'fabric' ? 'Fabric' : 'Material'}{' '}
-              library of this design. Saved with this window.
+              The same material as in the {libraryOf(material)} of this design. Saved with this
+              window.
             </span>
             <Button size="sm" className="h-7 text-xs" onClick={onClose}>
               Done

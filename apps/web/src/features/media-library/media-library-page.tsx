@@ -1,9 +1,11 @@
 'use client';
 
 import type { LibraryItem, LibraryItemKind } from '@ai-designer/contracts';
+import { accessoryClass, accessoryClasses, type MaterialType } from '@ai-designer/garment-model';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { PencilIcon, PlusIcon, SearchIcon, Trash2Icon } from 'lucide-react';
 import { useState } from 'react';
+import { toast } from 'sonner';
 
 import { PageHeader } from '@/components/shell/page-header';
 import { EmptyState, ErrorState, LoadingState } from '@/components/states/states';
@@ -21,7 +23,7 @@ import { libraryItemsApi, nameFromFile, useLibraryItems, useSaveToLibrary } from
 import { MaterialItemDialog, TYPE_LABELS, TYPE_OPTIONS } from './item-dialog';
 import { LibraryPicture } from './library-picker';
 
-type Library = 'photos' | 'fabrics' | 'materials';
+type Library = 'photos' | 'fabrics' | 'materials' | 'accessories';
 
 const TEXT: Record<
   Library,
@@ -47,6 +49,13 @@ const TEXT: Record<
     kinds: ['material'],
     empty: 'Add a material here, or save one from a design.',
   },
+  accessories: {
+    title: 'Accessory library',
+    description:
+      'What is put on a garment: lace, buttons, embroidery, patches, beads and more, with picture, supplier and price.',
+    kinds: ['accessory'],
+    empty: 'Add an accessory here, or save one from Markings in a design.',
+  },
 };
 
 const KIND_LABEL: Partial<Record<LibraryItemKind, string>> = {
@@ -54,7 +63,28 @@ const KIND_LABEL: Partial<Record<LibraryItemKind, string>> = {
   sketch: 'Sketch',
 };
 
-/** Photo, fabric and material libraries (ADR-125): add, find, rename, edit and remove. */
+const asClassed = (i: LibraryItem) => ({
+  type: (i.data.type ?? 'other') as MaterialType,
+  ...(typeof i.data.accessory === 'string' ? { accessory: i.data.accessory } : {}),
+});
+/** The accessory class of an entry; labels count as an accessory once they are moved there. */
+const classOf = (i: LibraryItem) => {
+  const c = asClassed(i);
+  return accessoryClass(
+    c.accessory
+      ? c
+      : {
+          ...c,
+          ...(c.type === 'label'
+            ? { accessory: 'label' }
+            : c.type === 'trim'
+              ? { accessory: 'lace' }
+              : {}),
+        },
+  );
+};
+
+/** Photo, fabric, material and accessory libraries (ADR-125, ADR-134): add, find, rename, edit and remove. */
 export function MediaLibraryPage({ library }: { library: Library }) {
   const { active, can } = useOrganization();
   const client = useQueryClient();
@@ -68,7 +98,11 @@ export function MediaLibraryPage({ library }: { library: Library }) {
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
   const [removing, setRemoving] = useState<LibraryItem | null>(null);
   const list = useLibraryItems(kind === 'all' ? text.kinds : [kind], q);
-  const items = list.items.filter((i) => type === 'all' || i.data.type === type);
+  const accessories = library === 'accessories';
+  const items = list.items.filter(
+    (i) => type === 'all' || (accessories ? classOf(i)?.id === type : i.data.type === type),
+  );
+  const classes = accessoryClasses(accessories ? list.items.map(asClassed) : []);
   const save = useSaveToLibrary();
   const canEdit = can('artifact.create');
   const refresh = () =>
@@ -88,6 +122,17 @@ export function MediaLibraryPage({ library }: { library: Library }) {
       }),
     onSuccess: refresh,
   });
+  const toAccessories = useMutation({
+    mutationFn: (i: LibraryItem) =>
+      libraryItemsApi.update(active.id, i.id, {
+        kind: 'accessory',
+        data: { ...i.data, accessory: classOf(i)?.id ?? 'Other' },
+      }),
+    onSuccess: async (_r, i) => {
+      toast.success(`${i.name} is now in the accessory library`);
+      await refresh();
+    },
+  });
   const remove = useMutation({
     mutationFn: (i: LibraryItem) => libraryItemsApi.remove(active.id, i.id),
     onSuccess: async () => {
@@ -95,17 +140,22 @@ export function MediaLibraryPage({ library }: { library: Library }) {
       await refresh();
     },
   });
-  const itemKind = library === 'fabrics' ? 'fabric' : 'material';
+  const itemKind = library === 'fabrics' ? 'fabric' : accessories ? 'accessory' : 'material';
   const details = (i: LibraryItem) =>
     photos
       ? KIND_LABEL[i.kind]
       : [
-          library === 'materials' ? TYPE_LABELS[String(i.data.type)] : i.data.composition,
+          accessories
+            ? classOf(i)?.label
+            : library === 'materials'
+              ? TYPE_LABELS[String(i.data.type)]
+              : i.data.composition,
           i.data.widthCm ? `${String(i.data.widthCm)} cm` : null,
           i.data.size,
           typeof i.data.price === 'number'
             ? `${typeof i.data.currency === 'string' ? i.data.currency : 'INR'} ${i.data.price}`
             : null,
+          i.data.supplier,
         ]
           .filter(Boolean)
           .join(' · ');
@@ -117,7 +167,7 @@ export function MediaLibraryPage({ library }: { library: Library }) {
         actions={
           !photos && canEdit ? (
             <Button size="sm" onClick={() => setEditing('new')} data-testid="library-add">
-              <PlusIcon /> Add a {itemKind}
+              <PlusIcon /> Add {accessories ? 'an' : 'a'} {itemKind}
             </Button>
           ) : null
         }
@@ -178,6 +228,17 @@ export function MediaLibraryPage({ library }: { library: Library }) {
                 { value: 'all', label: 'Photos and sketches' },
                 { value: 'garment_photo', label: 'Garment photos' },
                 { value: 'sketch', label: 'Sketches' },
+              ]}
+            />
+          ) : accessories ? (
+            <SimpleSelect
+              aria-label="Show"
+              className="w-52"
+              value={type}
+              onValueChange={setType}
+              options={[
+                { value: 'all', label: 'All accessories' },
+                ...classes.map((c) => ({ value: c.id, label: c.label })),
               ]}
             />
           ) : library === 'materials' ? (
@@ -241,7 +302,9 @@ export function MediaLibraryPage({ library }: { library: Library }) {
                       <span className="truncate text-[13px] font-medium" title={i.name}>
                         {i.name}
                       </span>
-                      <span className="truncate text-xs text-muted-foreground">{details(i)}</span>
+                      <span className="line-clamp-2 text-xs text-muted-foreground">
+                        {details(i)}
+                      </span>
                     </div>
                     {canEdit ? (
                       <>
@@ -275,6 +338,18 @@ export function MediaLibraryPage({ library }: { library: Library }) {
                     onClick={() => move.mutate(i)}
                   >
                     Move to {i.kind === 'sketch' ? 'garment photos' : 'sketches'}
+                  </button>
+                ) : library === 'materials' &&
+                  canEdit &&
+                  ['button', 'trim', 'label', 'other'].includes(String(i.data.type)) ? (
+                  <button
+                    type="button"
+                    className="self-start text-[11px] text-muted-foreground underline-offset-2 hover:underline"
+                    disabled={toAccessories.isPending}
+                    onClick={() => toAccessories.mutate(i)}
+                    data-testid="library-to-accessories"
+                  >
+                    Move to the accessory library
                   </button>
                 ) : null}
               </li>

@@ -61,12 +61,28 @@ export function useLibraryItems(kinds: readonly LibraryItemKind[], q = '') {
   return { ...query, items: query.data?.pages.flatMap((p) => p.items) ?? [] };
 }
 
-/** Saves to a library and refreshes the lists. */
-export function useSaveToLibrary() {
+/**
+ * Saves to a library and refreshes the lists. An entry with the same picture is kept as it is;
+ * `update`: it takes the new details (saving again after a change).
+ */
+export function useSaveToLibrary({ update = false } = {}) {
   const { active } = useOrganization();
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (body: CreateLibraryItemRequest) => libraryItemsApi.create(active.id, body),
+    mutationFn: async (body: CreateLibraryItemRequest) => {
+      const item = await libraryItemsApi.create(active.id, body);
+      const same =
+        item.name === body.name &&
+        Object.entries(body.data ?? {}).every(
+          ([k, v]) => JSON.stringify(item.data[k] ?? null) === JSON.stringify(v ?? null),
+        );
+      return update && !same
+        ? libraryItemsApi.update(active.id, item.id, {
+            name: body.name,
+            ...(body.data ? { data: body.data } : {}),
+          })
+        : item;
+    },
     onSuccess: () =>
       client.invalidateQueries({ queryKey: queryKeys.org(active.id).libraryItems() }),
   });
@@ -100,7 +116,7 @@ const libraryAssets = (item: LibraryItem): string[] => {
 export function libraryBody(m: Material): CreateLibraryItemRequest {
   const { id: _id, parts: _parts, quantity: _q, partQuantities: _pq, name, ...data } = m;
   return {
-    kind: m.type === 'fabric' ? 'fabric' : 'material',
+    kind: m.type === 'fabric' ? 'fabric' : m.accessory ? 'accessory' : 'material',
     name,
     ...(m.assetIds[0] ? { assetId: m.assetIds[0] } : {}),
     data,
