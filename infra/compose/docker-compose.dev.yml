@@ -14,18 +14,18 @@ x-healthcheck-defaults: &hc
 services:
   # ---------------------------------------------------------------- dev profile (default)
   # Skipped when INFRA_LOCAL_POSTGRES=true in .env (use your own PostgreSQL ≥16 instead).
-  # postgres:
-  #   profiles: ['docker-postgres']
-  #   image: postgres:17-alpine
-  #   environment:
-  #     POSTGRES_USER: aid
-  #     POSTGRES_PASSWORD: aid_dev_password
-  #     POSTGRES_DB: ai_designer
-  #   ports: ['127.0.0.1:5432:5432']
-  #   volumes: ['pgdata:/var/lib/postgresql/data']
-  #   healthcheck:
-  #     test: ['CMD-SHELL', 'pg_isready -U aid -d ai_designer']
-  #     <<: *hc
+  postgres:
+    profiles: ['docker-postgres']
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: aid
+      POSTGRES_PASSWORD: aid_dev_password
+      POSTGRES_DB: ai_designer
+    ports: ['127.0.0.1:5432:5432']
+    volumes: ['pgdata:/var/lib/postgresql/data']
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U aid -d ai_designer']
+      <<: *hc
 
   redis:
     image: redis:7.4-alpine
@@ -65,18 +65,18 @@ services:
       <<: *hc
 
   # ---------------------------------------------------------------- test profile (ephemeral, tmpfs)
-  # postgres-test:
-  #   profiles: ['test-docker-postgres']
-  #   image: postgres:17-alpine
-  #   environment:
-  #     POSTGRES_USER: aid
-  #     POSTGRES_PASSWORD: aid_test_password
-  #     POSTGRES_DB: ai_designer_test
-  #   ports: ['127.0.0.1:55432:5432']
-  #   tmpfs: ['/var/lib/postgresql/data']
-  #   healthcheck:
-  #     test: ['CMD-SHELL', 'pg_isready -U aid -d ai_designer_test']
-  #     <<: *hc
+  postgres-test:
+    profiles: ['test-docker-postgres']
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: aid
+      POSTGRES_PASSWORD: aid_test_password
+      POSTGRES_DB: ai_designer_test
+    ports: ['127.0.0.1:55432:5432']
+    tmpfs: ['/var/lib/postgresql/data']
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U aid -d ai_designer_test']
+      <<: *hc
 
   redis-test:
     profiles: ['test']
